@@ -285,8 +285,10 @@ it('checks center deletion blockers once for the page instead of once per center
     $queries = collect(DB::getQueryLog())->pluck('query');
     $perCenter = $queries->filter(fn (string $sql): bool => str_contains($sql, '"center_id" = ?'))->count();
     $pageChecks = $queries->filter(fn (string $sql): bool => str_contains($sql, '"center_id" in ('))->count();
+    $schemaScans = $queries->filter(fn (string $sql): bool => str_contains($sql, 'sqlite_master') || str_contains($sql, 'information_schema'))->count();
 
     expect($perCenter)->toBe(0)
+        ->and($schemaScans)->toBe(0)
         ->and($pageChecks)->toBeGreaterThan(0)
         ->and($pageChecks)->toBeLessThan(40);
 });

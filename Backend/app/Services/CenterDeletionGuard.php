@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Center;
 use App\Models\User;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -50,11 +51,24 @@ class CenterDeletionGuard
     ];
 
     /**
-     * @var list<array{table: string, column: string}>|null
+     * Foreign keys that reference centers, taken from the migrations.
+     * The centers list uses this catalog and does not inspect the database schema.
+     *
+     * @var list<array{table: string, column: string}>
      */
-    private static ?array $foreignKeys = null;
-
-    private static bool $schemaFailed = false;
+    private const FOREIGN_KEYS = [
+        ['table' => 'center_coordinator_assignments', 'column' => 'center_id'],
+        ['table' => 'center_manager_assignments', 'column' => 'center_id'],
+        ['table' => 'center_director_assignments', 'column' => 'center_id'],
+        ['table' => 'project_head_center_assignments', 'column' => 'center_id'],
+        ['table' => 'employee_center_assignments', 'column' => 'center_id'],
+        ['table' => 'employees', 'column' => 'center_id'],
+        ['table' => 'admissions', 'column' => 'center_id'],
+        ['table' => 'expense_claims', 'column' => 'center_id'],
+        ['table' => 'admission_targets', 'column' => 'center_id'],
+        ['table' => 'leave_requests', 'column' => 'center_id'],
+        ['table' => 'field_activities', 'column' => 'center_id'],
+    ];
 
     /**
      * Center ids already checked for the current request. Not used for deletion.
@@ -105,14 +119,6 @@ class CenterDeletionGuard
             return;
         }
 
-        $this->foreignKeys();
-
-        if (self::$schemaFailed) {
-            $this->blockAll($missing);
-
-            return;
-        }
-
         try {
             foreach ($this->foreignKeys() as $foreignKey) {
                 $found = DB::table($foreignKey['table'])
@@ -153,6 +159,8 @@ class CenterDeletionGuard
         if (! $actor instanceof User || ! $actor->isAdmin()) {
             return false;
         }
+
+        $this->rememberExtraForeignKeys();
 
         try {
             return DB::transaction(function () use ($center): bool {
@@ -200,23 +208,28 @@ class CenterDeletionGuard
             return;
         }
 
-        $links = [['employees', 'id', 'center_id']];
-
-        if (Schema::hasTable('employee_center_assignments')) {
-            $links[] = ['employee_center_assignments', 'employee_id', 'center_id'];
-        }
+        $links = [
+            ['employees', 'id', 'center_id'],
+            ['employee_center_assignments', 'employee_id', 'center_id'],
+        ];
 
         foreach (array_keys(self::EMPLOYEE_HISTORY) as $table) {
-            if (! Schema::hasTable($table) || ! Schema::hasColumn($table, 'employee_id')) {
-                continue;
-            }
-
             foreach ($links as [$linkTable, $employeeColumn, $centerColumn]) {
-                $found = DB::table($table)
-                    ->join($linkTable, $linkTable.'.'.$employeeColumn, '=', $table.'.employee_id')
-                    ->whereIn($linkTable.'.'.$centerColumn, $pending)
-                    ->distinct()
-                    ->pluck($linkTable.'.'.$centerColumn);
+                try {
+                    $found = DB::table($linkTable)
+                        ->whereIn($centerColumn, $pending)
+                        ->whereExists(function ($query) use ($table, $linkTable, $employeeColumn): void {
+                            $query->selectRaw('1')
+                                ->from($table)
+                                ->whereColumn($table.'.employee_id', $linkTable.'.'.$employeeColumn);
+                        })
+                        ->distinct()
+                        ->pluck($centerColumn);
+                } catch (Throwable) {
+                    $this->blockAll($pending);
+
+                    return;
+                }
 
                 foreach ($found as $centerId) {
                     $id = (int) $centerId;
@@ -256,59 +269,95 @@ class CenterDeletionGuard
      */
     private function foreignKeys(): array
     {
-        if (self::$foreignKeys !== null) {
-            return self::$foreignKeys;
+        $keys = self::FOREIGN_KEYS;
+        $extras = Cache::get($this->catalogCacheKey());
+
+        if (! is_array($extras)) {
+            return $keys;
         }
 
-        try {
-            $tables = Schema::getTableListing(schemaQualified: false);
-        } catch (Throwable) {
-            self::$schemaFailed = true;
-
-            return self::$foreignKeys = [['table' => 'centers', 'column' => 'id']];
-        }
-
-        $keys = [];
-
-        foreach ($tables as $table) {
-            if (! is_string($table) || $table === '' || $table === 'centers') {
+        foreach ($extras as $extra) {
+            if (! is_array($extra) || ! isset($extra['table'], $extra['column'])) {
                 continue;
             }
 
-            try {
-                $foreignKeys = Schema::getForeignKeys($table);
-            } catch (Throwable) {
-                self::$schemaFailed = true;
+            $table = $extra['table'];
+            $column = $extra['column'];
 
-                return self::$foreignKeys = [['table' => 'centers', 'column' => 'id']];
+            if (! is_string($table) || ! is_string($column) || ! $this->isIdentifier($table) || ! $this->isIdentifier($column)) {
+                continue;
             }
 
-            foreach ($foreignKeys as $foreignKey) {
+            $keys[] = ['table' => $table, 'column' => $column];
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Schema inspection runs only when an admin actually deletes a center,
+     * and the result is reused until the newest migration changes.
+     */
+    private function rememberExtraForeignKeys(): void
+    {
+        $key = $this->catalogCacheKey();
+
+        if (Cache::has($key)) {
+            return;
+        }
+
+        try {
+            $known = [];
+
+            foreach (self::FOREIGN_KEYS as $foreignKey) {
+                $known[$foreignKey['table'].'.'.$foreignKey['column']] = true;
+            }
+
+            $extras = [];
+
+            foreach ($this->discoverForeignKeys() as $foreignKey) {
+                $identity = $foreignKey['table'].'.'.$foreignKey['column'];
+
+                if (! isset($known[$identity])) {
+                    $extras[] = $foreignKey;
+                }
+            }
+
+            Cache::put($key, $extras, now()->addHours(12));
+        } catch (Throwable) {
+            Cache::put($key, [], now()->addMinutes(10));
+        }
+    }
+
+    /**
+     * @return list<array{table: string, column: string}>
+     */
+    private function discoverForeignKeys(): array
+    {
+        $tables = Schema::getTableListing(schemaQualified: false);
+        $keys = [];
+
+        foreach ($tables as $table) {
+            if (! is_string($table) || $table === '' || $table === 'centers' || ! $this->isIdentifier($table)) {
+                continue;
+            }
+
+            foreach (Schema::getForeignKeys($table) as $foreignKey) {
                 $definition = $this->foreignKeyDefinition($foreignKey);
 
-                if ($definition === null || ($definition['foreign_table'] ?? null) !== 'centers') {
-                    if ($definition === null) {
-                        self::$schemaFailed = true;
-
-                        return self::$foreignKeys = [['table' => 'centers', 'column' => 'id']];
-                    }
-
+                if (! is_array($definition) || ($definition['foreign_table'] ?? null) !== 'centers') {
                     continue;
                 }
 
                 $columns = $definition['columns'] ?? null;
 
                 if (! is_array($columns)) {
-                    self::$schemaFailed = true;
-
-                    return self::$foreignKeys = [['table' => 'centers', 'column' => 'id']];
+                    continue;
                 }
 
                 foreach ($columns as $column) {
-                    if (! is_string($column) || $column === '') {
-                        self::$schemaFailed = true;
-
-                        return self::$foreignKeys = [['table' => 'centers', 'column' => 'id']];
+                    if (! is_string($column) || ! $this->isIdentifier($column)) {
+                        continue;
                     }
 
                     $keys[] = ['table' => $table, 'column' => $column];
@@ -316,7 +365,27 @@ class CenterDeletionGuard
             }
         }
 
-        return self::$foreignKeys = $keys;
+        return $keys;
+    }
+
+    private function catalogCacheKey(): string
+    {
+        $latest = '';
+
+        foreach (glob(database_path('migrations/*.php')) ?: [] as $file) {
+            $name = basename($file);
+
+            if ($name > $latest) {
+                $latest = $name;
+            }
+        }
+
+        return 'center-deletion-extra-fks:'.($latest !== '' ? $latest : 'none');
+    }
+
+    private function isIdentifier(string $name): bool
+    {
+        return preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) === 1;
     }
 
     /**
@@ -327,28 +396,24 @@ class CenterDeletionGuard
      */
     private function employeeHistoryCounts(int $centerId): array
     {
-        $employeeIds = DB::table('employees')->where('center_id', $centerId)->pluck('id');
-
-        if (Schema::hasTable('employee_center_assignments')) {
-            $employeeIds = $employeeIds->merge(
-                DB::table('employee_center_assignments')->where('center_id', $centerId)->pluck('employee_id'),
-            );
-        }
-
-        $employeeIds = $employeeIds->unique()->filter()->values();
-
-        if ($employeeIds->isEmpty()) {
-            return [];
-        }
-
         $counts = [];
 
         foreach (self::EMPLOYEE_HISTORY as $table => $label) {
-            if (! Schema::hasTable($table)) {
+            try {
+                $count = (int) DB::table($table)
+                    ->where(function ($query) use ($centerId): void {
+                        $query->whereIn('employee_id', function ($employees) use ($centerId): void {
+                            $employees->select('id')->from('employees')->where('center_id', $centerId);
+                        })->orWhereIn('employee_id', function ($assignments) use ($centerId): void {
+                            $assignments->select('employee_id')->from('employee_center_assignments')->where('center_id', $centerId);
+                        });
+                    })
+                    ->count();
+            } catch (Throwable) {
+                $counts[$label] = ($counts[$label] ?? 0) + 1;
+
                 continue;
             }
-
-            $count = (int) DB::table($table)->whereIn('employee_id', $employeeIds)->count();
 
             if ($count > 0) {
                 $counts[$label] = ($counts[$label] ?? 0) + $count;
