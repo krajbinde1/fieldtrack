@@ -18,7 +18,6 @@ use App\Services\CenterLoginService;
 use App\Services\OrganizationAccessService;
 use BackedEnum;
 use Filament\Actions\Action;
-use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -96,8 +95,26 @@ class CenterResource extends Resource
 
         return $user instanceof User
             && $user->isAdmin()
-            && $record instanceof Center
-            && ! app(CenterDeletionGuard::class)->isBlocked($record);
+            && $record instanceof Center;
+    }
+
+    /**
+     * @param  array<string, int>  $blockers
+     */
+    private static function notifyBlocked(array $blockers): void
+    {
+        $lines = [];
+
+        foreach ($blockers as $label => $count) {
+            $lines[] = $label.': '.$count;
+        }
+
+        Notification::make()
+            ->title(CenterDeletionGuard::BLOCKED_MESSAGE)
+            ->body(implode("\n", $lines))
+            ->danger()
+            ->persistent()
+            ->send();
     }
 
     public static function form(Schema $schema): Schema
@@ -285,17 +302,44 @@ class CenterResource extends Resource
                         return redirect()->to(CenterDashboard::getUrl());
                     }),
                 EditAction::make(),
-                DeleteAction::make()
+                Action::make('delete')
                     ->label('Delete')
                     ->icon(Heroicon::OutlinedTrash)
                     ->tableIcon(Heroicon::OutlinedTrash)
                     ->color('danger')
+                    ->visible(fn (): bool => auth()->user()?->isAdmin() === true)
+                    ->authorize(function (): bool {
+                        abort_unless(auth()->user()?->isAdmin() === true, 403);
+
+                        return true;
+                    })
+                    ->action(function (Center $record, mixed $livewire): void {
+                        abort_unless(auth()->user()?->isAdmin() === true, 403);
+
+                        $blockers = app(CenterDeletionGuard::class)->blockers($record);
+
+                        if ($blockers !== []) {
+                            static::notifyBlocked($blockers);
+
+                            return;
+                        }
+
+                        $mounted = collect($livewire->mountedActions ?? [])->last();
+                        $livewire->replaceMountedAction(
+                            'confirmCenterDeletion',
+                            is_array($mounted) ? ($mounted['arguments'] ?? []) : [],
+                            is_array($mounted) ? ($mounted['context'] ?? []) : [],
+                        );
+                    }),
+                Action::make('confirmCenterDeletion')
+                    ->label('Delete')
+                    ->icon(Heroicon::OutlinedTrash)
+                    ->color('danger')
+                    ->requiresConfirmation()
                     ->modalHeading('Delete Center')
                     ->modalDescription(fn (Center $record): string => $record->name."\n\nAre you sure you want to permanently delete this center? This action cannot be undone.")
                     ->modalSubmitActionLabel('Delete Center')
                     ->modalCancelActionLabel('Cancel')
-                    ->successNotificationTitle('Center deleted successfully.')
-                    ->failureNotificationTitle(CenterDeletionGuard::BLOCKED_MESSAGE)
                     ->visible(function (Center $record, mixed $livewire): bool {
                         if (auth()->user()?->isAdmin() !== true) {
                             return false;
@@ -306,29 +350,39 @@ class CenterResource extends Resource
                                 continue;
                             }
 
-                            if (($mountedAction['name'] ?? null) === 'delete'
+                            if (($mountedAction['name'] ?? null) === 'confirmCenterDeletion'
                                 && (string) ($mountedAction['context']['recordKey'] ?? '') === (string) $record->getKey()) {
                                 return true;
                             }
                         }
 
-                        return static::canDelete($record);
+                        return false;
                     })
                     ->authorize(function (): bool {
                         abort_unless(auth()->user()?->isAdmin() === true, 403);
 
                         return true;
                     })
-                    ->using(function (Center $record): bool {
+                    ->action(function (Center $record): void {
                         abort_unless(auth()->user()?->isAdmin() === true, 403);
 
-                        $deleted = app(CenterDeletionGuard::class)->deleteIfUnused($record);
+                        $guard = app(CenterDeletionGuard::class);
+                        $deleted = $guard->deleteIfUnused($record);
 
-                        if ($deleted && (int) session(AdminCenterContext::SESSION_KEY) === (int) $record->getKey()) {
+                        if (! $deleted) {
+                            static::notifyBlocked($guard->blockers($record->fresh() ?? $record));
+
+                            return;
+                        }
+
+                        if ((int) session(AdminCenterContext::SESSION_KEY) === (int) $record->getKey()) {
                             session()->forget(AdminCenterContext::SESSION_KEY);
                         }
 
-                        return $deleted;
+                        Notification::make()
+                            ->title('Center deleted successfully.')
+                            ->success()
+                            ->send();
                     }),
             ]);
     }

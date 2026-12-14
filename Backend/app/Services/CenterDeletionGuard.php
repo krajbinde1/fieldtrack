@@ -52,7 +52,8 @@ class CenterDeletionGuard
 
     /**
      * Foreign keys that reference centers, taken from the migrations.
-     * The centers list uses this catalog and does not inspect the database schema.
+     * Deletion checks this catalog for one center after Delete is clicked.
+     * It does not inspect the database schema.
      *
      * @var list<array{table: string, column: string}>
      */
@@ -159,8 +160,6 @@ class CenterDeletionGuard
         if (! $actor instanceof User || ! $actor->isAdmin()) {
             return false;
         }
-
-        $this->rememberExtraForeignKeys();
 
         try {
             return DB::transaction(function () use ($center): bool {

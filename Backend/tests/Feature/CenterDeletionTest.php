@@ -29,17 +29,29 @@ function spareCenter(array $org, string $name = 'Spare Center'): Center
     ]);
 }
 
-it('shows delete only to an admin and only for a center with no related records', function () {
+it('shows delete to an admin and checks relationships only after delete is clicked', function () {
     $org = seedOrg();
     $spare = spareCenter($org);
 
-    Livewire::actingAs($org['admin'])
+    $page = Livewire::actingAs($org['admin'])
         ->test(ListCenters::class)
         ->assertActionVisible(TestAction::make('openDashboard')->table($org['centerA']))
         ->assertActionVisible(TestAction::make('edit')->table($org['centerA']))
-        ->assertActionHidden(TestAction::make('delete')->table($org['centerA']))
+        ->assertActionVisible(TestAction::make('delete')->table($org['centerA']))
         ->assertActionVisible(TestAction::make('delete')->table($spare))
-        ->mountAction(TestAction::make('delete')->table($spare))
+        ->callAction(TestAction::make('delete')->table($org['centerA']));
+
+    $notice = collect(session('filament.claimed_notifications', []))
+        ->first(fn (array $notification): bool => ($notification['title'] ?? null) === CenterDeletionGuard::BLOCKED_MESSAGE);
+
+    expect($notice['body'] ?? '')->toContain('Employees: 1')
+        ->and($notice['body'])->toContain('Center Manager Assignments: 1');
+
+    $page->assertNotified(CenterDeletionGuard::BLOCKED_MESSAGE);
+
+    Livewire::actingAs($org['admin'])
+        ->test(ListCenters::class)
+        ->callAction(TestAction::make('delete')->table($spare))
         ->assertMountedActionModalSee([
             'Delete Center',
             $spare->name,
@@ -48,8 +60,8 @@ it('shows delete only to an admin and only for a center with no related records'
             'Delete Center',
         ]);
 
-    expect(CenterResource::canDelete($spare))->toBeTrue()
-        ->and(CenterResource::canDelete($org['centerA']))->toBeFalse()
+    expect(Center::query()->find($org['centerA']->id))->not->toBeNull()
+        ->and(Center::query()->find($spare->id))->not->toBeNull()
         ->and(app(CenterDeletionGuard::class)->blockers($spare))->toBe([]);
 });
 
@@ -73,6 +85,7 @@ it('permanently deletes an empty center and refreshes the dashboard count', func
         ->filterTable('scheme_id', $org['projectA']->id)
         ->set('tableRecordsPerPage', 5)
         ->callAction(TestAction::make('delete')->table($spare))
+        ->callMountedAction()
         ->assertNotified('Center deleted successfully.')
         ->assertSet('tableSearch', 'Spare')
         ->assertSet('tableFilters.scheme_id.value', $org['projectA']->id)
@@ -95,7 +108,7 @@ it('permanently deletes an empty center and refreshes the dashboard count', func
     expect((int) $after)->toBe((int) $before - 1);
 });
 
-it('hides delete for employees, managers, coordinators, and historical records', function () {
+it('blocks deletion when employees, managers, coordinators, or historical records exist', function () {
     $org = seedOrg();
     $guard = app(CenterDeletionGuard::class);
 
@@ -180,7 +193,9 @@ it('hides delete for employees, managers, coordinators, and historical records',
     $this->actingAs($org['admin']);
 
     foreach ([$org['centerA'], $inactiveCenter, $managerCenter, $coordinatorCenter, $historyCenter, $attendanceCenter] as $blocked) {
-        $list->assertActionHidden(TestAction::make('delete')->table($blocked));
+        $list->assertActionVisible(TestAction::make('delete')->table($blocked))
+            ->callAction(TestAction::make('delete')->table($blocked))
+            ->assertNotified(CenterDeletionGuard::BLOCKED_MESSAGE);
         expect($guard->deleteIfUnused($blocked->fresh()))->toBeFalse()
             ->and(Center::query()->find($blocked->id))->not->toBeNull();
     }
@@ -219,7 +234,7 @@ it('refuses a delete that becomes blocked after the list was loaded', function (
     $page = Livewire::actingAs($org['admin'])
         ->test(ListCenters::class)
         ->assertActionVisible(TestAction::make('delete')->table($spare))
-        ->mountAction(TestAction::make('delete')->table($spare));
+        ->callAction(TestAction::make('delete')->table($spare));
 
     $coordinator->coordinatedCenters()->attach($spare->id);
 
@@ -266,7 +281,7 @@ it('does not let a director, coordinator, or center manager delete a center', fu
         ->and($org['centerA']->fresh()->centerManagers()->count())->toBeGreaterThan(0);
 });
 
-it('checks center deletion blockers once for the page instead of once per center', function () {
+it('does not run center deletion checks while loading the centers list', function () {
     $org = seedOrg();
 
     foreach (range(1, 8) as $index) {
@@ -280,15 +295,45 @@ it('checks center deletion blockers once for the page instead of once per center
         ->test(ListCenters::class)
         ->assertOk()
         ->assertActionVisible(TestAction::make('openDashboard')->table($org['centerA']))
-        ->assertActionHidden(TestAction::make('delete')->table($org['centerA']));
+        ->assertActionVisible(TestAction::make('delete')->table($org['centerA']))
+        ->assertActionHidden(TestAction::make('confirmCenterDeletion')->table($org['centerA']));
 
     $queries = collect(DB::getQueryLog())->pluck('query');
-    $perCenter = $queries->filter(fn (string $sql): bool => str_contains($sql, '"center_id" = ?'))->count();
-    $pageChecks = $queries->filter(fn (string $sql): bool => str_contains($sql, '"center_id" in ('))->count();
-    $schemaScans = $queries->filter(fn (string $sql): bool => str_contains($sql, 'sqlite_master') || str_contains($sql, 'information_schema'))->count();
+    $guardQueries = $queries->filter(function (string $sql): bool {
+        if (str_contains($sql, 'sqlite_master') || str_contains($sql, 'information_schema')) {
+            return true;
+        }
 
-    expect($perCenter)->toBe(0)
-        ->and($schemaScans)->toBe(0)
-        ->and($pageChecks)->toBeGreaterThan(0)
-        ->and($pageChecks)->toBeLessThan(40);
+        foreach ([
+            'attendances',
+            'employee_route_points',
+            'attendance_presence',
+            'employee_presence_events',
+            'admissions',
+            'expense_claims',
+            'admission_targets',
+            'leave_requests',
+            'field_activities',
+            'center_director_assignments',
+            'project_head_center_assignments',
+            'employee_center_assignments',
+        ] as $table) {
+            if (str_contains($sql, 'from "'.$table.'"')) {
+                return true;
+            }
+        }
+
+        foreach (['center_coordinator_assignments', 'center_manager_assignments'] as $table) {
+            if (str_contains($sql, 'from "'.$table.'"') && ! str_contains($sql, 'from "users"')) {
+                return true;
+            }
+        }
+
+        return str_contains($sql, 'from "employees"')
+            && ! str_contains($sql, 'employees_count')
+            && ! str_contains($sql, 'deleted_at');
+    });
+
+    expect($guardQueries->all())->toBe([])
+        ->and($queries->count())->toBeLessThan(20);
 });
