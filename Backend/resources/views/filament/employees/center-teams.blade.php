@@ -45,6 +45,16 @@
         </div>
     </div>
 
+    @if ($this->blockedDeleteNotice !== '')
+        <div class="ft-centers-blocked" role="alert">
+            <p>{{ $this->blockedDeleteNotice }}</p>
+            <div class="ft-centers-blocked-actions">
+                <button type="button" wire:click="deactivateBlockedMember">Deactivate instead</button>
+                <button type="button" wire:click="dismissBlockedDeletion">Dismiss</button>
+            </div>
+        </div>
+    @endif
+
     @forelse ($directory['centers'] as $center)
         <section class="ft-centers-card" wire:key="center-team-{{ $center['id'] }}">
             <button
@@ -161,13 +171,19 @@
     .ft-centers-badge.is-active { background: #dcfce7; color: #166534; }
     .ft-centers-badge.is-inactive { background: #e2e8f0; color: #475569; }
     .ft-centers-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+    .ft-centers-blocked { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; padding: 0.8rem 0.9rem; border: 1px solid rgba(220, 38, 38, 0.28); border-radius: 12px; background: #fef2f2; }
+    .ft-centers-blocked p { margin: 0; white-space: pre-line; color: #7f1d1d; font-size: 0.84rem; font-weight: 700; }
+    .ft-centers-blocked-actions { display: flex; gap: 0.4rem; }
+    .ft-centers-blocked-actions button { border: 0; border-radius: 999px; background: #fff; color: #7f1d1d; font-size: 0.75rem; font-weight: 800; padding: 0.4rem 0.7rem; cursor: pointer; }
     .ft-centers-actions a, .ft-centers-actions button {
-        border: 0; border-radius: 8px; background: #fff; color: #4f46e5; font-size: 0.75rem; font-weight: 800;
+        border: 0; border-radius: 8px; background: #fff; font-size: 0.75rem; font-weight: 800;
         padding: 0.28rem 0.45rem; cursor: pointer; text-decoration: none;
     }
+    .ft-centers-actions a, .ft-centers-actions .is-edit { color: #5b21b6; }
+    .ft-centers-actions .is-reset { color: #b45309; }
     .ft-centers-manager-panel .ft-centers-actions a, .ft-centers-manager-panel .ft-centers-actions button { background: rgba(255, 255, 255, 0.8); }
     .ft-centers-actions a:hover, .ft-centers-actions button:hover { background: #eef2ff; }
-    .ft-centers-actions .is-danger { color: #b91c1c; }
+    .ft-centers-actions .is-danger { color: #dc2626; }
     .ft-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
     @media (max-width: 900px) {
         .ft-centers-head { grid-template-columns: auto 1fr; }

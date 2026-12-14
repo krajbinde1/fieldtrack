@@ -37,12 +37,7 @@ function createManagerCoordinator(string $name, string $loginId): User
 
 function coordinatorLoginRoleOptions(): array
 {
-    return [
-        UserRole::CenterManager->value => 'Center Manager',
-        CenterStaffRole::Trainer->value => 'Trainer',
-        CenterStaffRole::Mobilizer->value => 'Mobilizer',
-        CenterStaffRole::FoodHostelSupervisor->value => 'Food & Hostel Supervisor',
-    ];
+    return [UserRole::CenterManager->value => 'Center Manager'] + CenterStaffRole::options();
 }
 
 it('lists center manager on the coordinator new user form and hides the separate button', function () {

@@ -35,6 +35,12 @@ class ListOrgUsers extends ListRecords
     #[Url]
     public int $center = 0;
 
+    public function mount(): void
+    {
+        parent::mount();
+        $this->restoreTeamDirectoryState();
+    }
+
     public function getSubheading(): string|Htmlable|null
     {
         if ($this->centerEmployeeQuery() !== null) {

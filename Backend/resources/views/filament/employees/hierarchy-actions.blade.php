@@ -11,7 +11,11 @@
     </button>
 @endif
 @if ($person['canDelete'])
-    <button type="button" class="is-danger" title="Delete" wire:click="deleteHierarchyUser('{{ $person['kind'] }}', {{ $person['id'] }})" wire:confirm="Permanently delete this user? This cannot be undone. Users with related records cannot be deleted.">
+    @if (($person['deleteMode'] ?? 'standard') === 'admin')
+        <button type="button" class="is-danger" title="Delete" wire:click="reviewTeamDeletion('{{ $person['kind'] }}', {{ $person['id'] }})">
+    @else
+        <button type="button" class="is-danger" title="Delete" wire:click="deleteHierarchyUser('{{ $person['kind'] }}', {{ $person['id'] }})" wire:confirm="Permanently delete this user? This cannot be undone. Users with related records cannot be deleted.">
+    @endif
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 7.5h12M9.75 7.5V5.25h4.5V7.5M8.25 7.5l.75 12h6l.75-12"/></svg>
         @if ($menu) <span>Delete</span> @endif
     </button>

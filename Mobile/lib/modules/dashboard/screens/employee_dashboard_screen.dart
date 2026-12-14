@@ -15,6 +15,22 @@ import '../../attendance/models/attendance_format.dart';
 import '../../attendance/providers/attendance_provider.dart';
 import '../../auth/providers/auth_controller.dart';
 
+/// Trainer, Mobilizer, Housekeeper, and MIS keep the admission tools they already had.
+/// Food & Hostel Supervisor and the newer field roles do not.
+bool employeeStaffRoleShowsAdmissions(String? staffRole) {
+  const hidden = {
+    'food_hostel_supervisor',
+    'q_team',
+    'counsellor',
+    'receptionist',
+    'placement_officer',
+    'warden',
+    'watchman',
+  };
+
+  return !hidden.contains(staffRole);
+}
+
 class EmployeeDashboardScreen extends ConsumerStatefulWidget {
   const EmployeeDashboardScreen({super.key, required this.auth});
 
@@ -94,8 +110,9 @@ class _EmployeeDashboardScreenState
           summary: _summary,
           loading: _loading,
           error: _error,
-          showAdmissions:
-              widget.auth.session?.employee.staffRole != 'food_hostel_supervisor',
+          showAdmissions: employeeStaffRoleShowsAdmissions(
+            widget.auth.session?.employee.staffRole,
+          ),
           onPreset: (value) {
             setState(() => _preset = value);
             _load();

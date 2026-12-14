@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\AdmissionDocumentType;
 use App\Enums\AdmissionStatus;
+use App\Enums\CenterStaffRole;
 use App\Models\Admission;
 use App\Models\AdmissionDocument;
 use App\Models\Employee;
@@ -92,9 +93,12 @@ final class AdmissionService
             }
 
             $locked->loadMissing('employee');
-            if ($locked->employee?->staffRoleEnum()->canSubmitAdmissions() === false) {
+            $staffRole = $locked->employee?->staffRoleEnum();
+            if ($staffRole?->canSubmitAdmissions() === false) {
                 throw ValidationException::withMessages([
-                    'admission' => 'Food & Hostel Supervisors cannot submit admissions.',
+                    'admission' => $staffRole === CenterStaffRole::FoodHostelSupervisor
+                        ? 'Food & Hostel Supervisors cannot submit admissions.'
+                        : $staffRole->label().' cannot submit admissions.',
                 ]);
             }
 

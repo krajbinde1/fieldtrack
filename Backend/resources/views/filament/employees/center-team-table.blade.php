@@ -28,13 +28,17 @@
                         @if ($person['editUrl'] || $person['canReset'] || $person['canDelete'])
                             <div class="ft-centers-actions">
                                 @if ($person['editUrl'])
-                                    <a href="{{ $person['editUrl'] }}">Edit</a>
+                                    <a class="is-edit" href="{{ $person['editUrl'] }}">Edit</a>
                                 @endif
                                 @if ($person['canReset'])
-                                    <button type="button" wire:click="resetHierarchyPassword('{{ $person['kind'] }}', {{ $person['id'] }})" wire:confirm="This sets the password to the last 4 digits of the current mobile number. The Login ID is not changed.">Reset Password</button>
+                                    <button type="button" class="is-reset" wire:click="resetHierarchyPassword('{{ $person['kind'] }}', {{ $person['id'] }})" wire:confirm="This sets the password to the last 4 digits of the current mobile number. The Login ID is not changed.">Reset Password</button>
                                 @endif
                                 @if ($person['canDelete'])
-                                    <button type="button" class="is-danger" wire:click="deleteHierarchyUser('{{ $person['kind'] }}', {{ $person['id'] }})" wire:confirm="Permanently delete this user? This cannot be undone. Users with related records cannot be deleted.">Delete</button>
+                                    @if (($person['deleteMode'] ?? 'standard') === 'admin')
+                                        <button type="button" class="is-danger" wire:click="reviewTeamDeletion('{{ $person['kind'] }}', {{ $person['id'] }})">Delete</button>
+                                    @else
+                                        <button type="button" class="is-danger" wire:click="deleteHierarchyUser('{{ $person['kind'] }}', {{ $person['id'] }})" wire:confirm="Permanently delete this user? This cannot be undone. Users with related records cannot be deleted.">Delete</button>
+                                    @endif
                                 @endif
                             </div>
                         @else

@@ -19,6 +19,12 @@ class CreateEmployee extends CreateRecord
 {
     protected static string $resource = EmployeeResource::class;
 
+    public static function authorizeResourceAccess(): void
+    {
+        abort_if(auth()->user()?->isAdmin() === true, 403);
+        abort_unless(static::getResource()::canAccess(), 403);
+    }
+
     protected bool $reusedExisting = false;
 
     protected ?string $managerNotice = null;

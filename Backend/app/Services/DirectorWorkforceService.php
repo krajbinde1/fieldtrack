@@ -24,6 +24,14 @@ final class DirectorWorkforceService
         CenterStaffRole::Mis->value,
         CenterStaffRole::Trainer->value,
         CenterStaffRole::Mobilizer->value,
+        CenterStaffRole::FoodHostelSupervisor->value,
+        CenterStaffRole::Housekeeper->value,
+        CenterStaffRole::QTeam->value,
+        CenterStaffRole::Counsellor->value,
+        CenterStaffRole::Receptionist->value,
+        CenterStaffRole::PlacementOfficer->value,
+        CenterStaffRole::Warden->value,
+        CenterStaffRole::Watchman->value,
     ];
 
     public function __construct(private readonly OrganizationAccessService $access) {}
@@ -398,6 +406,13 @@ final class DirectorWorkforceService
             ['value' => CenterStaffRole::Trainer->value, 'label' => CenterStaffRole::Trainer->label()],
             ['value' => CenterStaffRole::Mobilizer->value, 'label' => CenterStaffRole::Mobilizer->label()],
             ['value' => CenterStaffRole::FoodHostelSupervisor->value, 'label' => CenterStaffRole::FoodHostelSupervisor->label()],
+            ['value' => CenterStaffRole::Housekeeper->value, 'label' => CenterStaffRole::Housekeeper->label()],
+            ['value' => CenterStaffRole::QTeam->value, 'label' => CenterStaffRole::QTeam->label()],
+            ['value' => CenterStaffRole::Counsellor->value, 'label' => CenterStaffRole::Counsellor->label()],
+            ['value' => CenterStaffRole::Receptionist->value, 'label' => CenterStaffRole::Receptionist->label()],
+            ['value' => CenterStaffRole::PlacementOfficer->value, 'label' => CenterStaffRole::PlacementOfficer->label()],
+            ['value' => CenterStaffRole::Warden->value, 'label' => CenterStaffRole::Warden->label()],
+            ['value' => CenterStaffRole::Watchman->value, 'label' => CenterStaffRole::Watchman->label()],
             ['value' => 'other', 'label' => 'Other'],
         ];
     }

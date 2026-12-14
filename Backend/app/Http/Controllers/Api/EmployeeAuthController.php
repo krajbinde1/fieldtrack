@@ -198,7 +198,15 @@ class EmployeeAuthController extends Controller
         $user->loadMissing('employee');
 
         if ($user->isEmployeeUser() && $user->employee !== null) {
-            $permissions = array_merge($permissions, $user->employee->staffRoleEnum()->reservedPermissions());
+            $staffRole = $user->employee->staffRoleEnum();
+            $permissions = array_merge($permissions, $staffRole->reservedPermissions());
+
+            if (! $staffRole->canSubmitAdmissions()) {
+                $permissions = array_values(array_filter(
+                    $permissions,
+                    static fn (string $permission): bool => ! in_array($permission, ['admissions', 'admission_targets'], true),
+                ));
+            }
         }
 
         return array_values(array_unique($permissions));

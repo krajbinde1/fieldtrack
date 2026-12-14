@@ -13,6 +13,23 @@ class EditOrgUser extends EditRecord
 {
     protected static string $resource = OrgUserResource::class;
 
+    /** @var array<string, int|string> */
+    public array $teamReturn = [];
+
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        foreach (['open_center', 'teamSearch', 'teamCenterId', 'teamRole', 'teamStatus'] as $key) {
+            $value = request()->query($key);
+            if (! is_string($value) || $value === '') {
+                continue;
+            }
+
+            $this->teamReturn[$key] = $key === 'open_center' ? (int) $value : $value;
+        }
+    }
+
     protected function mutateFormDataBeforeSave(array $data): array
     {
         unset($data['is_center_login']);
@@ -43,5 +60,25 @@ class EditOrgUser extends EditRecord
         );
 
         return $data;
+    }
+
+    protected function getRedirectUrl(): ?string
+    {
+        $params = [];
+
+        foreach (['open_center', 'teamSearch', 'teamCenterId', 'teamRole', 'teamStatus'] as $key) {
+            $value = $this->teamReturn[$key] ?? null;
+            if ($value === null || $value === '') {
+                continue;
+            }
+
+            $params[$key] = $key === 'open_center' ? (int) $value : (string) $value;
+        }
+
+        if ($params === []) {
+            return parent::getRedirectUrl();
+        }
+
+        return OrgUserResource::getUrl('index').'?'.http_build_query($params);
     }
 }

@@ -153,7 +153,8 @@ it('keeps admin and center manager people menus unchanged', function () {
     expect(coordinatorPeopleLabels())->toBe(['Team Management'])
         ->and(OrgUserResource::getNavigationLabel())->toBe('Team Management')
         ->and(OrgUserResource::shouldRegisterNavigation())->toBeTrue()
-        ->and(EmployeeResource::canAccess())->toBeFalse()
+        ->and(EmployeeResource::canAccess())->toBeTrue()
+        ->and(EmployeeResource::shouldRegisterNavigation())->toBeFalse()
         ->and(EmployeeResource::getNavigationLabel())->toBe('Users');
 
     $this->flushSession();

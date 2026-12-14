@@ -41,6 +41,14 @@ class _ManagerCreateEmployeeScreenState
     'trainer': 'Trainer',
     'mobilizer': 'Mobilizer',
     'food_hostel_supervisor': 'Food & Hostel Supervisor',
+    'housekeeper': 'Housekeeper',
+    'q_team': 'Q Team',
+    'counsellor': 'Counsellor',
+    'receptionist': 'Receptionist',
+    'mis': 'MIS',
+    'placement_officer': 'Placement Officer',
+    'warden': 'Warden',
+    'watchman': 'Watchman',
   };
 
   @override

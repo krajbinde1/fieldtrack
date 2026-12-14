@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\CenterStaffCredentialService;
 use App\Services\OrganizationAccessService;
 use App\Services\TeamCenterDirectory;
+use App\Services\TeamMemberDeletionGuard;
 use App\Support\LoginId;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Hash;
@@ -35,6 +36,18 @@ trait InteractsWithCenterTeamDirectory
     public array $closedCenterIds = [];
 
     public bool $teamsExpanded = false;
+
+    public string $blockedDeleteNotice = '';
+
+    public string $blockedDeleteKind = '';
+
+    public int $blockedDeleteId = 0;
+
+    public string $pendingDeleteKind = '';
+
+    public int $pendingDeleteId = 0;
+
+    public string $pendingDeleteToken = '';
 
     public function updatedTeamSearch(): void
     {
@@ -132,10 +145,10 @@ trait InteractsWithCenterTeamDirectory
             }
 
             $manager = $group['manager'] instanceof User
-                ? $this->managerCard($actor, $access, $group['manager'])
+                ? $this->managerCard($actor, $access, $group['manager'], $centerId)
                 : null;
             $employees = $group['employees']
-                ->map(fn (Employee $employee): array => $this->employeeCard($actor, $access, $employee))
+                ->map(fn (Employee $employee): array => $this->employeeCard($actor, $access, $employee, $centerId))
                 ->values()
                 ->all();
             $people = array_values(array_filter([$manager, ...$employees]));
@@ -233,6 +246,12 @@ trait InteractsWithCenterTeamDirectory
 
     public function deleteHierarchyUser(string $kind, int $id): void
     {
+        if (auth()->user()?->isAdmin() === true) {
+            $this->reviewTeamDeletion($kind, $id);
+
+            return;
+        }
+
         if ($kind !== 'employee') {
             abort(403);
         }
@@ -249,19 +268,151 @@ trait InteractsWithCenterTeamDirectory
         Notification::make()->title('User deleted.')->success()->send();
     }
 
+    public function reviewTeamDeletion(string $kind, int $id): void
+    {
+        $this->abortUnlessAdmin();
+        $this->clearPendingDeletion();
+
+        $guard = app(TeamMemberDeletionGuard::class);
+        if ($kind === 'employee') {
+            $employee = $this->adminEmployee($id);
+            $blockers = $employee->deletionBlockers();
+            $intro = TeamMemberDeletionGuard::EMPLOYEE_BLOCKED_MESSAGE;
+        } elseif ($kind === 'manager') {
+            $manager = $this->adminManager($id);
+            $blockers = $guard->blockersForUser($manager);
+            $intro = TeamMemberDeletionGuard::MANAGER_BLOCKED_MESSAGE;
+        } else {
+            abort(403);
+        }
+
+        if ($blockers !== []) {
+            $this->showBlockedDeletion($kind, $id, $guard->blockedMessage($intro, $blockers));
+
+            return;
+        }
+
+        $this->pendingDeleteKind = $kind;
+        $this->pendingDeleteId = $id;
+        $this->pendingDeleteToken = (string) Str::uuid();
+        $token = $this->pendingDeleteToken;
+        $message = $kind === 'manager'
+            ? 'Permanently delete this center manager and their login account? This cannot be undone.'
+            : 'Permanently delete this employee and their login account? This cannot be undone.';
+
+        $this->js(<<<JS
+            if (window.confirm('{$message}')) {
+                \$wire.confirmTeamDeletion('{$token}')
+            } else {
+                \$wire.cancelTeamDeletion()
+            }
+        JS);
+    }
+
+    public function confirmTeamDeletion(string $token): void
+    {
+        $this->abortUnlessAdmin();
+        abort_unless($token !== '' && hash_equals($this->pendingDeleteToken, $token), 403);
+
+        $kind = $this->pendingDeleteKind;
+        $id = $this->pendingDeleteId;
+        $this->clearPendingDeletion();
+
+        $guard = app(TeamMemberDeletionGuard::class);
+
+        if ($kind === 'employee') {
+            $employee = $this->adminEmployee($id);
+            if (! $employee->deleteIfUnused()) {
+                $fresh = $employee->fresh();
+                $blockers = $fresh instanceof Employee ? $fresh->deletionBlockers() : ['Related Records' => 1];
+                if ($blockers === []) {
+                    $blockers = ['Related Records' => 1];
+                }
+                $this->showBlockedDeletion($kind, $id, $guard->blockedMessage(TeamMemberDeletionGuard::EMPLOYEE_BLOCKED_MESSAGE, $blockers));
+
+                return;
+            }
+
+            Notification::make()->title('Employee deleted.')->success()->send();
+
+            return;
+        }
+
+        if ($kind !== 'manager') {
+            abort(403);
+        }
+
+        $manager = $this->adminManager($id);
+        if (! $guard->deleteUserIfUnused($manager)) {
+            $fresh = $manager->fresh();
+            $blockers = $fresh instanceof User ? $guard->blockersForUser($fresh) : ['Related Records' => 1];
+            if ($blockers === []) {
+                $blockers = ['Related Records' => 1];
+            }
+            $this->showBlockedDeletion($kind, $id, $guard->blockedMessage(TeamMemberDeletionGuard::MANAGER_BLOCKED_MESSAGE, $blockers));
+
+            return;
+        }
+
+        Notification::make()->title('Center manager deleted.')->success()->send();
+    }
+
+    public function cancelTeamDeletion(): void
+    {
+        $this->abortUnlessAdmin();
+        $this->clearPendingDeletion();
+    }
+
+    public function deactivateBlockedMember(): void
+    {
+        $this->abortUnlessAdmin();
+        $kind = $this->blockedDeleteKind;
+        $id = $this->blockedDeleteId;
+        abort_unless($id > 0 && in_array($kind, ['employee', 'manager'], true), 403);
+
+        $guard = app(TeamMemberDeletionGuard::class);
+
+        if ($kind === 'employee') {
+            $guard->deactivateEmployee($this->adminEmployee($id));
+            Notification::make()->title('Employee deactivated.')->success()->send();
+        } else {
+            $guard->deactivateUser($this->adminManager($id));
+            Notification::make()->title('Center manager deactivated.')->success()->send();
+        }
+
+        $this->dismissBlockedDeletion();
+    }
+
+    public function dismissBlockedDeletion(): void
+    {
+        $this->abortUnlessAdmin();
+        $this->blockedDeleteNotice = '';
+        $this->blockedDeleteKind = '';
+        $this->blockedDeleteId = 0;
+    }
+
     public function toggleHierarchyActive(string $kind, int $id): void
     {
+        $guard = app(TeamMemberDeletionGuard::class);
+
         if ($kind === 'employee') {
             $employee = $this->authorizedEmployee($id);
             $active = ! (bool) $employee->status;
             $employee->update(['status' => $active]);
             $employee->user?->update(['is_active' => $active]);
+            if (! $active && $employee->user instanceof User) {
+                $guard->revokeAccess($employee->user);
+            }
 
             return;
         }
 
         $manager = $this->authorizedManager($id);
-        $manager->update(['is_active' => ! (bool) $manager->is_active]);
+        $active = ! (bool) $manager->is_active;
+        $manager->update(['is_active' => $active]);
+        if (! $active) {
+            $guard->revokeAccess($manager);
+        }
     }
 
     /**
@@ -281,10 +432,14 @@ trait InteractsWithCenterTeamDirectory
     /**
      * @return array<string, mixed>
      */
-    private function managerCard(User $actor, OrganizationAccessService $access, User $manager): array
+    private function managerCard(User $actor, OrganizationAccessService $access, User $manager, int $centerId): array
     {
         $canManage = $access->canManageOrgUser($actor, $manager);
         $mobile = $this->managerMobile($manager);
+        $adminDelete = $actor->isAdmin()
+            && ! $manager->is($actor)
+            && ! $manager->isAdmin()
+            && ! $manager->isCenterLogin();
 
         return [
             'kind' => 'manager',
@@ -297,9 +452,10 @@ trait InteractsWithCenterTeamDirectory
             'role_key' => UserRole::CenterManager->value,
             'meta' => 'Center Manager',
             'active' => (bool) $manager->is_active,
-            'editUrl' => $canManage ? OrgUserResource::getUrl('edit', ['record' => $manager]) : null,
+            'editUrl' => $canManage ? $this->scopedEditUrl(OrgUserResource::getUrl('edit', ['record' => $manager]), $centerId) : null,
             'canReset' => $canManage && $mobile !== null,
-            'canDelete' => false,
+            'canDelete' => $adminDelete,
+            'deleteMode' => $actor->isAdmin() ? 'admin' : 'standard',
             'canToggle' => $canManage,
         ];
     }
@@ -307,10 +463,12 @@ trait InteractsWithCenterTeamDirectory
     /**
      * @return array<string, mixed>
      */
-    private function employeeCard(User $actor, OrganizationAccessService $access, Employee $employee): array
+    private function employeeCard(User $actor, OrganizationAccessService $access, Employee $employee, int $centerId): array
     {
-        $canManage = $access->canManageCenterUsers($actor, $employee->center)
-            && ! $this->employeeAccountIsProtected($employee);
+        $protected = $this->employeeAccountIsProtected($employee);
+        $canManage = ($actor->isAdmin() && ! $protected)
+            || ($access->canManageCenterUsers($actor, $employee->center) && ! $protected);
+        $self = $employee->user?->is($actor) ?? false;
         $role = $this->employeeRole($employee);
 
         return [
@@ -326,10 +484,11 @@ trait InteractsWithCenterTeamDirectory
             'role_key' => $role['key'],
             'meta' => $employee->designation ?: 'Employee',
             'active' => (bool) $employee->status,
-            'editUrl' => $canManage ? EmployeeResource::getUrl('edit', ['record' => $employee]) : null,
+            'editUrl' => $canManage ? $this->scopedEditUrl(EmployeeResource::getUrl('edit', ['record' => $employee]), $centerId) : null,
             'canReset' => $canManage && $employee->user !== null && filled($employee->mobile),
-            'canDelete' => $canManage && EmployeeResource::canDelete($employee),
-            'canToggle' => $canManage && ! ($employee->user?->is($actor) ?? false),
+            'canDelete' => $canManage && ! $self && ($actor->isAdmin() || EmployeeResource::canDelete($employee)),
+            'deleteMode' => $actor->isAdmin() ? 'admin' : 'standard',
+            'canToggle' => $canManage && ! $self,
         ];
     }
 
@@ -426,6 +585,14 @@ trait InteractsWithCenterTeamDirectory
 
         $employee = EmployeeResource::getEloquentQuery()->with(['user', 'center'])->find($id);
         abort_unless($employee instanceof Employee, 404);
+
+        if ($actor->isAdmin()) {
+            abort_unless(! $this->employeeAccountIsProtected($employee), 403);
+            abort_if($employee->user?->is($actor) === true, 403);
+
+            return $employee;
+        }
+
         abort_unless(
             app(OrganizationAccessService::class)->canManageCenterUsers($actor, $employee->center)
             && ! $this->employeeAccountIsProtected($employee),
@@ -433,6 +600,105 @@ trait InteractsWithCenterTeamDirectory
         );
 
         return $employee;
+    }
+
+    private function adminEmployee(int $id): Employee
+    {
+        $this->abortUnlessAdmin();
+        $employee = Employee::query()->with(['user', 'center'])->find($id);
+        abort_unless($employee instanceof Employee, 404);
+        abort_unless(! $this->employeeAccountIsProtected($employee), 403);
+        abort_if($employee->user?->is(auth()->user()) === true, 403);
+
+        return $employee;
+    }
+
+    private function adminManager(int $id): User
+    {
+        $actor = auth()->user();
+        $this->abortUnlessAdmin();
+        $manager = User::query()->find($id);
+        abort_unless(
+            $actor instanceof User
+            && $manager instanceof User
+            && $manager->isCenterManager()
+            && ! $manager->isCenterLogin()
+            && ! $manager->is($actor)
+            && ! $manager->isAdmin()
+            && app(OrganizationAccessService::class)->canManageOrgUser($actor, $manager),
+            403,
+        );
+
+        return $manager;
+    }
+
+    private function abortUnlessAdmin(): void
+    {
+        abort_unless(auth()->user()?->isAdmin() === true, 403);
+    }
+
+    private function showBlockedDeletion(string $kind, int $id, string $message): void
+    {
+        $this->blockedDeleteKind = $kind;
+        $this->blockedDeleteId = $id;
+        $this->blockedDeleteNotice = $message;
+        $lines = explode("\n", $message);
+
+        Notification::make()
+            ->title($lines[0])
+            ->body(implode("\n", array_slice($lines, 1)))
+            ->danger()
+            ->persistent()
+            ->send();
+    }
+
+    private function clearPendingDeletion(): void
+    {
+        $this->pendingDeleteKind = '';
+        $this->pendingDeleteId = 0;
+        $this->pendingDeleteToken = '';
+    }
+
+    private function scopedEditUrl(string $url, int $centerId): string
+    {
+        if (auth()->user()?->isAdmin() !== true || $centerId < 1) {
+            return $url;
+        }
+
+        return $url.'?'.$this->teamReturnQuery($centerId);
+    }
+
+    private function teamReturnQuery(int $centerId): string
+    {
+        $params = ['open_center' => $centerId];
+
+        foreach ([
+            'teamSearch' => $this->teamSearch,
+            'teamCenterId' => $this->teamCenterId,
+            'teamRole' => $this->teamRole,
+            'teamStatus' => $this->teamStatus,
+        ] as $key => $value) {
+            if ($value !== '') {
+                $params[$key] = $value;
+            }
+        }
+
+        return http_build_query($params);
+    }
+
+    private function restoreTeamDirectoryState(): void
+    {
+        $open = (int) request()->query('open_center', 0);
+        if ($open > 0) {
+            $this->openCenterIds = [$open];
+        }
+
+        foreach (['teamSearch', 'teamCenterId', 'teamRole', 'teamStatus'] as $field) {
+            $value = request()->query($field);
+            if (is_string($value)) {
+                $this->{$field} = $value;
+            }
+        }
     }
 
     private function authorizedManager(int $id): User

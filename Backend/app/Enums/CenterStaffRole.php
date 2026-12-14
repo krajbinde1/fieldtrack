@@ -4,26 +4,41 @@ namespace App\Enums;
 
 enum CenterStaffRole: string
 {
-    case Mis = 'mis';
-    case Mobilizer = 'mobilizer';
-    case Housekeeper = 'housekeeper';
     case Trainer = 'trainer';
+    case Mobilizer = 'mobilizer';
     case FoodHostelSupervisor = 'food_hostel_supervisor';
+    case Housekeeper = 'housekeeper';
+    case QTeam = 'q_team';
+    case Counsellor = 'counsellor';
+    case Receptionist = 'receptionist';
+    case Mis = 'mis';
+    case PlacementOfficer = 'placement_officer';
+    case Warden = 'warden';
+    case Watchman = 'watchman';
 
     public function label(): string
     {
         return match ($this) {
-            self::Mis => 'MIS',
-            self::Mobilizer => 'Mobilizer',
-            self::Housekeeper => 'Housekeeper',
             self::Trainer => 'Trainer',
+            self::Mobilizer => 'Mobilizer',
             self::FoodHostelSupervisor => 'Food & Hostel Supervisor',
+            self::Housekeeper => 'Housekeeper',
+            self::QTeam => 'Q Team',
+            self::Counsellor => 'Counsellor',
+            self::Receptionist => 'Receptionist',
+            self::Mis => 'MIS',
+            self::PlacementOfficer => 'Placement Officer',
+            self::Warden => 'Warden',
+            self::Watchman => 'Watchman',
         };
     }
 
     public function canSubmitAdmissions(): bool
     {
-        return $this !== self::FoodHostelSupervisor;
+        return match ($this) {
+            self::Trainer, self::Mobilizer, self::Housekeeper, self::Mis => true,
+            default => false,
+        };
     }
 
     /**
@@ -46,17 +61,19 @@ enum CenterStaffRole: string
     }
 
     /**
-     * Roles that can be assigned to new staff. Existing MIS and Housekeeper values still resolve.
+     * Login roles a coordinator or center manager can assign. Center Manager is added by the create form.
      *
      * @return array<string, string>
      */
     public static function assignableOptions(): array
     {
-        return [
-            self::Trainer->value => self::Trainer->label(),
-            self::Mobilizer->value => self::Mobilizer->label(),
-            self::FoodHostelSupervisor->value => self::FoodHostelSupervisor->label(),
-        ];
+        $options = [];
+
+        foreach (self::cases() as $role) {
+            $options[$role->value] = $role->label();
+        }
+
+        return $options;
     }
 
     /**

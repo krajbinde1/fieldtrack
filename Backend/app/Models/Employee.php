@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\CenterStaffRole;
+use App\Services\TeamMemberDeletionGuard;
 use App\Support\EmployeeCodeGenerator;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -13,17 +14,17 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Unique;
 use Laravel\Sanctum\HasApiTokens;
-use Throwable;
 
 class Employee extends Authenticatable
 {
     use HasApiTokens, SoftDeletes;
 
     public const DELETE_BLOCKED_MESSAGE = 'Cannot delete this user because related records exist.';
+
+    public const ADMIN_DELETE_BLOCKED_MESSAGE = TeamMemberDeletionGuard::EMPLOYEE_BLOCKED_MESSAGE;
 
     protected static function booted(): void
     {
@@ -217,27 +218,38 @@ class Employee extends Authenticatable
     }
 
     /**
-     * True when any other row references this employee or their login.
-     * The login row itself is the account being removed, not a dependency.
+     * Labels and counts of rows that block permanent deletion.
      * Attendance includes soft-deleted rows so a database cascade cannot remove them.
+     * Sessions, tokens, and this employee's own center membership are not included.
+     *
+     * @return array<string, int>
      */
-    public function hasRelatedRecords(): bool
+    public function deletionBlockers(): array
     {
         if ($this->getKey() === null) {
-            return true;
+            return ['Related Records' => 1];
         }
 
         $accountId = $this->user()->value('id');
 
-        return $this->hasBlockingReferences(
+        return app(TeamMemberDeletionGuard::class)->blockersForEmployee(
             (int) $this->getKey(),
             $accountId !== null ? (int) $accountId : null,
         );
     }
 
     /**
+     * True when any operational row references this employee or their login.
+     * The login row itself is the account being removed, not a dependency.
+     */
+    public function hasRelatedRecords(): bool
+    {
+        return $this->deletionBlockers() !== [];
+    }
+
+    /**
      * Permanently removes this employee and their login only when nothing references them.
-     * Related rows are never deleted. A database error is treated as a blocked delete.
+     * Operational rows are never deleted. A database error is treated as a blocked delete.
      */
     public function deleteIfUnused(): bool
     {
@@ -253,23 +265,47 @@ class Employee extends Authenticatable
                     return true;
                 }
 
-                if ($employee->hasRelatedRecords()) {
+                $guard = app(TeamMemberDeletionGuard::class);
+                $account = $employee->user()->lockForUpdate()->first();
+
+                if ($account instanceof User && $guard->accountIsProtected($account)) {
                     return false;
                 }
 
-                $account = $employee->user()->first();
+                if ($employee->deletionBlockers() !== []) {
+                    return false;
+                }
+
+                if ($account instanceof User) {
+                    $guard->revokeAccess($account);
+                }
+
+                if (DB::getSchemaBuilder()->hasTable('employee_center_assignments')) {
+                    DB::table('employee_center_assignments')->where('employee_id', $employee->getKey())->delete();
+                }
 
                 if ($employee->forceDelete() !== true) {
                     return false;
                 }
 
-                if ($account !== null && $account->delete() !== true) {
-                    throw new QueryException(
-                        DB::getDefaultConnection(),
-                        'delete from users',
-                        [],
-                        new \PDOException('User account could not be deleted.'),
-                    );
+                if ($account instanceof User) {
+                    $stillThere = User::query()->whereKey($account->getKey())->lockForUpdate()->first();
+
+                    if ($stillThere instanceof User) {
+                        $linkedId = $stillThere->employee_id !== null ? (int) $stillThere->employee_id : null;
+                        $linkedToSomeoneElse = $linkedId !== null
+                            && $linkedId !== (int) $employee->getKey()
+                            && static::withTrashed()->whereKey($linkedId)->exists();
+
+                        if ($guard->accountIsProtected($stillThere) || $linkedToSomeoneElse || $stillThere->delete() !== true) {
+                            throw new QueryException(
+                                DB::getDefaultConnection(),
+                                'delete from users',
+                                [],
+                                new \PDOException('User account could not be deleted.'),
+                            );
+                        }
+                    }
                 }
 
                 return true;
@@ -277,78 +313,6 @@ class Employee extends Authenticatable
         } catch (QueryException) {
             return false;
         }
-    }
-
-    private function hasBlockingReferences(int $employeeId, ?int $accountId): bool
-    {
-        try {
-            $tables = Schema::getTableListing(schemaQualified: false);
-        } catch (Throwable) {
-            return true;
-        }
-
-        foreach ($tables as $table) {
-            try {
-                $foreignKeys = Schema::getForeignKeys($table);
-            } catch (Throwable) {
-                return true;
-            }
-
-            foreach ($foreignKeys as $foreignKey) {
-                $foreignTable = $foreignKey['foreign_table'] ?? null;
-                $columns = $foreignKey['columns'] ?? [];
-
-                if (! is_array($columns)) {
-                    return true;
-                }
-
-                if ($foreignTable === 'employees' && $this->foreignKeyIsUsed($table, $columns, $employeeId, $employeeId, $accountId, 'employee')) {
-                    return true;
-                }
-
-                if ($accountId !== null && $foreignTable === 'users' && $this->foreignKeyIsUsed($table, $columns, $accountId, $employeeId, $accountId, 'user')) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    /**
-     * @param  list<string>  $columns
-     */
-    private function foreignKeyIsUsed(string $table, array $columns, int $referencedId, int $employeeId, ?int $accountId, string $target): bool
-    {
-        foreach ($columns as $column) {
-            if (! is_string($column) || $column === '') {
-                return true;
-            }
-
-            if ($target === 'employee' && $table === 'employees' && $column === 'id') {
-                continue;
-            }
-
-            if ($target === 'user' && $table === 'users') {
-                continue;
-            }
-
-            $query = DB::table($table)->where($column, $referencedId);
-
-            if ($table === 'employees') {
-                $query->where('id', '!=', $employeeId);
-            }
-
-            if ($target === 'employee' && $table === 'users' && $column === 'employee_id' && $accountId !== null) {
-                $query->where('id', '!=', $accountId);
-            }
-
-            if ($query->exists()) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     public function displayLabel(): string

@@ -25,6 +25,18 @@ class ListEmployees extends ListRecords
     #[Url(as: 'view')]
     public string $teamLayout = 'list';
 
+    public function mount(): void
+    {
+        parent::mount();
+        $this->restoreTeamDirectoryState();
+    }
+
+    public static function authorizeResourceAccess(): void
+    {
+        abort_if(auth()->user()?->isAdmin() === true, 403);
+        abort_unless(static::getResource()::canAccess(), 403);
+    }
+
     public function getSubheading(): string|Htmlable|null
     {
         return 'Review each center, its Center Manager, and the rest of the team.';
@@ -84,11 +96,12 @@ class ListEmployees extends ListRecords
         $access = app(OrganizationAccessService::class);
         $tree = [];
         foreach (app(TeamCenterDirectory::class)->grouped($actor) as $group) {
+            $centerId = (int) $group['center']->id;
             $manager = $group['manager'] instanceof User
-                ? [$this->managerCard($actor, $access, $group['manager'])]
+                ? [$this->managerCard($actor, $access, $group['manager'], $centerId)]
                 : [];
             $employees = $group['employees']
-                ->map(fn (Employee $employee): array => $this->employeeCard($actor, $access, $employee))
+                ->map(fn (Employee $employee): array => $this->employeeCard($actor, $access, $employee, $centerId))
                 ->all();
 
             if ($manager === [] && $employees === []) {

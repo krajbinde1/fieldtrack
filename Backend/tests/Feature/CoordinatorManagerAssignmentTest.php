@@ -269,6 +269,14 @@ it('keeps trainer mobilizer and the combined food and hostel supervisor assignab
         CenterStaffRole::Trainer->value => 'Trainer',
         CenterStaffRole::Mobilizer->value => 'Mobilizer',
         CenterStaffRole::FoodHostelSupervisor->value => 'Food & Hostel Supervisor',
+        CenterStaffRole::Housekeeper->value => 'Housekeeper',
+        CenterStaffRole::QTeam->value => 'Q Team',
+        CenterStaffRole::Counsellor->value => 'Counsellor',
+        CenterStaffRole::Receptionist->value => 'Receptionist',
+        CenterStaffRole::Mis->value => 'MIS',
+        CenterStaffRole::PlacementOfficer->value => 'Placement Officer',
+        CenterStaffRole::Warden->value => 'Warden',
+        CenterStaffRole::Watchman->value => 'Watchman',
     ])
         ->and(CenterStaffRole::tryFrom('food_supervisor'))->toBeNull()
         ->and(CenterStaffRole::tryFrom('hostel_supervisor'))->toBeNull();

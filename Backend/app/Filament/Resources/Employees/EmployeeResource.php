@@ -68,7 +68,9 @@ class EmployeeResource extends Resource
 
     public static function shouldRegisterNavigation(): bool
     {
-        return static::canAccess();
+        $user = auth()->user();
+
+        return $user?->isCenterManager() === true || $user?->isCenterCoordinator() === true;
     }
 
     /**
@@ -97,7 +99,9 @@ class EmployeeResource extends Resource
     {
         $user = auth()->user();
 
-        return $user?->isCenterManager() === true || $user?->isCenterCoordinator() === true;
+        return $user?->isAdmin() === true
+            || $user?->isCenterManager() === true
+            || $user?->isCenterCoordinator() === true;
     }
 
     public static function canCreate(): bool
@@ -111,7 +115,27 @@ class EmployeeResource extends Resource
     {
         $user = auth()->user();
 
-        return (bool) ($user && $record instanceof Employee && app(OrganizationAccessService::class)->canManageCenterUsers($user, $record->center));
+        if (! $user instanceof User || ! $record instanceof Employee) {
+            return false;
+        }
+
+        if ($user->isAdmin()) {
+            return ! static::linkedAccountIsProtected($record);
+        }
+
+        return app(OrganizationAccessService::class)->canManageCenterUsers($user, $record->center);
+    }
+
+    public static function linkedAccountIsProtected(Employee $employee): bool
+    {
+        $account = $employee->user;
+
+        return $account instanceof User && $account->hasAnyRole([
+            UserRole::Admin,
+            UserRole::Director,
+            UserRole::CenterCoordinator,
+            UserRole::CenterManager,
+        ]);
     }
 
     public static function canDelete(Model $record): bool
@@ -203,6 +227,12 @@ class EmployeeResource extends Resource
                     ? 'Login ID will be this number. Default password is the last 4 digits. You do not need to enter a Login ID or Password.'
                     : 'Changing this number does not change the password. Use Reset Password to set it to the last 4 digits.'),
             TextInput::make('email')->label('Email (optional)')->email()->nullable(),
+            TextInput::make('login_id')
+                ->label('Login ID')
+                ->maxLength(255)
+                ->visible(fn (): bool => auth()->user()?->isAdmin() === true)
+                ->required(fn (): bool => auth()->user()?->isAdmin() === true)
+                ->dehydrated(fn (): bool => auth()->user()?->isAdmin() === true),
             Select::make('staff_role')
                 ->label('Login Role')
                 ->options(function (string $operation): array {
@@ -303,10 +333,13 @@ class EmployeeResource extends Resource
 
                 return $record !== null
                     && $record->user !== null
-                    && $user !== null
-                    && app(OrganizationAccessService::class)->canManageCenterUsers($user, $record->center);
+                    && $user instanceof User
+                    && static::canResetEmployeePassword($user, $record);
             })
             ->action(function (Employee $record): void {
+                $actor = auth()->user();
+                abort_unless($actor instanceof User && static::canResetEmployeePassword($actor, $record), 403);
+
                 $password = app(CenterStaffCredentialService::class)->resetPassword($record->loadMissing('user'));
 
                 Notification::make()
@@ -315,6 +348,19 @@ class EmployeeResource extends Resource
                     ->persistent()
                     ->send();
             });
+    }
+
+    private static function canResetEmployeePassword(User $actor, Employee $record): bool
+    {
+        if ($record->user === null) {
+            return false;
+        }
+
+        if ($actor->isAdmin()) {
+            return ! static::linkedAccountIsProtected($record);
+        }
+
+        return app(OrganizationAccessService::class)->canManageCenterUsers($actor, $record->center);
     }
 
     public static function deleteUserAction(): Action

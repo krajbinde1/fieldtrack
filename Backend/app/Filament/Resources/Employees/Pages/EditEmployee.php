@@ -4,10 +4,14 @@ namespace App\Filament\Resources\Employees\Pages;
 
 use App\Enums\CenterStaffRole;
 use App\Filament\Resources\Employees\EmployeeResource;
+use App\Filament\Resources\OrgUsers\OrgUserResource;
 use App\Models\Center;
+use App\Models\Employee;
 use App\Models\User;
 use App\Services\CenterStaffCredentialService;
 use App\Services\OrganizationAccessService;
+use App\Services\TeamMemberDeletionGuard;
+use App\Support\LoginId;
 use App\Support\UserIdentity;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\QueryException;
@@ -17,9 +21,27 @@ class EditEmployee extends EditRecord
 {
     protected static string $resource = EmployeeResource::class;
 
+    /** @var array<string, string> */
+    public array $teamReturn = [];
+
+    private ?string $pendingLoginId = null;
+
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        foreach (['teamSearch', 'teamCenterId', 'teamRole', 'teamStatus'] as $key) {
+            $value = request()->query($key);
+            if (is_string($value) && $value !== '') {
+                $this->teamReturn[$key] = $value;
+            }
+        }
+    }
+
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $employee = $this->record;
+        $data['login_id'] = $employee->user?->login_id;
         $data['scheme_name'] = $employee->center?->scheme?->name ?: '—';
         $data['center_manager_name'] = $employee->createdByUser?->name
             ?: $employee->center?->centerManagers->pluck('name')->join(', ')
@@ -40,18 +62,38 @@ class EditEmployee extends EditRecord
             ]);
         }
 
-        $access = app(OrganizationAccessService::class);
-        $centerIds = $access->visibleCenterIds($actor) ?? [];
-        if (count($centerIds) === 1) {
-            $data['center_id'] = $centerIds[0];
+        $centerId = $data['center_id'] ?? $this->record->center_id;
+
+        if ($actor->isAdmin()) {
+            $center = Center::query()->find($centerId);
+            abort_unless($center !== null, 403);
+        } else {
+            $access = app(OrganizationAccessService::class);
+            $centerIds = $access->visibleCenterIds($actor) ?? [];
+            if (count($centerIds) === 1) {
+                $data['center_id'] = $centerIds[0];
+                $centerId = $centerIds[0];
+            }
+
+            $center = Center::query()->find($centerId);
+            abort_unless(
+                $center !== null && $access->canManageCenterUsers($actor, $center),
+                403,
+                'You can only manage users for your own Center.',
+            );
         }
 
-        $center = Center::query()->find($data['center_id'] ?? $this->record->center_id);
-        abort_unless(
-            $center !== null && $access->canManageCenterUsers($actor, $center),
-            403,
-            'You can only manage users for your own Center.',
-        );
+        if ($actor->isAdmin()) {
+            $loginId = trim((string) ($data['login_id'] ?? ''));
+            if ($loginId === '') {
+                throw ValidationException::withMessages([
+                    'data.login_id' => 'Enter a Login ID.',
+                ]);
+            }
+
+            LoginId::assertUnique($loginId, $this->record->user?->id, 'data.login_id');
+            $this->pendingLoginId = $loginId;
+        }
 
         $role = CenterStaffRole::tryFromMixed($data['staff_role'] ?? $this->record->staff_role);
         $data['staff_role'] = $role->value;
@@ -73,6 +115,24 @@ class EditEmployee extends EditRecord
         return $data;
     }
 
+    protected function getRedirectUrl(): ?string
+    {
+        if (auth()->user()?->isAdmin() !== true) {
+            return parent::getRedirectUrl();
+        }
+
+        $params = ['open_center' => (int) $this->record->center_id];
+
+        foreach (['teamSearch', 'teamCenterId', 'teamRole', 'teamStatus'] as $key) {
+            $value = $this->teamReturn[$key] ?? null;
+            if (is_string($value) && $value !== '') {
+                $params[$key] = $value;
+            }
+        }
+
+        return OrgUserResource::getUrl('index').'?'.http_build_query($params);
+    }
+
     protected function getHeaderActions(): array
     {
         return [
@@ -83,6 +143,10 @@ class EditEmployee extends EditRecord
     protected function afterSave(): void
     {
         $employee = $this->record->fresh(['user']);
+        if (! $employee instanceof Employee) {
+            return;
+        }
+
         $user = $employee->user;
         if ($user === null) {
             return;
@@ -92,6 +156,10 @@ class EditEmployee extends EditRecord
             'name' => $employee->full_name,
             'is_active' => (bool) $employee->status,
         ];
+
+        if ($this->pendingLoginId !== null) {
+            $payload['login_id'] = $this->pendingLoginId;
+        }
 
         if (filled($employee->email)) {
             $payload['email'] = $employee->email;
@@ -103,6 +171,10 @@ class EditEmployee extends EditRecord
             throw ValidationException::withMessages([
                 'email' => 'Email must be unique.',
             ]);
+        }
+
+        if (! $employee->status) {
+            app(TeamMemberDeletionGuard::class)->revokeAccess($user->fresh());
         }
     }
 }
