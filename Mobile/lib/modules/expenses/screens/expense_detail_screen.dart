@@ -2,15 +2,18 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../../../core/design/app_spacing.dart';
-import '../../../core/widgets/design/pg_card.dart';
-import '../../../core/widgets/design/pg_empty_state.dart';
-import '../../../core/widgets/design/pg_scaffold.dart';
+import '../../../core/design/app_colors.dart';
+import '../../../core/widgets/role_shell_widgets.dart';
+import '../../auth/providers/auth_controller.dart';
 import '../api/expense_api.dart';
 import '../widgets/expense_approval_timeline.dart';
+
+final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 2);
 
 class ExpenseDetailScreen extends StatefulWidget {
   const ExpenseDetailScreen({
@@ -19,12 +22,14 @@ class ExpenseDetailScreen extends StatefulWidget {
     this.apiPrefix = '/expenses',
     this.canDecide = false,
     this.canPay = false,
+    this.auth,
   });
 
   final int claimId;
   final String apiPrefix;
   final bool canDecide;
   final bool canPay;
+  final AuthController? auth;
 
   @override
   State<ExpenseDetailScreen> createState() => _ExpenseDetailScreenState();
@@ -79,85 +84,242 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return PgPageScaffold(
-      title: 'Expense',
-      showBack: true,
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final page = dark ? const Color(0xFF0B1220) : const Color(0xFFF5F7FA);
+    final auth = widget.auth;
+    return Scaffold(
+      backgroundColor: page,
+      appBar: auth == null
+          ? AppBar(title: const Text('Expense Details'))
+          : RoleAppBar(
+              title: 'Expense Details',
+              auth: auth,
+              showBack: true,
+              onBack: () => context.pop(),
+            ),
       body: FutureBuilder<ExpenseRecord>(
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const PgLoadingState();
+            return const Center(child: CircularProgressIndicator(color: AppColors.primary));
           }
           if (snapshot.hasError) {
-            return PgErrorState(message: '${snapshot.error}', onRetry: () => setState(() => _future = _load()));
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('${snapshot.error}', textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: () => setState(() => _future = _load()),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            );
           }
-          final claim = snapshot.data!;
-          final pending = claim.status.startsWith('pending') || claim.status == 'needs_resolution';
-          return ListView(
-            padding: const EdgeInsets.all(AppSpacing.screenPadding),
+          return ExpenseDetailView(
+            claim: snapshot.data!,
+            canDecide: widget.canDecide,
+            canPay: widget.canPay,
+            remarks: _remarks,
+            reference: _reference,
+            paymentMode: _paymentMode,
+            onPaymentMode: (value) => setState(() => _paymentMode = value),
+            onOpenReceipt: _openReceipt,
+            onApprove: () => _act((api) => api.decide(widget.apiPrefix, snapshot.data!.id, 'approve', remarks: _remarks.text)),
+            onReject: () => _act((api) => api.decide(widget.apiPrefix, snapshot.data!.id, 'reject', remarks: _remarks.text)),
+            onPay: () => _act((api) => api.pay(snapshot.data!.id, {
+                  'amount': snapshot.data!.amount,
+                  'payment_mode': _paymentMode,
+                  'reference_number': _reference.text,
+                  'paid_on': DateTime.now().toIso8601String().substring(0, 10),
+                  'remarks': _remarks.text,
+                })),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class ExpenseDetailView extends StatelessWidget {
+  const ExpenseDetailView({
+    super.key,
+    required this.claim,
+    required this.canDecide,
+    required this.canPay,
+    required this.remarks,
+    required this.reference,
+    required this.paymentMode,
+    required this.onPaymentMode,
+    required this.onOpenReceipt,
+    required this.onApprove,
+    required this.onReject,
+    required this.onPay,
+  });
+
+  final ExpenseRecord claim;
+  final bool canDecide;
+  final bool canPay;
+  final TextEditingController remarks;
+  final TextEditingController reference;
+  final String paymentMode;
+  final ValueChanged<String> onPaymentMode;
+  final ValueChanged<int> onOpenReceipt;
+  final VoidCallback onApprove;
+  final VoidCallback onReject;
+  final VoidCallback onPay;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final surface = dark ? const Color(0xFF111827) : Colors.white;
+    final title = Theme.of(context).colorScheme.onSurface;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final pending = claim.status.startsWith('pending') || claim.status == 'needs_resolution';
+    final payable = canPay &&
+        claim.paymentStatus == 'unpaid' &&
+        (claim.status == 'approved' || claim.status == 'pending_final');
+    final amount = _inr.format(double.tryParse(claim.amount) ?? 0);
+    final category = claim.items.isEmpty ? '—' : '${claim.items.first['type_label'] ?? '—'}';
+    final expenseDate = claim.items.isEmpty ? '—' : '${claim.items.first['expense_date'] ?? '—'}';
+    final description = claim.items.isEmpty ? claim.rejection : '${claim.items.first['description'] ?? ''}';
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      children: [
+        _panel(
+          surface,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(claim.number, style: Theme.of(context).textTheme.titleLarge),
-              Text(claim.statusLabel),
-              if (claim.pendingWith.isNotEmpty) Text('Pending with: ${claim.pendingWith}'),
-              if (claim.employeeName.isNotEmpty) Text(claim.employeeName),
-              if (claim.centerName.isNotEmpty) Text(claim.centerName),
-              Text('Amount ₹${claim.amount}'),
-              Text('Payment: ${claim.paymentStatus}'),
-              if (claim.rejection.isNotEmpty) Text('Remarks: ${claim.rejection}'),
-              const SizedBox(height: 12),
-              ...claim.items.map((item) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: PgCard(
-                      child: ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text('${item['type_label']} · ₹${item['amount']}'),
-                        subtitle: Text('${item['expense_date']} · ${item['description']}'
-                            '${item['travel_mode'] == 'self' ? '\n${item['recorded_km']} km × ₹${item['km_rate']}' : ''}'
-                            '${item['travel_from'] == null || '${item['travel_from']}'.isEmpty ? '' : '\n${item['travel_from']} → ${item['travel_to']}'}'),
-                        trailing: item['has_receipt'] == true
-                            ? IconButton(
-                                tooltip: 'Open receipt',
-                                onPressed: () => _openReceipt(int.tryParse('${item['id']}') ?? 0),
-                                icon: const Icon(Icons.receipt_long),
-                              )
-                            : const Icon(Icons.receipt_long_outlined),
+              Text(claim.number, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: title)),
+              const SizedBox(height: 4),
+              Text(claim.statusLabel, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.primary)),
+              if (claim.pendingWith.isNotEmpty)
+                Text('Current stage: ${claim.pendingWith}', style: TextStyle(fontSize: 12, color: muted)),
+              const SizedBox(height: 10),
+              _line('Employee', claim.employeeName.isEmpty ? '—' : claim.employeeName, title, muted),
+              if (claim.designation.isNotEmpty) _line('Designation', claim.designation, title, muted),
+              _line('Center', claim.centerName.isEmpty ? '—' : claim.centerName, title, muted),
+              _line('Category', category, title, muted),
+              _line('Expense date', expenseDate, title, muted),
+              _line('Amount', amount, title, muted, emphasize: true),
+              if (description.trim().isNotEmpty) _line('Description', description.trim(), title, muted),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        _panel(
+          surface,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Attachments', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
+              const SizedBox(height: 8),
+              if (claim.items.every((item) => item['has_receipt'] != true))
+                Text('No attachment uploaded.', style: TextStyle(fontSize: 12, color: muted))
+              else
+                for (final item in claim.items)
+                  if (item['has_receipt'] == true)
+                    GestureDetector(
+                      onTap: () => onOpenReceipt(int.tryParse('${item['id']}') ?? 0),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.receipt_long, color: AppColors.primary),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('${item['type_label'] ?? 'Receipt'}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: title)),
+                                  Text('Open attachment', style: TextStyle(fontSize: 12, color: muted)),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  )),
-              if (claim.timelineVisible) ...[
+            ],
+          ),
+        ),
+        if (claim.timelineVisible) ...[
+          const SizedBox(height: 10),
+          _panel(
+            surface,
+            ExpenseApprovalTimeline(
+              stages: claim.timelineStages.map(ExpenseTimelineStage.fromJson).toList(),
+              pendingText: claim.timelinePendingText,
+            ),
+          ),
+        ],
+        if (claim.payment != null) ...[
+          const SizedBox(height: 10),
+          _panel(
+            surface,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Payment information', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
                 const SizedBox(height: 8),
-                PgCard(
-                  child: ExpenseApprovalTimeline(
-                    stages: claim.timelineStages.map(ExpenseTimelineStage.fromJson).toList(),
-                    pendingText: claim.timelinePendingText,
-                  ),
-                ),
-              ],
-              if (claim.payment != null) ...[
-                const SizedBox(height: 12),
-                Text('Paid on ${claim.payment!['paid_on']} via ${claim.payment!['payment_mode']}'),
+                _line('Amount', _inr.format(double.tryParse('${claim.payment!['amount'] ?? claim.amount}') ?? 0), title, muted),
+                _line('Mode', '${claim.payment!['payment_mode'] ?? '—'}', title, muted),
+                _line('Paid on', '${claim.payment!['paid_on'] ?? '—'}', title, muted),
+                _line('Paid by', '${claim.payment!['paid_by_name'] ?? '—'}', title, muted),
                 if ('${claim.payment!['reference_number'] ?? ''}'.isNotEmpty)
-                  Text('Reference ${claim.payment!['reference_number']}'),
+                  _line('Reference', '${claim.payment!['reference_number']}', title, muted),
+                if ('${claim.payment!['remarks'] ?? ''}'.isNotEmpty)
+                  _line('Remarks', '${claim.payment!['remarks']}', title, muted),
               ],
-              if (widget.canDecide && pending) ...[
-                const SizedBox(height: 12),
-                TextField(controller: _remarks, decoration: const InputDecoration(labelText: 'Remarks')),
-                const SizedBox(height: 8),
-                FilledButton(
-                  onPressed: () => _act((api) => api.decide(widget.apiPrefix, claim.id, 'approve', remarks: _remarks.text)),
+            ),
+          ),
+        ],
+        if (canDecide && !canPay && pending) ...[
+          const SizedBox(height: 12),
+          TextField(
+            controller: remarks,
+            decoration: const InputDecoration(labelText: 'Remarks', isDense: true),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton(
+                  onPressed: onApprove,
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, elevation: 0),
                   child: const Text('Approve'),
                 ),
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  onPressed: () => _act((api) => api.decide(widget.apiPrefix, claim.id, 'reject', remarks: _remarks.text)),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: onReject,
+                  style: OutlinedButton.styleFrom(foregroundColor: AppColors.error, side: const BorderSide(color: AppColors.error)),
                   child: const Text('Reject'),
                 ),
-              ],
-              if (widget.canPay && claim.status == 'approved' && claim.paymentStatus == 'unpaid') ...[
-                const SizedBox(height: 12),
+              ),
+            ],
+          ),
+        ],
+        if (payable) ...[
+          const SizedBox(height: 12),
+          _panel(
+            surface,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Payment Done', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
+                const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  initialValue: _paymentMode,
-                  decoration: const InputDecoration(labelText: 'Payment mode'),
+                  initialValue: paymentMode,
+                  decoration: const InputDecoration(labelText: 'Payment mode', isDense: true),
                   items: const [
                     DropdownMenuItem(value: 'cash', child: Text('Cash')),
                     DropdownMenuItem(value: 'upi', child: Text('UPI')),
@@ -165,24 +327,54 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
                     DropdownMenuItem(value: 'cheque', child: Text('Cheque')),
                     DropdownMenuItem(value: 'other', child: Text('Other')),
                   ],
-                  onChanged: (value) => setState(() => _paymentMode = value ?? 'upi'),
+                  onChanged: (value) => onPaymentMode(value ?? 'upi'),
                 ),
-                TextField(controller: _reference, decoration: const InputDecoration(labelText: 'Reference number')),
-                const SizedBox(height: 8),
-                FilledButton(
-                  onPressed: () => _act((api) => api.pay(claim.id, {
-                        'amount': claim.amount,
-                        'payment_mode': _paymentMode,
-                        'reference_number': _reference.text,
-                        'paid_on': DateTime.now().toIso8601String().substring(0, 10),
-                        'remarks': _remarks.text,
-                      })),
-                  child: const Text('Mark Paid'),
+                TextField(controller: reference, decoration: const InputDecoration(labelText: 'Reference number', isDense: true)),
+                TextField(controller: remarks, decoration: const InputDecoration(labelText: 'Remarks', isDense: true)),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: onPay,
+                    style: FilledButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, elevation: 0),
+                    child: const Text('Payment Done'),
+                  ),
                 ),
               ],
-            ],
-          );
-        },
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _panel(Color surface, Widget child) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.65)),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _line(String label, String value, Color title, Color muted, {bool emphasize = false}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 110, child: Text(label, style: TextStyle(fontSize: 12, color: muted))),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(fontSize: emphasize ? 16 : 13, fontWeight: emphasize ? FontWeight.w800 : FontWeight.w600, color: title),
+            ),
+          ),
+        ],
       ),
     );
   }

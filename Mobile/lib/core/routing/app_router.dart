@@ -119,6 +119,7 @@ GoRouter createRouter(
         GoRoute(
           path: '/expenses',
           builder: (_, state) => ExpenseDashboardScreen(
+            auth: auth,
             centerId: int.tryParse(state.uri.queryParameters['center_id'] ?? ''),
           ),
         ),
@@ -132,6 +133,7 @@ GoRouter createRouter(
         GoRoute(
           path: '/expenses/:id',
           builder: (_, state) => ExpenseDetailScreen(
+            auth: auth,
             claimId: int.parse(state.pathParameters['id']!),
           ),
         ),
@@ -314,6 +316,7 @@ GoRouter createRouter(
         GoRoute(
           path: '/manager/expenses',
           builder: (_, state) => ExpenseQueueScreen(
+            auth: auth,
             apiPrefix: '/manager/expenses',
             detailPrefix: '/manager/expenses',
             showMine: true,
@@ -324,6 +327,7 @@ GoRouter createRouter(
         GoRoute(
           path: '/manager/expenses/:id',
           builder: (_, state) => ExpenseDetailScreen(
+            auth: auth,
             claimId: int.parse(state.pathParameters['id']!),
             apiPrefix: '/manager/expenses',
             canDecide: true,
@@ -421,6 +425,7 @@ GoRouter createRouter(
         GoRoute(
           path: '/director/expenses',
           builder: (_, state) => ExpenseQueueScreen(
+            auth: auth,
             apiPrefix: '/director/expenses',
             detailPrefix: '/director/expenses',
             audience: auth.userRole.isAdmin
@@ -433,6 +438,7 @@ GoRouter createRouter(
         GoRoute(
           path: '/director/expenses/:id',
           builder: (_, state) => ExpenseDetailScreen(
+            auth: auth,
             claimId: int.parse(state.pathParameters['id']!),
             apiPrefix: '/director/expenses',
             canDecide: true,

@@ -29,14 +29,8 @@ class RoleAppBar extends AppBar {
                   onPressed: onBack,
                 )
               : null,
-          actionsIconTheme: const IconThemeData(
-            color: AppColors.textPrimary,
-            size: 24,
-          ),
-          iconTheme: const IconThemeData(
-            color: AppColors.textPrimary,
-            size: 24,
-          ),
+          actionsIconTheme: const IconThemeData(size: 24),
+          iconTheme: const IconThemeData(size: 24),
           actions: [
             ...?actions,
             _RoleNotificationsButton(auth: auth),

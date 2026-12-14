@@ -47,7 +47,10 @@ class ExpenseRecord {
   String get paymentStatus => '${json['payment_status'] ?? ''}';
   String get amount => '${json['total_amount'] ?? '0.00'}';
   String get employeeName => '${json['employee_name'] ?? ''}';
+  String get designation => '${json['employee_designation'] ?? ''}';
+  String get employeeRole => '${json['employee_role'] ?? ''}';
   String get centerName => '${json['center_name'] ?? ''}';
+  String get submittedAt => '${json['submitted_at'] ?? ''}';
   String get rejection => '${json['rejection_remarks'] ?? ''}';
   String get pendingWith => '${json['pending_with'] ?? ''}'.trim();
   List<Map<String, dynamic>> get items => (json['items'] as List? ?? const [])

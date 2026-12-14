@@ -3,6 +3,7 @@
 namespace App\Services\Expenses;
 
 use App\Enums\CenterExpenseCategory;
+use App\Enums\CenterStaffRole;
 use App\Enums\ExpenseClaimStatus;
 use App\Enums\ExpensePaymentStatus;
 use App\Enums\ExpenseType;
@@ -568,6 +569,21 @@ final class ExpenseClaimService
             ->count();
     }
 
+    private function claimantDesignation(ExpenseClaim $claim): string
+    {
+        $written = trim((string) ($claim->employee?->designation ?? ''));
+        if ($written !== '') {
+            return $written;
+        }
+
+        $staff = trim((string) ($claim->employee?->staff_role ?? ''));
+        if ($staff !== '') {
+            return CenterStaffRole::tryFromMixed($staff)->label();
+        }
+
+        return $claim->createdBy?->roleEnum()->label() ?? '';
+    }
+
     public function pendingCountFor(?User $user): int
     {
         if (! $user instanceof User) {
@@ -592,6 +608,8 @@ final class ExpenseClaimService
             'current_level' => $claim->current_level,
             'total_amount' => number_format((float) $claim->total_amount, 2, '.', ''),
             'employee_name' => $claim->employee?->full_name ?: $claim->createdBy?->name,
+            'employee_designation' => $this->claimantDesignation($claim),
+            'employee_role' => $claim->createdBy?->roleEnum()->label() ?? '',
             'center_name' => $claim->center?->name,
             'center_id' => $claim->center_id,
             'submitted_at' => $claim->submitted_at?->toDateTimeString(),
