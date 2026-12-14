@@ -38,7 +38,15 @@ class ListExpenseClaims extends ListRecords
                     ->where('created_by_user_id', $user->id));
         }
 
-        $tabs['pending'] = $this->statusTab('pending', 'Pending Approval', false);
+        $pendingLabel = match (true) {
+            $user?->isAdmin() === true => 'Pending Payment',
+            $user?->isDirector() === true => 'Pending Final Approval',
+            default => 'Pending Approval',
+        };
+        $tabs['pending'] = $this->statusTab('pending', $pendingLabel, false);
+        if ($user?->isDirector() === true) {
+            $tabs['pending_payment'] = $this->statusTab('pending_payment', 'Pending Payment', true);
+        }
         $tabs['approved'] = $this->statusTab('approved', 'Approved', true);
         $tabs['rejected'] = $this->statusTab('rejected', 'Rejected', true);
         $tabs['paid'] = $this->statusTab('paid', 'Paid', true);

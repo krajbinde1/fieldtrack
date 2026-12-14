@@ -10,10 +10,34 @@ import '../../../core/design/app_spacing.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../api/expense_api.dart';
 
+const _centerCategories = <(String, String)>[
+  ('building_rent', 'Building Rent'),
+  ('staff_salary', 'Staff Salary'),
+  ('electricity_utilities', 'Electricity & Utilities'),
+  ('food_mess', 'Food & Mess'),
+  ('hostel_expenses', 'Hostel Expenses'),
+  ('training_materials', 'Training Materials'),
+  ('uniform_student_kits', 'Uniform & Student Kits'),
+  ('office_expenses', 'Office Expenses'),
+  ('internet_communication', 'Internet & Communication'),
+  ('travel_conveyance', 'Travel & Conveyance'),
+  ('mobilization_expenses', 'Mobilization Expenses'),
+  ('assessment_certification', 'Assessment & Certification'),
+  ('repairs_maintenance', 'Repairs & Maintenance'),
+  ('housekeeping_hygiene', 'Housekeeping & Hygiene'),
+  ('medical_safety', 'Medical & Safety'),
+  ('student_activities', 'Student Activities'),
+  ('placement_expenses', 'Placement Expenses'),
+  ('equipment_furniture', 'Equipment & Furniture'),
+  ('legal_compliance', 'Legal & Compliance'),
+  ('miscellaneous_expenses', 'Miscellaneous Expenses'),
+];
+
 class ExpenseFormScreen extends StatefulWidget {
-  const ExpenseFormScreen({super.key, this.centerId});
+  const ExpenseFormScreen({super.key, this.centerId, this.centerManager = false});
 
   final int? centerId;
+  final bool centerManager;
 
   @override
   State<ExpenseFormScreen> createState() => _ExpenseFormScreenState();
@@ -79,12 +103,48 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   final _lines = [_ExpenseLine()];
   final _addressCache = <String, String>{};
   bool _saving = false;
+  bool _loadingCenters = false;
+  String? _centerError;
+  List<Map<String, dynamic>> _centers = const [];
+  int? _selectedCenterId;
 
   @override
   void initState() {
     super.initState();
+    _selectedCenterId = widget.centerId;
     _lines.first.date.text = _today();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadQuote(0));
+    if (widget.centerManager) {
+      _lines.first.type = 'office_expenses';
+      _loadCenters();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadQuote(0));
+    }
+  }
+
+  Future<void> _loadCenters() async {
+    setState(() {
+      _loadingCenters = true;
+      _centerError = null;
+    });
+    try {
+      final rows = await (await ExpenseApi.create()).managedCenters();
+      if (!mounted) return;
+      final selected = _selectedCenterId;
+      final match = rows.where((row) => int.tryParse('${row['id']}') == selected);
+      setState(() {
+        _centers = rows;
+        _loadingCenters = false;
+        if (match.isEmpty) {
+          _selectedCenterId = rows.length == 1 ? int.tryParse('${rows.first['id']}') : null;
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadingCenters = false;
+        _centerError = '$error';
+      });
+    }
   }
 
   @override
@@ -392,6 +452,13 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       }
     }
 
+    if (widget.centerManager && _selectedCenterId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Choose the center this expense belongs to.')),
+      );
+      return;
+    }
+
     setState(() => _saving = true);
     try {
       final items = _lines.map((line) {
@@ -415,7 +482,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         action: action,
         items: items,
         receipts: List<String?>.filled(_lines.length, null),
-        centerId: widget.centerId,
+        centerId: widget.centerManager ? _selectedCenterId : widget.centerId,
       );
       if (mounted) context.pop();
     } catch (error) {
@@ -450,6 +517,46 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.screenPadding),
         children: [
+          if (widget.centerManager) ...[
+            if (_loadingCenters)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 16),
+                child: LinearProgressIndicator(),
+              )
+            else if (_centerError != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Text(_centerError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              )
+            else if (_centers.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 16),
+                child: Text('No center is assigned to this account.'),
+              )
+            else if (_centers.length == 1)
+              _field(
+                InputDecorator(
+                  decoration: _decoration('Center'),
+                  child: Text('${_centers.first['name'] ?? 'Assigned center'}'),
+                ),
+              )
+            else
+              _field(
+                DropdownButtonFormField<int>(
+                  initialValue: _selectedCenterId,
+                  isExpanded: true,
+                  decoration: _decoration('Center'),
+                  items: [
+                    for (final center in _centers)
+                      DropdownMenuItem(
+                        value: int.tryParse('${center['id']}'),
+                        child: Text('${center['name'] ?? 'Center'}'),
+                      ),
+                  ],
+                  onChanged: (value) => setState(() => _selectedCenterId = value),
+                ),
+              ),
+          ],
           for (var index = 0; index < _lines.length; index++) ...[
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
@@ -459,12 +566,17 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               DropdownButtonFormField<String>(
                 initialValue: _lines[index].type,
                 isExpanded: true,
-                decoration: _decoration('Type'),
-                items: const [
-                  DropdownMenuItem(value: 'travelling', child: Text('Travelling')),
-                  DropdownMenuItem(value: 'hotel', child: Text('Hotel')),
-                  DropdownMenuItem(value: 'food', child: Text('Food')),
-                  DropdownMenuItem(value: 'other', child: Text('Other')),
+                decoration: _decoration(widget.centerManager ? 'Expense Category' : 'Type'),
+                items: [
+                  if (widget.centerManager)
+                    for (final category in _centerCategories)
+                      DropdownMenuItem(value: category.$1, child: Text(category.$2))
+                  else ...const [
+                    DropdownMenuItem(value: 'travelling', child: Text('Travelling')),
+                    DropdownMenuItem(value: 'hotel', child: Text('Hotel')),
+                    DropdownMenuItem(value: 'food', child: Text('Food')),
+                    DropdownMenuItem(value: 'other', child: Text('Other')),
+                  ],
                 ],
                 onChanged: (value) {
                   setState(() => _lines[index].type = value ?? 'other');

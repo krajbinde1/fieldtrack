@@ -120,7 +120,7 @@ it('keeps each approver tab aligned from submission through payment', function (
     $waiting = expenseStatusRow($this, $manager, 'pending', $id);
     expect($waiting['pending_with'])->toBe('Center Manager — waiting on '.implode(', ', $managerNames))
         ->and($waiting['pending_with'])->toBe($waiting['pending_approval'])
-        ->and($waiting['status_label'])->toBe('Pending Center Manager')
+        ->and($waiting['status_label'])->toBe('Pending at Center Manager')
         ->and($waiting['timeline']['visible'])->toBeTrue()
         ->and(collect($waiting['timeline']['stages'])->pluck('key'))->toContain('center_manager');
 
@@ -189,7 +189,9 @@ it('keeps each approver tab aligned from submission through payment', function (
     $this->actingAs($director, 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/approve', ['remarks' => 'Director ok'])
         ->assertOk()
-        ->assertJsonPath('data.status', 'pending_final');
+        ->assertJsonPath('data.status', 'approved')
+        ->assertJsonPath('data.payment_status', 'unpaid')
+        ->assertJsonPath('data.status_label', 'Approved – Pending Payment');
 
     expect(expenseStatusIds($this, $director, 'pending'))->not->toContain($id)
         ->and(expenseStatusIds($this, $director, 'approved'))->toContain($id)
@@ -197,8 +199,9 @@ it('keeps each approver tab aligned from submission through payment', function (
         ->and(expenseStatusIds($this, $admin, 'approved'))->not->toContain($id);
 
     $withAdmin = expenseStatusRow($this, $admin, 'pending', $id);
-    expect($withAdmin['pending_with'])->toBe('Admin — waiting on '.$admin->name)
-        ->and($withAdmin['timeline']['pending_text'])->toBe('Admin Final Approval — waiting on '.$admin->name);
+    expect($withAdmin['pending_with'])->toBe('Payment')
+        ->and($withAdmin['status_label'])->toBe('Approved – Pending Payment')
+        ->and($withAdmin['timeline']['pending_text'])->toBeNull();
 
     $this->actingAs($director, 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/pay', [
@@ -210,22 +213,19 @@ it('keeps each approver tab aligned from submission through payment', function (
 
     $this->actingAs($admin, 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/approve', ['remarks' => 'Final ok'])
-        ->assertOk()
-        ->assertJsonPath('data.status', 'approved')
-        ->assertJsonPath('data.payment_status', 'unpaid')
-        ->assertJsonPath('data.pending_with', 'Payment');
+        ->assertForbidden();
 
-    expect(expenseStatusIds($this, $admin, 'pending'))->not->toContain($id)
+    expect(expenseStatusIds($this, $admin, 'pending'))->toContain($id)
         ->and(expenseStatusIds($this, $director, 'pending'))->not->toContain($id)
-        ->and(expenseStatusIds($this, $admin, 'approved'))->toContain($id)
+        ->and(expenseStatusIds($this, $admin, 'approved'))->not->toContain($id)
         ->and(expenseStatusIds($this, $director, 'approved'))->toContain($id)
         ->and(expenseStatusIds($this, $manager, 'approved'))->toContain($id)
         ->and(expenseStatusIds($this, $coordinator, 'approved'))->toContain($id)
         ->and(expenseStatusIds($this, $admin, 'paid'))->not->toContain($id);
 
-    $awaitingPayment = expenseStatusRow($this, $admin, 'approved', $id);
+    $awaitingPayment = expenseStatusRow($this, $admin, 'pending', $id);
     $paymentStage = collect($awaitingPayment['timeline']['stages'])->firstWhere('key', 'payment');
-    expect($awaitingPayment['status_label'])->toBe('Approved / Pending Payment')
+    expect($awaitingPayment['status_label'])->toBe('Approved – Pending Payment')
         ->and($awaitingPayment['pending_with'])->toBe('Payment')
         ->and($awaitingPayment['pending_approval'])->toBeNull()
         ->and($paymentStage['status'])->toBe('pending')
@@ -258,7 +258,7 @@ it('keeps each approver tab aligned from submission through payment', function (
             ->and(expenseStatusIds($this, $viewer, 'paid'))->toContain($id);
     }
 
-    foreach ([$manager, $coordinator, $admin] as $handler) {
+    foreach ([$manager, $coordinator, $director] as $handler) {
         $history = expenseStatusRow($this, $handler, 'history', $id);
         $stages = collect($history['timeline']['stages']);
         expect($history['status_label'])->toBe('Paid')
@@ -268,7 +268,8 @@ it('keeps each approver tab aligned from submission through payment', function (
             ->and($stages->firstWhere('key', 'center_manager')['person_name'])->toBe('CM')
             ->and($stages->firstWhere('key', 'center_coordinator')['person_name'])->toBe('Ravi Coordinator')
             ->and($stages->firstWhere('key', 'director')['person_name'])->toBe('Director')
-            ->and($stages->firstWhere('key', 'admin')['person_name'])->toBe('Admin')
+            ->and($stages->pluck('key')->all())->not->toContain('admin')
+            ->and($stages->firstWhere('key', 'payment')['person_name'])->toBe('Admin')
             ->and($stages->firstWhere('key', 'payment')['status_label'])->toBe('Paid');
     }
 
@@ -297,10 +298,11 @@ it('keeps each approver tab aligned from submission through payment', function (
         ->assertOk();
     $this->actingAs($director, 'sanctum')
         ->postJson('/api/director/expenses/'.$otherId.'/approve')
-        ->assertOk();
+        ->assertOk()
+        ->assertJsonPath('data.status', 'approved');
     $this->actingAs($admin, 'sanctum')
         ->postJson('/api/director/expenses/'.$otherId.'/approve')
-        ->assertOk();
+        ->assertForbidden();
     $this->actingAs($admin, 'sanctum')
         ->postJson('/api/director/expenses/'.$otherId.'/pay', [
             'amount' => 250,

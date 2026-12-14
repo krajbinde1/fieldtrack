@@ -375,7 +375,9 @@ class SupervisorDashboardView extends StatelessWidget {
       _DashboardTile(
         icon: const Icon(Icons.receipt_long_rounded),
         label: 'Expenses',
-        subtitle: 'Pending: ${_count('pending_expenses')}',
+        subtitle: role.isCenterManager
+            ? 'My pending: ${_count('my_pending_expenses')} · Team: ${_count('pending_expenses')}'
+            : 'Pending: ${_count('pending_expenses')}',
         path: _path('$_prefix/expenses'),
         color: const Color(0xFFB45309),
         background: const Color(0xFFFFF7ED),

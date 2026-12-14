@@ -131,20 +131,31 @@ final class ExpenseClaimService
                 $this->alignCenterToActingManager($user, $claim);
             }
 
-            if ($level >= 4) {
+            if ($level >= 3) {
                 $claim->update([
                     'status' => ExpenseClaimStatus::Approved,
                     'payment_status' => ExpensePaymentStatus::Unpaid,
-                    'current_level' => 4,
+                    'current_level' => $level,
                     'blocked_level' => null,
                     'designated_approver_id' => null,
                     'final_approved_at' => now(),
                 ]);
+                $fresh = $claim->fresh();
+                if ($level === 3) {
+                    $this->notifier->notifyUsers(
+                        $this->approvers->admins((int) $fresh->created_by_user_id),
+                        $fresh,
+                        'expense_pending_payment',
+                        'Expense awaiting payment',
+                        $fresh->claimNumber().' is approved and waiting for payment.',
+                        '/director/expenses/'.$fresh->id,
+                    );
+                }
                 $this->tellMobilizer(
-                    $claim->fresh(),
+                    $fresh,
                     'expense_approved',
                     'Expense approved',
-                    'Your expense '.$claim->claimNumber().' is approved and pending payment.',
+                    'Your expense '.$fresh->claimNumber().' is approved and pending payment.',
                 );
 
                 return $claim->fresh($this->relations());
@@ -199,7 +210,10 @@ final class ExpenseClaimService
 
         return DB::transaction(function () use ($user, $claim, $payload): ExpenseClaim {
             $claim = ExpenseClaim::query()->whereKey($claim->id)->lockForUpdate()->firstOrFail();
-            if ($claim->status !== ExpenseClaimStatus::Approved || $claim->payment()->exists()) {
+            $directorApproved = $claim->approvals()->where('level', 3)->where('action', 'approved')->exists();
+            $payable = $claim->status === ExpenseClaimStatus::Approved
+                || ($claim->status === ExpenseClaimStatus::PendingFinal && $directorApproved);
+            if (! $payable || $claim->payment()->exists()) {
                 throw ValidationException::withMessages([
                     'payment' => 'Only an approved, unpaid claim can be marked paid.',
                 ]);
@@ -212,17 +226,27 @@ final class ExpenseClaimService
                 ]);
             }
 
-            ExpensePayment::query()->create([
-                'expense_claim_id' => $claim->id,
-                'amount' => $amount,
-                'payment_mode' => $payload['payment_mode'],
-                'reference_number' => $payload['reference_number'] ?? null,
-                'paid_on' => $payload['paid_on'],
-                'remarks' => $payload['remarks'] ?? null,
-                'paid_by_user_id' => $user->id,
-                'paid_by_name' => $user->name,
+            try {
+                ExpensePayment::query()->create([
+                    'expense_claim_id' => $claim->id,
+                    'amount' => $amount,
+                    'payment_mode' => $payload['payment_mode'],
+                    'reference_number' => $payload['reference_number'] ?? null,
+                    'paid_on' => $payload['paid_on'],
+                    'remarks' => $payload['remarks'] ?? null,
+                    'paid_by_user_id' => $user->id,
+                    'paid_by_name' => $user->name,
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                throw ValidationException::withMessages([
+                    'payment' => 'This expense has already been paid.',
+                ]);
+            }
+            $claim->update([
+                'status' => ExpenseClaimStatus::Approved,
+                'payment_status' => ExpensePaymentStatus::Paid,
+                'final_approved_at' => $claim->final_approved_at ?? now(),
             ]);
-            $claim->update(['payment_status' => ExpensePaymentStatus::Paid]);
             $this->tellMobilizer(
                 $claim->fresh(),
                 'expense_paid',
@@ -278,8 +302,7 @@ final class ExpenseClaimService
         $query = $this->assignedCenterQuery($user);
 
         if ($user->isAdmin()) {
-            return $this->whereWaitingAt($query, 4)
-                ->where('created_by_user_id', '!=', $user->id);
+            return $this->pendingPaymentQuery($user);
         }
 
         if ($user->isDirector()) {
@@ -310,6 +333,7 @@ final class ExpenseClaimService
     {
         return match ($status) {
             'pending' => $this->queueQuery($user),
+            'pending_payment' => $this->pendingPaymentQuery($user),
             'approved' => $this->approvedTabQuery($user),
             'rejected' => $this->rejectedTabQuery($user),
             'paid', 'payment' => $this->paidTabQuery($user),
@@ -323,7 +347,7 @@ final class ExpenseClaimService
     public function tabCounts(User $user): array
     {
         $counts = [];
-        foreach (['pending', 'approved', 'rejected', 'paid', 'history'] as $status) {
+        foreach (['pending', 'pending_payment', 'approved', 'rejected', 'paid', 'history'] as $status) {
             $counts[$status] = $this->tabQuery($user, $status)->count();
         }
 
@@ -515,6 +539,33 @@ final class ExpenseClaimService
                 }
             });
         });
+    }
+
+    private function pendingPaymentQuery(User $user): Builder
+    {
+        $query = ExpenseClaim::query()
+            ->where('payment_status', ExpensePaymentStatus::Unpaid->value)
+            ->where(function (Builder $inner): void {
+                $inner->where('status', ExpenseClaimStatus::Approved->value)
+                    ->orWhere('status', ExpenseClaimStatus::PendingFinal->value);
+            })
+            ->where('created_by_user_id', '!=', $user->id);
+
+        return $this->applyVisibilityScope($query, $user);
+    }
+
+    public function ownPendingCount(User $user): int
+    {
+        return ExpenseClaim::query()
+            ->where('created_by_user_id', $user->id)
+            ->whereIn('status', [
+                ExpenseClaimStatus::PendingCenterManager->value,
+                ExpenseClaimStatus::PendingCenterCoordinator->value,
+                ExpenseClaimStatus::PendingDirector->value,
+                ExpenseClaimStatus::PendingFinal->value,
+                ExpenseClaimStatus::NeedsResolution->value,
+            ])
+            ->count();
     }
 
     public function pendingCountFor(?User $user): int
@@ -729,6 +780,15 @@ final class ExpenseClaimService
             'submitted_at' => now(),
             'total_amount' => $claim->items->sum(fn (ExpenseItem $item) => (float) $item->amount),
         ]);
+        $claim->loadMissing(['createdBy', 'center']);
+        if ($claim->createdBy?->isCenterManager() === true) {
+            $center = $claim->center;
+            if (! $center instanceof Center || $this->approvers->coordinators($center, (int) $claim->created_by_user_id)->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'center' => 'No Center Coordinator is assigned to this center. Assign a coordinator before submitting this expense.',
+                ]);
+            }
+        }
         $this->selfTravel->reserve($user, $claim);
         $this->routeToLevel($claim, $this->openingLevel($claim), false);
         $this->tellMobilizer(

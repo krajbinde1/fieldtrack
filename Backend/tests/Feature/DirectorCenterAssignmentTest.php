@@ -260,7 +260,8 @@ it('lets a director see employees attendance and expenses only for assigned cent
     $this->actingAs($org['director'], 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/approve', ['remarks' => 'Director ok'])
         ->assertOk()
-        ->assertJsonPath('data.status', 'pending_final');
+        ->assertJsonPath('data.status', 'approved')
+        ->assertJsonPath('data.payment_status', 'unpaid');
 
     expect($service->queueQuery($org['admin'])->whereKey($id)->exists())->toBeTrue()
         ->and($service->queueQuery($org['director'])->whereKey($id)->exists())->toBeFalse();

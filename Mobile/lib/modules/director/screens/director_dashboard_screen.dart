@@ -178,7 +178,11 @@ class DirectorDashboardView extends StatelessWidget {
       _DirectorTile(
         icon: const Icon(Icons.receipt_long_rounded),
         label: 'Expenses',
-        value: 'Pending: ${_count('pending_expenses')}',
+        value: role.isAdmin
+            ? 'Pending payment: ${_count('pending_expenses')}'
+            : role.isCenterCoordinator
+                ? 'Pending coordinator: ${_count('pending_expenses')}'
+                : 'Pending final: ${_count('pending_expenses')}',
         path: _path('/director/expenses'),
         color: const Color(0xFFB45309),
         background: const Color(0xFFFFF7ED),

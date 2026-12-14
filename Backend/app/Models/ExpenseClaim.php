@@ -95,16 +95,16 @@ class ExpenseClaim extends Model
         }
 
         if ($this->status === ExpenseClaimStatus::Approved && $this->payment_status === ExpensePaymentStatus::Unpaid) {
-            return 'Approved / Pending Payment';
+            return 'Approved – Pending Payment';
         }
 
         $level = $this->pendingApprovalLevel();
         if ($level !== null && $this->status !== ExpenseClaimStatus::NeedsResolution) {
             return match ($level) {
-                1 => 'Pending Center Manager',
-                2 => 'Pending Center Coordinator',
-                3 => 'Pending Director',
-                4 => 'Pending Admin',
+                1 => 'Pending at Center Manager',
+                2 => 'Pending at Center Coordinator',
+                3 => 'Pending at Director',
+                4 => 'Pending at Admin',
                 default => $this->status->label(),
             };
         }

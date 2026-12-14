@@ -142,7 +142,7 @@ it('shows the same approval timeline to every role and follows each stage', func
     expect(app(\App\Services\Expenses\ExpenseApprovalTimeline::class)->forClaim($claim->fresh()))->toEqual($submitted)
         ->and(ExpenseApproval::query()->where('expense_claim_id', $id)->count())->toBe($rowCount)
         ->and(collect($submitted['stages'])->pluck('key')->all())->toBe([
-            'created', 'center_manager', 'center_coordinator', 'director', 'admin', 'payment',
+            'created', 'center_manager', 'center_coordinator', 'director', 'payment',
         ])
         ->and($submitted['pending_text'])->toBe('Center Manager Approval — waiting on CM');
 
@@ -166,7 +166,6 @@ it('shows the same approval timeline to every role and follows each stage', func
         ->and(expenseTimelineStage($submitted, 'center_coordinator')['status_label'])->toBe('Not Started')
         ->and(expenseTimelineStage($submitted, 'center_coordinator')['person_name'])->toBeNull()
         ->and(expenseTimelineStage($submitted, 'director')['color'])->toBe('grey')
-        ->and(expenseTimelineStage($submitted, 'admin')['color'])->toBe('grey')
         ->and(expenseTimelineStage($submitted, 'payment')['color'])->toBe('grey')
         ->and(expenseTimelineStage($submitted, 'payment')['status'])->toBe('not_started');
 
@@ -225,7 +224,6 @@ it('shows the same approval timeline to every role and follows each stage', func
         ->and($coordinatorStage['person_name'])->toBe('Ravi Coordinator')
         ->and($afterManager['pending_text'])->toBe('Center Coordinator Approval — waiting on Ravi Coordinator')
         ->and(expenseTimelineStage($afterManager, 'director')['color'])->toBe('grey')
-        ->and(expenseTimelineStage($afterManager, 'admin')['color'])->toBe('grey')
         ->and(expenseTimelineStage($afterManager, 'payment')['color'])->toBe('grey')
         ->and($service->canDecide($coordinator, $claim->fresh()))->toBeTrue()
         ->and($service->canDecide($org['centerManager'], $claim->fresh()))->toBeFalse();
@@ -244,7 +242,6 @@ it('shows the same approval timeline to every role and follows each stage', func
         ->and(expenseTimelineStage($afterCoordinator, 'director')['color'])->toBe('orange')
         ->and(expenseTimelineStage($afterCoordinator, 'director')['pending_names'])->toBe($directorNames)
         ->and(expenseTimelineStage($afterCoordinator, 'director')['person_name'])->toBe(implode(', ', $directorNames))
-        ->and(expenseTimelineStage($afterCoordinator, 'admin')['color'])->toBe('grey')
         ->and(expenseTimelineStage($afterCoordinator, 'payment')['color'])->toBe('grey')
         ->and($service->canDecide($org['admin'], $claim->fresh()))->toBeFalse()
         ->and($service->canDecide($org['director'], $claim->fresh()))->toBeTrue()
@@ -255,30 +252,19 @@ it('shows the same approval timeline to every role and follows each stage', func
         ->assertOk();
     $afterDirector = expenseTimelineFrom($this, $org['admin'], '/api/director/expenses/'.$id);
     $directorRow = ExpenseApproval::query()->where('expense_claim_id', $id)->where('level', 3)->firstOrFail();
-    $adminNames = app(ExpenseApproverResolver::class)->admins($org['userA']->id)->pluck('name')->all();
     expect(expenseTimelineStage($afterDirector, 'director')['person_name'])->toBe($directorRow->approver_name)
         ->and(expenseTimelineStage($afterDirector, 'director')['role'])->toBe('Director')
         ->and(expenseTimelineStage($afterDirector, 'director')['color'])->toBe('green')
-        ->and(expenseTimelineStage($afterDirector, 'admin')['color'])->toBe('orange')
-        ->and(expenseTimelineStage($afterDirector, 'admin')['pending_names'])->toBe($adminNames)
-        ->and(expenseTimelineStage($afterDirector, 'payment')['color'])->toBe('grey')
-        ->and($service->canDecide($org['admin'], $claim->fresh()))->toBeTrue()
+        ->and(expenseTimelineStage($afterDirector, 'payment')['color'])->toBe('orange')
+        ->and(expenseTimelineStage($afterDirector, 'payment')['status_label'])->toBe('Pending')
+        ->and(expenseTimelineStage($afterDirector, 'payment')['title'])->toBe('Admin Payment Done')
+        ->and($afterDirector['pending_text'])->toBeNull()
+        ->and($service->canDecide($org['admin'], $claim->fresh()))->toBeFalse()
         ->and($service->canDecide($org['director'], $claim->fresh()))->toBeFalse();
 
     $this->actingAs($org['admin'], 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/approve', ['remarks' => 'Final ok'])
-        ->assertOk();
-    $approved = expenseTimelineFrom($this, $org['admin'], '/api/director/expenses/'.$id);
-    $adminRow = ExpenseApproval::query()->where('expense_claim_id', $id)->where('level', 4)->firstOrFail();
-    expect(expenseTimelineStage($approved, 'admin')['person_name'])->toBe($adminRow->approver_name)
-        ->and(expenseTimelineStage($approved, 'admin')['role'])->toBe($adminRow->role)
-        ->and(expenseTimelineStage($approved, 'admin')['role'])->toBe('Admin')
-        ->and(expenseTimelineStage($approved, 'admin')['color'])->toBe('green')
-        ->and(expenseTimelineStage($approved, 'payment')['color'])->toBe('orange')
-        ->and(expenseTimelineStage($approved, 'payment')['status_label'])->toBe('Pending')
-        ->and(expenseTimelineStage($approved, 'payment')['person_name'])->toBeNull()
-        ->and($approved['pending_text'])->toBeNull()
-        ->and($service->canDecide($org['admin'], $claim->fresh()))->toBeFalse();
+        ->assertForbidden();
 
     $this->actingAs($coordinator, 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/pay', [
@@ -310,7 +296,7 @@ it('shows the same approval timeline to every role and follows each stage', func
         ->and($payment['role'])->toBe('Admin')
         ->and($payment['date'])->toBe('23 Nov 2026')
         ->and($payment['remarks'])->toBe('Transferred')
-        ->and(ExpenseApproval::query()->where('expense_claim_id', $id)->count())->toBe(4);
+        ->and(ExpenseApproval::query()->where('expense_claim_id', $id)->count())->toBe(3);
 });
 
 it('keeps later timeline stages grey after a rejection', function () {
@@ -341,7 +327,6 @@ it('keeps later timeline stages grey after a rejection', function () {
         ->and(expenseTimelineStage($timeline, 'center_coordinator')['color'])->toBe('grey')
         ->and(expenseTimelineStage($timeline, 'center_coordinator')['status'])->toBe('not_started')
         ->and(expenseTimelineStage($timeline, 'director')['color'])->toBe('grey')
-        ->and(expenseTimelineStage($timeline, 'admin')['color'])->toBe('grey')
         ->and(expenseTimelineStage($timeline, 'payment')['color'])->toBe('grey')
         ->and(expenseTimelineStage($timeline, 'payment')['status_label'])->toBe('Not Started')
         ->and($timeline['pending_text'])->toBeNull();
@@ -362,33 +347,12 @@ it('skips manager approval for a center manager claim and names a missing approv
     $org = seedOrg();
     $service = app(ExpenseClaimService::class);
 
-    $blocked = $this->actingAs($org['centerManager'], 'sanctum')
-        ->post('/api/expenses', expenseTimelinePayload())
-        ->assertCreated();
-    $blockedId = $blocked->json('data.id');
-    $blockedTimeline = $blocked->json('data.timeline');
-
-    expect($blocked->json('data.status'))->toBe('needs_resolution')
-        ->and($blocked->json('data.pending_approval'))->toBe('Center Coordinator — no approver is assigned')
-        ->and(collect($blockedTimeline['stages'])->pluck('key')->all())->toBe([
-            'created', 'center_coordinator', 'director', 'admin', 'payment',
-        ])
-        ->and(expenseTimelineStage($blockedTimeline, 'created')['person_name'])->toBe('CM')
-        ->and(expenseTimelineStage($blockedTimeline, 'created')['role'])->toBe('Center Manager')
-        ->and(expenseTimelineStage($blockedTimeline, 'created')['color'])->toBe('green')
-        ->and(expenseTimelineStage($blockedTimeline, 'center_coordinator')['color'])->toBe('orange')
-        ->and(expenseTimelineStage($blockedTimeline, 'center_coordinator')['pending_names'])->toBe([])
-        ->and(expenseTimelineStage($blockedTimeline, 'center_coordinator')['detail'])->toBe('No approver is assigned')
-        ->and(expenseTimelineStage($blockedTimeline, 'center_coordinator')['person_name'])->toBeNull()
-        ->and($blockedTimeline['pending_text'])->toBe('Center Coordinator Approval — no approver is assigned')
-        ->and(expenseTimelineStage($blockedTimeline, 'director')['color'])->toBe('grey')
-        ->and(expenseTimelineStage($blockedTimeline, 'admin')['color'])->toBe('grey')
-        ->and(expenseTimelineStage($blockedTimeline, 'payment')['color'])->toBe('grey')
-        ->and($service->canDecide($org['admin'], ExpenseClaim::query()->findOrFail($blockedId)))->toBeFalse();
-
+    $before = ExpenseClaim::query()->count();
     $this->actingAs($org['centerManager'], 'sanctum')
-        ->postJson('/api/manager/expenses/'.$blockedId.'/approve')
-        ->assertForbidden();
+        ->post('/api/expenses', expenseTimelinePayload())
+        ->assertStatus(422)
+        ->assertJsonPath('errors.center.0', 'No Center Coordinator is assigned to this center. Assign a coordinator before submitting this expense.');
+    expect(ExpenseClaim::query()->count())->toBe($before);
 
     $coordinator = expenseTimelineCoordinator($org, 'timeline-cm', 'Assigned Coordinator');
     $own = $this->actingAs($org['centerManager'], 'sanctum')

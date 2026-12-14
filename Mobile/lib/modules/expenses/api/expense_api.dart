@@ -154,6 +154,15 @@ class ExpenseApi {
     });
   }
 
+  Future<List<Map<String, dynamic>>> managedCenters() {
+    return _call(() async {
+      final response = await _dio.get('/manager/centers');
+      final rows = response.data is Map ? (response.data as Map)['data'] : null;
+      if (rows is! List) return const [];
+      return rows.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+    });
+  }
+
   Future<ExpenseRecord> save({
     required String action,
     required List<Map<String, dynamic>> items,
@@ -273,11 +282,26 @@ class ExpenseApi {
       rethrow;
     } on DioException catch (error) {
       final body = error.response?.data;
-      final message = body is Map
-          ? '${body['message'] ?? error.message ?? 'Request failed.'}'
-          : (error.message ?? 'Request failed.');
+      final message = _errorMessage(body, error.message);
       throw ExpenseApiException(message);
     }
+  }
+
+  String _errorMessage(dynamic body, String? fallback) {
+    if (body is Map && body['errors'] is Map) {
+      for (final value in (body['errors'] as Map).values) {
+        if (value is List && value.isNotEmpty) {
+          return '${value.first}';
+        }
+        if (value != null && '$value'.trim().isNotEmpty) {
+          return '$value';
+        }
+      }
+    }
+    if (body is Map && body['message'] != null) {
+      return '${body['message']}';
+    }
+    return fallback ?? 'Request failed.';
   }
 
   Map<String, dynamic> _map(dynamic body) {

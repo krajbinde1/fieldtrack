@@ -116,10 +116,15 @@ it('walks an expense from the mobilizer through payment without skipping a level
     $this->actingAs($org['director'], 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/approve')
         ->assertOk()
-        ->assertJsonPath('data.status', 'pending_final')
-        ->assertJsonPath('data.pending_approval', 'Admin — waiting on Admin');
+        ->assertJsonPath('data.status', 'approved')
+        ->assertJsonPath('data.payment_status', 'unpaid')
+        ->assertJsonPath('data.status_label', 'Approved – Pending Payment')
+        ->assertJsonPath('data.pending_with', 'Payment');
 
     $this->actingAs($org['director'], 'sanctum')
+        ->postJson('/api/director/expenses/'.$id.'/approve')
+        ->assertForbidden();
+    $this->actingAs($org['admin'], 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/approve')
         ->assertForbidden();
     $this->actingAs($org['director'], 'sanctum')
@@ -130,13 +135,6 @@ it('walks an expense from the mobilizer through payment without skipping a level
             'paid_on' => '2026-11-23',
         ])
         ->assertForbidden();
-
-    $this->actingAs($org['admin'], 'sanctum')
-        ->postJson('/api/director/expenses/'.$id.'/approve', ['remarks' => 'Final ok'])
-        ->assertOk()
-        ->assertJsonPath('data.status', 'approved')
-        ->assertJsonPath('data.payment_status', 'unpaid')
-        ->assertJsonPath('data.status_label', 'Approved / Pending Payment');
 
     $this->actingAs($org['centerManager'], 'sanctum')
         ->postJson('/api/manager/expenses/'.$id.'/approve')
@@ -177,10 +175,10 @@ it('walks an expense from the mobilizer through payment without skipping a level
         ->assertJsonPath('data.summary.total_submitted', '250.00');
 
     expect(AppNotification::query()->where('user_id', $org['userA']->id)->where('type', 'expense_paid')->count())->toBe(1)
-        ->and(ExpenseApproval::query()->where('expense_claim_id', $id)->count())->toBe(4)
+        ->and(ExpenseApproval::query()->where('expense_claim_id', $id)->count())->toBe(3)
         ->and(AppNotification::query()->where('user_id', $org['admin']->id)->where('type', 'expense_pending_level_3')->count())->toBe(0)
         ->and(AppNotification::query()->where('user_id', $org['director']->id)->where('type', 'expense_pending_level_3')->count())->toBe(1)
-        ->and(AppNotification::query()->where('user_id', $org['admin']->id)->where('type', 'expense_pending_final')->count())->toBe(1);
+        ->and(AppNotification::query()->where('user_id', $org['admin']->id)->where('type', 'expense_pending_payment')->count())->toBe(1);
 });
 
 it('stops the workflow when a claim is rejected', function () {
@@ -450,12 +448,13 @@ it('routes a center manager expense to the coordinator and never lets them appro
     $this->actingAs($org['director'], 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/approve')
         ->assertOk()
-        ->assertJsonPath('data.status', 'pending_final');
+        ->assertJsonPath('data.status', 'approved')
+        ->assertJsonPath('data.payment_status', 'unpaid')
+        ->assertJsonPath('data.status_label', 'Approved – Pending Payment');
 
     $this->actingAs($org['admin'], 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/approve')
-        ->assertOk()
-        ->assertJsonPath('data.status', 'approved');
+        ->assertForbidden();
 
     $this->actingAs($org['admin'], 'sanctum')
         ->getJson('/api/director/expenses?status=paid')
@@ -471,13 +470,21 @@ it('routes a center manager expense to the coordinator and never lets them appro
         ->assertOk()
         ->assertJsonPath('data.payment_status', 'paid');
 
+    $this->actingAs($org['admin'], 'sanctum')
+        ->postJson('/api/director/expenses/'.$id.'/pay', [
+            'amount' => 250,
+            'payment_mode' => 'cash',
+            'paid_on' => '2026-11-23',
+        ])
+        ->assertStatus(422);
+
     expect(AppNotification::query()->where('user_id', $org['centerManager']->id)->where('type', 'expense_paid')->count())->toBe(1);
 
     $this->app['auth']->forgetGuards();
 
     Livewire::actingAs($org['admin'])
         ->test(ListExpenseClaims::class)
-        ->assertSee('Pending Approval');
+        ->assertSee('Pending Payment');
 
     $this->withSession([AdminCenterContext::SESSION_KEY => $org['centerA']->id]);
     Livewire::actingAs($org['centerManager'])
@@ -588,7 +595,8 @@ it('moves a 500 rupee travelling expense through every approver and then payment
     $this->actingAs($org['director'], 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/approve', ['remarks' => 'Director ok'])
         ->assertOk()
-        ->assertJsonPath('data.status', 'pending_final');
+        ->assertJsonPath('data.status', 'approved')
+        ->assertJsonPath('data.payment_status', 'unpaid');
     $this->actingAs($org['director'], 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/pay', [
             'amount' => 500,
@@ -601,10 +609,9 @@ it('moves a 500 rupee travelling expense through every approver and then payment
         ->getJson('/api/dashboard')
         ->assertJsonPath('data.pending_expenses', 1);
     $this->actingAs($org['admin'], 'sanctum')
-        ->postJson('/api/director/expenses/'.$id.'/approve', ['remarks' => 'Final ok'])
+        ->getJson('/api/director/expenses?status=pending')
         ->assertOk()
-        ->assertJsonPath('data.status', 'approved')
-        ->assertJsonPath('data.status_label', 'Approved / Pending Payment');
+        ->assertJsonFragment(['id' => $id, 'status_label' => 'Approved – Pending Payment']);
 
     $this->actingAs($org['userA'], 'sanctum')
         ->getJson('/api/expenses')
@@ -641,7 +648,7 @@ it('moves a 500 rupee travelling expense through every approver and then payment
         ->assertJsonPath('data.summary.paid', '500.00');
 
     expect(AppNotification::query()->where('user_id', $org['userA']->id)->where('type', 'expense_paid')->count())->toBe(1)
-        ->and(ExpenseApproval::query()->where('expense_claim_id', $id)->count())->toBe(4);
+        ->and(ExpenseApproval::query()->where('expense_claim_id', $id)->count())->toBe(3);
 
     $this->app['auth']->forgetGuards();
     Livewire::actingAs($org['admin'])
@@ -703,7 +710,8 @@ it('lets only an admin record payment after the director and admin have approved
     $this->actingAs($org['director'], 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/approve')
         ->assertOk()
-        ->assertJsonPath('data.status', 'pending_final');
+        ->assertJsonPath('data.status', 'approved')
+        ->assertJsonPath('data.status_label', 'Approved – Pending Payment');
     $this->actingAs($org['director'], 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/pay', [
             'amount' => 250,
@@ -713,8 +721,7 @@ it('lets only an admin record payment after the director and admin have approved
         ->assertForbidden();
     $this->actingAs($org['admin'], 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/approve')
-        ->assertOk()
-        ->assertJsonPath('data.status_label', 'Approved / Pending Payment');
+        ->assertForbidden();
     $this->actingAs($org['director'], 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/pay', [
             'amount' => 250,
@@ -887,8 +894,10 @@ it('closes each stage after one approval and keeps pending-with on that stage', 
     $this->actingAs($org['director'], 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/approve', ['remarks' => 'Director checked'])
         ->assertOk()
-        ->assertJsonPath('data.status', 'pending_final')
-        ->assertJsonPath('data.pending_with', 'Admin — waiting on Admin');
+        ->assertJsonPath('data.status', 'approved')
+        ->assertJsonPath('data.payment_status', 'unpaid')
+        ->assertJsonPath('data.pending_with', 'Payment')
+        ->assertJsonPath('data.status_label', 'Approved – Pending Payment');
 
     expect($service->queueQuery($org['director'])->whereKey($id)->exists())->toBeFalse()
         ->and($service->queueQuery($org['admin'])->whereKey($id)->exists())->toBeTrue();
@@ -905,14 +914,10 @@ it('closes each stage after one approval and keeps pending-with on that stage', 
         ->assertForbidden();
 
     $this->actingAs($org['admin'], 'sanctum')
-        ->postJson('/api/director/expenses/'.$id.'/approve', ['remarks' => 'Admin final'])
-        ->assertOk()
-        ->assertJsonPath('data.status', 'approved')
-        ->assertJsonPath('data.payment_status', 'unpaid')
-        ->assertJsonPath('data.status_label', 'Approved / Pending Payment')
-        ->assertJsonPath('data.pending_with', 'Payment');
+        ->postJson('/api/director/expenses/'.$id.'/approve')
+        ->assertForbidden();
 
-    expect($service->queueQuery($org['admin'])->whereKey($id)->exists())->toBeFalse()
+    expect($service->queueQuery($org['admin'])->whereKey($id)->exists())->toBeTrue()
         ->and($service->queueQuery($org['director'])->whereKey($id)->exists())->toBeFalse();
 
     $this->actingAs($org['director'], 'sanctum')
@@ -939,7 +944,7 @@ it('closes each stage after one approval and keeps pending-with on that stage', 
         ->assertJsonPath('data.payment_status', 'paid')
         ->assertJsonPath('data.pending_with', null);
 
-    expect(ExpenseApproval::query()->where('expense_claim_id', $id)->orderBy('level')->pluck('level')->all())->toBe([1, 2, 3, 4])
+    expect(ExpenseApproval::query()->where('expense_claim_id', $id)->orderBy('level')->pluck('level')->all())->toBe([1, 2, 3])
         ->and(ExpenseApproval::query()->find($managerApprovalId)?->approver_name)->toBe('CM');
 });
 
@@ -1019,7 +1024,7 @@ it('leaves a completed level-3 final approval on the stored approver role', func
     $presented = $service->present($claim->fresh($service->relations()));
     $final = collect($presented['timeline']['stages'])->firstWhere('key', 'final');
 
-    expect($service->queueQuery($org['admin'])->whereKey($claim->id)->exists())->toBeFalse()
+    expect($service->queueQuery($org['admin'])->whereKey($claim->id)->exists())->toBeTrue()
         ->and($service->queueQuery($org['director'])->whereKey($claim->id)->exists())->toBeFalse()
         ->and($service->canDecide($org['admin'], $claim->fresh()))->toBeFalse()
         ->and($service->canDecide($org['director'], $claim->fresh()))->toBeFalse()

@@ -126,6 +126,7 @@ GoRouter createRouter(
           path: '/expenses/new',
           builder: (_, state) => ExpenseFormScreen(
             centerId: int.tryParse(state.uri.queryParameters['center_id'] ?? ''),
+            centerManager: auth.userRole.isCenterManager,
           ),
         ),
         GoRoute(
@@ -316,6 +317,7 @@ GoRouter createRouter(
             apiPrefix: '/manager/expenses',
             detailPrefix: '/manager/expenses',
             showMine: true,
+            audience: ExpenseAudience.team,
             centerId: int.tryParse(state.uri.queryParameters['center_id'] ?? ''),
           ),
         ),
@@ -421,6 +423,11 @@ GoRouter createRouter(
           builder: (_, state) => ExpenseQueueScreen(
             apiPrefix: '/director/expenses',
             detailPrefix: '/director/expenses',
+            audience: auth.userRole.isAdmin
+                ? ExpenseAudience.admin
+                : auth.userRole.isDirector
+                    ? ExpenseAudience.director
+                    : ExpenseAudience.coordinator,
           ),
         ),
         GoRoute(

@@ -8,11 +8,13 @@ import '../../../core/widgets/design/pg_card.dart';
 import '../../../core/widgets/design/pg_empty_state.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../api/expense_api.dart';
+import '../widgets/expense_list_widgets.dart';
 
 class ExpenseDashboardScreen extends StatefulWidget {
-  const ExpenseDashboardScreen({super.key, this.centerId});
+  const ExpenseDashboardScreen({super.key, this.centerId, this.embedded = false});
 
   final int? centerId;
+  final bool embedded;
 
   @override
   State<ExpenseDashboardScreen> createState() => _ExpenseDashboardScreenState();
@@ -37,13 +39,29 @@ class _ExpenseDashboardScreenState extends State<ExpenseDashboardScreen> {
     await _future;
   }
 
-  bool _matches(ExpenseRecord claim) {
-    return switch (_filter) {
-      'pending' => claim.status.startsWith('pending') || claim.status == 'needs_resolution',
-      'approved' => claim.status == 'approved' && claim.paymentStatus != 'paid',
+  bool _matches(ExpenseRecord claim) => _matchesFilter(_filter, claim);
+
+  bool _matchesFilter(String filter, ExpenseRecord claim) {
+    final pending = claim.status.startsWith('pending') || claim.status == 'needs_resolution';
+    final awaitingPayment = claim.status == 'approved' && claim.paymentStatus != 'paid';
+    return switch (filter) {
+      'pending' => pending,
+      'approved' => awaitingPayment,
+      'pending_payment' => awaitingPayment,
       'rejected' => claim.status == 'rejected',
       'paid' => claim.paymentStatus == 'paid',
       _ => true,
+    };
+  }
+
+  Map<String, int> _counts(List<ExpenseRecord> claims) {
+    int count(String key) => claims.where((claim) => _matchesFilter(key, claim)).length;
+    return {
+      'pending': count('pending'),
+      'approved': count('approved'),
+      'pending_payment': count('pending_payment'),
+      'paid': count('paid'),
+      'rejected': count('rejected'),
     };
   }
 
@@ -56,10 +74,7 @@ class _ExpenseDashboardScreenState extends State<ExpenseDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return PgPageScaffold(
-      title: 'My Expenses',
-      showBack: true,
-      body: RefreshIndicator(
+    final content = RefreshIndicator(
         onRefresh: _refresh,
         child: FutureBuilder(
           future: _future,
@@ -119,51 +134,43 @@ class _ExpenseDashboardScreenState extends State<ExpenseDashboardScreen> {
                   label: const Text('Add Expense'),
                 ),
                 const SizedBox(height: 16),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final filter in const [
-                      ('all', 'My Expenses'),
-                      ('pending', 'Pending'),
-                      ('approved', 'Approved'),
-                      ('rejected', 'Rejected'),
-                      ('paid', 'Paid'),
-                    ])
-                      ChoiceChip(
-                        label: Text(filter.$2),
-                        selected: _filter == filter.$1,
-                        onSelected: (_) => setState(() => _filter = filter.$1),
-                      ),
+                ExpenseFilterBar(
+                  selected: _filter,
+                  counts: _counts(data.claims),
+                  onSelected: (value) => setState(() => _filter = value),
+                  options: const [
+                    ExpenseFilterOption('pending', 'Pending Approval', ExpenseTone.pending),
+                    ExpenseFilterOption('approved', 'Approved', ExpenseTone.approved),
+                    ExpenseFilterOption('pending_payment', 'Pending Payment', ExpenseTone.payment),
+                    ExpenseFilterOption('paid', 'Paid', ExpenseTone.paid),
+                    ExpenseFilterOption('rejected', 'Rejected', ExpenseTone.rejected),
                   ],
                 ),
                 const SizedBox(height: 12),
                 Text('History', style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 8),
                 if (data.claims.where(_matches).isEmpty)
-                  const PgEmptyState(message: 'No expenses yet.')
+                  const PgEmptyState(message: 'No expenses in this list.')
                 else
                   ...data.claims.where(_matches).map(
-                    (claim) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: PgCard(
-                        onTap: () async {
-                          await context.push('/expenses/${claim.id}');
-                          if (mounted) await _refresh();
-                        },
-                        child: ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(claim.number),
-                          subtitle: Text(claim.statusLabel),
-                          trailing: Text('₹${claim.amount}'),
-                        ),
-                      ),
+                    (claim) => ExpenseClaimCard(
+                      claim: claim,
+                      onView: () async {
+                        await context.push('/expenses/${claim.id}');
+                        if (mounted) await _refresh();
+                      },
                     ),
                   ),
               ],
             );
           },
         ),
-      ),
+    );
+    if (widget.embedded) return content;
+    return PgPageScaffold(
+      title: 'My Expenses',
+      showBack: true,
+      body: content,
     );
   }
 }

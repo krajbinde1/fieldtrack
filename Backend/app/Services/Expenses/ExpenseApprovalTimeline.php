@@ -85,15 +85,17 @@ final class ExpenseApprovalTimeline
                 $decisions[3] ?? null,
                 $pendingLevel,
             );
-            $stages[] = $this->approvalStage(
-                $claim,
-                4,
-                'admin',
-                'Admin Final Approval',
-                'Admin',
-                $decisions[4] ?? null,
-                $pendingLevel,
-            );
+            if (isset($decisions[4]) || $claim->status === ExpenseClaimStatus::PendingFinal) {
+                $stages[] = $this->approvalStage(
+                    $claim,
+                    4,
+                    'admin',
+                    'Admin Final Approval',
+                    'Admin',
+                    $decisions[4] ?? null,
+                    $pendingLevel,
+                );
+            }
         }
         $stages[] = $this->paymentStage($claim);
 
@@ -237,7 +239,7 @@ final class ExpenseApprovalTimeline
 
             return $this->node(
                 'payment',
-                'Payment Done',
+                'Admin Payment Done',
                 filled($payment->paid_by_name) ? $payment->paid_by_name : null,
                 $payer !== null ? $payer->roleEnum()->label() : null,
                 $paidOn?->format('d M Y') ?? $stamp['date'],
@@ -255,7 +257,7 @@ final class ExpenseApprovalTimeline
         if ($claim->status === ExpenseClaimStatus::Approved && $claim->payment_status === ExpensePaymentStatus::Unpaid) {
             return $this->node(
                 'payment',
-                'Payment Done',
+                'Admin Payment Done',
                 null,
                 null,
                 null,
@@ -272,7 +274,7 @@ final class ExpenseApprovalTimeline
 
         return $this->node(
             'payment',
-            'Payment Done',
+            'Admin Payment Done',
             null,
             null,
             null,
@@ -301,6 +303,11 @@ final class ExpenseApprovalTimeline
         }
 
         if ($claim->status === ExpenseClaimStatus::Approved || $claim->payment_status === ExpensePaymentStatus::Paid) {
+            $role = strtolower((string) $level3->role);
+            if (str_contains($role, 'director')) {
+                return null;
+            }
+
             return $level3;
         }
 
