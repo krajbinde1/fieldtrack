@@ -182,7 +182,7 @@ class DirectorDashboardView extends StatelessWidget {
             ? 'Pending payment: ${_count('pending_expenses')}'
             : role.isCenterCoordinator
                 ? 'Pending coordinator: ${_count('pending_expenses')}'
-                : 'Pending final: ${_count('pending_expenses')}',
+                : 'Payment Approval: ${_count('pending_expenses')}',
         path: _path('/director/expenses'),
         color: const Color(0xFFB45309),
         background: const Color(0xFFFFF7ED),
@@ -431,16 +431,35 @@ class _DirectorSummaryCard extends StatelessWidget {
                   ],
                 ),
                 const Spacer(),
-                Text(
-                  tile.value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        height: 1.1,
-                        color: AppColors.textPrimary,
+                tile.value.startsWith('Payment Approval')
+                    ? SizedBox(
+                        width: double.infinity,
+                        height: 22,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            tile.value,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.1,
+                                  color: AppColors.textPrimary,
+                                ),
+                          ),
+                        ),
+                      )
+                    : Text(
+                        tile.value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              height: 1.1,
+                              color: AppColors.textPrimary,
+                            ),
                       ),
-                ),
                 const SizedBox(height: 4),
                 Text(
                   tile.label,
