@@ -389,7 +389,9 @@ it('scopes coordinator modules to the selected center and can switch assigned ce
 
     Livewire::actingAs($coordinator)
         ->test(ListEmployees::class)
-        ->assertCanSeeTableRecords([$org['empA'], $org['empB']]);
+        ->call('expandAllTeams')
+        ->assertSee('Emp A')
+        ->assertSee('Emp B');
 
     $this->actingAs($coordinator)->get('/admin/attendances')->assertRedirect('/admin/centers');
     $this->actingAs($coordinator)->get('/admin/employee-routes')->assertRedirect('/admin/centers');
@@ -501,7 +503,9 @@ it('scopes coordinator modules to the selected center and can switch assigned ce
 
     Livewire::actingAs($coordinator)
         ->test(ListEmployees::class)
-        ->assertCanSeeTableRecords([$org['empA'], $org['empB']]);
+        ->call('expandAllTeams')
+        ->assertSee('Emp A')
+        ->assertSee('Emp B');
 });
 
 it('keeps Expenses under the Expenses group on home and open-center sidebars', function () {

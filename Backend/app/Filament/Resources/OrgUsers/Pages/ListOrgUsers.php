@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\OrgUsers\Pages;
 
+use App\Filament\Concerns\InteractsWithCenterTeamDirectory;
 use App\Filament\Resources\OrgUsers\OrgUserResource;
 use App\Models\Employee;
 use App\Models\User;
@@ -10,15 +11,22 @@ use App\Services\OrganizationAccessService;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\RenderHook;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Url;
 
 class ListOrgUsers extends ListRecords
 {
+    use InteractsWithCenterTeamDirectory;
+
     protected static string $resource = OrgUserResource::class;
 
     #[Url]
@@ -34,6 +42,22 @@ class ListOrgUsers extends ListRecords
         }
 
         return 'Manage organization user accounts and roles for your authorized scope.';
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        if ($this->centerEmployeeQuery() !== null || ! $this->showsCenterTeamDirectory()) {
+            return parent::content($schema);
+        }
+
+        return $schema->components([
+            View::make('filament.employees.center-teams')
+                ->viewData(fn (): array => ['directory' => $this->centerTeamCards()]),
+            $this->getTabsContentComponent(),
+            RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_BEFORE),
+            EmbeddedTable::make(),
+            RenderHook::make(PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_AFTER),
+        ]);
     }
 
     protected function getHeaderActions(): array
@@ -85,6 +109,13 @@ class ListOrgUsers extends ListRecords
                 'employee' => $record,
                 'center' => $this->center,
             ]));
+    }
+
+    private function showsCenterTeamDirectory(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && ($user->isAdmin() || $user->isDirector());
     }
 
     private function centerEmployeeQuery(): ?Builder

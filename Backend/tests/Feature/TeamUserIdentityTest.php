@@ -77,7 +77,8 @@ it('reuses one account when the same person is assigned to another center', func
 
     $list = Livewire::actingAs($coordinator)
         ->test(ListEmployees::class)
-        ->assertCanSeeTableRecords([$employee])
+        ->call('expandAllTeams')
+        ->assertSee('Shared Person')
         ->assertSee('Center A')
         ->assertSee('Center B');
 

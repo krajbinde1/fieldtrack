@@ -171,6 +171,10 @@ class EmployeeResource extends Resource
         $user = auth()->user();
         $centerIds = $user ? ($access->visibleCenterIds($user) ?? []) : [];
         $singleCenter = count($centerIds) === 1;
+        $requestedCenter = (int) request()->query('center_id', 0);
+        $defaultCenter = in_array($requestedCenter, $centerIds, true)
+            ? $requestedCenter
+            : ($singleCenter ? $centerIds[0] : null);
 
         return $schema->components([
             Select::make('center_id')
@@ -181,7 +185,7 @@ class EmployeeResource extends Resource
                 ->required()
                 ->preload()
                 ->searchable()
-                ->default($singleCenter ? $centerIds[0] : null)
+                ->default($defaultCenter)
                 ->disabled($singleCenter)
                 ->dehydrated(),
             TextInput::make('full_name')

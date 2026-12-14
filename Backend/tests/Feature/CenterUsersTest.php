@@ -192,9 +192,13 @@ it('lets a center manager reset a password from the users table', function () {
     $manager = User::query()->where('login_id', 'centermgr')->firstOrFail();
     $employee = Employee::query()->where('mobile', '9876543210')->firstOrFail();
 
+    $centerId = (int) $manager->managedCenters()->value('centers.id');
+
     Livewire::actingAs($manager)
         ->test(ListEmployees::class)
-        ->callTableAction('resetPassword', $employee)
+        ->call('setTeamCenterOpen', $centerId, true)
+        ->assertSee('Field Employee')
+        ->call('resetHierarchyPassword', 'employee', $employee->id)
         ->assertNotified('Password reset successfully. Default password: 3210');
 
     expect(Hash::check('3210', $employee->user?->fresh()->password))->toBeTrue();
@@ -225,10 +229,15 @@ it('does not let a center manager see or edit another center user', function () 
     $own = Employee::query()->where('mobile', '9876543210')->firstOrFail();
     $other = Employee::query()->where('mobile', '9876543211')->firstOrFail();
 
+    $centerId = (int) $manager->managedCenters()->value('centers.id');
+
     Livewire::actingAs($manager)
         ->test(ListEmployees::class)
-        ->assertCanSeeTableRecords([$own])
-        ->assertCanNotSeeTableRecords([$other]);
+        ->assertSee('Demo Center')
+        ->assertDontSee('Other Center')
+        ->assertDontSee($other->full_name)
+        ->call('setTeamCenterOpen', $centerId, true)
+        ->assertSee($own->full_name);
 
     $this->actingAs($manager)
         ->get('/admin/center-users/'.$other->id.'/edit')

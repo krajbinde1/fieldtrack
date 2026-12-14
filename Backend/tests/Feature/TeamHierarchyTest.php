@@ -37,8 +37,12 @@ it('shows assigned centers, managers, and employees in the hierarchy', function 
     Livewire::actingAs($coordinator)
         ->test(ListEmployees::class)
         ->assertSet('teamLayout', 'list')
-        ->assertCanSeeTableRecords([$org['empA']])
-        ->assertCanNotSeeTableRecords([$org['empB']])
+        ->assertSee('Center A')
+        ->assertSee('CM')
+        ->assertDontSee('Center B')
+        ->assertDontSee('Emp B')
+        ->call('setTeamCenterOpen', $org['centerA']->id, true)
+        ->assertSee('Emp A')
         ->call('setLayout', 'hierarchy')
         ->assertSet('teamLayout', 'hierarchy')
         ->assertSee('Center A')
@@ -52,7 +56,8 @@ it('shows assigned centers, managers, and employees in the hierarchy', function 
         ->assertSee('Reset Password')
         ->assertSee('Deactivate')
         ->call('setLayout', 'list')
-        ->assertCanSeeTableRecords([$org['empA']]);
+        ->assertSee('Center A')
+        ->assertSee('Emp A');
 
     $this->actingAs($coordinator)
         ->get($employeeEdit)

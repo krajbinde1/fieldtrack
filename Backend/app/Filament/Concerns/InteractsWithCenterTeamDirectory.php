@@ -1,0 +1,508 @@
+<?php
+
+namespace App\Filament\Concerns;
+
+use App\Enums\CenterStaffRole;
+use App\Enums\UserRole;
+use App\Filament\Resources\Employees\EmployeeResource;
+use App\Filament\Resources\OrgUsers\OrgUserResource;
+use App\Models\Center;
+use App\Models\Employee;
+use App\Models\User;
+use App\Services\CenterStaffCredentialService;
+use App\Services\OrganizationAccessService;
+use App\Services\TeamCenterDirectory;
+use App\Support\LoginId;
+use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+trait InteractsWithCenterTeamDirectory
+{
+    public string $teamSearch = '';
+
+    public string $teamCenterId = '';
+
+    public string $teamRole = '';
+
+    public string $teamStatus = '';
+
+    /** @var list<int> */
+    public array $openCenterIds = [];
+
+    /** @var list<int> */
+    public array $closedCenterIds = [];
+
+    public bool $teamsExpanded = false;
+
+    public function updatedTeamSearch(): void
+    {
+        $this->closedCenterIds = [];
+    }
+
+    public function updatedTeamCenterId(): void
+    {
+        $this->closedCenterIds = [];
+    }
+
+    public function updatedTeamRole(): void
+    {
+        $this->closedCenterIds = [];
+    }
+
+    public function updatedTeamStatus(): void
+    {
+        $this->closedCenterIds = [];
+    }
+
+    public function setTeamCenterOpen(int $centerId, bool $open): void
+    {
+        $this->authorizeTeamCenter($centerId);
+
+        if ($this->teamsExpanded) {
+            $ids = array_map(
+                static fn (array $center): int => (int) $center['id'],
+                $this->centerTeamCards()['centers'],
+            );
+            $this->teamsExpanded = false;
+            $this->openCenterIds = $this->idList($open ? $ids : array_diff($ids, [$centerId]));
+            $this->closedCenterIds = $open ? [] : [$centerId];
+
+            return;
+        }
+
+        if ($open) {
+            $this->closedCenterIds = array_values(array_diff($this->idList($this->closedCenterIds), [$centerId]));
+            $this->openCenterIds = $this->idList([...$this->openCenterIds, $centerId]);
+
+            return;
+        }
+
+        $this->openCenterIds = array_values(array_diff($this->idList($this->openCenterIds), [$centerId]));
+        $this->closedCenterIds = $this->idList([...$this->closedCenterIds, $centerId]);
+    }
+
+    public function expandAllTeams(): void
+    {
+        $this->teamsExpanded = true;
+        $this->openCenterIds = [];
+        $this->closedCenterIds = [];
+    }
+
+    public function collapseAllTeams(): void
+    {
+        $ids = array_map(
+            static fn (array $center): int => (int) $center['id'],
+            $this->centerTeamCards()['centers'],
+        );
+        $this->teamsExpanded = false;
+        $this->openCenterIds = [];
+        $this->closedCenterIds = $this->idList($ids);
+    }
+
+    /**
+     * @return array{centers: list<array<string, mixed>>, centerOptions: array<int, string>, hasCenters: bool}
+     */
+    public function centerTeamCards(): array
+    {
+        $actor = auth()->user();
+        if (! $actor instanceof User) {
+            return ['centers' => [], 'centerOptions' => [], 'hasCenters' => false];
+        }
+
+        $needle = Str::lower(trim(Str::substr($this->teamSearch, 0, 80)));
+        $role = $this->selectedTeamRole();
+        $status = in_array($this->teamStatus, ['active', 'inactive'], true) ? $this->teamStatus : '';
+        $centerFilter = (int) $this->teamCenterId;
+        $openIds = $this->idList($this->openCenterIds);
+        $closedIds = $this->idList($this->closedCenterIds);
+        $access = app(OrganizationAccessService::class);
+        $options = [];
+        $centers = [];
+
+        foreach (app(TeamCenterDirectory::class)->grouped($actor) as $group) {
+            /** @var Center $center */
+            $center = $group['center'];
+            $centerId = (int) $center->id;
+            $options[$centerId] = $center->name;
+
+            if ($centerFilter > 0 && $centerFilter !== $centerId) {
+                continue;
+            }
+
+            $manager = $group['manager'] instanceof User
+                ? $this->managerCard($actor, $access, $group['manager'])
+                : null;
+            $employees = $group['employees']
+                ->map(fn (Employee $employee): array => $this->employeeCard($actor, $access, $employee))
+                ->values()
+                ->all();
+            $people = array_values(array_filter([$manager, ...$employees]));
+            $activeCount = count(array_filter($people, fn (array $person): bool => $person['active'] === true));
+            $centerText = Str::lower(trim($center->name.' '.($center->scheme?->name ?? '')));
+            $centerTextHit = $needle !== '' && str_contains($centerText, $needle);
+            $personHit = $needle !== '' && $this->peopleMatchSearch($people, $needle);
+            $unfiltered = $needle === '' && $role === '' && $status === '';
+            $restrictToSearch = $needle !== '' && ! $centerTextHit;
+            $shown = array_values(array_filter(
+                $people,
+                function (array $person) use ($needle, $role, $status, $restrictToSearch): bool {
+                    if (! $this->personMatchesRoleStatus($person, $role, $status)) {
+                        return false;
+                    }
+
+                    return ! $restrictToSearch || $this->personMatchesSearch($person, $needle);
+                },
+            ));
+
+            $visible = $unfiltered
+                || ($centerTextHit && ($shown !== [] || $people === [] || ($role === '' && $status === '')))
+                || ($shown !== [] && ($needle !== '' || $role !== '' || $status !== ''));
+
+            if (! $visible) {
+                continue;
+            }
+
+            $filterOpens = ($role !== '' || $status !== '') && $shown !== [];
+            $searchOpens = $needle !== '' && $personHit;
+            $isOpen = ! in_array($centerId, $closedIds, true)
+                && ($this->teamsExpanded || in_array($centerId, $openIds, true) || $searchOpens || $filterOpens);
+
+            $canAdd = $access->canManageCenterUsers($actor, $center);
+
+            $centers[] = [
+                'id' => $centerId,
+                'name' => $center->name,
+                'project' => filled($center->scheme?->name) ? $center->scheme->name : '—',
+                'managerName' => $manager['name'] ?? 'Not assigned',
+                'hasManager' => $manager !== null,
+                'total' => count($people),
+                'active' => $activeCount,
+                'inactive' => count($people) - $activeCount,
+                'open' => $isOpen,
+                'canAdd' => $canAdd,
+                'addUrl' => $canAdd ? EmployeeResource::getUrl('create').'?center_id='.$centerId : null,
+                'manager' => $this->shownPerson($shown, 'manager'),
+                'employees' => array_values(array_filter(
+                    $shown,
+                    fn (array $person): bool => $person['kind'] === 'employee',
+                )),
+            ];
+        }
+
+        return [
+            'centers' => $centers,
+            'centerOptions' => $options,
+            'hasCenters' => $options !== [],
+        ];
+    }
+
+    public function resetHierarchyPassword(string $kind, int $id): void
+    {
+        if ($kind === 'employee') {
+            $employee = $this->authorizedEmployee($id);
+            $password = app(CenterStaffCredentialService::class)->resetPassword($employee->loadMissing('user'));
+            $this->passwordNotification($password);
+
+            return;
+        }
+
+        $manager = $this->authorizedManager($id);
+        $mobile = $this->managerMobile($manager);
+        if ($mobile === null) {
+            Notification::make()->title('This account has no registered mobile number.')->danger()->send();
+
+            return;
+        }
+
+        try {
+            $password = LoginId::defaultPasswordFromMobile($mobile);
+        } catch (ValidationException) {
+            Notification::make()->title('This account has no registered mobile number.')->danger()->send();
+
+            return;
+        }
+
+        $manager->update([
+            'password' => Hash::make($password),
+            'must_change_password' => true,
+        ]);
+        $this->passwordNotification($password);
+    }
+
+    public function deleteHierarchyUser(string $kind, int $id): void
+    {
+        if ($kind !== 'employee') {
+            abort(403);
+        }
+
+        $employee = $this->authorizedEmployee($id);
+        abort_unless(EmployeeResource::canDelete($employee), 403);
+
+        if (! EmployeeResource::deleteManagedEmployee($employee)) {
+            Notification::make()->title(Employee::DELETE_BLOCKED_MESSAGE)->danger()->send();
+
+            return;
+        }
+
+        Notification::make()->title('User deleted.')->success()->send();
+    }
+
+    public function toggleHierarchyActive(string $kind, int $id): void
+    {
+        if ($kind === 'employee') {
+            $employee = $this->authorizedEmployee($id);
+            $active = ! (bool) $employee->status;
+            $employee->update(['status' => $active]);
+            $employee->user?->update(['is_active' => $active]);
+
+            return;
+        }
+
+        $manager = $this->authorizedManager($id);
+        $manager->update(['is_active' => ! (bool) $manager->is_active]);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function teamRoleOptions(): array
+    {
+        $options = [UserRole::CenterManager->value => UserRole::CenterManager->label()];
+
+        foreach (CenterStaffRole::cases() as $role) {
+            $options[$role->value] = $role->label();
+        }
+
+        return $options;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function managerCard(User $actor, OrganizationAccessService $access, User $manager): array
+    {
+        $canManage = $access->canManageOrgUser($actor, $manager);
+        $mobile = $this->managerMobile($manager);
+
+        return [
+            'kind' => 'manager',
+            'id' => (int) $manager->id,
+            'name' => $manager->name,
+            'mobile' => $mobile ?? '—',
+            'email' => filled($manager->email) ? (string) $manager->email : '—',
+            'login_id' => filled($manager->login_id) ? (string) $manager->login_id : '—',
+            'role' => UserRole::CenterManager->label(),
+            'role_key' => UserRole::CenterManager->value,
+            'meta' => 'Center Manager',
+            'active' => (bool) $manager->is_active,
+            'editUrl' => $canManage ? OrgUserResource::getUrl('edit', ['record' => $manager]) : null,
+            'canReset' => $canManage && $mobile !== null,
+            'canDelete' => false,
+            'canToggle' => $canManage,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function employeeCard(User $actor, OrganizationAccessService $access, Employee $employee): array
+    {
+        $canManage = $access->canManageCenterUsers($actor, $employee->center)
+            && ! $this->employeeAccountIsProtected($employee);
+        $role = $this->employeeRole($employee);
+
+        return [
+            'kind' => 'employee',
+            'id' => (int) $employee->id,
+            'name' => $employee->full_name,
+            'mobile' => filled($employee->mobile) ? (string) $employee->mobile : '—',
+            'email' => filled($employee->email)
+                ? (string) $employee->email
+                : (filled($employee->user?->email) ? (string) $employee->user->email : '—'),
+            'login_id' => filled($employee->user?->login_id) ? (string) $employee->user->login_id : '—',
+            'role' => $role['label'],
+            'role_key' => $role['key'],
+            'meta' => $employee->designation ?: 'Employee',
+            'active' => (bool) $employee->status,
+            'editUrl' => $canManage ? EmployeeResource::getUrl('edit', ['record' => $employee]) : null,
+            'canReset' => $canManage && $employee->user !== null && filled($employee->mobile),
+            'canDelete' => $canManage && EmployeeResource::canDelete($employee),
+            'canToggle' => $canManage && ! ($employee->user?->is($actor) ?? false),
+        ];
+    }
+
+    /**
+     * @return array{key: string, label: string}
+     */
+    private function employeeRole(Employee $employee): array
+    {
+        $raw = (string) ($employee->staff_role ?? '');
+        $role = $raw === '' ? CenterStaffRole::Mobilizer : CenterStaffRole::tryFromMixed($raw);
+
+        return ['key' => $role->value, 'label' => $role->label()];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $people
+     */
+    private function peopleMatchSearch(array $people, string $needle): bool
+    {
+        foreach ($people as $person) {
+            if ($this->personMatchesSearch($person, $needle)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<string, mixed>  $person
+     */
+    private function personMatchesSearch(array $person, string $needle): bool
+    {
+        $blob = Str::lower(implode(' ', array_filter([
+            $person['name'] ?? '',
+            ($person['mobile'] ?? '') === '—' ? '' : ($person['mobile'] ?? ''),
+            ($person['email'] ?? '') === '—' ? '' : ($person['email'] ?? ''),
+            ($person['login_id'] ?? '') === '—' ? '' : ($person['login_id'] ?? ''),
+            $person['role'] ?? '',
+        ], fn (mixed $value): bool => filled($value))));
+
+        return $needle !== '' && str_contains($blob, $needle);
+    }
+
+    /**
+     * @param  array<string, mixed>  $person
+     */
+    private function personMatchesRoleStatus(array $person, string $role, string $status): bool
+    {
+        if ($role !== '' && ($person['role_key'] ?? '') !== $role) {
+            return false;
+        }
+
+        if ($status === 'active') {
+            return $person['active'] === true;
+        }
+
+        if ($status === 'inactive') {
+            return $person['active'] !== true;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $people
+     * @return array<string, mixed>|null
+     */
+    private function shownPerson(array $people, string $kind): ?array
+    {
+        foreach ($people as $person) {
+            if (($person['kind'] ?? '') === $kind) {
+                return $person;
+            }
+        }
+
+        return null;
+    }
+
+    private function authorizeTeamCenter(int $centerId): void
+    {
+        $actor = auth()->user();
+        abort_unless($actor instanceof User && $centerId > 0, 403);
+        abort_unless(
+            app(OrganizationAccessService::class)->centerQuery($actor)->whereKey($centerId)->exists(),
+            403,
+        );
+    }
+
+    private function authorizedEmployee(int $id): Employee
+    {
+        $actor = auth()->user();
+        abort_unless($actor instanceof User, 403);
+
+        $employee = EmployeeResource::getEloquentQuery()->with(['user', 'center'])->find($id);
+        abort_unless($employee instanceof Employee, 404);
+        abort_unless(
+            app(OrganizationAccessService::class)->canManageCenterUsers($actor, $employee->center)
+            && ! $this->employeeAccountIsProtected($employee),
+            403,
+        );
+
+        return $employee;
+    }
+
+    private function authorizedManager(int $id): User
+    {
+        $actor = auth()->user();
+        $manager = User::query()->find($id);
+        abort_unless(
+            $actor instanceof User
+            && $manager instanceof User
+            && $manager->isCenterManager()
+            && ! $manager->isCenterLogin()
+            && app(OrganizationAccessService::class)->canManageOrgUser($actor, $manager),
+            403,
+        );
+
+        return $manager;
+    }
+
+    private function employeeAccountIsProtected(Employee $employee): bool
+    {
+        $account = $employee->user;
+
+        return $account instanceof User && $account->hasAnyRole([
+            UserRole::Admin,
+            UserRole::Director,
+            UserRole::CenterCoordinator,
+            UserRole::CenterManager,
+        ]);
+    }
+
+    private function managerMobile(User $manager): ?string
+    {
+        $loginId = trim((string) $manager->login_id);
+
+        return preg_match('/^[6-9][0-9]{9}$/', $loginId) === 1 ? $loginId : null;
+    }
+
+    /**
+     * @param  list<mixed>  $ids
+     * @return list<int>
+     */
+    private function idList(array $ids): array
+    {
+        $normalized = [];
+        foreach ($ids as $id) {
+            $id = (int) $id;
+            if ($id > 0) {
+                $normalized[$id] = $id;
+            }
+        }
+
+        return array_values($normalized);
+    }
+
+    private function passwordNotification(string $password): void
+    {
+        Notification::make()
+            ->title(LoginId::defaultPasswordResetMessage($password))
+            ->success()
+            ->persistent()
+            ->send();
+    }
+
+    private function selectedTeamRole(): string
+    {
+        $role = $this->teamRole;
+        if ($role === UserRole::CenterManager->value) {
+            return $role;
+        }
+
+        return in_array($role, CenterStaffRole::values(), true) ? $role : '';
+    }
+}

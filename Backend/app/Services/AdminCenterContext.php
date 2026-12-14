@@ -247,7 +247,7 @@ final class AdminCenterContext
 
         return match ($model) {
             Admission::class => $this->scopeByCenterId($query, $user),
-            Employee::class => $this->scopeEmployeesByCenter($query, $user),
+            // Team Management lists every assigned center. Team Activity applies the open center itself.
             Attendance::class => $this->scopeByEmployeeCenter($query, $user),
             LeaveRequest::class, AdmissionTarget::class => $this->scopeOwnedByCenter($query, $user),
             default => $query,

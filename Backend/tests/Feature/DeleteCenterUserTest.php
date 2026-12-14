@@ -54,15 +54,14 @@ it('lets a center manager permanently delete a user with no related records', fu
 
     Livewire::actingAs($org['centerManager'])
         ->test(ListEmployees::class)
-        ->assertTableActionVisible('edit', $employee)
-        ->assertTableActionVisible('resetPassword', $employee)
-        ->assertTableActionVisible('delete', $employee)
-        ->assertTableActionHasIcon('delete', 'heroicon-o-trash', $employee)
-        ->assertTableActionHasColor('delete', 'danger', $employee)
-        ->assertTableActionHasLabel('delete', 'Delete', $employee)
-        ->callTableAction('delete', $employee)
+        ->call('setTeamCenterOpen', $org['centerA']->id, true)
+        ->assertSee('Deletable User')
+        ->assertSee('Edit')
+        ->assertSee('Reset Password')
+        ->assertSee('Delete')
+        ->call('deleteHierarchyUser', 'employee', $employee->id)
         ->assertNotified('User deleted.')
-        ->assertCanNotSeeTableRecords([$employee]);
+        ->assertDontSee('Deletable User');
 
     expect(Employee::withTrashed()->find($employee->id))->toBeNull()
         ->and(User::query()->find($user->id))->toBeNull()
@@ -100,12 +99,13 @@ it('blocks deletion when attendance or another related record exists', function 
 
     Livewire::actingAs($org['centerManager'])
         ->test(ListEmployees::class)
-        ->callTableAction('delete', $withAttendance)
+        ->call('setTeamCenterOpen', $org['centerA']->id, true)
+        ->call('deleteHierarchyUser', 'employee', $withAttendance->id)
         ->assertNotified('Cannot delete this user because related records exist.')
-        ->assertCanSeeTableRecords([$withAttendance])
-        ->callTableAction('delete', $withActivity)
+        ->assertSee('Attendance User')
+        ->call('deleteHierarchyUser', 'employee', $withActivity->id)
         ->assertNotified('Cannot delete this user because related records exist.')
-        ->assertCanSeeTableRecords([$withActivity]);
+        ->assertSee('Activity User');
 
     expect(Employee::query()->find($withAttendance->id))->not->toBeNull()
         ->and(User::query()->find($attendanceUser->id))->not->toBeNull()
@@ -138,15 +138,9 @@ it('does not let a center manager delete a user outside assigned centers', funct
 
     Livewire::actingAs($manager)
         ->test(ListEmployees::class)
-        ->assertCanNotSeeTableRecords([$other]);
-
-    try {
-        Livewire::actingAs($manager)
-            ->test(ListEmployees::class)
-            ->callTableAction('delete', $other);
-    } catch (Throwable) {
-        // The center-scoped list does not include this user, so the action cannot run.
-    }
+        ->assertDontSee('Emp B')
+        ->call('deleteHierarchyUser', 'employee', $other->id)
+        ->assertNotFound();
 
     expect(Employee::query()->find($other->id))->not->toBeNull()
         ->and(User::query()->find($otherUserId))->not->toBeNull();

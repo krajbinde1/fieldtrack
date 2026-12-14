@@ -79,11 +79,16 @@ it('shows coordinators only Team Management and scopes the existing user list', 
         ->assertDontSee('Users')
         ->assertActionVisible('create')
         ->assertSee('New User')
-        ->assertCanSeeTableRecords([$org['empA']])
-        ->assertCanNotSeeTableRecords([$org['empB']])
-        ->assertTableActionVisible('edit', $org['empA'])
-        ->assertTableActionVisible('resetPassword', $org['empA'])
-        ->assertTableActionVisible('delete', $org['empA']);
+        ->assertSee('Center A')
+        ->assertSee('CM')
+        ->assertDontSee('Center B')
+        ->assertDontSee('Emp B')
+        ->call('setTeamCenterOpen', $org['centerA']->id, true)
+        ->assertSee('Emp A')
+        ->assertSee('Edit')
+        ->assertSee('Reset Password')
+        ->assertSee('Delete')
+        ->assertSee(EmployeeResource::getUrl('edit', ['record' => $org['empA']]));
 
     Livewire::actingAs($coordinator)
         ->test(CreateEmployee::class)
@@ -127,9 +132,10 @@ it('blocks a coordinator from deleting a user who has related records', function
 
     Livewire::actingAs($coordinator)
         ->test(ListEmployees::class)
-        ->callTableAction('delete', $org['empA'])
+        ->call('setTeamCenterOpen', $org['centerA']->id, true)
+        ->call('deleteHierarchyUser', 'employee', $org['empA']->id)
         ->assertNotified('Cannot delete this user because related records exist.')
-        ->assertCanSeeTableRecords([$org['empA']]);
+        ->assertSee('Emp A');
 
     expect($org['empA']->fresh())->not->toBeNull()
         ->and($org['userA']->fresh())->not->toBeNull()

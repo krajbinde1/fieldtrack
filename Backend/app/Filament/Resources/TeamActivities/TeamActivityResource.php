@@ -9,17 +9,26 @@ use App\Filament\Resources\TeamActivities\Pages\ViewTeamActivity;
 use App\Filament\Resources\TeamActivities\Tables\TeamActivitiesTable;
 use App\Models\Employee;
 use App\Models\User;
+use App\Services\AdminCenterContext;
 use App\Services\OrganizationAccessService;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class TeamActivityResource extends Resource
 {
     use RequiresSelectedAdminCenter;
-    use ScopesRecordsByOrganization;
+    use ScopesRecordsByOrganization {
+        getEloquentQuery as organizationScopedQuery;
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        return app(AdminCenterContext::class)->scopeEmployeesByCenter(static::organizationScopedQuery());
+    }
 
     protected static ?string $model = Employee::class;
 
