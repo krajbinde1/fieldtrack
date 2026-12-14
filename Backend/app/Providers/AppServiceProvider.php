@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\CenterDeletionGuard;
 use App\Services\IssuedManagerCredentials;
 use App\Services\OrganizationAccessService;
 use Filament\Support\Enums\Width;
@@ -15,6 +16,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(OrganizationAccessService::class);
         $this->app->singleton(IssuedManagerCredentials::class);
+        $this->app->singleton(CenterDeletionGuard::class);
     }
 
     public function boot(): void

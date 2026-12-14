@@ -97,7 +97,7 @@ class CenterResource extends Resource
         return $user instanceof User
             && $user->isAdmin()
             && $record instanceof Center
-            && app(CenterDeletionGuard::class)->blockers($record) === [];
+            && ! app(CenterDeletionGuard::class)->isBlocked($record);
     }
 
     public static function form(Schema $schema): Schema

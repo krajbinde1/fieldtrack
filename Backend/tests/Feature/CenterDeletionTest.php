@@ -265,3 +265,28 @@ it('does not let a director, coordinator, or center manager delete a center', fu
         ->and(Center::query()->find($org['centerA']->id))->not->toBeNull()
         ->and($org['centerA']->fresh()->centerManagers()->count())->toBeGreaterThan(0);
 });
+
+it('checks center deletion blockers once for the page instead of once per center', function () {
+    $org = seedOrg();
+
+    foreach (range(1, 8) as $index) {
+        spareCenter($org, 'Bulk Center '.$index);
+    }
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+
+    Livewire::actingAs($org['admin'])
+        ->test(ListCenters::class)
+        ->assertOk()
+        ->assertActionVisible(TestAction::make('openDashboard')->table($org['centerA']))
+        ->assertActionHidden(TestAction::make('delete')->table($org['centerA']));
+
+    $queries = collect(DB::getQueryLog())->pluck('query');
+    $perCenter = $queries->filter(fn (string $sql): bool => str_contains($sql, '"center_id" = ?'))->count();
+    $pageChecks = $queries->filter(fn (string $sql): bool => str_contains($sql, '"center_id" in ('))->count();
+
+    expect($perCenter)->toBe(0)
+        ->and($pageChecks)->toBeGreaterThan(0)
+        ->and($pageChecks)->toBeLessThan(40);
+});
