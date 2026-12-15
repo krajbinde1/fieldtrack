@@ -27,6 +27,7 @@ class EditExpenseClaim extends EditRecord
     {
         $record = $this->getRecord();
         if ($record instanceof ExpenseClaim) {
+            $data['payment_type'] = $record->payment_type?->value ?? 'reimbursement';
             $data['items'] = $record->items->map(fn ($item): array => [
                 'expense_date' => $item->expense_date?->toDateString(),
                 'type' => $item->type instanceof \BackedEnum ? $item->type->value : null,
@@ -48,6 +49,8 @@ class EditExpenseClaim extends EditRecord
             $receipts,
             $this->submitClaim,
             $record instanceof ExpenseClaim ? $record : null,
+            null,
+            $data['payment_type'] ?? null,
         );
     }
 

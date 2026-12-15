@@ -7,7 +7,9 @@ use App\Models\ExpenseClaim;
 use App\Models\ExpenseItem;
 use App\Services\Expenses\ExpenseClaimService;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -60,10 +62,24 @@ class ViewExpenseClaim extends ViewRecord
                 ->label('Approve')
                 ->color('success')
                 ->schema([
+                    Placeholder::make('wallet_notice')
+                        ->label('Center Wallet')
+                        ->content('Approving this expense will deduct the approved amount from the Center Wallet. No additional Finance payment will be required.')
+                        ->visible(fn (): bool => $this->getRecord() instanceof ExpenseClaim
+                            && $this->getRecord()->usesCenterWallet()
+                            && $this->getRecord()->status?->value === 'pending_director'),
+                    Checkbox::make('confirm_wallet_payment')
+                        ->label('I confirm this expense was paid from the center petty cash wallet.')
+                        ->visible(fn (): bool => $this->getRecord() instanceof ExpenseClaim
+                            && $this->getRecord()->usesCenterWallet()
+                            && $this->getRecord()->status?->value === 'pending_center_manager')
+                        ->required(fn (): bool => $this->getRecord() instanceof ExpenseClaim
+                            && $this->getRecord()->usesCenterWallet()
+                            && $this->getRecord()->status?->value === 'pending_center_manager'),
                     Textarea::make('remarks')->label('Remarks')->maxLength(1000),
                 ])
                 ->action(function (array $data) use ($service, $user): void {
-                    $this->decide(fn () => $service->approve($user, $this->record, $data['remarks'] ?? null), 'Expense approved');
+                    $this->decide(fn () => $service->approve($user, $this->record, $data['remarks'] ?? null, (bool) ($data['confirm_wallet_payment'] ?? false)), 'Expense approved');
                 });
             $actions[] = Action::make('reject')
                 ->label('Reject')

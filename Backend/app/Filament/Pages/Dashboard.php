@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Filament\Widgets\AdmissionTargetPerformanceWidget;
 use App\Filament\Widgets\CenterManagerDashboardWidget;
+use App\Filament\Widgets\CenterWalletSummaryWidget;
 use App\Filament\Widgets\DirectorAdminStatsWidget;
 use App\Filament\Widgets\DirectorConfirmedAdmissionsByCenterWidget;
 use App\Filament\Widgets\DirectorTodayTeamActivityWidget;
@@ -108,12 +109,14 @@ class Dashboard extends BaseDashboard
                 AdmissionTargetPerformanceWidget::class,
                 $scope(DirectorConfirmedAdmissionsByCenterWidget::class),
                 $scope(DirectorTodayTeamActivityWidget::class),
+                CenterWalletSummaryWidget::class,
                 ExpensePendingWidget::class,
             ];
         }
 
         if ($user instanceof User && $user->isCenterManager()) {
             return [
+                CenterWalletSummaryWidget::class,
                 CenterManagerDashboardWidget::class,
                 ExpensePendingWidget::class,
             ];
@@ -125,6 +128,7 @@ class Dashboard extends BaseDashboard
             AdmissionTargetPerformanceWidget::class,
             $scope(DirectorConfirmedAdmissionsByCenterWidget::class),
             $scope(DirectorTodayTeamActivityWidget::class),
+            CenterWalletSummaryWidget::class,
             ExpensePendingWidget::class,
         ];
     }

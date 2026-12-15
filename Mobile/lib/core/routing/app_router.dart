@@ -52,6 +52,12 @@ import '../../modules/manager/screens/manager_route_tracking_screen.dart';
 import '../../modules/manager/screens/manager_team_attendance_screen.dart';
 import '../../modules/profile/screens/profile_screen.dart';
 import '../../modules/updates/screens/force_update_screen.dart';
+import '../../modules/wallets/screens/add_funds_screen.dart';
+import '../../modules/wallets/screens/fund_return_screen.dart';
+import '../../modules/wallets/screens/fund_returns_screen.dart';
+import '../../modules/wallets/screens/wallet_list_screen.dart';
+import '../../modules/wallets/screens/wallet_screen.dart';
+import '../../modules/wallets/screens/wallet_transaction_screen.dart';
 import '../updates/app_update_controller.dart';
 
 GoRouter createRouter(
@@ -314,6 +320,34 @@ GoRouter createRouter(
           ),
         ),
         GoRoute(
+          path: '/manager/wallet/return',
+          builder: (_, state) {
+            final centerId = parseCenterId(state.uri.queryParameters['center_id']);
+            if (centerId == null) return WalletListScreen(auth: auth);
+            return FundReturnScreen(auth: auth, centerId: centerId);
+          },
+        ),
+        GoRoute(
+          path: '/manager/wallet/transactions/:transactionId',
+          builder: (_, state) => WalletTransactionScreen(
+            auth: auth,
+            centerId: parseCenterId(state.uri.queryParameters['center_id']) ?? 0,
+            transactionId: int.parse(state.pathParameters['transactionId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/manager/wallet',
+          builder: (_, state) {
+            final centerId = parseCenterId(state.uri.queryParameters['center_id']);
+            if (centerId == null) return WalletListScreen(auth: auth);
+            return WalletScreen(
+              auth: auth,
+              centerId: centerId,
+              download: state.uri.queryParameters['download'],
+            );
+          },
+        ),
+        GoRoute(
           path: '/manager/expenses',
           builder: (_, state) => ExpenseQueueScreen(
             auth: auth,
@@ -421,6 +455,36 @@ GoRouter createRouter(
             apiPrefix: 'director',
             admissionId: int.parse(state.pathParameters['id']!),
           ),
+        ),
+        GoRoute(
+          path: '/director/wallets/add-funds',
+          builder: (_, state) => AddFundsScreen(
+            auth: auth,
+            centerId: parseCenterId(state.uri.queryParameters['center_id']),
+          ),
+        ),
+        GoRoute(
+          path: '/director/wallets/returns',
+          builder: (_, _) => FundReturnsScreen(auth: auth),
+        ),
+        GoRoute(
+          path: '/director/wallets/:centerId/transactions/:transactionId',
+          builder: (_, state) => WalletTransactionScreen(
+            auth: auth,
+            centerId: int.parse(state.pathParameters['centerId']!),
+            transactionId: int.parse(state.pathParameters['transactionId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/director/wallets/:centerId',
+          builder: (_, state) => WalletScreen(
+            auth: auth,
+            centerId: int.parse(state.pathParameters['centerId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/director/wallets',
+          builder: (_, _) => WalletListScreen(auth: auth),
         ),
         GoRoute(
           path: '/director/expenses',

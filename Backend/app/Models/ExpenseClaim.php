@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ExpenseClaimStatus;
 use App\Enums\ExpensePaymentStatus;
+use App\Enums\ExpensePaymentType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -19,6 +20,12 @@ class ExpenseClaim extends Model
         'claim_number',
         'status',
         'payment_status',
+        'payment_type',
+        'wallet_transaction_id',
+        'wallet_settlement_status',
+        'wallet_settled_at',
+        'wallet_confirmed_by',
+        'wallet_confirmed_at',
         'current_level',
         'blocked_level',
         'designated_approver_id',
@@ -34,6 +41,9 @@ class ExpenseClaim extends Model
         return [
             'status' => ExpenseClaimStatus::class,
             'payment_status' => ExpensePaymentStatus::class,
+            'payment_type' => ExpensePaymentType::class,
+            'wallet_settled_at' => 'datetime',
+            'wallet_confirmed_at' => 'datetime',
             'current_level' => 'integer',
             'blocked_level' => 'integer',
             'total_amount' => 'decimal:2',
@@ -88,8 +98,22 @@ class ExpenseClaim extends Model
         return $this->claim_number;
     }
 
+    public function usesCenterWallet(): bool
+    {
+        return $this->payment_type === ExpensePaymentType::Wallet;
+    }
+
+    public function walletTransaction(): BelongsTo
+    {
+        return $this->belongsTo(CenterWalletTransaction::class, 'wallet_transaction_id');
+    }
+
     public function displayStatus(): string
     {
+        if ($this->payment_status === ExpensePaymentStatus::SettledViaWallet) {
+            return 'Settled via Wallet';
+        }
+
         if ($this->payment_status === ExpensePaymentStatus::Paid) {
             return 'Paid';
         }

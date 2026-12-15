@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Services\Wallets\WalletService;
 use App\Support\CenterCodeGenerator;
 use App\Support\CenterLoginIdGenerator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\Schema;
 
 class Center extends Model
 {
@@ -31,6 +34,14 @@ class Center extends Model
             if (blank($center->login_id)) {
                 $center->login_id = CenterLoginIdGenerator::unique((string) $center->name);
             }
+        });
+
+        static::created(function (Center $center): void {
+            if (! Schema::hasTable('center_wallets')) {
+                return;
+            }
+
+            app(WalletService::class)->ensureForCenter($center);
         });
 
         static::updating(function (Center $center): void {
@@ -88,6 +99,11 @@ class Center extends Model
     {
         return $this->belongsToMany(User::class, 'center_director_assignments')
             ->withTimestamps();
+    }
+
+    public function wallet(): HasOne
+    {
+        return $this->hasOne(CenterWallet::class);
     }
 
     public function employees(): HasMany

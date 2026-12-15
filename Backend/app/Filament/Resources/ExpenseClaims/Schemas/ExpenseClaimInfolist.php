@@ -32,6 +32,18 @@ class ExpenseClaimInfolist
                     ->label('Pending With')
                     ->placeholder('—')
                     ->state(fn (ExpenseClaim $record): ?string => app(ExpenseClaimService::class)->pendingWithText($record)),
+                TextEntry::make('payment_type')
+                    ->label('Payment Type')
+                    ->formatStateUsing(fn ($state): string => $state instanceof \App\Enums\ExpensePaymentType ? $state->label() : 'Reimbursement'),
+                TextEntry::make('wallet_balance')
+                    ->label('Center Wallet')
+                    ->visible(fn (ExpenseClaim $record): bool => $record->usesCenterWallet())
+                    ->state(function (ExpenseClaim $record): string {
+                        $wallet = app(\App\Services\Wallets\WalletService::class)->expensePreview($record);
+
+                        return 'Balance '.('₹'.number_format((float) $wallet['current_balance'], 2))
+                            .' · After approval '.('₹'.number_format((float) $wallet['expected_balance_after_approval'], 2));
+                    }),
                 TextEntry::make('payment_status')
                     ->label('Payment')
                     ->formatStateUsing(fn ($state): string => $state instanceof ExpensePaymentStatus ? $state->label() : (string) $state),

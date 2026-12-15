@@ -45,6 +45,13 @@ class ExpenseRecord {
   String get status => '${json['status'] ?? ''}';
   String get statusLabel => '${json['status_label'] ?? status}';
   String get paymentStatus => '${json['payment_status'] ?? ''}';
+  String get paymentType => '${json['payment_type'] ?? ''}';
+  String get paymentTypeLabel => '${json['payment_type_label'] ?? 'Reimbursement'}';
+  bool get walletConfirmationRequired => json['wallet_confirmation_required'] == true;
+  Map<String, dynamic>? get wallet {
+    final value = json['wallet'];
+    return value is Map ? Map<String, dynamic>.from(value) : null;
+  }
   String get amount => '${json['total_amount'] ?? '0.00'}';
   String get employeeName => '${json['employee_name'] ?? ''}';
   String get designation => '${json['employee_designation'] ?? ''}';
@@ -172,11 +179,15 @@ class ExpenseApi {
     required List<String?> receipts,
     int? id,
     int? centerId,
+    String? paymentType,
   }) {
     return _call(() async {
       final form = FormData();
       form.fields.add(MapEntry('action', action));
       form.fields.add(MapEntry('items', jsonEncode(items)));
+      if (paymentType != null && paymentType.isNotEmpty) {
+        form.fields.add(MapEntry('payment_type', paymentType));
+      }
       if (centerId != null) {
         form.fields.add(MapEntry('center_id', '$centerId'));
       }
@@ -228,10 +239,17 @@ class ExpenseApi {
     });
   }
 
-  Future<ExpenseRecord> decide(String prefix, int id, String action, {String? remarks}) {
+  Future<ExpenseRecord> decide(
+    String prefix,
+    int id,
+    String action, {
+    String? remarks,
+    bool confirmWalletPayment = false,
+  }) {
     return _call(() async {
       final response = await _dio.post('$prefix/$id/$action', data: {
         'remarks': ?remarks,
+        if (confirmWalletPayment) 'confirm_wallet_payment': true,
       });
       return ExpenseRecord(_map(response.data));
     });

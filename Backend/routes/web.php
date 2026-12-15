@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\CenterWalletController;
 use App\Http\Controllers\EmployeeRouteLiveController;
 use App\Http\Controllers\ExpenseReceiptController;
 use App\Http\Controllers\LatestApkController;
@@ -44,6 +45,18 @@ Route::middleware(FilamentAuthenticate::class)->group(function () {
         ->whereNumber('expenseClaim')
         ->whereNumber('item')
         ->name('admin.expense-receipts.preview');
+    Route::get('/admin/center-wallets/{center}/ledger.pdf', [CenterWalletController::class, 'ledgerPdf'])
+        ->whereNumber('center')
+        ->name('admin.wallet-ledger.pdf');
+    Route::get('/admin/center-wallets/{center}/ledger.xlsx', [CenterWalletController::class, 'ledgerExcel'])
+        ->whereNumber('center')
+        ->name('admin.wallet-ledger.xlsx');
+    Route::get('/admin/center-wallets/{center}/ledger/print', [CenterWalletController::class, 'printLedger'])
+        ->whereNumber('center')
+        ->name('admin.wallet-ledger.print');
+    Route::get('/admin/center-wallets/attachments/{kind}/{id}', [CenterWalletController::class, 'attachment'])
+        ->whereNumber('id')
+        ->name('admin.wallet-attachment');
     Route::get('/admin/expense-claims/{expenseClaim}/items/{item}/receipt/download', [ExpenseReceiptController::class, 'download'])
         ->whereNumber('expenseClaim')
         ->whereNumber('item')

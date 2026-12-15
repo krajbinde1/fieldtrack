@@ -33,6 +33,9 @@ class CreateExpenseClaim extends CreateRecord
             $items,
             $receipts,
             $this->submitClaim,
+            null,
+            null,
+            $data['payment_type'] ?? null,
         );
     }
 

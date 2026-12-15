@@ -1,0 +1,233 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../../../core/design/app_colors.dart';
+import '../../auth/providers/auth_controller.dart';
+import '../api/wallet_api.dart';
+import '../wallet_money.dart';
+
+class WalletListScreen extends StatefulWidget {
+  const WalletListScreen({super.key, required this.auth});
+
+  final AuthController auth;
+
+  @override
+  State<WalletListScreen> createState() => _WalletListScreenState();
+}
+
+class _WalletListScreenState extends State<WalletListScreen> {
+  late Future<({Map<String, dynamic> summary, List<Map<String, dynamic>> wallets})> _future;
+  final _search = TextEditingController();
+  String? _from;
+  String? _to;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<({Map<String, dynamic> summary, List<Map<String, dynamic>> wallets})> _load() {
+    return WalletApi.create().then((api) => api.list(from: _from, to: _to));
+  }
+
+  Future<void> _reload() async {
+    final next = _load();
+    setState(() => _future = next);
+    await next;
+  }
+
+  Future<void> _download(int centerId, String extension) async {
+    try {
+      final bytes = await (await WalletApi.create()).download(centerId, extension, from: _from, to: _to);
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/center-wallet-$centerId.$extension');
+      await file.writeAsBytes(Uint8List.fromList(bytes), flush: true);
+      await OpenFilex.open(file.path);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
+  void _open(int centerId) {
+    final path = widget.auth.userRole.isCenterManager
+        ? '/manager/wallet?center_id=$centerId'
+        : '/director/wallets/$centerId';
+    context.push(path);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final admin = widget.auth.userRole.isAdmin;
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F7FA),
+      appBar: AppBar(
+        title: const Text('Center Wallets'),
+        actions: [
+          if (admin)
+            IconButton(
+              tooltip: 'Fund returns',
+              onPressed: () => context.push('/director/wallets/returns'),
+              icon: const Icon(Icons.undo_rounded),
+            ),
+          if (admin)
+            IconButton(
+              tooltip: 'Add funds',
+              onPressed: () => context.push('/director/wallets/add-funds'),
+              icon: const Icon(Icons.add_card_rounded),
+            ),
+        ],
+      ),
+      body: FutureBuilder(
+        future: _future,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(padding: const EdgeInsets.all(24), child: Text('${snapshot.error}', textAlign: TextAlign.center)),
+                  FilledButton(onPressed: _reload, child: const Text('Retry')),
+                ],
+              ),
+            );
+          }
+          final summary = snapshot.data!.summary;
+          final query = _search.text.trim().toLowerCase();
+          final wallets = snapshot.data!.wallets.where((row) {
+            if (query.isEmpty) return true;
+            final haystack = '${row['project_name'] ?? ''} ${row['center_name'] ?? ''} ${row['center_manager_name'] ?? ''}'.toLowerCase();
+            return haystack.contains(query);
+          }).toList();
+          return RefreshIndicator(
+            onRefresh: _reload,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+              children: [
+                _totals(summary),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _search,
+                  decoration: const InputDecoration(labelText: 'Project, center, or manager', isDense: true),
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: OutlinedButton(onPressed: () => _pickDate(true), child: Text(_from ?? 'From date'))),
+                    const SizedBox(width: 8),
+                    Expanded(child: OutlinedButton(onPressed: () => _pickDate(false), child: Text(_to ?? 'To date'))),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (wallets.isEmpty)
+                  const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No center wallets match these filters.')))
+                else
+                  for (final row in wallets) _center(row, admin),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _pickDate(bool start) async {
+    final picked = await showDatePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(DateTime.now().year + 1, 3, 31),
+      initialDate: DateTime.now(),
+    );
+    if (picked == null) return;
+    final value = picked.toIso8601String().substring(0, 10);
+    setState(() {
+      if (start) {
+        _from = value;
+      } else {
+        _to = value;
+      }
+      _future = _load();
+    });
+  }
+
+  Widget _totals(Map<String, dynamic> summary) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        _stat('Funds transferred', summary['total_funds_received']),
+        _stat('Approved expenses', summary['total_approved_expenses']),
+        _stat('Funds returned', summary['total_funds_returned']),
+        _stat('Wallet balance', summary['current_balance']),
+        _stat('Pending expenses', summary['pending_expenses']),
+        _stat('Low balance centers', summary['low_balance_centers'], money: false),
+      ],
+    );
+  }
+
+  Widget _center(Map<String, dynamic> row, bool admin) {
+    final centerId = int.tryParse('${row['center_id'] ?? ''}') ?? 0;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: AppColors.border)),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${row['center_name'] ?? 'Center'}', style: const TextStyle(fontWeight: FontWeight.w800)),
+            Text('${row['project_name'] ?? '—'} · ${row['center_manager_name'] ?? 'No manager'}', style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+            const SizedBox(height: 8),
+            Text('Balance ${formatInr(row['current_balance'])} · Pending ${formatInr(row['pending_expenses'])}'),
+            Text('Credit ${formatInr(row['total_credit'])} · Debit ${formatInr(row['total_debit'])}', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            Text('Last transaction ${row['last_transaction_date'] ?? '—'}', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                TextButton(onPressed: () => _open(centerId), child: const Text('View')),
+                if (admin) TextButton(onPressed: () => context.push('/director/wallets/add-funds?center_id=$centerId'), child: const Text('Add Funds')),
+                TextButton(onPressed: () => _download(centerId, 'pdf'), child: const Text('PDF')),
+                TextButton(onPressed: () => _download(centerId, 'xlsx'), child: const Text('Excel')),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _stat(String label, Object? value, {bool money = true}) {
+    return Container(
+      width: 160,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.border)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+          const SizedBox(height: 4),
+          Text(money ? formatInr(value) : '${value ?? 0}', style: const TextStyle(fontWeight: FontWeight.w800)),
+        ],
+      ),
+    );
+  }
+}

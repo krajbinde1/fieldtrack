@@ -18,6 +18,7 @@ import '../../attendance/models/attendance_format.dart';
 import '../../attendance/providers/attendance_provider.dart';
 import '../../auth/providers/auth_controller.dart';
 import '../../manager/api/manager_api.dart';
+import '../../wallets/widgets/center_wallet_card.dart';
 
 class SupervisorDashboardScreen extends ConsumerStatefulWidget {
   const SupervisorDashboardScreen({super.key, required this.auth});
@@ -372,6 +373,15 @@ class SupervisorDashboardView extends StatelessWidget {
         color: const Color(0xFFEA580C),
         background: const Color(0xFFFFF6E5),
       ),
+      if (role.isCenterManager)
+        _DashboardTile(
+          icon: const Icon(Icons.account_balance_wallet_outlined),
+          label: 'Center Wallet',
+          subtitle: 'Petty cash for assigned centers',
+          path: _path('/manager/wallet'),
+          color: const Color(0xFF064E3B),
+          background: const Color(0xFFD1FAE5),
+        ),
       _DashboardTile(
         icon: const Icon(Icons.receipt_long_rounded),
         label: 'Expenses',
@@ -463,6 +473,14 @@ class SupervisorDashboardView extends StatelessWidget {
                 : _path('$_prefix/team-attendance'),
           ),
         ),
+        if (role.isCenterManager && data['wallet'] is Map) ...[
+          const SizedBox(height: 12),
+          CenterWalletCard(
+            wallet: Map<String, dynamic>.from(data['wallet'] as Map),
+            onOpen: onOpen,
+            centerId: centerId,
+          ),
+        ],
         if (role.isCenterManager && data['mobilizer_presence'] is List) ...[
           const SizedBox(height: 12),
           _MobilizerPresenceList(rows: _presenceRows(), onOpen: onOpen),

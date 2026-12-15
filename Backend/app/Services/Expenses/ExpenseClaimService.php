@@ -6,6 +6,7 @@ use App\Enums\CenterExpenseCategory;
 use App\Enums\CenterStaffRole;
 use App\Enums\ExpenseClaimStatus;
 use App\Enums\ExpensePaymentStatus;
+use App\Enums\ExpensePaymentType;
 use App\Enums\ExpenseType;
 use App\Enums\UserRole;
 use App\Models\Center;
@@ -18,6 +19,8 @@ use App\Models\User;
 use App\Services\AdminCenterContext;
 use App\Services\Notifications\ExpensePushNotifier;
 use App\Services\OrganizationAccessService;
+use App\Services\Wallets\WalletService;
+use App\Support\Money;
 use App\Support\AttendanceCalendar;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -37,6 +40,7 @@ final class ExpenseClaimService
         private readonly AdminCenterContext $centers,
         private readonly SelfTravelService $selfTravel,
         private readonly ExpenseApprovalTimeline $timeline,
+        private readonly WalletService $wallets,
     ) {}
 
     /**
@@ -60,7 +64,7 @@ final class ExpenseClaimService
      * @param  list<array<string, mixed>>  $items
      * @param  array<int, UploadedFile|null>  $receipts
      */
-    public function save(User $user, array $items, array $receipts, bool $submit, ?ExpenseClaim $claim = null, ?int $centerId = null): ExpenseClaim
+    public function save(User $user, array $items, array $receipts, bool $submit, ?ExpenseClaim $claim = null, ?int $centerId = null, ?string $paymentType = null): ExpenseClaim
     {
         abort_unless(
             $user->isEmployeeUser() || $user->isCenterManager(),
@@ -71,7 +75,7 @@ final class ExpenseClaimService
         $center = $this->submissionCenter($user, $centerId);
         $employeeId = $this->submissionEmployeeId($user, $center);
 
-        return DB::transaction(function () use ($user, $employeeId, $center, $items, $receipts, $submit, $claim): ExpenseClaim {
+        return DB::transaction(function () use ($user, $employeeId, $center, $items, $receipts, $submit, $claim, $paymentType): ExpenseClaim {
             if ($claim instanceof ExpenseClaim) {
                 $claim = ExpenseClaim::query()->whereKey($claim->id)->lockForUpdate()->firstOrFail();
                 $this->assertOwner($user, $claim);
@@ -101,6 +105,7 @@ final class ExpenseClaimService
             $claim->update([
                 'total_amount' => $claim->items()->sum('amount'),
             ]);
+            $this->applyPaymentType($claim, $paymentType);
 
             if ($submit) {
                 $this->submitLocked($user, $claim->fresh());
@@ -121,15 +126,51 @@ final class ExpenseClaimService
         });
     }
 
-    public function approve(User $user, ExpenseClaim $claim, ?string $remarks): ExpenseClaim
+    public function approve(User $user, ExpenseClaim $claim, ?string $remarks, bool $confirmWalletPayment = false): ExpenseClaim
     {
-        return DB::transaction(function () use ($user, $claim, $remarks): ExpenseClaim {
+        return DB::transaction(function () use ($user, $claim, $remarks, $confirmWalletPayment): ExpenseClaim {
             $claim = ExpenseClaim::query()->whereKey($claim->id)->lockForUpdate()->firstOrFail();
             $level = $this->assertCanDecide($user, $claim);
+            if ($claim->usesCenterWallet() && $level === 1 && ! $confirmWalletPayment) {
+                throw ValidationException::withMessages([
+                    'confirm_wallet_payment' => 'Confirm that this expense was paid from the center petty cash wallet.',
+                ]);
+            }
             $this->recordDecision($claim, $user, $level, 'approved', $remarks);
 
             if ($level === 1) {
                 $this->alignCenterToActingManager($user, $claim);
+                if ($claim->usesCenterWallet()) {
+                    $claim->update([
+                        'wallet_confirmed_by' => $user->id,
+                        'wallet_confirmed_at' => now(),
+                    ]);
+                }
+            }
+
+            if ($level >= 3 && $claim->usesCenterWallet()) {
+                $transaction = $this->wallets->settleExpense($user, $claim);
+                $claim->update([
+                    'status' => ExpenseClaimStatus::Approved,
+                    'payment_status' => ExpensePaymentStatus::SettledViaWallet,
+                    'current_level' => $level,
+                    'blocked_level' => null,
+                    'designated_approver_id' => null,
+                    'final_approved_at' => now(),
+                    'wallet_transaction_id' => $transaction->id,
+                    'wallet_settlement_status' => 'settled',
+                    'wallet_settled_at' => now(),
+                ]);
+                $fresh = $claim->fresh();
+                $this->tellMobilizer(
+                    $fresh,
+                    'wallet_expense_settled',
+                    'Expense settled via wallet',
+                    'Your expense '.$fresh->claimNumber().' of '.Money::inr($fresh->total_amount).' was deducted from the center wallet. No further Finance payment is required.',
+                );
+                $this->wallets->notifyExpenseSettled($fresh, $transaction);
+
+                return $claim->fresh($this->relations());
             }
 
             if ($level >= 3) {
@@ -189,11 +230,15 @@ final class ExpenseClaimService
                 'rejection_remarks' => $remarks,
             ]);
             $this->selfTravel->release($claim);
+            $fresh = $claim->fresh();
+            $walletNote = $fresh->usesCenterWallet()
+                ? ' The center wallet balance was not changed.'
+                : '';
             $this->tellMobilizer(
-                $claim->fresh(),
+                $fresh,
                 'expense_rejected',
                 'Expense rejected',
-                'Your expense '.$claim->claimNumber()." was rejected.\nRemarks: {$remarks}",
+                'Your expense '.$fresh->claimNumber()." was rejected.{$walletNote}\nRemarks: {$remarks}",
             );
 
             return $claim->fresh($this->relations());
@@ -211,6 +256,11 @@ final class ExpenseClaimService
 
         return DB::transaction(function () use ($user, $claim, $payload): ExpenseClaim {
             $claim = ExpenseClaim::query()->whereKey($claim->id)->lockForUpdate()->firstOrFail();
+            if ($claim->usesCenterWallet() || $claim->payment_status === ExpensePaymentStatus::SettledViaWallet) {
+                throw ValidationException::withMessages([
+                    'payment' => 'This expense was paid from the center wallet. Finance must not record a second payment.',
+                ]);
+            }
             $directorApproved = $claim->approvals()->where('level', 3)->where('action', 'approved')->exists();
             $payable = $claim->status === ExpenseClaimStatus::Approved
                 || ($claim->status === ExpenseClaimStatus::PendingFinal && $directorApproved);
@@ -294,7 +344,7 @@ final class ExpenseClaimService
             'total_submitted' => $sum(fn (): bool => true),
             'pending_approval' => $sum(fn (ExpenseClaim $claim): bool => $claim->status->isPendingApproval()),
             'approved' => $sum(fn (ExpenseClaim $claim): bool => $claim->status === ExpenseClaimStatus::Approved && $claim->payment_status === ExpensePaymentStatus::Unpaid),
-            'paid' => $sum(fn (ExpenseClaim $claim): bool => $claim->payment_status === ExpensePaymentStatus::Paid),
+            'paid' => $sum(fn (ExpenseClaim $claim): bool => in_array($claim->payment_status, [ExpensePaymentStatus::Paid, ExpensePaymentStatus::SettledViaWallet], true)),
         ];
     }
 
@@ -434,7 +484,7 @@ final class ExpenseClaimService
     {
         return ExpenseClaim::query()
             ->where('status', '!=', ExpenseClaimStatus::Rejected->value)
-            ->where('payment_status', '!=', ExpensePaymentStatus::Paid->value)
+            ->whereNotIn('payment_status', [ExpensePaymentStatus::Paid->value, ExpensePaymentStatus::SettledViaWallet->value])
             ->whereHas('approvals', function (Builder $approvals) use ($user): void {
                 $approvals->where('expense_approvals.user_id', $user->id)
                     ->where('action', 'approved');
@@ -457,7 +507,10 @@ final class ExpenseClaimService
 
     private function paidTabQuery(User $user): Builder
     {
-        $paid = ExpenseClaim::query()->where('payment_status', ExpensePaymentStatus::Paid->value);
+        $paid = ExpenseClaim::query()->whereIn('payment_status', [
+            ExpensePaymentStatus::Paid->value,
+            ExpensePaymentStatus::SettledViaWallet->value,
+        ]);
 
         if ($user->isAdmin() || $user->isDirector()) {
             return $this->applyVisibilityScope($paid, $user);
@@ -507,7 +560,10 @@ final class ExpenseClaimService
             ExpenseClaimStatus::PendingCenterCoordinator->value,
             ExpenseClaimStatus::PendingDirector->value,
             ExpenseClaimStatus::PendingFinal->value,
-        ])->where('payment_status', '!=', ExpensePaymentStatus::Paid->value);
+        ])->whereNotIn('payment_status', [
+            ExpensePaymentStatus::Paid->value,
+            ExpensePaymentStatus::SettledViaWallet->value,
+        ]);
 
         if ($level === 1) {
             return $query
@@ -546,6 +602,10 @@ final class ExpenseClaimService
     {
         $query = ExpenseClaim::query()
             ->where('payment_status', ExpensePaymentStatus::Unpaid->value)
+            ->where(function (Builder $inner): void {
+                $inner->whereNull('payment_type')
+                    ->orWhere('payment_type', '!=', ExpensePaymentType::Wallet->value);
+            })
             ->where(function (Builder $inner): void {
                 $inner->where('status', ExpenseClaimStatus::Approved->value)
                     ->orWhere('status', ExpenseClaimStatus::PendingFinal->value);
@@ -605,6 +665,13 @@ final class ExpenseClaimService
             'status_label' => $claim->displayStatus(),
             'payment_status' => $claim->payment_status->value,
             'payment_status_label' => $claim->payment_status->label(),
+            'payment_type' => $claim->payment_type?->value,
+            'payment_type_label' => $claim->payment_type?->label() ?? 'Reimbursement',
+            'legacy_reimbursement' => $claim->payment_type === null,
+            'wallet_settlement_status' => $claim->wallet_settlement_status,
+            'wallet_settled_at' => $claim->wallet_settled_at?->toDateTimeString(),
+            'wallet_confirmation_required' => $claim->usesCenterWallet() && $claim->pendingApprovalLevel() === 1 && $claim->wallet_confirmed_at === null,
+            'wallet' => $claim->usesCenterWallet() ? $this->wallets->expensePreview($claim) : null,
             'current_level' => $claim->current_level,
             'total_amount' => number_format((float) $claim->total_amount, 2, '.', ''),
             'employee_name' => $claim->employee?->full_name ?: $claim->createdBy?->name,
@@ -697,6 +764,7 @@ final class ExpenseClaimService
     public function pendingWithText(ExpenseClaim $claim): ?string
     {
         if ($claim->payment_status === ExpensePaymentStatus::Paid
+            || $claim->payment_status === ExpensePaymentStatus::SettledViaWallet
             || $claim->status === ExpenseClaimStatus::Rejected
             || $claim->status === ExpenseClaimStatus::Draft) {
             return null;
@@ -798,6 +866,10 @@ final class ExpenseClaimService
             'submitted_at' => now(),
             'total_amount' => $claim->items->sum(fn (ExpenseItem $item) => (float) $item->amount),
         ]);
+        $claim->refresh();
+        if ($claim->usesCenterWallet()) {
+            $this->wallets->assertCanAllocate($claim);
+        }
         $claim->loadMissing(['createdBy', 'center']);
         if ($claim->createdBy?->isCenterManager() === true) {
             $center = $claim->center;
@@ -809,12 +881,42 @@ final class ExpenseClaimService
         }
         $this->selfTravel->reserve($user, $claim);
         $this->routeToLevel($claim, $this->openingLevel($claim), false);
+        $fresh = $claim->fresh();
+        $walletNote = $fresh->usesCenterWallet() ? ' It will be paid from the center wallet.' : '';
         $this->tellMobilizer(
-            $claim->fresh(),
+            $fresh,
             'expense_submitted',
             'Expense submitted',
-            'Your expense '.$claim->claimNumber().' was submitted for approval.',
+            'Your expense '.$fresh->claimNumber().' was submitted for approval.'.$walletNote,
         );
+    }
+
+    private function applyPaymentType(ExpenseClaim $claim, ?string $paymentType): void
+    {
+        if ($paymentType === null || trim($paymentType) === '') {
+            if ($claim->payment_type === null) {
+                $claim->update([
+                    'payment_type' => ExpensePaymentType::Reimbursement,
+                    'wallet_settlement_status' => 'not_applicable',
+                ]);
+            }
+
+            return;
+        }
+
+        $type = ExpensePaymentType::tryFrom($paymentType);
+        if (! $type instanceof ExpensePaymentType) {
+            throw ValidationException::withMessages([
+                'payment_type' => 'Choose Center Wallet / Petty Cash or Reimbursement.',
+            ]);
+        }
+
+        $claim->update([
+            'payment_type' => $type,
+            'wallet_settlement_status' => $type === ExpensePaymentType::Wallet ? 'pending' : 'not_applicable',
+            'wallet_confirmed_by' => null,
+            'wallet_confirmed_at' => null,
+        ]);
     }
 
     private function submissionCenter(User $user, ?int $requestedCenterId): Center

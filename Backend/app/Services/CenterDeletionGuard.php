@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Center;
 use App\Models\User;
+use App\Support\Money;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -45,6 +46,10 @@ class CenterDeletionGuard
         'employees.center_id' => 'Employees',
         'admissions.center_id' => 'Admissions',
         'expense_claims.center_id' => 'Expenses',
+        'center_wallet_transactions.center_id' => 'Center Wallet Transactions',
+        'center_wallet_fund_transfers.center_id' => 'Center Wallet Fund Transfers',
+        'center_wallet_fund_returns.center_id' => 'Center Wallet Fund Returns',
+        'center_wallet_reversals.center_id' => 'Center Wallet Adjustments',
         'admission_targets.center_id' => 'Targets',
         'leave_requests.center_id' => 'Leave Requests',
         'field_activities.center_id' => 'Field Activities',
@@ -66,6 +71,10 @@ class CenterDeletionGuard
         ['table' => 'employees', 'column' => 'center_id'],
         ['table' => 'admissions', 'column' => 'center_id'],
         ['table' => 'expense_claims', 'column' => 'center_id'],
+        ['table' => 'center_wallet_transactions', 'column' => 'center_id'],
+        ['table' => 'center_wallet_fund_transfers', 'column' => 'center_id'],
+        ['table' => 'center_wallet_fund_returns', 'column' => 'center_id'],
+        ['table' => 'center_wallet_reversals', 'column' => 'center_id'],
         ['table' => 'admission_targets', 'column' => 'center_id'],
         ['table' => 'leave_requests', 'column' => 'center_id'],
         ['table' => 'field_activities', 'column' => 'center_id'],
@@ -85,6 +94,13 @@ class CenterDeletionGuard
     {
         $centerId = (int) $center->getKey();
         $counts = $this->foreignKeyCounts($centerId);
+
+        if (Schema::hasTable('center_wallets')) {
+            $balance = DB::table('center_wallets')->where('center_id', $centerId)->value('balance');
+            if ($balance !== null && Money::compare((string) $balance, '0') !== 0) {
+                $counts['Center Wallet Balance'] = ($counts['Center Wallet Balance'] ?? 0) + 1;
+            }
+        }
 
         foreach ($this->employeeHistoryCounts($centerId) as $label => $count) {
             $counts[$label] = ($counts[$label] ?? 0) + $count;
@@ -249,6 +265,10 @@ class CenterDeletionGuard
         $counts = [];
 
         foreach ($this->foreignKeys() as $foreignKey) {
+            if ($foreignKey['table'] === 'center_wallets') {
+                continue;
+            }
+
             $count = (int) DB::table($foreignKey['table'])->where($foreignKey['column'], $centerId)->count();
 
             if ($count < 1) {

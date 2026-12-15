@@ -84,7 +84,12 @@ class ExpenseApprovalController extends Controller
 
     public function approve(Request $request, ExpenseClaim $expenseClaim): JsonResponse
     {
-        $claim = $this->expenses->approve($request->user(), $expenseClaim, $request->input('remarks'));
+        $claim = $this->expenses->approve(
+            $request->user(),
+            $expenseClaim,
+            $request->input('remarks'),
+            $request->boolean('confirm_wallet_payment'),
+        );
 
         return response()->json([
             'success' => true,

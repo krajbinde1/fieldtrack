@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AdmissionLookupController;
 use App\Http\Controllers\Api\AppNotificationController;
 use App\Http\Controllers\Api\AppVersionController;
 use App\Http\Controllers\Api\AttendanceController;
+use App\Http\Controllers\Api\CenterWalletController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\Director\DirectorCenterController;
 use App\Http\Controllers\Api\Director\DirectorRouteTrackingController;
@@ -133,6 +134,49 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
         Route::post('expenses/{expenseClaim}/approve', [ExpenseApprovalController::class, 'approve'])->whereNumber('expenseClaim');
         Route::post('expenses/{expenseClaim}/reject', [ExpenseApprovalController::class, 'reject'])->whereNumber('expenseClaim');
         Route::post('expenses/{expenseClaim}/pay', [ExpenseApprovalController::class, 'pay'])->whereNumber('expenseClaim');
+    });
+
+    Route::prefix('wallets')->group(function () {
+        Route::middleware('role:employee,center_manager,center_coordinator,director,admin')->group(function () {
+            Route::get('balance', [CenterWalletController::class, 'balance']);
+        });
+
+        Route::middleware('role:center_manager,center_coordinator,director,admin')->group(function () {
+            Route::get('summary', [CenterWalletController::class, 'summary']);
+            Route::get('fund-transfers', [CenterWalletController::class, 'transfers']);
+            Route::get('fund-returns', [CenterWalletController::class, 'returns']);
+            Route::get('attachments/{kind}/{id}', [CenterWalletController::class, 'attachment'])->whereNumber('id');
+            Route::get('{center}/transactions/{transaction}', [CenterWalletController::class, 'transaction'])->whereNumber('center')->whereNumber('transaction');
+            Route::get('{center}/transactions', [CenterWalletController::class, 'transactions'])->whereNumber('center');
+            Route::get('{center}/ledger.pdf', [CenterWalletController::class, 'ledgerPdf'])->whereNumber('center');
+            Route::get('{center}/ledger.xlsx', [CenterWalletController::class, 'ledgerExcel'])->whereNumber('center');
+            Route::get('{center}/ledger', [CenterWalletController::class, 'ledger'])->whereNumber('center');
+            Route::get('{center}', [CenterWalletController::class, 'show'])->whereNumber('center');
+            Route::get('/', [CenterWalletController::class, 'index']);
+        });
+
+        Route::middleware('role:admin')->group(function () {
+            Route::post('fund-transfers', [CenterWalletController::class, 'storeTransfer']);
+            Route::post('fund-returns/{fundReturn}/confirm', [CenterWalletController::class, 'confirmReturn'])->whereNumber('fundReturn');
+            Route::post('fund-returns/{fundReturn}/reject', [CenterWalletController::class, 'rejectReturn'])->whereNumber('fundReturn');
+            Route::post('reversals/{reversal}/execute', [CenterWalletController::class, 'executeReversal'])->whereNumber('reversal');
+            Route::post('adjustments/{adjustment}/execute', [CenterWalletController::class, 'executeAdjustment'])->whereNumber('adjustment');
+            Route::patch('{center}/threshold', [CenterWalletController::class, 'threshold'])->whereNumber('center');
+        });
+
+        Route::middleware('role:center_manager')->group(function () {
+            Route::post('fund-returns', [CenterWalletController::class, 'storeReturn']);
+        });
+
+        Route::middleware('role:admin,director')->group(function () {
+            Route::post('reversals', [CenterWalletController::class, 'storeReversal']);
+            Route::post('adjustments', [CenterWalletController::class, 'storeAdjustment']);
+        });
+
+        Route::middleware('role:director')->group(function () {
+            Route::post('reversals/{reversal}/authorize', [CenterWalletController::class, 'authorizeReversal'])->whereNumber('reversal');
+            Route::post('adjustments/{adjustment}/authorize', [CenterWalletController::class, 'authorizeAdjustment'])->whereNumber('adjustment');
+        });
     });
 });
 

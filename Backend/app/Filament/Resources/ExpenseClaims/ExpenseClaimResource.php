@@ -83,6 +83,14 @@ class ExpenseClaimResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
+            Select::make('payment_type')
+                ->label('Payment Type')
+                ->options([
+                    'wallet' => 'Center Wallet / Petty Cash',
+                    'reimbursement' => 'Reimbursement',
+                ])
+                ->default('reimbursement')
+                ->native(false),
             Repeater::make('items')
                 ->label('Expenses')
                 ->addActionLabel('Add Another Expense')

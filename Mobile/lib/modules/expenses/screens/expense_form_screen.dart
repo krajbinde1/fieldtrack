@@ -8,6 +8,8 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/design/app_spacing.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
+import '../../wallets/api/wallet_api.dart';
+import '../../wallets/wallet_money.dart';
 import '../api/expense_api.dart';
 
 const _centerCategories = <(String, String)>[
@@ -107,6 +109,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   String? _centerError;
   List<Map<String, dynamic>> _centers = const [];
   int? _selectedCenterId;
+  String _paymentType = 'reimbursement';
+  Map<String, dynamic>? _walletBalance;
+  String? _walletError;
 
   @override
   void initState() {
@@ -144,6 +149,30 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         _loadingCenters = false;
         _centerError = '$error';
       });
+    }
+  }
+
+  Future<void> _loadWalletBalance() async {
+    if (_paymentType != 'wallet') {
+      if (mounted) {
+        setState(() {
+          _walletBalance = null;
+          _walletError = null;
+        });
+      }
+      return;
+    }
+    final centerId = widget.centerManager ? _selectedCenterId : widget.centerId;
+    try {
+      final balance = await (await WalletApi.create()).balance(centerId: centerId);
+      if (!mounted) return;
+      setState(() {
+        _walletBalance = balance;
+        _walletError = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _walletError = '$error');
     }
   }
 
@@ -483,6 +512,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         items: items,
         receipts: List<String?>.filled(_lines.length, null),
         centerId: widget.centerManager ? _selectedCenterId : widget.centerId,
+        paymentType: _paymentType,
       );
       if (mounted) context.pop();
     } catch (error) {
@@ -553,10 +583,41 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                         child: Text('${center['name'] ?? 'Center'}'),
                       ),
                   ],
-                  onChanged: (value) => setState(() => _selectedCenterId = value),
+                  onChanged: (value) {
+                    setState(() => _selectedCenterId = value);
+                    _loadWalletBalance();
+                  },
                 ),
               ),
           ],
+          _field(
+            DropdownButtonFormField<String>(
+              key: ValueKey(_paymentType),
+              initialValue: _paymentType,
+              isExpanded: true,
+              decoration: _decoration('Payment Type'),
+              items: const [
+                DropdownMenuItem(value: 'wallet', child: Text('Center Wallet / Petty Cash')),
+                DropdownMenuItem(value: 'reimbursement', child: Text('Reimbursement')),
+              ],
+              onChanged: (value) {
+                setState(() => _paymentType = value ?? 'reimbursement');
+                _loadWalletBalance();
+              },
+            ),
+          ),
+          if (_paymentType == 'wallet')
+            _field(
+              InputDecorator(
+                decoration: _decoration('Available after pending expenses'),
+                child: Text(
+                  _walletError ??
+                      (_walletBalance == null
+                          ? 'Checking center wallet…'
+                          : formatInr(_walletBalance!['available_balance'])),
+                ),
+              ),
+            ),
           for (var index = 0; index < _lines.length; index++) ...[
             Padding(
               padding: const EdgeInsets.only(bottom: 12),

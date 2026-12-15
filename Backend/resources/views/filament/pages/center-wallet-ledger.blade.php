@@ -1,0 +1,84 @@
+<x-filament-panels::page>
+    @include('filament.partials.wallet-page-styles')
+    <form method="get" class="ft-wallet-filters">
+        <label>Center
+            <select name="center">
+                <option value="">Select</option>
+                @foreach ($this->centers() as $center)
+                    <option value="{{ $center['id'] }}" @selected((int) $centerId === (int) $center['id'])>{{ $center['label'] }}</option>
+                @endforeach
+            </select>
+        </label>
+        <label>Financial year
+            <input name="financial_year" value="{{ $financialYear }}" placeholder="2026">
+        </label>
+        <label>From
+            <input type="date" name="from" value="{{ $from }}">
+        </label>
+        <label>To
+            <input type="date" name="to" value="{{ $to }}">
+        </label>
+        <label>Transaction type
+            <select name="transaction_type">
+                <option value="">All</option>
+                @foreach ($this->typeOptions() as $value => $label)
+                    <option value="{{ $value }}" @selected($transactionType === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+        </label>
+        <label>Credit / Debit
+            <select name="entry_type">
+                <option value="">All</option>
+                @foreach ($this->entryOptions() as $value => $label)
+                    <option value="{{ $value }}" @selected($entryType === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+        </label>
+        <label>Reference
+            <input name="reference" value="{{ $reference }}">
+        </label>
+        <div style="display:flex;align-items:end;">
+            <button class="ft-wallet-button">View Ledger</button>
+        </div>
+    </form>
+
+    @php($ledger = $this->ledger())
+    @if ($ledger)
+        <div class="ft-wallet-actions">
+            <a href="{{ route('admin.wallet-ledger.pdf', ['center' => $centerId] + request()->query()) }}">Download PDF</a>
+            <a href="{{ route('admin.wallet-ledger.xlsx', ['center' => $centerId] + request()->query()) }}">Download Excel</a>
+            <a target="_blank" href="{{ route('admin.wallet-ledger.print', ['center' => $centerId] + request()->query()) }}">Print Ledger</a>
+        </div>
+        <div class="ft-wallet-grid">
+            <div class="ft-wallet-card"><span>Opening</span><strong>₹{{ number_format((float) $ledger['opening_balance'], 2) }}</strong></div>
+            <div class="ft-wallet-card"><span>Credit</span><strong class="ft-wallet-credit">₹{{ number_format((float) $ledger['total_credit'], 2) }}</strong></div>
+            <div class="ft-wallet-card"><span>Debit</span><strong class="ft-wallet-debit">₹{{ number_format((float) $ledger['total_debit'], 2) }}</strong></div>
+            <div class="ft-wallet-card"><span>Closing</span><strong>₹{{ number_format((float) $ledger['closing_balance'], 2) }}</strong></div>
+        </div>
+        <div class="ft-wallet-table-wrap">
+            <table class="ft-wallet-table">
+                <thead>
+                    <tr>
+                        <th>Sr.</th><th>Date</th><th>Transaction ID</th><th>Particulars</th><th>Reference</th><th>Credit</th><th>Debit</th><th>Running Balance</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($ledger['rows'] as $row)
+                        <tr>
+                            <td>{{ ($row['transaction_type'] ?? '') === 'opening_balance' ? '' : $row['sr'] }}</td>
+                            <td>{{ $row['date'] }}</td>
+                            <td>{{ $row['transaction_number'] }}</td>
+                            <td>{{ $row['particulars'] }}</td>
+                            <td>{{ $row['reference'] }}</td>
+                            <td class="ft-wallet-credit">{{ $row['credit'] !== '' ? '₹'.number_format((float) $row['credit'], 2) : '' }}</td>
+                            <td class="ft-wallet-debit">{{ $row['debit'] !== '' ? '₹'.number_format((float) $row['debit'], 2) : '' }}</td>
+                            <td>₹{{ number_format((float) $row['running_balance'], 2) }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @else
+        <p class="ft-wallet-muted">Select a center to view its ledger.</p>
+    @endif
+</x-filament-panels::page>

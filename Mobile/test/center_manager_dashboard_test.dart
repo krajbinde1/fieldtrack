@@ -26,6 +26,8 @@ void main() {
     expect(RoutePermissions.canAccessPath('/admissions', role), isFalse);
     expect(RoutePermissions.canAccessPath('/field-activities', role), isFalse);
     expect(RoutePermissions.canAccessPath('/manager/field-activities', role), isTrue);
+    expect(RoutePermissions.canAccessPath('/manager/wallet', role), isTrue);
+    expect(RoutePermissions.canAccessPath('/director/wallets', role), isFalse);
   });
 
   test('Employee workflow routes stay available to employees', () {
@@ -38,6 +40,7 @@ void main() {
     expect(RoutePermissions.canAccessPath('/leaves', role), isTrue);
     expect(RoutePermissions.canAccessPath('/field-activities', role), isTrue);
     expect(RoutePermissions.canAccessPath('/manager/employees', role), isFalse);
+    expect(RoutePermissions.canAccessPath('/manager/wallet', role), isFalse);
   });
 
   test('Project Manager has no mobile module access', () {
@@ -67,6 +70,9 @@ void main() {
     expect(RoutePermissions.canAccessPath('/director/reports', role), isTrue);
     expect(RoutePermissions.canAccessPath('/director/expenses', role), isTrue);
     expect(RoutePermissions.canAccessPath('/director/expenses/9', role), isTrue);
+    expect(RoutePermissions.canAccessPath('/director/wallets', role), isTrue);
+    expect(RoutePermissions.canAccessPath('/director/wallets/4', role), isTrue);
+    expect(RoutePermissions.canAccessPath('/manager/wallet', role), isFalse);
     expect(RoutePermissions.canAccessPath('/director/team-attendance', role), isTrue);
     expect(RoutePermissions.canAccessPath('/director/leaves', role), isTrue);
     expect(RoutePermissions.canAccessPath('/director/field-activities', role), isTrue);

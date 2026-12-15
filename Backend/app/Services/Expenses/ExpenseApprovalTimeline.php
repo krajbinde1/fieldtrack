@@ -231,6 +231,27 @@ final class ExpenseApprovalTimeline
      */
     private function paymentStage(ExpenseClaim $claim): array
     {
+        if ($claim->payment_status === ExpensePaymentStatus::SettledViaWallet) {
+            $stamp = $this->stamp($claim->wallet_settled_at);
+
+            return $this->node(
+                'payment',
+                'Settled via Wallet',
+                null,
+                'Center Wallet',
+                $stamp['date'],
+                $stamp['time'],
+                $stamp['acted_at'],
+                'completed',
+                'Settled',
+                'green',
+                'Deducted from the center wallet. No Finance payment is required.',
+                [],
+                null,
+            );
+        }
+
+        $title = $claim->payment_type?->value === 'wallet' ? 'Center Wallet Settlement' : 'Admin Payment Done';
         $payment = $claim->payment;
         if ($claim->payment_status === ExpensePaymentStatus::Paid && $payment !== null) {
             $stamp = $this->stamp($payment->created_at);
@@ -239,7 +260,7 @@ final class ExpenseApprovalTimeline
 
             return $this->node(
                 'payment',
-                'Admin Payment Done',
+                $title,
                 filled($payment->paid_by_name) ? $payment->paid_by_name : null,
                 $payer !== null ? $payer->roleEnum()->label() : null,
                 $paidOn?->format('d M Y') ?? $stamp['date'],
@@ -257,7 +278,7 @@ final class ExpenseApprovalTimeline
         if ($claim->status === ExpenseClaimStatus::Approved && $claim->payment_status === ExpensePaymentStatus::Unpaid) {
             return $this->node(
                 'payment',
-                'Admin Payment Done',
+                $title,
                 null,
                 null,
                 null,
@@ -274,7 +295,7 @@ final class ExpenseApprovalTimeline
 
         return $this->node(
             'payment',
-            'Admin Payment Done',
+            $title,
             null,
             null,
             null,

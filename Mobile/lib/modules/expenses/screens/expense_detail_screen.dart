@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/widgets/role_shell_widgets.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../wallets/wallet_money.dart';
 import '../api/expense_api.dart';
 import '../widgets/expense_approval_timeline.dart';
 
@@ -40,6 +41,7 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
   final _remarks = TextEditingController();
   final _reference = TextEditingController();
   String _paymentMode = 'upi';
+  bool _confirmWallet = false;
 
   @override
   void initState() {
@@ -128,9 +130,26 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
             remarks: _remarks,
             reference: _reference,
             paymentMode: _paymentMode,
+            confirmWallet: _confirmWallet,
+            onConfirmWallet: (value) => setState(() => _confirmWallet = value),
             onPaymentMode: (value) => setState(() => _paymentMode = value),
             onOpenReceipt: _openReceipt,
-            onApprove: () => _act((api) => api.decide(widget.apiPrefix, snapshot.data!.id, 'approve', remarks: _remarks.text)),
+            onApprove: () {
+              final claim = snapshot.data!;
+              if (claim.walletConfirmationRequired && !_confirmWallet) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Confirm that this expense was paid from center petty cash.')),
+                );
+                return;
+              }
+              _act((api) => api.decide(
+                    widget.apiPrefix,
+                    claim.id,
+                    'approve',
+                    remarks: _remarks.text,
+                    confirmWalletPayment: _confirmWallet,
+                  ));
+            },
             onReject: () => _act((api) => api.decide(widget.apiPrefix, snapshot.data!.id, 'reject', remarks: _remarks.text)),
             onPay: () => _act((api) => api.pay(snapshot.data!.id, {
                   'amount': snapshot.data!.amount,
@@ -155,6 +174,8 @@ class ExpenseDetailView extends StatelessWidget {
     required this.remarks,
     required this.reference,
     required this.paymentMode,
+    this.confirmWallet = false,
+    this.onConfirmWallet,
     required this.onPaymentMode,
     required this.onOpenReceipt,
     required this.onApprove,
@@ -168,6 +189,8 @@ class ExpenseDetailView extends StatelessWidget {
   final TextEditingController remarks;
   final TextEditingController reference;
   final String paymentMode;
+  final bool confirmWallet;
+  final ValueChanged<bool>? onConfirmWallet;
   final ValueChanged<String> onPaymentMode;
   final ValueChanged<int> onOpenReceipt;
   final VoidCallback onApprove;
@@ -209,6 +232,12 @@ class ExpenseDetailView extends StatelessWidget {
               _line('Category', category, title, muted),
               _line('Expense date', expenseDate, title, muted),
               _line('Amount', amount, title, muted, emphasize: true),
+              if (claim.json.containsKey('payment_type') || claim.json.containsKey('payment_type_label'))
+                _line('Payment type', claim.paymentTypeLabel.isEmpty ? 'Reimbursement' : claim.paymentTypeLabel, title, muted),
+              if (claim.wallet != null) ...[
+                _line('Wallet balance', formatInr(claim.wallet!['current_balance']), title, muted),
+                _line('After approval', formatInr(claim.wallet!['expected_balance_after_approval']), title, muted),
+              ],
               if (description.trim().isNotEmpty) _line('Description', description.trim(), title, muted),
             ],
           ),
@@ -279,6 +308,21 @@ class ExpenseDetailView extends StatelessWidget {
                   _line('Remarks', '${claim.payment!['remarks']}', title, muted),
               ],
             ),
+          ),
+        ],
+        if (canDecide && !canPay && pending && claim.status == 'pending_director' && claim.paymentType == 'wallet') ...[
+          const SizedBox(height: 12),
+          Text(
+            'Approving this expense will deduct the approved amount from the Center Wallet. No additional Finance payment will be required.',
+            style: TextStyle(color: title, fontWeight: FontWeight.w700),
+          ),
+        ],
+        if (canDecide && claim.walletConfirmationRequired) ...[
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: confirmWallet,
+            onChanged: (value) => onConfirmWallet?.call(value ?? false),
+            title: const Text('This expense was paid from center petty cash.'),
           ),
         ],
         if (canDecide && !canPay && pending) ...[

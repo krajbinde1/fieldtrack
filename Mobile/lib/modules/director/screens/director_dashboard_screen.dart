@@ -11,6 +11,7 @@ import '../../../core/storage/session_store.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_welcome_card.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../wallets/widgets/center_wallet_card.dart';
 
 class DirectorDashboardScreen extends StatefulWidget {
   const DirectorDashboardScreen({super.key, required this.auth});
@@ -176,6 +177,14 @@ class DirectorDashboardView extends StatelessWidget {
           background: const Color(0xFFFFF6E5),
         ),
       _DirectorTile(
+        icon: const Icon(Icons.account_balance_wallet_outlined),
+        label: 'Center Wallets',
+        value: 'View balances',
+        path: _centerScoped ? '/director/wallets/$centerId' : '/director/wallets',
+        color: const Color(0xFF064E3B),
+        background: const Color(0xFFD1FAE5),
+      ),
+      _DirectorTile(
         icon: const Icon(Icons.receipt_long_rounded),
         label: 'Expenses',
         value: role.isAdmin
@@ -239,6 +248,13 @@ class DirectorDashboardView extends StatelessWidget {
               avatarRadius: 36,
             ),
           const SizedBox(height: 12),
+          if (data['wallet'] is Map) ...[
+            WalletSummaryStrip(
+              wallet: Map<String, dynamic>.from(data['wallet'] as Map),
+              onOpen: () => onOpen(_centerScoped ? '/director/wallets/$centerId' : '/director/wallets'),
+            ),
+            const SizedBox(height: 12),
+          ],
           _DirectorSummaryGrid(tiles: _tiles, onOpen: onOpen),
         ],
       ),
