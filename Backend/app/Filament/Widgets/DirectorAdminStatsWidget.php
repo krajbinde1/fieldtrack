@@ -105,8 +105,15 @@ class DirectorAdminStatsWidget extends Widget
         if ($centerId !== null) {
             $attendanceEmployees->where('center_id', $centerId);
         }
+        $attendanceEmployeeIds = $attendanceEmployees->pluck('id');
+        if ($user instanceof User) {
+            $attendanceEmployeeIds = $attendanceEmployeeIds
+                ->merge($access->centerManagerEmployeeIds($user, $centerId))
+                ->unique()
+                ->values();
+        }
         $attendanceTally = app(AttendanceStatusCalculator::class)->tallyEmployees(
-            $attendanceEmployees->pluck('id'),
+            $attendanceEmployeeIds,
             AttendanceCalendar::today(),
         );
         $present = $attendanceTally['present'];
@@ -130,7 +137,10 @@ class DirectorAdminStatsWidget extends Widget
             if (! $user->isCenterCoordinator()) {
                 $centerEmployeeIds = $access->fieldEmployeeQuery($user)
                     ->where('center_id', $centerId)
-                    ->pluck('id');
+                    ->pluck('id')
+                    ->merge($access->centerManagerEmployeeIds($user, $centerId))
+                    ->unique()
+                    ->values();
                 $employeeTotal = $centerEmployeeIds->count();
                 $punchedIn = $centerEmployeeIds->isEmpty()
                     ? 0

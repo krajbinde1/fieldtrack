@@ -189,26 +189,30 @@ it('counts unique active center employees and matches the punched-in list for th
     $list = collect($this->getJson('/api/director/employees')->assertOk()->json('data'));
     $punchedIds = coordinatorDashboardPunchedIds($list);
 
+    $managerPunchIds = collect([$org['empA']->id, $punchedOut->id, $managerEmployee->id])->sort()->values()->all();
+
     expect($dashboard['today'])->toBe($today)
-        ->and($dashboard['employees'])->toBe(6)
-        ->and($list)->toHaveCount(6)
-        ->and($list->pluck('employee_id')->unique())->toHaveCount(6)
-        ->and($dashboard['punched_in_today'])->toBe(2)
-        ->and($punchedIds)->toBe([$org['empA']->id, $punchedOut->id])
+        ->and($dashboard['employees'])->toBe(7)
+        ->and($list)->toHaveCount(7)
+        ->and($list->pluck('employee_id')->unique())->toHaveCount(7)
+        ->and($dashboard['punched_in_today'])->toBe(3)
+        ->and($punchedIds)->toBe($managerPunchIds)
         ->and($list->firstWhere('employee_id', $org['empA']->id)['attendance_status'])->toBe('punched_in')
         ->and($list->firstWhere('employee_id', $punchedOut->id)['attendance_status'])->toBe('punched_out')
+        ->and($list->firstWhere('employee_id', $managerEmployee->id)['attendance_status'])->toBe('punched_in')
         ->and($list->firstWhere('employee_id', $yesterdayEmployee->id)['attendance_status'])->toBe('not_punched_in')
         ->and($list->firstWhere('employee_id', $noPunch->id)['attendance_status'])->toBe('not_punched_in')
-        ->and($list->pluck('employee_id')->all())->not->toContain($managerEmployee->id)
+        ->and($list->pluck('employee_id')->all())->toContain($managerEmployee->id)
         ->and($list->pluck('employee_id')->all())->not->toContain($outside->id);
 
     $centerA = $this->getJson('/api/dashboard?center_id='.$org['centerA']->id)->assertOk()->json('data');
     $centerAList = collect($this->getJson('/api/director/employees?center_id='.$org['centerA']->id)->assertOk()->json('data'));
 
-    expect($centerA['employees'])->toBe(5)
-        ->and($centerAList)->toHaveCount(5)
+    expect($centerA['employees'])->toBe(6)
+        ->and($centerAList)->toHaveCount(6)
         ->and($centerA['punched_in_today'])->toBe(count(coordinatorDashboardPunchedIds($centerAList)))
-        ->and(coordinatorDashboardPunchedIds($centerAList))->toBe([$org['empA']->id, $punchedOut->id])
+        ->and(coordinatorDashboardPunchedIds($centerAList))->toBe($managerPunchIds)
+        ->and($centerAList->pluck('employee_id')->all())->toContain($managerEmployee->id)
         ->and($centerAList->pluck('employee_id')->all())->toContain($shared->id)
         ->and($centerAList->pluck('employee_id')->all())->not->toContain($org['empB']->id);
 
@@ -228,8 +232,8 @@ it('counts unique active center employees and matches the punched-in list for th
         ->getCards();
     $byLabel = collect($cards)->keyBy('label');
 
-    expect($byLabel['Total Employees']['value'])->toBe('6')
-        ->and($byLabel['Punched In Today']['value'])->toBe('2 / 6');
+    expect($byLabel['Total Employees']['value'])->toBe('7')
+        ->and($byLabel['Punched In Today']['value'])->toBe('3 / 7');
 });
 
 /**

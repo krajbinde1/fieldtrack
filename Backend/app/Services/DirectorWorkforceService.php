@@ -194,6 +194,7 @@ final class DirectorWorkforceService
     private function coordinatorRoster(User $viewer, ?int $centerId, ?int $schemeId): Collection
     {
         $today = AttendanceCalendar::today()->toDateString();
+        $managers = $this->orgUsers($viewer, $centerId, $schemeId);
         $employees = $this->access->fieldEmployeeQuery($viewer)
             ->with(['center:id,name,scheme_id', 'center.scheme:id,name', 'user:id,employee_id,login_id,role,name'])
             ->when($centerId !== null, function ($query) use ($centerId): void {
@@ -213,7 +214,12 @@ final class DirectorWorkforceService
             ->unique('id')
             ->values();
 
-        $employeeIds = $employees->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $employeeIds = $employees->pluck('id')
+            ->merge($managers->pluck('employee_id')->filter())
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
         $attendances = $employeeIds === []
             ? collect()
             : Attendance::query()
@@ -224,9 +230,17 @@ final class DirectorWorkforceService
                 ->get(['employee_id', 'punch_in_time', 'punch_out_time'])
                 ->keyBy(fn (Attendance $attendance): int => (int) $attendance->employee_id);
 
-        return $employees->map(
+        $managerRows = $managers->map(function (User $manager) use ($attendances): array {
+            $attendance = $manager->employee_id
+                ? $attendances->get((int) $manager->employee_id)
+                : null;
+
+            return $this->orgUserRow($manager, $attendance);
+        });
+
+        return $managerRows->concat($employees->map(
             fn (Employee $employee): array => $this->employeeRow($employee, $attendances->get((int) $employee->id)),
-        )->values();
+        ))->values();
     }
 
     /**

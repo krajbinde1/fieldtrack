@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\Employee;
+use App\Models\User;
 use App\Services\EmployeeRouteAnalysisService;
 use App\Services\OrganizationAccessService;
 use App\Support\AttendanceCalendar;
@@ -40,16 +41,22 @@ class DirectorRouteTrackingController extends Controller
 
         $date = $validated['date'] ?? AttendanceCalendar::today()->toDateString();
         $centerId = $this->access->requestedCenterId($request);
+        $managerEmployeeIds = $this->access->centerManagerEmployeeIds($request->user(), $centerId);
 
         try {
             $employees = $this->access->employeeQuery($request->user())
                 ->with(['user', 'center:id,name'])
                 ->where('status', true)
                 ->when($centerId !== null, fn ($q) => $q->where('center_id', $centerId))
-                ->whereHas(
-                    'user',
-                    fn ($q) => $q->whereIn('role', self::FIELD_ROLES),
-                )
+                ->where(function ($query) use ($managerEmployeeIds): void {
+                    $query->whereHas(
+                        'user',
+                        fn ($q) => $q->whereIn('role', self::FIELD_ROLES),
+                    );
+                    if ($managerEmployeeIds !== []) {
+                        $query->orWhereIn('id', $managerEmployeeIds);
+                    }
+                })
                 ->when(filled($validated['search'] ?? null), function ($q) use ($validated): void {
                     $term = '%'.$validated['search'].'%';
                     $q->where(function ($inner) use ($term): void {
@@ -136,7 +143,7 @@ class DirectorRouteTrackingController extends Controller
 
     public function show(Request $request, Attendance $attendance): JsonResponse
     {
-        $this->ensureSalesTeamAttendance($attendance);
+        $this->ensureSalesTeamAttendance($request->user(), $attendance);
         $this->access->assertCanViewAttendance($request->user(), $attendance);
 
         $attendance->load('employee.user');
@@ -227,10 +234,15 @@ class DirectorRouteTrackingController extends Controller
         ];
     }
 
-    private function ensureSalesTeamAttendance(Attendance $attendance): void
+    private function ensureSalesTeamAttendance(User $viewer, Attendance $attendance): void
     {
         $attendance->loadMissing('employee.user');
         $role = (string) ($attendance->employee?->user?->role ?? '');
+
+        if ($role === UserRole::CenterManager->value
+            && ($viewer->isDirector() || $viewer->isCenterCoordinator())) {
+            return;
+        }
 
         if (! in_array($role, self::FIELD_ROLES, true)) {
             abort(403, 'Route tracking is limited to Employee login roles.');

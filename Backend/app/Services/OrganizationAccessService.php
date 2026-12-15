@@ -97,16 +97,49 @@ final class OrganizationAccessService
 
         $centerIds = $this->visibleCenterIds($user) ?? [];
 
+        $allowedRoles = [UserRole::Employee->value];
+        if ($user->isDirector() || $user->isCenterCoordinator()) {
+            $allowedRoles[] = UserRole::CenterManager->value;
+        }
+
         return Employee::query()
             ->where(function (Builder $query) use ($centerIds): void {
                 $query->whereIn('center_id', $centerIds)
                     ->orWhereHas('assignedCenters', fn (Builder $centers) => $centers->whereIn('centers.id', $centerIds));
             })
-            ->whereDoesntHave('user', function (Builder $query) {
-                $query->where('role', '!=', UserRole::Employee->value);
+            ->whereDoesntHave('user', function (Builder $query) use ($allowedRoles): void {
+                $query->whereNotIn('role', $allowedRoles);
             })
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /**
+     * Employee profiles linked to Center Managers in this viewer's centers.
+     * Admin already receives these through the unrestricted employee query.
+     *
+     * @return list<int>
+     */
+    public function centerManagerEmployeeIds(User $user, ?int $centerId = null): array
+    {
+        if (! $user->isDirector() && ! $user->isCenterCoordinator()) {
+            return [];
+        }
+
+        $centerIds = $centerId !== null ? [$centerId] : $this->visibleCenterIds($user);
+        if ($centerIds === []) {
+            return [];
+        }
+
+        return Employee::query()
+            ->where('status', true)
+            ->whereHas('user', fn (Builder $account) => $account
+                ->where('role', UserRole::CenterManager->value)
+                ->where('is_active', true))
+            ->when($centerIds !== null, fn (Builder $query) => $query->whereIn('center_id', $centerIds))
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
             ->all();
     }
 
