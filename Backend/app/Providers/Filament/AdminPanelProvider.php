@@ -57,6 +57,7 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('Leave'),
                 // One child shares this label. A collapsible group can be stored
                 // as collapsed and then hide the only Expenses link.
+                NavigationGroup::make('Tasks')->collapsible(false),
                 NavigationGroup::make('Expenses')->collapsible(false),
                 NavigationGroup::make('Center Wallets')->collapsible(false),
                 NavigationGroup::make('Reports'),

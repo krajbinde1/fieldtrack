@@ -80,6 +80,9 @@ class TeamMemberDeletionGuard
         'project_head_center_assignments.user_id' => 'Project Head Assignments',
         'centers.primary_center_manager_id' => 'Center Manager Assignments',
         'centers.login_user_id' => 'Center Login Accounts',
+        'tasks.assignee_user_id' => 'Tasks',
+        'tasks.assigned_by_user_id' => 'Tasks',
+        'tasks.assignee_employee_id' => 'Tasks',
         'mobile_app_settings.updated_by' => 'App Settings',
     ];
 

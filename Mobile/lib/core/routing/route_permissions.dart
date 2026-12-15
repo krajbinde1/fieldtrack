@@ -43,6 +43,20 @@ class RoutePermissions {
       return role.canAccessDirectorRoutes();
     }
 
+    if (path == '/tasks' || path.startsWith('/tasks/')) {
+      final assigning =
+          path.startsWith('/tasks/assign') || path.startsWith('/tasks/assigned');
+      if (assigning) {
+        return role.isDirector ||
+            role.isCenterCoordinator ||
+            role.isCenterManager;
+      }
+      return role.isEmployee ||
+          role.isCenterManager ||
+          role.isCenterCoordinator ||
+          role.isDirector;
+    }
+
     return true;
   }
 }

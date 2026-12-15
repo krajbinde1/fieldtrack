@@ -51,6 +51,8 @@ import '../../modules/manager/screens/manager_reports_screen.dart';
 import '../../modules/manager/screens/manager_route_tracking_screen.dart';
 import '../../modules/manager/screens/manager_team_attendance_screen.dart';
 import '../../modules/profile/screens/profile_screen.dart';
+import '../../modules/tasks/screens/assign_task_screen.dart';
+import '../../modules/tasks/screens/task_list_screen.dart';
 import '../../modules/updates/screens/force_update_screen.dart';
 import '../../modules/wallets/screens/add_funds_screen.dart';
 import '../../modules/wallets/screens/fund_return_screen.dart';
@@ -573,6 +575,18 @@ GoRouter createRouter(
             apiPrefix: 'director',
             centerId: parseCenterId(state.uri.queryParameters['center_id']),
           ),
+        ),
+        GoRoute(
+          path: '/tasks/assign',
+          builder: (_, _) => const AssignTaskScreen(),
+        ),
+        GoRoute(
+          path: '/tasks/assigned',
+          builder: (_, _) => const TaskListScreen(mine: false),
+        ),
+        GoRoute(
+          path: '/tasks',
+          builder: (_, _) => const TaskListScreen(mine: true),
         ),
         GoRoute(
           path: '/director/reports',

@@ -53,6 +53,7 @@ class CenterDeletionGuard
         'admission_targets.center_id' => 'Targets',
         'leave_requests.center_id' => 'Leave Requests',
         'field_activities.center_id' => 'Field Activities',
+        'tasks.center_id' => 'Tasks',
     ];
 
     /**
@@ -78,6 +79,7 @@ class CenterDeletionGuard
         ['table' => 'admission_targets', 'column' => 'center_id'],
         ['table' => 'leave_requests', 'column' => 'center_id'],
         ['table' => 'field_activities', 'column' => 'center_id'],
+        ['table' => 'tasks', 'column' => 'center_id'],
     ];
 
     /**

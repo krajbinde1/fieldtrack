@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\Manager\ManagerTeamAttendanceController;
 use App\Http\Controllers\Api\SupervisorAdmissionController;
 use App\Http\Controllers\Api\SupervisorFieldActivityController;
 use App\Http\Controllers\Api\SupervisorLeaveController;
+use App\Http\Controllers\Api\TaskController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('app-version', AppVersionController::class);
@@ -37,6 +38,13 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
     Route::get('dashboard', DashboardController::class);
     Route::get('notifications', [AppNotificationController::class, 'index']);
     Route::post('notifications/{notification}/read', [AppNotificationController::class, 'markRead']);
+    Route::get('tasks', [TaskController::class, 'mine']);
+    Route::get('tasks/assigned', [TaskController::class, 'assigned']);
+    Route::get('tasks/form', [TaskController::class, 'form']);
+    Route::get('tasks/assignees', [TaskController::class, 'assignees']);
+    Route::post('tasks', [TaskController::class, 'store']);
+    Route::post('tasks/{task}/complete', [TaskController::class, 'complete'])->whereNumber('task');
+    Route::post('tasks/{task}/reopen', [TaskController::class, 'reopen'])->whereNumber('task');
 
     Route::middleware('role:employee,center_manager')->group(function () {
         if (! app()->environment('production')) {

@@ -184,6 +184,32 @@ class DirectorDashboardView extends StatelessWidget {
         color: const Color(0xFF064E3B),
         background: const Color(0xFFD1FAE5),
       ),
+      if (role.isDirector || role.isCenterCoordinator) ...[
+        _DirectorTile(
+          icon: const Icon(Icons.checklist_rounded),
+          label: 'My Tasks',
+          value: 'Your assignments',
+          path: '/tasks',
+          color: const Color(0xFF0F766E),
+          background: const Color(0xFFE6F7F1),
+        ),
+        _DirectorTile(
+          icon: const Icon(Icons.add_task_rounded),
+          label: 'Assign Task',
+          value: 'Center Managers',
+          path: '/tasks/assign',
+          color: const Color(0xFF7C3AED),
+          background: const Color(0xFFF0E9FF),
+        ),
+        _DirectorTile(
+          icon: const Icon(Icons.fact_check_rounded),
+          label: 'Assigned Tasks',
+          value: 'Track completion',
+          path: '/tasks/assigned',
+          color: const Color(0xFF0369A1),
+          background: const Color(0xFFE0F2FE),
+        ),
+      ],
       _DirectorTile(
         icon: const Icon(Icons.receipt_long_rounded),
         label: 'Expenses',

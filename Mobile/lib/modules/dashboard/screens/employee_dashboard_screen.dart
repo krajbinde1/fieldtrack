@@ -189,6 +189,13 @@ class EmployeeDashboardView extends StatelessWidget {
       path: '/admissions/targets',
     ),
     _EmployeeModule(
+      icon: Icon(Icons.checklist_rounded),
+      label: 'My Tasks',
+      subtitle: 'Tasks assigned to you',
+      color: Color(0xFF0F766E),
+      path: '/tasks',
+    ),
+    _EmployeeModule(
       icon: Icon(Icons.receipt_long_rounded),
       label: 'Expenses',
       subtitle: 'Submit and track claims',

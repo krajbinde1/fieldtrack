@@ -28,6 +28,9 @@ void main() {
     expect(RoutePermissions.canAccessPath('/manager/field-activities', role), isTrue);
     expect(RoutePermissions.canAccessPath('/manager/wallet', role), isTrue);
     expect(RoutePermissions.canAccessPath('/director/wallets', role), isFalse);
+    expect(RoutePermissions.canAccessPath('/tasks', role), isTrue);
+    expect(RoutePermissions.canAccessPath('/tasks/assign', role), isTrue);
+    expect(RoutePermissions.canAccessPath('/tasks/assigned', role), isTrue);
   });
 
   test('Employee workflow routes stay available to employees', () {
@@ -41,6 +44,9 @@ void main() {
     expect(RoutePermissions.canAccessPath('/field-activities', role), isTrue);
     expect(RoutePermissions.canAccessPath('/manager/employees', role), isFalse);
     expect(RoutePermissions.canAccessPath('/manager/wallet', role), isFalse);
+    expect(RoutePermissions.canAccessPath('/tasks', role), isTrue);
+    expect(RoutePermissions.canAccessPath('/tasks/assign', role), isFalse);
+    expect(RoutePermissions.canAccessPath('/tasks/assigned', role), isFalse);
   });
 
   test('Project Manager has no mobile module access', () {
@@ -80,6 +86,9 @@ void main() {
     expect(RoutePermissions.canAccessPath('/manager/employees', role), isFalse);
     expect(RoutePermissions.canAccessPath('/manager/centers', role), isFalse);
     expect(RoutePermissions.canAccessPath('/manager/admission-targets/create', role), isFalse);
+    expect(RoutePermissions.canAccessPath('/tasks', role), isTrue);
+    expect(RoutePermissions.canAccessPath('/tasks/assign', role), isTrue);
+    expect(RoutePermissions.canAccessPath('/tasks/assigned', role), isTrue);
   });
 
   test('Admin reaches the same director routes without manager create routes', () {
@@ -91,6 +100,8 @@ void main() {
     expect(RoutePermissions.canAccessPath('/director/reports', role), isTrue);
     expect(RoutePermissions.canAccessPath('/director/employees', role), isTrue);
     expect(RoutePermissions.canAccessPath('/director/leaves', role), isTrue);
+    expect(RoutePermissions.canAccessPath('/tasks', role), isFalse);
+    expect(RoutePermissions.canAccessPath('/tasks/assign', role), isFalse);
     expect(RoutePermissions.canAccessPath('/manager/employees/create', role), isFalse);
     expect(RoutePermissions.canAccessPath('/attendance/punch-in', role), isFalse);
   });
