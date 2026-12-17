@@ -57,7 +57,7 @@ Default API URL is `https://fieldtrack.paramsocialfoundation.org/api`.
 cd Mobile
 flutter pub get
 flutter analyze
-flutter build apk --release
+flutter build apk --flavor private --dart-define=SKILLNEXUS_DISTRIBUTION=private --release
 ```
 
 ## Live hosting requirements

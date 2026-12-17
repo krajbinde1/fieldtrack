@@ -14,6 +14,16 @@ class ApkInstallException implements Exception {
 class ApkInstaller {
   static const _channel = MethodChannel('paramfieldtrack/app_update');
 
+  Future<String> distribution() async {
+    if (!Platform.isAndroid) return 'private';
+    try {
+      final value = await _channel.invokeMethod<String>('distribution');
+      return value == 'play' ? 'play' : 'private';
+    } on PlatformException {
+      return 'private';
+    }
+  }
+
   Future<bool> canInstallPackages() async {
     if (!Platform.isAndroid) return false;
     try {

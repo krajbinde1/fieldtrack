@@ -118,7 +118,7 @@ class _ForceUpdateScreenState extends State<ForceUpdateScreen>
                             ),
                       ),
                     ],
-                    if (downloading) ...[
+                    if (downloading && !updates.playStore) ...[
                       const SizedBox(height: AppSpacing.xl),
                       Text(
                         'Downloading Update...',
@@ -154,7 +154,11 @@ class _ForceUpdateScreenState extends State<ForceUpdateScreen>
                       child: FilledButton(
                         onPressed: downloading ? null : updates.updateNow,
                         child: Text(
-                          failed ? 'Retry Update' : 'Update Now',
+                          updates.playStore
+                              ? 'Open Play Store'
+                              : failed
+                              ? 'Retry Update'
+                              : 'Update Now',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),

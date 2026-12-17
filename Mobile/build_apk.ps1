@@ -75,12 +75,12 @@ try {
     Write-Host ""
     Write-Host "Building release APK..."
 
-    & flutter build apk --release --build-name=$versionName --build-number=$newBuild
+    & flutter build apk --flavor private --dart-define=SKILLNEXUS_DISTRIBUTION=private --release --build-name=$versionName --build-number=$newBuild
     if ($LASTEXITCODE -ne 0) {
         throw "flutter build apk failed with exit code $LASTEXITCODE. Build number $newBuild is reserved in pubspec.yaml."
     }
 
-    $apk = Join-Path $root 'build\app\outputs\flutter-apk\app-release.apk'
+    $apk = Join-Path $root 'build\app\outputs\flutter-apk\app-private-release.apk'
     if (-not (Test-Path -LiteralPath $apk)) {
         throw "The build finished, but the APK was not found at $apk"
     }

@@ -18,6 +18,7 @@ import '../../modules/attendance/screens/punch_out_screen.dart';
 import '../../modules/auth/providers/auth_controller.dart';
 import '../../modules/auth/screens/change_password_screen.dart';
 import '../../modules/auth/screens/login_screen.dart';
+import '../../modules/profile/screens/account_deletion_screen.dart';
 import '../../modules/auth/screens/splash_screen.dart';
 import '../../modules/dashboard/screens/dashboard_module_group_screen.dart';
 import '../../modules/dashboard/screens/role_dashboard_screen.dart';
@@ -134,6 +135,12 @@ GoRouter createRouter(
         GoRoute(
           path: '/profile',
           builder: (_, _) => ProfileScreen(auth: auth),
+          routes: [
+            GoRoute(
+              path: 'account-deletion',
+              builder: (_, _) => AccountDeletionScreen(auth: auth),
+            ),
+          ],
         ),
         GoRoute(
           path: '/notifications',

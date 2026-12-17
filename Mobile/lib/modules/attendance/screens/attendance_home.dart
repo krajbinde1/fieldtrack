@@ -10,6 +10,7 @@ import '../../../core/widgets/design/pg_scaffold.dart';
 import '../models/attendance_format.dart';
 import '../providers/attendance_provider.dart';
 import '../route_tracking/debug/route_simulator_panel.dart';
+import '../route_tracking/location_disclosure.dart';
 import '../route_tracking/route_tracking_provider.dart';
 import '../route_tracking/route_tracking_service.dart';
 import '../widgets/attendance_widgets.dart';
@@ -29,6 +30,21 @@ class _AttendanceHomeState extends ConsumerState<AttendanceHome> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       refreshRouteTrackingStatus(ref);
     });
+  }
+
+  Future<void> _enableRouteTracking(int attendanceId, int? employeeId) async {
+    if (!await LocationDisclosureStore.hasAccepted()) {
+      if (!mounted) return;
+      final choice = await LocationDisclosurePage.open(context);
+      if (!mounted || choice == null) return;
+      await LocationDisclosureStore.save(choice);
+      if (choice != LocationDisclosureChoice.allowTracking) return;
+    }
+    await RouteTrackingService.instance.start(
+      attendanceId,
+      employeeId: employeeId,
+    );
+    if (mounted) await refreshRouteTrackingStatus(ref);
   }
 
   @override
@@ -101,6 +117,19 @@ class _AttendanceHomeState extends ConsumerState<AttendanceHome> {
                       ),
                     ),
                   ),
+                  if (a?.canPunchOut == true &&
+                      a?.id != null &&
+                      routeStatus.isActive != true) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _enableRouteTracking(a!.id!, a.employeeId),
+                        icon: const Icon(Icons.route_rounded),
+                        label: const Text('Allow route tracking'),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.sm),
                   TextButton.icon(
                     onPressed: () => context.push('/attendance/history'),

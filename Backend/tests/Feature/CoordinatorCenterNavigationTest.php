@@ -109,6 +109,7 @@ function adminMainSidebarLabels(): array
         'Payment Reports',
         'App Update Settings',
         'Device Management',
+        'Account Deletion Requests',
     ];
 }
 
@@ -119,6 +120,7 @@ function adminCenterSidebarLabels(): array
         'Payment Reports',
         'App Update Settings',
         'Device Management',
+        'Account Deletion Requests',
     ];
 }
 

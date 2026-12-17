@@ -90,6 +90,7 @@ it('opens the main admin dashboard across all authorized centers', function () {
             'Center Wallet',
             'App Update Settings',
             'Device Management',
+            'Account Deletion Requests',
         ])
         ->and(CenterResource::getNavigationLabel())->toBe('Center Dashboard')
         ->and(CenterResource::shouldRegisterNavigation())->toBeTrue()
@@ -270,6 +271,7 @@ it('persists the selected center and scopes lists, filters, and direct urls', fu
         'Center Wallet',
         'App Update Settings',
         'Device Management',
+        'Account Deletion Requests',
     ]);
 
     $this->actingAs($org['admin'])

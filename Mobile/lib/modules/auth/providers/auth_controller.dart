@@ -182,6 +182,10 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  Future<String> requestAccountDeletion() {
+    return _repository.requestAccountDeletion();
+  }
+
   Future<void> logout() async {
     if (loading) return;
 

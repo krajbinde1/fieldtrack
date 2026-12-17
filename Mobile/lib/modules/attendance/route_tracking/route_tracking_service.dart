@@ -14,6 +14,7 @@ import 'route_capture_rules.dart';
 import 'route_point_api.dart';
 import 'route_point_store.dart';
 import 'route_point_sync.dart';
+import 'location_disclosure.dart';
 import 'route_tracking_config.dart';
 import 'route_tracking_foreground.dart';
 import 'route_tracking_log.dart';
@@ -372,6 +373,15 @@ class RouteTrackingService {
       await _ensureReady();
       if (_store == null) return;
 
+      if (!await LocationDisclosureStore.hasAccepted()) {
+        routeTrackingLog('Resume skipped: location disclosure not accepted');
+        await _cancelLocalStream();
+        await RouteTrackingForeground.stop();
+        statusMessage = LocationDisclosureCopy.trackingOffMessage;
+        await _refreshUiStatus();
+        return;
+      }
+
       final store = _store!;
       final session = store.session;
       final resolvedEmployeeId = employeeId ?? await _resolveEmployeeId();
@@ -456,6 +466,25 @@ class RouteTrackingService {
       }
       if (current?.isActive == true) {
         await stop(captureFinalPoint: false);
+      }
+
+      if (!await LocationDisclosureStore.hasAccepted()) {
+        statusMessage = LocationDisclosureCopy.trackingOffMessage;
+        await RouteTrackingForeground.stop();
+        await store.saveSession(
+          RouteTrackingSession(
+            attendanceId: attendanceId,
+            employeeId: resolvedEmployeeId,
+            punchInAt: punchInAt,
+            isActive: false,
+            apiBaseUrl: ApiConfig.baseUrl,
+            statusMessage: statusMessage,
+            permissionStatus: 'disclosure_declined',
+          ),
+        );
+        await _refreshUiStatus();
+        routeTrackingLog('Route tracking not started: disclosure not accepted');
+        return statusMessage;
       }
 
       final permission = await RouteTrackingPermissions.ensureForTracking();
@@ -666,6 +695,24 @@ class RouteTrackingService {
     _recovering = true;
     try {
       await ensureStoreReady().timeout(const Duration(seconds: 5));
+      if (!await LocationDisclosureStore.hasAccepted()) {
+        routeTrackingLog('Cold start skipped: location disclosure not accepted');
+        await _cancelLocalStream();
+        await RouteTrackingForeground.stop();
+        final declined = _store?.session;
+        if (declined?.isActive == true) {
+          await _store!.saveSession(
+            declined!.copyWith(
+              isActive: false,
+              statusMessage: LocationDisclosureCopy.trackingOffMessage,
+              permissionStatus: 'disclosure_declined',
+            ),
+          );
+        }
+        statusMessage = LocationDisclosureCopy.trackingOffMessage;
+        await _refreshUiStatus();
+        return;
+      }
       final local = _store?.session;
       routeTrackingLog(
         'Cold start recover: localActive=${local?.isActive} '
@@ -766,6 +813,15 @@ class RouteTrackingService {
     try {
       await _ensureReady();
       if (_store == null) return;
+
+      if (!await LocationDisclosureStore.hasAccepted()) {
+        routeTrackingLog('Attendance recover skipped: disclosure not accepted');
+        await _cancelLocalStream();
+        await RouteTrackingForeground.stop();
+        statusMessage = LocationDisclosureCopy.trackingOffMessage;
+        await _refreshUiStatus();
+        return;
+      }
 
       _logAttendanceContext(
         stage: 'Recover from attendance',

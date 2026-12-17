@@ -19,12 +19,27 @@ class MainActivity : FlutterFragmentActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, updateChannelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "canInstallPackages" -> result.success(canInstallPackages())
+                    "distribution" -> result.success(distribution())
+                    "canInstallPackages" -> {
+                        if (isPlayDistribution()) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        result.success(canInstallPackages())
+                    }
                     "openInstallPermissionSettings" -> {
                         openInstallPermissionSettings()
                         result.success(true)
                     }
                     "installApk" -> {
+                        if (isPlayDistribution()) {
+                            result.error(
+                                "play_store",
+                                "This Play Store build does not install APK updates.",
+                                null,
+                            )
+                            return@setMethodCallHandler
+                        }
                         val path = call.argument<String>("path")
                         if (path.isNullOrBlank()) {
                             result.error("missing_path", "APK path is required.", null)
@@ -40,6 +55,19 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun distribution(): String {
+        return if (isPlayDistribution()) "play" else "private"
+    }
+
+    private fun isPlayDistribution(): Boolean {
+        return try {
+            val info = packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
+            info.metaData?.getString("skillnexus.distribution") == "play"
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun canInstallPackages(): Boolean {

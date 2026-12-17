@@ -11,6 +11,7 @@ import 'apk_installer.dart';
 import 'app_update_api.dart';
 import 'app_update_store.dart';
 import 'app_version_info.dart';
+import 'distribution.dart';
 
 enum AppUpdateDownloadState { idle, downloading, failed, ready }
 
@@ -20,15 +21,18 @@ class AppUpdateController extends ChangeNotifier {
     AppUpdateApi? api,
     AppUpdateStore? store,
     ApkInstaller? installer,
+    bool playStore = false,
   })  : _api = api ?? AppUpdateApi(),
         _store = store ?? AppUpdateStore(),
-        _installer = installer ?? ApkInstaller() {
+        _installer = installer ?? ApkInstaller(),
+        playStore = playStore || DistributionChannel.environmentIsPlay {
     unawaited(initialize());
   }
 
   final AppUpdateApi _api;
   final AppUpdateStore _store;
   final ApkInstaller _installer;
+  bool playStore;
   final Dio _downloadDio = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 20),
@@ -125,6 +129,9 @@ class AppUpdateController extends ChangeNotifier {
   }
 
   Future<void> _initialize() async {
+    if (!playStore && await _installer.distribution() == 'play') {
+      playStore = true;
+    }
     checking = true;
     _notify();
     try {
@@ -231,6 +238,16 @@ class AppUpdateController extends ChangeNotifier {
 
     permissionHint = null;
     downloadError = null;
+
+    if (playStore || !DistributionChannel.installsApk(playStore: playStore)) {
+      final opened = await DistributionChannel.openPlayStoreListing();
+      if (!opened) {
+        downloadState = AppUpdateDownloadState.failed;
+        downloadError = 'Open the Play Store and update SkillNexus.';
+        _notify();
+      }
+      return;
+    }
 
     final canInstall = await _installer.canInstallPackages();
     if (!canInstall) {

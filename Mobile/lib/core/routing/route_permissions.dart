@@ -5,7 +5,9 @@ class RoutePermissions {
   const RoutePermissions._();
 
   static bool canAccessPath(String path, UserRole role) {
-    if (path.startsWith('/profile') || path.startsWith('/change-password')) {
+    if (path.startsWith('/profile') ||
+        path.startsWith('/change-password') ||
+        path.startsWith('/account-deletion')) {
       return true;
     }
 

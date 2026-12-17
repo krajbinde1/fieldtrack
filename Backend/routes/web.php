@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\PayrollController;
 use App\Http\Controllers\EmployeeRouteLiveController;
 use App\Http\Controllers\ExpenseReceiptController;
 use App\Http\Controllers\LatestApkController;
+use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\PublicStorageController;
 use App\Models\User;
 use App\Services\AdminCenterContext;
@@ -14,6 +15,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', function () {
     return redirect('/admin');
 });
+
+Route::get('/privacy', [PrivacyController::class, 'show'])->name('privacy.show');
+Route::get('/privacy/account-deletion', [PrivacyController::class, 'deletionForm'])->name('privacy.deletion');
+Route::post('/privacy/account-deletion', [PrivacyController::class, 'storeDeletion'])->name('privacy.deletion.store');
 
 Route::post('/admin/clear-center', function () {
     $user = auth()->user();

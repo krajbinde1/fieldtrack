@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AdminEmployeeRouteController;
+use App\Http\Controllers\Api\AccountDeletionRequestController;
 use App\Http\Controllers\Api\AdmissionLookupController;
 use App\Http\Controllers\Api\AppNotificationController;
 use App\Http\Controllers\Api\AppVersionController;
@@ -34,6 +35,7 @@ Route::post('login', [EmployeeAuthController::class, 'login']);
 
 Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
     Route::post('logout', [EmployeeAuthController::class, 'logout']);
+    Route::post('account-deletion-requests', [AccountDeletionRequestController::class, 'store']);
     Route::get('me', [EmployeeAuthController::class, 'me']);
     Route::post('change-password', [EmployeeAuthController::class, 'changePassword']);
     Route::post('profile-photo', [EmployeeAuthController::class, 'updateProfilePhoto']);

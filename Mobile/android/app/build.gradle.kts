@@ -24,6 +24,25 @@ android {
         versionName = flutter.versionName
     }
 
+    // Play submissions need target API 36. This project takes that from the
+    // installed Flutter SDK (currently 36) and does not lower it.
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("private") {
+            dimension = "distribution"
+            isDefault = true
+        }
+        create("play") {
+            dimension = "distribution"
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("debug")

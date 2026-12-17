@@ -5,6 +5,7 @@ import '../../../core/design/app_spacing.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../models/attendance_format.dart';
 import '../providers/attendance_provider.dart';
+import '../route_tracking/location_disclosure.dart';
 import '../route_tracking/route_tracking_permissions.dart';
 import '../route_tracking/route_tracking_provider.dart';
 import '../route_tracking/route_tracking_service.dart';
@@ -21,6 +22,12 @@ class _PunchInScreenState extends ConsumerState<PunchInScreen> {
     if (busy) return;
     setState(() => busy = true);
     try {
+      if (!await LocationDisclosureStore.hasAccepted()) {
+        if (!mounted) return;
+        final choice = await LocationDisclosurePage.open(context);
+        if (!mounted || choice == null) return;
+        await LocationDisclosureStore.save(choice);
+      }
       final attendance = await ref
           .read(todayAttendanceProvider.notifier)
           .punch('punch-in');

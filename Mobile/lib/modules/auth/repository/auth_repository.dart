@@ -96,6 +96,8 @@ class AuthRepository {
     return updated;
   }
 
+  Future<String> requestAccountDeletion() => api.requestAccountDeletion();
+
   Future<void> logout() async {
     try {
       await api.logout().timeout(restoreTimeout);

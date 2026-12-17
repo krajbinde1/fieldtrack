@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../core/api/api_config.dart';
 import '../../../core/brand/brand.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_spacing.dart';
@@ -207,6 +209,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onPressed: () => context.push('/change-password'),
               ),
               const SizedBox(height: AppSpacing.sm),
+              const _PrivacyActions(),
+              const SizedBox(height: AppSpacing.sm),
               FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: AppColors.error),
                 icon: const Icon(Icons.logout_rounded),
@@ -266,6 +270,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onPressed: () => context.push('/change-password'),
           ),
           const SizedBox(height: AppSpacing.sm),
+          const _PrivacyActions(),
+          const SizedBox(height: AppSpacing.sm),
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: AppColors.error),
             icon: const Icon(Icons.logout_rounded),
@@ -280,6 +286,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const AppVersionLabel(),
         ],
       ),
+    );
+  }
+}
+
+class _PrivacyActions extends StatelessWidget {
+  const _PrivacyActions();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OutlinedButton.icon(
+          icon: const Icon(Icons.privacy_tip_outlined),
+          label: const Text('Privacy Policy'),
+          onPressed: () => launchUrl(
+            Uri.parse(ApiConfig.privacyPolicyUrl),
+            mode: LaunchMode.externalApplication,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.person_remove_outlined),
+          label: const Text('Request account deletion'),
+          onPressed: () => context.push('/profile/account-deletion'),
+        ),
+      ],
     );
   }
 }

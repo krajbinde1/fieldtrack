@@ -111,6 +111,19 @@ class AuthApi {
     }
   }
 
+  Future<String> requestAccountDeletion() async {
+    try {
+      final response = await _dio.post('/account-deletion-requests');
+      final body = response.data;
+      final message = body is Map ? body['message']?.toString() : null;
+      return (message != null && message.trim().isNotEmpty)
+          ? message.trim()
+          : 'Account deletion request submitted.';
+    } on DioException catch (error) {
+      throw _exception(error);
+    }
+  }
+
   Future<void> logout() async {
     try {
       await _dio.post('/logout');
