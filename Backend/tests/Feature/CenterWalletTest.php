@@ -7,6 +7,7 @@ use App\Models\ExpenseClaim;
 use App\Models\User;
 use App\Services\Wallets\WalletService;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 function walletCoordinator(array $org): User
 {
@@ -221,7 +222,7 @@ it('blocks wallet allocation, unauthorized centers, and a second finance payment
         ->and(CenterWalletTransaction::query()->where('expense_id', $claim)->count())->toBe(0);
 
     $this->actingAs($manager, 'sanctum')->getJson('/api/wallets/'.$org['centerB']->id)->assertForbidden();
-    $this->actingAs($org['admin'], 'sanctum')->postJson('/api/director/expenses/'.$claim.'/pay', [
+    $this->actingAs(financePayer($claim), 'sanctum')->postJson('/api/director/expenses/'.$claim.'/pay', [
         'amount' => '4000',
         'payment_mode' => 'cash',
         'paid_on' => '2026-12-12',
@@ -267,7 +268,7 @@ it('keeps a legacy expense on the reimbursement path and reverses a posted entry
 
     $service = app(WalletService::class);
     $claim = ExpenseClaim::query()->findOrFail($legacy);
-    expect(fn () => $service->settleExpense($org['director'], $claim))->toThrow(Illuminate\Validation\ValidationException::class);
+    expect(fn () => $service->settleExpense($org['director'], $claim))->toThrow(ValidationException::class);
 });
 
 it('calculates a ledger opening balance from transactions before the selected dates', function () {

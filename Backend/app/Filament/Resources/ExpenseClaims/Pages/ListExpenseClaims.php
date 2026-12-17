@@ -24,9 +24,30 @@ class ListExpenseClaims extends ListRecords
         ];
     }
 
+    public function getSubheading(): ?string
+    {
+        $user = auth()->user();
+        if (! $user instanceof User || (! $user->isAdmin() && ! $user->isDirector())) {
+            return null;
+        }
+
+        return app(ExpenseClaimService::class)->missingFinanceAssignment($user)
+            ? 'One or more expenses are Approved – Pending Payment, but no active Finance Team user is assigned to that center.'
+            : null;
+    }
+
     public function getTabs(): array
     {
         $user = auth()->user();
+
+        if ($user?->isFinanceTeam() === true) {
+            return [
+                'pending_payment' => $this->statusTab('pending_payment', 'Pending Payment', false),
+                'paid' => $this->statusTab('paid', 'Paid', false),
+                'history' => $this->statusTab('history', 'Payment History', false),
+            ];
+        }
+
         $tabs = [];
 
         if ($user?->isCenterManager() === true) {
@@ -84,7 +105,7 @@ class ListExpenseClaims extends ListRecords
 
     public function getDefaultActiveTab(): string|int|null
     {
-        return 'pending';
+        return auth()->user()?->isFinanceTeam() === true ? 'pending_payment' : 'pending';
     }
 
     private function inSelectedCenter(Builder $query): Builder

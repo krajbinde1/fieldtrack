@@ -7,9 +7,11 @@ use App\Filament\Auth\Login;
 use App\Filament\Auth\LoginResponse;
 use App\Filament\Auth\LogoutResponse;
 use App\Filament\Pages\Dashboard;
+use App\Filament\Pages\FinanceDashboard;
 use App\Http\Middleware\EnsureAdminCenterSelected;
 use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\PreventAdminPageCache;
+use App\Models\User;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse as LoginResponseContract;
 use Filament\Auth\Http\Responses\Contracts\LogoutResponse as LogoutResponseContract;
 use Filament\Http\Middleware\Authenticate;
@@ -66,7 +68,13 @@ class AdminPanelProvider extends PanelProvider
             ->navigation(fn (): bool => ! request()->routeIs('filament.admin.resources.employee-routes.view'))
             ->topbar(fn (): bool => ! request()->routeIs('filament.admin.resources.employee-routes.view'))
             ->breadcrumbs(fn (): bool => ! request()->routeIs('filament.admin.resources.employee-routes.view'))
-            ->homeUrl(fn (): string => Dashboard::getUrl())
+            ->homeUrl(function (): string {
+                $user = auth()->user();
+
+                return $user instanceof User && $user->isFinanceTeam()
+                    ? FinanceDashboard::getUrl()
+                    : Dashboard::getUrl();
+            })
             ->globalSearch(false)
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')

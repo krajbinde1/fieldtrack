@@ -84,6 +84,7 @@ it('opens the main admin dashboard across all authorized centers', function () {
             'Center Dashboard',
             'Team Management',
             'Expenses',
+            'Payment Reports',
             'App Update Settings',
             'Device Management',
         ])
@@ -260,6 +261,7 @@ it('persists the selected center and scopes lists, filters, and direct urls', fu
         'Leave Requests',
         'Reports',
         'Expenses',
+        'Payment Reports',
         'App Update Settings',
         'Device Management',
     ]);
@@ -598,7 +600,7 @@ it('does not force center selection on a director', function () {
 
     $this->actingAs($org['director'])->get('/admin/center-dashboard')->assertRedirect('/admin/centers');
     expect(CenterDashboard::canAccess())->toBeTrue()
-        ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Center Dashboard', 'Team Management', 'Expenses'])
+        ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Center Dashboard', 'Team Management', 'Expenses', 'Payment Reports'])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard');
 
     expect(OrgUserResource::shouldRegisterNavigation())->toBeTrue();

@@ -27,6 +27,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class ExpenseClaimResource extends Resource
 {
@@ -51,7 +52,37 @@ class ExpenseClaimResource extends Resource
         $user = auth()->user();
 
         return $user instanceof User
-            && ($user->isAdmin() || $user->isDirector() || $user->isCenterCoordinator() || $user->isCenterManager());
+            && ($user->isAdmin() || $user->isDirector() || $user->isCenterCoordinator() || $user->isCenterManager() || $user->isFinanceTeam());
+    }
+
+    public static function getNavigationGroup(): string|\UnitEnum|null
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && $user->isFinanceTeam() ? null : 'Expenses';
+    }
+
+    public static function getNavigationSort(): ?int
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && $user->isFinanceTeam() ? 3 : 1;
+    }
+
+    public static function canView(Model $record): bool
+    {
+        $user = auth()->user();
+        if (! $user instanceof User || ! $record instanceof ExpenseClaim) {
+            return false;
+        }
+
+        try {
+            app(ExpenseClaimService::class)->assertCanView($user, $record);
+
+            return true;
+        } catch (HttpException) {
+            return false;
+        }
     }
 
     public static function shouldRegisterNavigation(): bool

@@ -117,11 +117,12 @@ class ExpenseApprovalController extends Controller
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01'],
             'payment_mode' => ['required', 'string', 'in:cash,upi,bank_transfer,cheque,other'],
-            'reference_number' => ['nullable', 'string', 'max:100'],
+            'reference_number' => ['nullable', 'string', 'max:120', 'required_if:payment_mode,upi,bank_transfer,cheque'],
             'paid_on' => ['required', 'date'],
             'remarks' => ['nullable', 'string', 'max:1000'],
+            'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
         ]);
-        $claim = $this->expenses->markPaid($request->user(), $expenseClaim, $data);
+        $claim = $this->expenses->markPaid($request->user(), $expenseClaim, $data, $request->file('attachment'));
 
         return response()->json([
             'success' => true,

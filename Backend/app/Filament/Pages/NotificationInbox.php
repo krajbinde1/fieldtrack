@@ -22,7 +22,7 @@ class NotificationInbox extends Page
         $user = auth()->user();
 
         return $user instanceof User
-            && ($user->isAdmin() || $user->isDirector() || $user->isCenterCoordinator() || $user->isCenterManager());
+            && ($user->isAdmin() || $user->isDirector() || $user->isCenterCoordinator() || $user->isCenterManager() || $user->isFinanceTeam());
     }
 
     /**

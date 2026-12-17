@@ -1,9 +1,9 @@
 <?php
 
+use App\Enums\UserRole;
 use App\Filament\Resources\ExpenseClaims\Pages\ListExpenseClaims;
 use App\Models\ExpenseClaim;
 use App\Models\User;
-use App\Enums\UserRole;
 use App\Services\Expenses\ExpenseApproverResolver;
 use App\Services\Expenses\ExpenseClaimService;
 use Illuminate\Support\Facades\Hash;
@@ -239,7 +239,7 @@ it('keeps each approver tab aligned from submission through payment', function (
         ])
         ->assertForbidden();
 
-    $this->actingAs($admin, 'sanctum')
+    $this->actingAs(financePayer($id), 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/pay', [
             'amount' => 250,
             'payment_mode' => 'upi',
@@ -269,7 +269,7 @@ it('keeps each approver tab aligned from submission through payment', function (
             ->and($stages->firstWhere('key', 'center_coordinator')['person_name'])->toBe('Ravi Coordinator')
             ->and($stages->firstWhere('key', 'director')['person_name'])->toBe('Director')
             ->and($stages->pluck('key')->all())->not->toContain('admin')
-            ->and($stages->firstWhere('key', 'payment')['person_name'])->toBe('Admin')
+            ->and($stages->firstWhere('key', 'payment')['person_name'])->toBe('Finance '.$id)
             ->and($stages->firstWhere('key', 'payment')['status_label'])->toBe('Paid');
     }
 
@@ -303,7 +303,7 @@ it('keeps each approver tab aligned from submission through payment', function (
     $this->actingAs($admin, 'sanctum')
         ->postJson('/api/director/expenses/'.$otherId.'/approve')
         ->assertForbidden();
-    $this->actingAs($admin, 'sanctum')
+    $this->actingAs(financePayer($otherId), 'sanctum')
         ->postJson('/api/director/expenses/'.$otherId.'/pay', [
             'amount' => 250,
             'payment_mode' => 'cash',

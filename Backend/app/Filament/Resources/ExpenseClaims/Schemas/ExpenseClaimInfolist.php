@@ -3,10 +3,13 @@
 namespace App\Filament\Resources\ExpenseClaims\Schemas;
 
 use App\Enums\ExpensePaymentStatus;
+use App\Enums\ExpensePaymentType;
 use App\Models\ExpenseClaim;
 use App\Models\ExpenseItem;
+use App\Models\User;
 use App\Services\Expenses\ExpenseApprovalTimeline;
 use App\Services\Expenses\ExpenseClaimService;
+use App\Services\Wallets\WalletService;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Components\ViewEntry;
 use Filament\Schemas\Components\Section;
@@ -28,18 +31,29 @@ class ExpenseClaimInfolist
                     ->label('Status')
                     ->badge()
                     ->state(fn (ExpenseClaim $record): string => $record->displayStatus()),
+                TextEntry::make('finance_assignment_warning')
+                    ->label('Finance assignment')
+                    ->color('warning')
+                    ->state('No active Finance Team user is assigned to this center. This expense stays Pending Payment.')
+                    ->visible(function (ExpenseClaim $record): bool {
+                        $user = auth()->user();
+
+                        return $user instanceof User
+                            && ($user->isAdmin() || $user->isDirector())
+                            && app(ExpenseClaimService::class)->centerNeedsFinanceAssignment($record);
+                    }),
                 TextEntry::make('pending_with')
                     ->label('Pending With')
                     ->placeholder('—')
                     ->state(fn (ExpenseClaim $record): ?string => app(ExpenseClaimService::class)->pendingWithText($record)),
                 TextEntry::make('payment_type')
                     ->label('Payment Type')
-                    ->formatStateUsing(fn ($state): string => $state instanceof \App\Enums\ExpensePaymentType ? $state->label() : 'Reimbursement'),
+                    ->formatStateUsing(fn ($state): string => $state instanceof ExpensePaymentType ? $state->label() : 'Reimbursement'),
                 TextEntry::make('wallet_balance')
                     ->label('Center Wallet')
                     ->visible(fn (ExpenseClaim $record): bool => $record->usesCenterWallet())
                     ->state(function (ExpenseClaim $record): string {
-                        $wallet = app(\App\Services\Wallets\WalletService::class)->expensePreview($record);
+                        $wallet = app(WalletService::class)->expensePreview($record);
 
                         return 'Balance '.('₹'.number_format((float) $wallet['current_balance'], 2))
                             .' · After approval '.('₹'.number_format((float) $wallet['expected_balance_after_approval'], 2));
@@ -68,6 +82,14 @@ class ExpenseClaimInfolist
                     ->visible(fn (ExpenseClaim $record): bool => $record->payment !== null),
                 TextEntry::make('payment.paid_by_name')
                     ->label('Paid by')
+                    ->visible(fn (ExpenseClaim $record): bool => $record->payment !== null),
+                TextEntry::make('payment.paid_at')
+                    ->label('Payment time')
+                    ->dateTime('d M Y H:i')
+                    ->visible(fn (ExpenseClaim $record): bool => $record->payment?->paid_at !== null),
+                TextEntry::make('payment.attachment_name')
+                    ->label('Payment proof')
+                    ->placeholder('—')
                     ->visible(fn (ExpenseClaim $record): bool => $record->payment !== null),
                 TextEntry::make('payment.remarks')
                     ->label('Payment remarks')

@@ -3,6 +3,7 @@
 use App\Enums\UserRole;
 use App\Models\Center;
 use App\Models\Employee;
+use App\Models\ExpenseClaim;
 use App\Models\Scheme;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -129,4 +130,22 @@ function seedOrg(): array
     ]);
 
     return compact('admin', 'director', 'projectHead', 'centerManager', 'empA', 'empB', 'userA', 'centerA', 'centerB', 'projectA', 'projectB');
+}
+
+function financePayer(int $claimId): User
+{
+    $claim = ExpenseClaim::query()->findOrFail($claimId);
+    $suffix = $claimId.'-'.substr(uniqid(), -6);
+    $user = User::query()->create([
+        'name' => 'Finance '.$claimId,
+        'email' => 'finance-'.$suffix.'@test.local',
+        'login_id' => 'fin'.$suffix,
+        'password' => Hash::make('Finance@123'),
+        'role' => UserRole::FinanceTeam->value,
+        'is_active' => true,
+        'must_change_password' => false,
+    ]);
+    $user->financeCenters()->attach($claim->center_id);
+
+    return $user;
 }

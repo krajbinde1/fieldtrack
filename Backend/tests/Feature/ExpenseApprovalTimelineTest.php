@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\ExpenseApproval;
 use App\Models\ExpenseClaim;
 use App\Models\User;
+use App\Services\Expenses\ExpenseApprovalTimeline;
 use App\Services\Expenses\ExpenseApproverResolver;
 use App\Services\Expenses\ExpenseClaimService;
 use Illuminate\Http\UploadedFile;
@@ -139,7 +140,7 @@ it('shows the same approval timeline to every role and follows each stage', func
 
     $submitted = $timelines['mobilizer'];
     $rowCount = ExpenseApproval::query()->where('expense_claim_id', $id)->count();
-    expect(app(\App\Services\Expenses\ExpenseApprovalTimeline::class)->forClaim($claim->fresh()))->toEqual($submitted)
+    expect(app(ExpenseApprovalTimeline::class)->forClaim($claim->fresh()))->toEqual($submitted)
         ->and(ExpenseApproval::query()->where('expense_claim_id', $id)->count())->toBe($rowCount)
         ->and(collect($submitted['stages'])->pluck('key')->all())->toBe([
             'created', 'center_manager', 'center_coordinator', 'director', 'payment',
@@ -257,7 +258,7 @@ it('shows the same approval timeline to every role and follows each stage', func
         ->and(expenseTimelineStage($afterDirector, 'director')['color'])->toBe('green')
         ->and(expenseTimelineStage($afterDirector, 'payment')['color'])->toBe('orange')
         ->and(expenseTimelineStage($afterDirector, 'payment')['status_label'])->toBe('Pending')
-        ->and(expenseTimelineStage($afterDirector, 'payment')['title'])->toBe('Admin Payment Done')
+        ->and(expenseTimelineStage($afterDirector, 'payment')['title'])->toBe('Finance Payment')
         ->and($afterDirector['pending_text'])->toBeNull()
         ->and($service->canDecide($org['admin'], $claim->fresh()))->toBeFalse()
         ->and($service->canDecide($org['director'], $claim->fresh()))->toBeFalse();
@@ -274,7 +275,7 @@ it('shows the same approval timeline to every role and follows each stage', func
         ])
         ->assertForbidden();
 
-    $this->actingAs($org['admin'], 'sanctum')
+    $this->actingAs(financePayer($id), 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/pay', [
             'amount' => 250,
             'payment_mode' => 'upi',
@@ -292,8 +293,8 @@ it('shows the same approval timeline to every role and follows each stage', func
     $payment = expenseTimelineStage($paid, 'payment');
     expect($payment['color'])->toBe('green')
         ->and($payment['status_label'])->toBe('Paid')
-        ->and($payment['person_name'])->toBe('Admin')
-        ->and($payment['role'])->toBe('Admin')
+        ->and($payment['person_name'])->toBe('Finance '.$id)
+        ->and($payment['role'])->toBe('Finance Team')
         ->and($payment['date'])->toBe('23 Nov 2026')
         ->and($payment['remarks'])->toBe('Transferred')
         ->and(ExpenseApproval::query()->where('expense_claim_id', $id)->count())->toBe(3);
@@ -334,7 +335,7 @@ it('keeps later timeline stages grey after a rejection', function () {
     $this->actingAs($coordinator, 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/approve')
         ->assertForbidden();
-    $this->actingAs($org['admin'], 'sanctum')
+    $this->actingAs(financePayer($id), 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/pay', [
             'amount' => 250,
             'payment_mode' => 'cash',

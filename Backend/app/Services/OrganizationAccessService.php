@@ -79,6 +79,10 @@ final class OrganizationAccessService
             return $user->employee->assignedCenterIds();
         }
 
+        if ($user->isFinanceTeam()) {
+            return $user->financeCenters()->pluck('centers.id')->map(fn ($id) => (int) $id)->all();
+        }
+
         return [];
     }
 
@@ -688,6 +692,7 @@ final class OrganizationAccessService
                 UserRole::Director->value,
                 UserRole::CenterCoordinator->value,
                 UserRole::CenterManager->value,
+                UserRole::FinanceTeam->value,
             ];
         }
 
@@ -695,6 +700,7 @@ final class OrganizationAccessService
             return [
                 UserRole::CenterCoordinator->value,
                 UserRole::CenterManager->value,
+                UserRole::FinanceTeam->value,
             ];
         }
 
@@ -757,6 +763,7 @@ final class OrganizationAccessService
             UserRole::CenterCoordinator->value,
             UserRole::ProjectHead->value,
             UserRole::CenterManager->value,
+            UserRole::FinanceTeam->value,
         ], true)) {
             return false;
         }
@@ -766,7 +773,7 @@ final class OrganizationAccessService
         }
 
         if ($actor->isDirector()) {
-            if (! ($record->isCenterCoordinator() || $record->isProjectHead() || $record->isCenterManager())) {
+            if (! ($record->isCenterCoordinator() || $record->isProjectHead() || $record->isCenterManager() || $record->isFinanceTeam())) {
                 return false;
             }
 
@@ -777,6 +784,7 @@ final class OrganizationAccessService
                     $record->coordinatedCenters()->whereIn('centers.id', $centerIds)->exists()
                     || $record->headedCenters()->whereIn('centers.id', $centerIds)->exists()
                     || $record->managedCenters()->whereIn('centers.id', $centerIds)->exists()
+                    || $record->financeCenters()->whereIn('centers.id', $centerIds)->exists()
                 );
         }
 
@@ -808,6 +816,7 @@ final class OrganizationAccessService
                 UserRole::CenterCoordinator->value,
                 UserRole::ProjectHead->value,
                 UserRole::CenterManager->value,
+                UserRole::FinanceTeam->value,
             ];
         }
 
@@ -816,6 +825,7 @@ final class OrganizationAccessService
                 UserRole::CenterCoordinator->value,
                 UserRole::ProjectHead->value,
                 UserRole::CenterManager->value,
+                UserRole::FinanceTeam->value,
             ];
         }
 

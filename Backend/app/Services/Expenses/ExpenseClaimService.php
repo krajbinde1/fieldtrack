@@ -20,12 +20,13 @@ use App\Services\AdminCenterContext;
 use App\Services\Notifications\ExpensePushNotifier;
 use App\Services\OrganizationAccessService;
 use App\Services\Wallets\WalletService;
-use App\Support\Money;
 use App\Support\AttendanceCalendar;
+use App\Support\Money;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -183,16 +184,7 @@ final class ExpenseClaimService
                     'final_approved_at' => now(),
                 ]);
                 $fresh = $claim->fresh();
-                if ($level === 3) {
-                    $this->notifier->notifyUsers(
-                        $this->approvers->admins((int) $fresh->created_by_user_id),
-                        $fresh,
-                        'expense_pending_payment',
-                        'Expense awaiting payment',
-                        $fresh->claimNumber().' is approved and waiting for payment.',
-                        '/director/expenses/'.$fresh->id,
-                    );
-                }
+                $this->notifyPaymentTeam($fresh);
                 $this->tellMobilizer(
                     $fresh,
                     'expense_approved',
@@ -248,25 +240,37 @@ final class ExpenseClaimService
     /**
      * @param  array{amount: mixed, payment_mode: string, reference_number?: ?string, paid_on: string, remarks?: ?string}  $payload
      */
-    public function markPaid(User $user, ExpenseClaim $claim, array $payload): ExpenseClaim
+    public function markPaid(User $user, ExpenseClaim $claim, array $payload, ?UploadedFile $proof = null): ExpenseClaim
     {
-        if (! $user->isAdmin()) {
-            abort(403, 'Only an admin can record payment.');
+        if (! $user->isFinanceTeam()) {
+            abort(403, 'Only the Finance Team can record payment.');
         }
 
-        return DB::transaction(function () use ($user, $claim, $payload): ExpenseClaim {
+        if (! $this->centerIsVisible($user, (int) $claim->center_id)) {
+            abort(403, 'This expense is outside your assigned centers.');
+        }
+
+        return DB::transaction(function () use ($user, $claim, $payload, $proof): ExpenseClaim {
             $claim = ExpenseClaim::query()->whereKey($claim->id)->lockForUpdate()->firstOrFail();
+            if (! $this->centerIsVisible($user, (int) $claim->center_id)) {
+                abort(403, 'This expense is outside your assigned centers.');
+            }
             if ($claim->usesCenterWallet() || $claim->payment_status === ExpensePaymentStatus::SettledViaWallet) {
                 throw ValidationException::withMessages([
                     'payment' => 'This expense was paid from the center wallet. Finance must not record a second payment.',
                 ]);
             }
             $directorApproved = $claim->approvals()->where('level', 3)->where('action', 'approved')->exists();
-            $payable = $claim->status === ExpenseClaimStatus::Approved
-                || ($claim->status === ExpenseClaimStatus::PendingFinal && $directorApproved);
-            if (! $payable || $claim->payment()->exists()) {
+            $payable = $directorApproved
+                && $claim->payment_status === ExpensePaymentStatus::Unpaid
+                && ! $claim->payment()->exists()
+                && (
+                    $claim->status === ExpenseClaimStatus::Approved
+                    || $claim->status === ExpenseClaimStatus::PendingFinal
+                );
+            if (! $payable) {
                 throw ValidationException::withMessages([
-                    'payment' => 'Only an approved, unpaid claim can be marked paid.',
+                    'payment' => 'Only a director-approved, unpaid claim can be marked paid.',
                 ]);
             }
 
@@ -277,18 +281,41 @@ final class ExpenseClaimService
                 ]);
             }
 
+            $mode = (string) ($payload['payment_mode'] ?? '');
+            if (! in_array($mode, ['cash', 'upi', 'bank_transfer', 'cheque', 'other'], true)) {
+                throw ValidationException::withMessages([
+                    'payment_mode' => 'Choose a payment mode.',
+                ]);
+            }
+            $reference = $this->nullableString($payload['reference_number'] ?? null);
+            if (in_array($mode, ['upi', 'bank_transfer', 'cheque'], true) && $reference === null) {
+                throw ValidationException::withMessages([
+                    'reference_number' => 'UTR / transaction reference is required for this payment mode.',
+                ]);
+            }
+
+            $stored = $this->storePaymentProof($proof, (int) $claim->id);
+
             try {
                 ExpensePayment::query()->create([
                     'expense_claim_id' => $claim->id,
+                    'center_id' => $claim->center_id,
                     'amount' => $amount,
-                    'payment_mode' => $payload['payment_mode'],
-                    'reference_number' => $payload['reference_number'] ?? null,
+                    'payment_mode' => $mode,
+                    'reference_number' => $reference,
                     'paid_on' => $payload['paid_on'],
-                    'remarks' => $payload['remarks'] ?? null,
+                    'paid_at' => now(),
+                    'remarks' => $this->nullableString($payload['remarks'] ?? null),
                     'paid_by_user_id' => $user->id,
                     'paid_by_name' => $user->name,
+                    'attachment_disk' => $stored['disk'],
+                    'attachment_path' => $stored['path'],
+                    'attachment_name' => $stored['name'],
                 ]);
             } catch (UniqueConstraintViolationException) {
+                if ($stored['path'] !== null && $stored['disk'] !== null) {
+                    Storage::disk($stored['disk'])->delete($stored['path']);
+                }
                 throw ValidationException::withMessages([
                     'payment' => 'This expense has already been paid.',
                 ]);
@@ -309,6 +336,24 @@ final class ExpenseClaimService
         });
     }
 
+    public function canRecordPayment(User $user, ExpenseClaim $claim): bool
+    {
+        if (! $user->isFinanceTeam() || ! $this->centerIsVisible($user, (int) $claim->center_id)) {
+            return false;
+        }
+
+        if ($claim->usesCenterWallet() || $claim->payment_status !== ExpensePaymentStatus::Unpaid || $claim->payment()->exists()) {
+            return false;
+        }
+
+        $directorApproved = $claim->approvals()->where('level', 3)->where('action', 'approved')->exists();
+
+        return $directorApproved && (
+            $claim->status === ExpenseClaimStatus::Approved
+            || $claim->status === ExpenseClaimStatus::PendingFinal
+        );
+    }
+
     public function assertCanView(User $user, ExpenseClaim $claim): void
     {
         if ((int) $claim->created_by_user_id === (int) $user->id) {
@@ -316,6 +361,16 @@ final class ExpenseClaimService
         }
 
         if (! $this->claimIsVisible($user, $claim)) {
+            abort(403, 'You cannot view this expense.');
+        }
+
+        if ($user->isFinanceTeam()) {
+            if ($claim->payment_status === ExpensePaymentStatus::Paid
+                || $claim->payment_status === ExpensePaymentStatus::SettledViaWallet
+                || $this->canRecordPayment($user, $claim)) {
+                return;
+            }
+
             abort(403, 'You cannot view this expense.');
         }
 
@@ -351,6 +406,10 @@ final class ExpenseClaimService
     public function queueQuery(User $user): Builder
     {
         $query = $this->assignedCenterQuery($user);
+
+        if ($user->isFinanceTeam()) {
+            return $this->pendingPaymentQuery($user);
+        }
 
         if ($user->isAdmin()) {
             return $this->pendingPaymentQuery($user);
@@ -428,6 +487,10 @@ final class ExpenseClaimService
         }
 
         $ids = $centers === [] ? [-1] : $centers;
+        if ($user->isFinanceTeam()) {
+            return $this->financePaymentScope($query->whereIn('expense_claims.center_id', $ids));
+        }
+
         if (! $user->isCenterManager()) {
             return $query->whereIn('expense_claims.center_id', $ids);
         }
@@ -512,6 +575,13 @@ final class ExpenseClaimService
             ExpensePaymentStatus::SettledViaWallet->value,
         ]);
 
+        if ($user->isFinanceTeam()) {
+            return $this->applyVisibilityScope(
+                ExpenseClaim::query()->where('payment_status', ExpensePaymentStatus::Paid->value),
+                $user,
+            );
+        }
+
         if ($user->isAdmin() || $user->isDirector()) {
             return $this->applyVisibilityScope($paid, $user);
         }
@@ -524,6 +594,16 @@ final class ExpenseClaimService
 
     private function historyTabQuery(User $user): Builder
     {
+        if ($user->isFinanceTeam()) {
+            return $this->applyVisibilityScope(
+                ExpenseClaim::query()->whereIn('payment_status', [
+                    ExpensePaymentStatus::Paid->value,
+                    ExpensePaymentStatus::SettledViaWallet->value,
+                ]),
+                $user,
+            );
+        }
+
         return ExpenseClaim::query()->where(function (Builder $inner) use ($user): void {
             $inner->whereHas('approvals', function (Builder $approvals) use ($user): void {
                 $approvals->where('expense_approvals.user_id', $user->id);
@@ -598,7 +678,7 @@ final class ExpenseClaimService
         });
     }
 
-    private function pendingPaymentQuery(User $user): Builder
+    public function pendingPaymentQuery(User $user): Builder
     {
         $query = ExpenseClaim::query()
             ->where('payment_status', ExpensePaymentStatus::Unpaid->value)
@@ -728,6 +808,9 @@ final class ExpenseClaimService
                 'paid_on' => $claim->payment->paid_on?->toDateString(),
                 'remarks' => $claim->payment->remarks,
                 'paid_by_name' => $claim->payment->paid_by_name,
+                'paid_at' => $claim->payment->paid_at?->toDateTimeString(),
+                'center_id' => $claim->payment->center_id,
+                'has_proof' => filled($claim->payment->attachment_path),
             ],
         ];
     }
@@ -1530,5 +1613,185 @@ final class ExpenseClaimService
         $text = trim((string) $value);
 
         return $text === '' ? null : $text;
+    }
+
+    private function financePaymentScope(Builder $query): Builder
+    {
+        return $query->where(function (Builder $inner): void {
+            $inner->where(function (Builder $pending): void {
+                $pending->where('expense_claims.status', ExpenseClaimStatus::Approved->value)
+                    ->where('expense_claims.payment_status', ExpensePaymentStatus::Unpaid->value)
+                    ->where(function (Builder $type): void {
+                        $type->whereNull('expense_claims.payment_type')
+                            ->orWhere('expense_claims.payment_type', '!=', ExpensePaymentType::Wallet->value);
+                    })
+                    ->whereHas('approvals', fn (Builder $approvals): Builder => $approvals
+                        ->where('level', 3)
+                        ->where('action', 'approved'));
+            })->orWhereIn('expense_claims.payment_status', [
+                ExpensePaymentStatus::Paid->value,
+                ExpensePaymentStatus::SettledViaWallet->value,
+            ]);
+        });
+    }
+
+    private function notifyPaymentTeam(ExpenseClaim $claim): void
+    {
+        $claim->loadMissing('center');
+        $finance = User::query()
+            ->where('is_active', true)
+            ->where('role', UserRole::FinanceTeam->value)
+            ->where('id', '!=', (int) $claim->created_by_user_id)
+            ->whereHas('financeCenters', fn (Builder $centers): Builder => $centers->where('centers.id', (int) $claim->center_id))
+            ->orderBy('id')
+            ->get();
+        $route = '/admin/expense-claims/'.$claim->id;
+
+        if ($finance->isNotEmpty()) {
+            $this->notifier->notifyUsers(
+                $finance,
+                $claim,
+                'expense_pending_payment',
+                'Expense awaiting payment',
+                $claim->claimNumber().' is approved and waiting for payment.',
+                $route,
+            );
+
+            return;
+        }
+
+        $watchers = $this->approvers->admins((int) $claim->created_by_user_id);
+        if ($claim->center instanceof Center) {
+            $watchers = $watchers->merge(
+                $this->approvers->directors($claim->center, (int) $claim->created_by_user_id),
+            );
+        }
+
+        $this->notifier->notifyUsers(
+            $watchers,
+            $claim,
+            'expense_payment_unassigned',
+            'No Finance Team user assigned',
+            $claim->claimNumber().' is approved and waiting for payment, but no active Finance Team user is assigned to this center.',
+            $route,
+        );
+    }
+
+    /**
+     * @return array{disk: ?string, path: ?string, name: ?string}
+     */
+    private function storePaymentProof(?UploadedFile $file, int $claimId): array
+    {
+        if (! $file instanceof UploadedFile) {
+            return ['disk' => null, 'path' => null, 'name' => null];
+        }
+
+        $mime = (string) $file->getMimeType();
+        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], true) || $file->getSize() > 5 * 1024 * 1024) {
+            throw ValidationException::withMessages([
+                'attachment' => 'Attach a JPG, PNG, WEBP, or PDF up to 5 MB.',
+            ]);
+        }
+
+        return [
+            'disk' => 'local',
+            'path' => $file->store('expense-payments/'.$claimId, 'local'),
+            'name' => $file->getClientOriginalName(),
+        ];
+    }
+
+    public function centerHasActiveFinance(int $centerId): bool
+    {
+        return User::query()
+            ->where('is_active', true)
+            ->where('role', UserRole::FinanceTeam->value)
+            ->whereHas('financeCenters', fn (Builder $centers): Builder => $centers->where('centers.id', $centerId))
+            ->exists();
+    }
+
+    public function centerNeedsFinanceAssignment(ExpenseClaim $claim): bool
+    {
+        return $claim->status === ExpenseClaimStatus::Approved
+            && $claim->payment_status === ExpensePaymentStatus::Unpaid
+            && ! $claim->usesCenterWallet()
+            && ! $this->centerHasActiveFinance((int) $claim->center_id);
+    }
+
+    public function missingFinanceAssignment(User $user): bool
+    {
+        if (! $user->isAdmin() && ! $user->isDirector()) {
+            return false;
+        }
+
+        return $this->pendingPaymentQuery($user)
+            ->whereDoesntHave('center.financeUsers', fn (Builder $finance): Builder => $finance->where('users.is_active', true))
+            ->exists();
+    }
+
+    /**
+     * @return array{
+     *     assigned_centers: int,
+     *     pending_count: int,
+     *     pending_amount: string,
+     *     paid_count: int,
+     *     paid_amount: string,
+     *     recent: Collection<int, ExpensePayment>,
+     *     centers: list<array{center: string, payments: int, amount: string}>
+     * }
+     */
+    public function financeDashboard(User $user): array
+    {
+        $centerIds = $this->access->visibleCenterIds($user);
+        $pending = $this->pendingPaymentQuery($user);
+        $paid = $this->paidTabQuery($user);
+
+        return [
+            'assigned_centers' => $centerIds === null ? Center::query()->count() : count($centerIds),
+            'pending_count' => (clone $pending)->count(),
+            'pending_amount' => number_format((float) (clone $pending)->sum('total_amount'), 2, '.', ''),
+            'paid_count' => (clone $paid)->count(),
+            'paid_amount' => number_format((float) (clone $paid)->sum('total_amount'), 2, '.', ''),
+            'recent' => $this->recentPayments($user, 8),
+            'centers' => $this->centerPaymentSummary($user),
+        ];
+    }
+
+    /**
+     * @return list<array{center: string, payments: int, amount: string}>
+     */
+    public function centerPaymentSummary(User $user): array
+    {
+        $centers = $this->access->visibleCenterIds($user);
+        $query = DB::table('expense_payments')
+            ->join('expense_claims', 'expense_claims.id', '=', 'expense_payments.expense_claim_id')
+            ->join('centers', 'centers.id', '=', 'expense_claims.center_id')
+            ->selectRaw('centers.name as center_name, count(expense_payments.id) as payments, sum(expense_payments.amount) as amount')
+            ->groupBy('centers.id', 'centers.name')
+            ->orderBy('centers.name');
+
+        if (is_array($centers)) {
+            $query->whereIn('expense_claims.center_id', $centers === [] ? [-1] : $centers);
+        }
+
+        return $query->get()->map(fn ($row): array => [
+            'center' => (string) $row->center_name,
+            'payments' => (int) $row->payments,
+            'amount' => number_format((float) $row->amount, 2, '.', ''),
+        ])->all();
+    }
+
+    /**
+     * @return Collection<int, ExpensePayment>
+     */
+    public function recentPayments(User $user, int $limit = 20): Collection
+    {
+        return ExpensePayment::query()
+            ->whereHas('claim', function (Builder $claim) use ($user): void {
+                $this->applyVisibilityScope($claim, $user);
+            })
+            ->with(['claim.center', 'paidBy'])
+            ->latest('id')
+            ->limit($limit)
+            ->get();
     }
 }

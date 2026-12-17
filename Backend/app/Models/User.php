@@ -101,6 +101,12 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
             ->withTimestamps();
     }
 
+    public function financeCenters(): BelongsToMany
+    {
+        return $this->belongsToMany(Center::class, 'center_finance_assignments')
+            ->withTimestamps();
+    }
+
     public function centerLogin(): HasOne
     {
         return $this->hasOne(Center::class, 'login_user_id');
@@ -159,6 +165,11 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
         return $this->hasRole(UserRole::CenterManager);
     }
 
+    public function isFinanceTeam(): bool
+    {
+        return $this->hasRole(UserRole::FinanceTeam);
+    }
+
     public function isCenterLogin(): bool
     {
         return $this->is_center_login === true;
@@ -182,6 +193,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
             $this->isCenterCoordinator() => $this->coordinatedCenters,
             $this->isProjectHead() => $this->headedCenters,
             $this->isCenterManager() => $this->managedCenters,
+            $this->isFinanceTeam() => $this->financeCenters,
             $this->isEmployeeUser() => $this->employee?->assignedCenterRecords() ?? collect(),
             default => collect(),
         };

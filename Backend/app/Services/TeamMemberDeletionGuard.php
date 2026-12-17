@@ -76,6 +76,7 @@ class TeamMemberDeletionGuard
         'center_manager_assignments.user_id' => 'Center Manager Assignments',
         'center_coordinator_assignments.user_id' => 'Coordinator Assignments',
         'center_director_assignments.user_id' => 'Director Assignments',
+        'center_finance_assignments.user_id' => 'Finance Team Assignments',
         'director_project_assignments.user_id' => 'Director Assignments',
         'project_head_center_assignments.user_id' => 'Project Head Assignments',
         'centers.primary_center_manager_id' => 'Center Manager Assignments',

@@ -149,7 +149,7 @@ it('walks an expense from the mobilizer through payment without skipping a level
         ])
         ->assertForbidden();
 
-    $this->actingAs($org['admin'], 'sanctum')
+    $this->actingAs(financePayer($id), 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/pay', [
             'amount' => 100,
             'payment_mode' => 'upi',
@@ -157,7 +157,7 @@ it('walks an expense from the mobilizer through payment without skipping a level
         ])
         ->assertStatus(422);
 
-    $this->actingAs($org['admin'], 'sanctum')
+    $this->actingAs(financePayer($id), 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/pay', [
             'amount' => 250,
             'payment_mode' => 'upi',
@@ -178,7 +178,8 @@ it('walks an expense from the mobilizer through payment without skipping a level
         ->and(ExpenseApproval::query()->where('expense_claim_id', $id)->count())->toBe(3)
         ->and(AppNotification::query()->where('user_id', $org['admin']->id)->where('type', 'expense_pending_level_3')->count())->toBe(0)
         ->and(AppNotification::query()->where('user_id', $org['director']->id)->where('type', 'expense_pending_level_3')->count())->toBe(1)
-        ->and(AppNotification::query()->where('user_id', $org['admin']->id)->where('type', 'expense_pending_payment')->count())->toBe(1);
+        ->and(AppNotification::query()->where('user_id', $org['admin']->id)->where('type', 'expense_pending_payment')->count())->toBe(0)
+        ->and(AppNotification::query()->where('user_id', $org['admin']->id)->where('type', 'expense_payment_unassigned')->count())->toBe(1);
 });
 
 it('stops the workflow when a claim is rejected', function () {
@@ -461,7 +462,7 @@ it('routes a center manager expense to the coordinator and never lets them appro
         ->assertOk()
         ->assertJsonCount(0, 'data');
 
-    $this->actingAs($org['admin'], 'sanctum')
+    $this->actingAs(financePayer($id), 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/pay', [
             'amount' => 250,
             'payment_mode' => 'cash',
@@ -470,7 +471,7 @@ it('routes a center manager expense to the coordinator and never lets them appro
         ->assertOk()
         ->assertJsonPath('data.payment_status', 'paid');
 
-    $this->actingAs($org['admin'], 'sanctum')
+    $this->actingAs(financePayer($id), 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/pay', [
             'amount' => 250,
             'payment_mode' => 'cash',
@@ -631,7 +632,7 @@ it('moves a 500 rupee travelling expense through every approver and then payment
         ])
         ->assertForbidden();
 
-    $this->actingAs($org['admin'], 'sanctum')
+    $this->actingAs(financePayer($id), 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/pay', [
             'amount' => 500,
             'payment_mode' => 'upi',
@@ -694,7 +695,7 @@ it('rejects an expense at the coordinator and final stages', function () {
         ->toContain('Amount is too high');
 });
 
-it('lets only an admin record payment after the director and admin have approved', function () {
+it('lets only the finance team record payment after the director has approved', function () {
     $org = seedOrg();
     $coordinator = expenseCoordinator($org, 'coord-director-pay');
     $id = $this->actingAs($org['userA'], 'sanctum')
@@ -729,7 +730,7 @@ it('lets only an admin record payment after the director and admin have approved
             'paid_on' => '2026-11-23',
         ])
         ->assertForbidden();
-    $this->actingAs($org['admin'], 'sanctum')
+    $this->actingAs(financePayer($id), 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/pay', [
             'amount' => 250,
             'payment_mode' => 'cash',
@@ -934,10 +935,11 @@ it('closes each stage after one approval and keeps pending-with on that stage', 
             'paid_on' => '2026-11-23',
         ])
         ->assertForbidden();
-    $this->actingAs($org['admin'], 'sanctum')
+    $this->actingAs(financePayer($id), 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/pay', [
             'amount' => 250,
             'payment_mode' => 'upi',
+            'reference_number' => 'UPI-STAGE',
             'paid_on' => '2026-11-23',
         ])
         ->assertOk()

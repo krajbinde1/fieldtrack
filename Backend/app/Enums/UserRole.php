@@ -9,6 +9,7 @@ enum UserRole: string
     case CenterCoordinator = 'center_coordinator';
     case ProjectHead = 'project_head';
     case CenterManager = 'center_manager';
+    case FinanceTeam = 'finance_team';
     case Employee = 'employee';
 
     public function label(): string
@@ -19,6 +20,7 @@ enum UserRole: string
             self::CenterCoordinator => 'Center Coordinator',
             self::ProjectHead => 'Project Manager',
             self::CenterManager => 'Center Manager',
+            self::FinanceTeam => 'Finance Team',
             self::Employee => 'Employee',
         };
     }
@@ -51,7 +53,10 @@ enum UserRole: string
                 static fn (self $role): string => $role->value,
                 self::cases(),
             ),
-            static fn (string $role): bool => $role !== self::ProjectHead->value,
+            static fn (string $role): bool => ! in_array($role, [
+                self::ProjectHead->value,
+                self::FinanceTeam->value,
+            ], true),
         ));
     }
 
@@ -65,6 +70,7 @@ enum UserRole: string
             self::Director->value,
             self::CenterCoordinator->value,
             self::CenterManager->value,
+            self::FinanceTeam->value,
         ];
     }
 
@@ -89,6 +95,7 @@ enum UserRole: string
             self::Director,
             self::CenterCoordinator,
             self::CenterManager,
+            self::FinanceTeam,
         ], true);
     }
 
@@ -129,7 +136,7 @@ enum UserRole: string
                 'admission_review_center',
                 'admission_target_manage_center',
             ],
-            self::ProjectHead => [],
+            self::ProjectHead, self::FinanceTeam => [],
             self::Director => [
                 'director_dashboard',
                 'attendance_view_assigned',

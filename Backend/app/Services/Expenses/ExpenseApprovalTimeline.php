@@ -251,7 +251,7 @@ final class ExpenseApprovalTimeline
             );
         }
 
-        $title = $claim->payment_type?->value === 'wallet' ? 'Center Wallet Settlement' : 'Admin Payment Done';
+        $title = $claim->payment_type?->value === 'wallet' ? 'Center Wallet Settlement' : 'Finance Payment';
         $payment = $claim->payment;
         if ($claim->payment_status === ExpensePaymentStatus::Paid && $payment !== null) {
             $stamp = $this->stamp($payment->created_at);

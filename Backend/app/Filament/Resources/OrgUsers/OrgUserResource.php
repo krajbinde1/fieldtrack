@@ -103,7 +103,7 @@ class OrgUserResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()
-            ->with(['headedCenters', 'managedCenters', 'coordinatedCenters', 'directedCenters', 'employee.center'])
+            ->with(['headedCenters', 'managedCenters', 'coordinatedCenters', 'directedCenters', 'financeCenters', 'employee.center'])
             ->where('is_center_login', false);
         $user = auth()->user();
         $access = app(OrganizationAccessService::class);
@@ -129,7 +129,8 @@ class OrgUserResource extends Resource
             return $query->where(function (Builder $inner) use ($centerIds): void {
                 $inner->whereHas('managedCenters', fn ($q) => $q->whereIn('centers.id', $centerIds))
                     ->orWhereHas('coordinatedCenters', fn ($q) => $q->whereIn('centers.id', $centerIds))
-                    ->orWhereHas('headedCenters', fn ($q) => $q->whereIn('centers.id', $centerIds));
+                    ->orWhereHas('headedCenters', fn ($q) => $q->whereIn('centers.id', $centerIds))
+                    ->orWhereHas('financeCenters', fn ($q) => $q->whereIn('centers.id', $centerIds));
             });
         }
 
@@ -195,6 +196,10 @@ class OrgUserResource extends Resource
                 ->visible(fn ($get): bool => $get('role') === UserRole::CenterCoordinator->value),
             CenterAssignmentSelect::make('managedCenters')
                 ->visible(fn ($get): bool => $get('role') === UserRole::CenterManager->value),
+            CenterAssignmentSelect::make('financeCenters')
+                ->label('Assigned Centers')
+                ->helperText('This Finance Team user can record payments only for these centers. A center can have more than one Finance Team user.')
+                ->visible(fn ($get): bool => $get('role') === UserRole::FinanceTeam->value),
             Toggle::make('is_active')->label('Active')->default(true),
             Toggle::make('must_change_password')->default(true),
         ]);
@@ -308,6 +313,7 @@ class OrgUserResource extends Resource
                 ->orWhereHas('directedCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
                 ->orWhereHas('coordinatedCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
                 ->orWhereHas('managedCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
+                ->orWhereHas('financeCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
                 ->orWhereHas('employee', fn (Builder $employee) => $employee->where('center_id', $centerId));
         });
     }
@@ -321,6 +327,7 @@ class OrgUserResource extends Resource
                 ->orWhereHas('directedCenters', fn (Builder $centers) => $centers->where('centers.name', 'like', $term))
                 ->orWhereHas('coordinatedCenters', fn (Builder $centers) => $centers->where('centers.name', 'like', $term))
                 ->orWhereHas('managedCenters', fn (Builder $centers) => $centers->where('centers.name', 'like', $term))
+                ->orWhereHas('financeCenters', fn (Builder $centers) => $centers->where('centers.name', 'like', $term))
                 ->orWhereHas('employee.center', fn (Builder $centers) => $centers->where('name', 'like', $term));
         });
     }

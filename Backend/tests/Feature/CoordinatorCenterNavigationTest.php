@@ -18,8 +18,8 @@ use App\Filament\Resources\Centers\Pages\ListCenters;
 use App\Filament\Resources\EmployeeRoutes\EmployeeRouteResource;
 use App\Filament\Resources\EmployeeRoutes\Pages\ListEmployeeRoutes;
 use App\Filament\Resources\Employees\EmployeeResource;
-use App\Filament\Resources\ExpenseClaims\ExpenseClaimResource;
 use App\Filament\Resources\Employees\Pages\ListEmployees;
+use App\Filament\Resources\ExpenseClaims\ExpenseClaimResource;
 use App\Filament\Resources\LeaveRequests\LeaveRequestResource;
 use App\Filament\Resources\OrgUsers\OrgUserResource;
 use App\Models\Admission;
@@ -30,6 +30,7 @@ use App\Support\AttendanceCalendar;
 use Filament\Actions\Testing\TestAction;
 use Filament\Navigation\NavigationManager;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -90,6 +91,7 @@ function adminMainSidebarLabels(): array
 {
     return [
         ...mainSidebarLabels(),
+        'Payment Reports',
         'App Update Settings',
         'Device Management',
     ];
@@ -99,6 +101,7 @@ function adminCenterSidebarLabels(): array
 {
     return [
         ...centerSidebarLabels(),
+        'Payment Reports',
         'App Update Settings',
         'Device Management',
     ];
@@ -128,7 +131,7 @@ function expenseSidebarLink(): ?array
     return null;
 }
 
-function assertExpensesSidebar(\Illuminate\Testing\TestResponse $response): void
+function assertExpensesSidebar(TestResponse $response): void
 {
     $link = expenseSidebarLink();
 
@@ -266,7 +269,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
     $this->flushSession();
     $this->actingAs($org['director'])->get('/admin')->assertOk();
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing(mainSidebarLabels())
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), 'Payment Reports'])
         ->and(array_values(array_intersect($removed, coordinatorSidebarLabels())))->toBe([])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard')
         ->and(CenterDashboard::canAccess())->toBeTrue()
@@ -288,7 +291,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         ->assertSee('Back to All Centers', false)
         ->assertDontSee('ft-coord-modules', false);
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing(centerSidebarLabels());
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), 'Payment Reports']);
 
     expect(fn () => app(AdminCenterContext::class)->select($org['director'], 999999))
         ->toThrow(ValidationException::class);

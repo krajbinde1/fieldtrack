@@ -5,16 +5,20 @@ namespace App\Filament\Resources\ExpenseClaims\Pages;
 use App\Filament\Resources\ExpenseClaims\ExpenseClaimResource;
 use App\Models\ExpenseClaim;
 use App\Models\ExpenseItem;
+use App\Models\User;
 use App\Services\Expenses\ExpenseClaimService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Utilities\Get;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -92,29 +96,95 @@ class ViewExpenseClaim extends ViewRecord
                 });
         }
 
-        if ($user->isAdmin() && $record->status?->value === 'approved' && $record->payment_status?->value === 'unpaid') {
+        if ($user instanceof User && $service->canRecordPayment($user, $record)) {
             $actions[] = Action::make('pay')
-                ->label('Mark Paid')
+                ->label('Mark as Paid')
                 ->color('info')
                 ->schema([
-                    TextInput::make('amount')->numeric()->required()->default(fn (): string => (string) $this->record->total_amount),
-                    Select::make('payment_mode')->required()->options([
-                        'cash' => 'Cash',
-                        'upi' => 'UPI',
-                        'bank_transfer' => 'Bank transfer',
-                        'cheque' => 'Cheque',
-                        'other' => 'Other',
-                    ]),
-                    TextInput::make('reference_number')->maxLength(100),
-                    DatePicker::make('paid_on')->required()->default(now()),
-                    Textarea::make('remarks')->maxLength(1000),
+                    TextInput::make('amount')
+                        ->label('Expense Amount')
+                        ->numeric()
+                        ->readOnly()
+                        ->dehydrated()
+                        ->required()
+                        ->default(fn (): string => (string) $this->record->total_amount),
+                    DatePicker::make('paid_on')
+                        ->label('Payment Date')
+                        ->required()
+                        ->default(now()),
+                    Select::make('payment_mode')
+                        ->label('Payment Mode')
+                        ->required()
+                        ->live()
+                        ->options([
+                            'cash' => 'Cash',
+                            'upi' => 'UPI',
+                            'bank_transfer' => 'Bank transfer',
+                            'cheque' => 'Cheque',
+                            'other' => 'Other',
+                        ]),
+                    TextInput::make('reference_number')
+                        ->label('UTR / Transaction Reference')
+                        ->maxLength(120)
+                        ->required(fn (Get $get): bool => in_array((string) $get('payment_mode'), ['upi', 'bank_transfer', 'cheque'], true)),
+                    Textarea::make('remarks')
+                        ->label('Payment Remarks')
+                        ->maxLength(1000),
+                    FileUpload::make('attachment')
+                        ->label('Payment Proof Attachment')
+                        ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+                        ->maxSize(5120)
+                        ->storeFiles(false),
                 ])
                 ->action(function (array $data) use ($service, $user): void {
-                    $this->decide(fn () => $service->markPaid($user, $this->record, $data), 'Expense marked paid');
+                    $proof = $data['attachment'] ?? null;
+                    unset($data['attachment']);
+                    if (is_array($proof)) {
+                        $proof = $proof[array_key_first($proof)] ?? null;
+                    }
+                    $this->decide(
+                        fn () => $service->markPaid($user, $this->record, $data, $proof instanceof UploadedFile ? $proof : null),
+                        'Expense marked paid',
+                    );
+                });
+        }
+
+        $record->loadMissing('payment');
+        if ($record->payment !== null && filled($record->payment->attachment_path)) {
+            $payment = $record->payment;
+            $actions[] = Action::make('paymentProof')
+                ->label('Payment Proof')
+                ->icon('heroicon-o-arrow-down-tray')
+                ->action(function () use ($payment) {
+                    abort_unless(
+                        filled($payment->attachment_disk)
+                        && filled($payment->attachment_path)
+                        && Storage::disk($payment->attachment_disk)->exists($payment->attachment_path),
+                        404,
+                        'Payment proof is missing.',
+                    );
+
+                    return Storage::disk($payment->attachment_disk)->download(
+                        $payment->attachment_path,
+                        $payment->attachment_name ?: 'payment-proof',
+                    );
                 });
         }
 
         return $actions;
+    }
+
+    public function getSubheading(): ?string
+    {
+        $user = auth()->user();
+        $record = $this->getRecord();
+        if (! $user instanceof User || ! $record instanceof ExpenseClaim || (! $user->isAdmin() && ! $user->isDirector())) {
+            return null;
+        }
+
+        return app(ExpenseClaimService::class)->centerNeedsFinanceAssignment($record)
+            ? 'No active Finance Team user is assigned to this center. This expense stays Pending Payment.'
+            : null;
     }
 
     private function decide(callable $callback, string $success): void

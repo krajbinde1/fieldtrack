@@ -46,7 +46,7 @@ class Dashboard extends BaseDashboard
         $user = auth()->user();
 
         // Admins get a single custom link in the sidebar start slot.
-        if (! $user instanceof User || $user->isAdmin()) {
+        if (! $user instanceof User || $user->isAdmin() || $user->isFinanceTeam()) {
             return false;
         }
 
@@ -80,6 +80,12 @@ class Dashboard extends BaseDashboard
     {
         $user = auth()->user();
 
+        if ($user instanceof User && $user->isFinanceTeam()) {
+            $this->redirect(FinanceDashboard::getUrl());
+
+            return;
+        }
+
         if ($user instanceof User && app(AdminCenterContext::class)->participatesInCenterSelection($user)) {
             app(AdminCenterContext::class)->forget();
         }
@@ -96,6 +102,10 @@ class Dashboard extends BaseDashboard
     public function getWidgets(): array
     {
         $user = auth()->user();
+        if ($user instanceof User && $user->isFinanceTeam()) {
+            return [];
+        }
+
         $organizationWide = $this->showsOrganizationWideDashboard();
         $scope = function (string $widget) use ($organizationWide): string|WidgetConfiguration {
             return $organizationWide

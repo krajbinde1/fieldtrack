@@ -141,7 +141,6 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
             ->whereNumber('item');
         Route::post('expenses/{expenseClaim}/approve', [ExpenseApprovalController::class, 'approve'])->whereNumber('expenseClaim');
         Route::post('expenses/{expenseClaim}/reject', [ExpenseApprovalController::class, 'reject'])->whereNumber('expenseClaim');
-        Route::post('expenses/{expenseClaim}/pay', [ExpenseApprovalController::class, 'pay'])->whereNumber('expenseClaim');
     });
 
     Route::prefix('wallets')->group(function () {
@@ -186,6 +185,10 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
             Route::post('adjustments/{adjustment}/authorize', [CenterWalletController::class, 'authorizeAdjustment'])->whereNumber('adjustment');
         });
     });
+});
+
+Route::middleware(['auth:sanctum', 'role:finance_team'])->prefix('director')->group(function () {
+    Route::post('expenses/{expenseClaim}/pay', [ExpenseApprovalController::class, 'pay'])->whereNumber('expenseClaim');
 });
 
 Route::middleware(['auth:sanctum', 'role:employee,center_manager'])->prefix('attendance')->group(function () {
