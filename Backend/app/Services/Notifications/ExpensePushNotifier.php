@@ -6,6 +6,7 @@ use App\Models\AppNotification;
 use App\Models\DeviceToken;
 use App\Models\ExpenseClaim;
 use App\Models\User;
+use App\Support\NotificationRoutes;
 use Illuminate\Support\Collection;
 
 final class ExpensePushNotifier
@@ -31,13 +32,21 @@ final class ExpensePushNotifier
 
     private function store(User $user, ExpenseClaim $claim, string $type, string $title, string $body, string $route): void
     {
+        if ($user->is_active !== true) {
+            return;
+        }
+
         $key = $type.':'.$claim->id.':'.$user->id;
+        $mobile = $user->isFinanceTeam() ? '' : NotificationRoutes::mobile($route);
         $data = [
             'type' => $type,
             'expense_claim_id' => (string) $claim->id,
             'claim_no' => $claim->claimNumber(),
-            'route' => $route,
+            'route' => $mobile,
         ];
+        if (str_starts_with($route, '/admin')) {
+            $data['web_route'] = $route;
+        }
 
         $notification = AppNotification::query()->firstOrCreate(
             ['dedupe_key' => $key],
@@ -50,7 +59,7 @@ final class ExpensePushNotifier
             ],
         );
 
-        if (! $notification->wasRecentlyCreated) {
+        if (! $notification->wasRecentlyCreated || $user->isFinanceTeam()) {
             return;
         }
 

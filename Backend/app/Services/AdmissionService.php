@@ -11,6 +11,8 @@ use App\Models\Employee;
 use App\Models\MaharashtraTaluka;
 use App\Models\Scheme;
 use App\Models\User;
+use App\Models\Center;
+use App\Services\Notifications\CenterAlertNotifier;
 use App\Support\AdmissionLookups;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -63,7 +65,7 @@ final class AdmissionService
 
     public function submit(Admission $admission): Admission
     {
-        return DB::transaction(function () use ($admission): Admission {
+        $fresh = DB::transaction(function () use ($admission): Admission {
             /** @var Admission $locked */
             $locked = Admission::query()
                 ->whereKey($admission->id)
@@ -115,6 +117,20 @@ final class AdmissionService
 
             return $locked->fresh($this->relations());
         });
+
+        $center = $fresh->center;
+        if ($center instanceof Center) {
+            app(CenterAlertNotifier::class)->managers(
+                $center,
+                'admission_submitted',
+                'admission-submitted:'.$fresh->id,
+                'Admission submitted',
+                'An admission is waiting for review.',
+                '/manager/admissions/'.$fresh->id,
+            );
+        }
+
+        return $fresh;
     }
 
     public function deleteDraft(Admission $admission): void
@@ -292,7 +308,7 @@ final class AdmissionService
         AdmissionStatus $status,
         ?string $reason,
     ): Admission {
-        return DB::transaction(function () use ($admission, $reviewer, $status, $reason): Admission {
+        $fresh = DB::transaction(function () use ($admission, $reviewer, $status, $reason): Admission {
             /** @var Admission $locked */
             $locked = Admission::query()->whereKey($admission->id)->lockForUpdate()->firstOrFail();
 
@@ -316,6 +332,25 @@ final class AdmissionService
 
             return $locked->fresh($this->relations());
         });
+
+        $employee = $fresh->employee;
+        if ($employee instanceof Employee) {
+            [$type, $title, $body] = match ($status) {
+                AdmissionStatus::Confirmed => ['admission_confirmed', 'Admission confirmed', 'An admission was confirmed.'],
+                AdmissionStatus::Rejected => ['admission_rejected', 'Admission rejected', 'An admission was rejected.'],
+                default => ['admission_reverted', 'Admission returned', 'An admission was returned for correction.'],
+            };
+            app(CenterAlertNotifier::class)->employee(
+                $employee,
+                $type,
+                $type.':'.$fresh->id,
+                $title,
+                $body,
+                '/admissions/'.$fresh->id,
+            );
+        }
+
+        return $fresh;
     }
 
     public function assertReadyToSubmit(Admission $admission, string $action = 'submitting'): void

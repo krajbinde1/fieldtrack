@@ -9,6 +9,7 @@ use App\Models\Employee;
 use App\Models\LeaveRequest;
 use App\Models\User;
 use App\Services\Attendance\AttendanceStatusCalculator;
+use App\Services\Notifications\CenterAlertNotifier;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -58,6 +59,15 @@ final class LeaveService
             $this->storeDocument($leave, $file);
         }
 
+        app(CenterAlertNotifier::class)->managers(
+            $center,
+            'leave_submitted',
+            'leave-submitted:'.$leave->id,
+            'Leave request submitted',
+            'A leave request is waiting for review.',
+            '/manager/leaves/'.$leave->id,
+        );
+
         return $leave->fresh($this->relations());
     }
 
@@ -97,7 +107,7 @@ final class LeaveService
 
     public function approve(LeaveRequest $leave, User $reviewer, ?string $remark = null): LeaveRequest
     {
-        return DB::transaction(function () use ($leave, $reviewer, $remark): LeaveRequest {
+        $fresh = DB::transaction(function () use ($leave, $reviewer, $remark): LeaveRequest {
             /** @var LeaveRequest $locked */
             $locked = LeaveRequest::query()->whereKey($leave->id)->lockForUpdate()->firstOrFail();
             $this->assertPending($locked);
@@ -110,9 +120,24 @@ final class LeaveService
             $locked->save();
 
             $this->markAttendanceOnLeave($locked);
+            $fresh = $locked->fresh($this->relations());
 
-            return $locked->fresh($this->relations());
+            return $fresh;
         });
+
+        $employee = $fresh->employee;
+        if ($employee instanceof Employee) {
+            app(CenterAlertNotifier::class)->employee(
+                $employee,
+                'leave_approved',
+                'leave-approved:'.$fresh->id,
+                'Leave request approved',
+                'Your leave request was approved.',
+                '/leaves/'.$fresh->id,
+            );
+        }
+
+        return $fresh;
     }
 
     public function reject(LeaveRequest $leave, User $reviewer, string $remark): LeaveRequest
@@ -123,7 +148,7 @@ final class LeaveService
             ]);
         }
 
-        return DB::transaction(function () use ($leave, $reviewer, $remark): LeaveRequest {
+        $fresh = DB::transaction(function () use ($leave, $reviewer, $remark): LeaveRequest {
             /** @var LeaveRequest $locked */
             $locked = LeaveRequest::query()->whereKey($leave->id)->lockForUpdate()->firstOrFail();
             $this->assertPending($locked);
@@ -137,6 +162,20 @@ final class LeaveService
 
             return $locked->fresh($this->relations());
         });
+
+        $employee = $fresh->employee;
+        if ($employee instanceof Employee) {
+            app(CenterAlertNotifier::class)->employee(
+                $employee,
+                'leave_rejected',
+                'leave-rejected:'.$fresh->id,
+                'Leave request rejected',
+                'Your leave request was rejected.',
+                '/leaves/'.$fresh->id,
+            );
+        }
+
+        return $fresh;
     }
 
     public function storeDocument(LeaveRequest $leave, UploadedFile $file): LeaveRequest

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/design/app_spacing.dart';
+import '../../../core/push/notification_routes.dart';
+import '../../../core/push/push_notification_service.dart';
 import '../../../core/widgets/design/pg_empty_state.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../expenses/api/expense_api.dart';
@@ -31,7 +33,33 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
     return PgPageScaffold(
       title: 'Notifications',
       showBack: true,
-      body: FutureBuilder(
+      body: Column(
+        children: [
+          FutureBuilder<NotificationPermissionState>(
+            future: PushNotificationService.instance.permissionState(),
+            builder: (context, permission) {
+              final state = permission.data;
+              if (state != NotificationPermissionState.denied &&
+                  state != NotificationPermissionState.permanentlyDenied) {
+                return const SizedBox.shrink();
+              }
+              return MaterialBanner(
+                content: const Text(
+                  'Notifications are turned off. The in-app inbox still works.',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      PushNotificationService.instance.openSettings();
+                    },
+                    child: const Text('Notification settings'),
+                  ),
+                ],
+              );
+            },
+          ),
+          Expanded(
+            child: FutureBuilder(
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
@@ -61,8 +89,8 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
                   if (id != null) {
                     await (await ExpenseApi.create()).markRead(id);
                   }
-                  final route = '${data['route'] ?? ''}';
-                  if (route.startsWith('/') && context.mounted) {
+                  final route = NotificationRoutes.sanitize('${data['route'] ?? ''}');
+                  if (route != null && context.mounted) {
                     context.push(route);
                   }
                 },
@@ -70,6 +98,9 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
             },
           );
         },
+            ),
+          ),
+        ],
       ),
     );
   }

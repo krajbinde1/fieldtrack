@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import '../../../core/api/api_errors.dart';
 import '../../../core/api/api_client.dart';
+import '../../../core/push/push_notification_service.dart';
 import '../../../core/auth/permission_service.dart';
 import '../../../core/auth/user_role.dart';
 import '../../../core/storage/session_store.dart';
@@ -81,6 +82,10 @@ class AuthController extends ChangeNotifier {
 
       // Prefer cached/validated session so cold start always reaches a screen.
       session = result.session;
+      if (session != null) {
+        unawaited(PushNotificationService.instance.sync());
+        PushNotificationService.instance.consumePending();
+      }
       if (result.connectionError != null) {
         if (result.connectionError!.isSessionReplaced) {
           message = SessionReplacedException.userMessage;
@@ -114,8 +119,8 @@ class AuthController extends ChangeNotifier {
         'AuthController.login success '
         '(authenticated=$authenticated, role=${session?.user.role})',
       );
-      // FCM/device-token registration runs via NotificationNavigator and must
-      // never be awaited here — login succeeds regardless of push setup.
+      unawaited(PushNotificationService.instance.sync());
+      PushNotificationService.instance.consumePending();
       return true;
     } catch (error, stackTrace) {
       debugPrint('AuthController.login failed: $error');
@@ -183,6 +188,7 @@ class AuthController extends ChangeNotifier {
     loading = true;
     _notify();
     try {
+      await PushNotificationService.instance.unregister();
       await _repository.logout();
     } finally {
       session = null;

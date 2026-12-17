@@ -578,10 +578,19 @@ class PayrollService
                 $this->notifyRole($center, 'director', 'payroll_pending_director', 'Payroll pending approval', 'A salary sheet is waiting for director approval.', '/payroll/approvals', '/admin/payroll?section=approvals', 'payroll-director:'.$locked->id);
             } elseif ($locked->status === PayrollRun::APPROVED) {
                 $this->notifyRole($center, 'finance', 'salary_payment_pending', 'Salary payment pending', 'An approved salary sheet is waiting for payment.', '/payroll', '/admin/payroll?section=payments', 'payroll-pay:'.$locked->id);
+                $submitter = User::query()->find($locked->submitted_by);
+                if ($submitter !== null) {
+                    $this->notifier->send($submitter, 'payroll_approved', 'Payroll approved', 'The salary sheet was approved.', '/payroll/approvals', '/admin/payroll?section=approvals', 'payroll-approved:'.$locked->id);
+                }
             } elseif ($locked->status === PayrollRun::RETURNED) {
                 $submitter = User::query()->find($locked->submitted_by);
                 if ($submitter !== null) {
                     $this->notifier->send($submitter, 'payroll_returned', 'Payroll returned', 'The salary sheet was returned for correction.', '/payroll/generate', '/admin/payroll?section=generate', 'payroll-returned:'.$locked->id);
+                }
+            } elseif ($locked->status === PayrollRun::REJECTED) {
+                $submitter = User::query()->find($locked->submitted_by);
+                if ($submitter !== null) {
+                    $this->notifier->send($submitter, 'payroll_rejected', 'Payroll rejected', 'The salary sheet was rejected.', '/payroll/generate', '/admin/payroll?section=generate', 'payroll-rejected:'.$locked->id);
                 }
             }
 
@@ -670,6 +679,10 @@ class PayrollService
             $locked->save();
             if ($locked->payment_status === 'paid') {
                 $this->postRecovery($actor, $locked, $reference);
+                $employeeUser = $this->employeeUser(Employee::query()->findOrFail($locked->employee_id));
+                if ($employeeUser !== null) {
+                    $this->notifier->send($employeeUser, 'salary_payment_completed', 'Salary payment recorded', 'Your salary payment was recorded.', '/payroll/slips', '/admin/payroll?section=history', 'salary-paid:'.$locked->id);
+                }
                 $this->notifyEmployeeSlip($locked);
             }
             $this->refreshPaymentStatus($run);
@@ -739,6 +752,7 @@ class PayrollService
                 throw new PayrollException('None of the selected employees have an unpaid salary.');
             }
             $this->audit($actor, 'salary_bulk_paid', (int) $run->center_id, null, $batch, null, ['batch_reference' => $batch->batch_reference]);
+            $this->notifyRole(Center::query()->findOrFail($run->center_id), 'manager', 'salary_bulk_paid', 'Salary payments recorded', 'A salary payment batch was recorded.', '/payroll/approvals', '/admin/payroll?section=payments', 'payroll-bulk:'.$batch->id);
 
             return $batch;
         });
@@ -858,6 +872,11 @@ class PayrollService
             };
             if ($next !== null) {
                 $this->notifyRole($center, $next, 'advance_pending', $locked->status === SalaryAdvanceRequest::APPROVED ? 'Salary advance approved' : 'Salary advance pending', $locked->status === SalaryAdvanceRequest::APPROVED ? 'An approved salary advance is waiting for payment.' : 'A salary advance request is waiting for approval.', '/payroll/advances', '/admin/payroll?section=advances', 'advance-next:'.$locked->id.':'.$locked->status);
+            } elseif ($locked->status === SalaryAdvanceRequest::REJECTED) {
+                $requester = User::query()->find($locked->requested_by);
+                if ($requester !== null) {
+                    $this->notifier->send($requester, 'advance_rejected', 'Salary advance rejected', 'Your salary advance request was rejected.', '/payroll/advances', '/admin/payroll?section=advances', 'advance-rejected:'.$locked->id);
+                }
             }
 
             return $locked;
@@ -1092,9 +1111,13 @@ class PayrollService
             $employee->save();
             $user = $this->employeeUser($employee);
             if ($user !== null) {
+                $this->notifier->send($user, 'settlement_paid', 'Full and final settlement paid', 'Your full and final settlement has been recorded.', '/payroll/settlements', '/admin/payroll?section=settlements', 'settlement-paid:'.$locked->id);
                 $user->is_active = false;
                 $user->save();
-                $this->notifier->send($user, 'settlement_paid', 'Full and final settlement paid', 'Your full and final settlement has been recorded.', '/payroll/settlements', '/admin/payroll?section=settlements', 'settlement-paid:'.$locked->id);
+                $userId = $user->id;
+                DB::afterCommit(function () use ($userId): void {
+                    \App\Models\DeviceToken::query()->where('user_id', $userId)->delete();
+                });
             }
             $this->audit($actor, 'settlement_paid', (int) $locked->center_id, null, $locked, null, ['reference' => $this->maskReference($payment?->reference_number)]);
 

@@ -13,6 +13,7 @@ class DeviceToken extends Model
         'platform',
         'device_name',
         'installation_id',
+        'firebase_project_id',
         'last_used_at',
     ];
 

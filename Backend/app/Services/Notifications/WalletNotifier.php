@@ -6,6 +6,7 @@ use App\Models\AppNotification;
 use App\Models\Center;
 use App\Models\DeviceToken;
 use App\Models\User;
+use App\Support\NotificationRoutes;
 use Illuminate\Support\Collection;
 
 final class WalletNotifier
@@ -30,6 +31,16 @@ final class WalletNotifier
      */
     public function notify(User $user, string $type, string $dedupe, string $title, string $body, string $route, array $extra = []): void
     {
+        if ($user->is_active !== true) {
+            return;
+        }
+
+        $mobile = $user->isFinanceTeam() ? '' : NotificationRoutes::mobile($route);
+        $data = ['type' => $type, 'route' => $mobile] + $extra;
+        if (str_starts_with($route, '/admin')) {
+            $data['web_route'] = $route;
+        }
+
         $notification = AppNotification::query()->firstOrCreate(
             ['dedupe_key' => $dedupe],
             [
@@ -37,11 +48,11 @@ final class WalletNotifier
                 'type' => $type,
                 'title' => $title,
                 'body' => $body,
-                'data' => ['type' => $type, 'route' => $route] + $extra,
+                'data' => $data,
             ],
         );
 
-        if (! $notification->wasRecentlyCreated) {
+        if (! $notification->wasRecentlyCreated || $user->isFinanceTeam()) {
             return;
         }
 

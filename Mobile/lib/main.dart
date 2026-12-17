@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +16,8 @@ import 'modules/attendance/route_tracking/route_tracking_config.dart';
 import 'modules/attendance/route_tracking/route_tracking_lifecycle.dart';
 import 'modules/attendance/route_tracking/route_tracking_log.dart';
 import 'modules/attendance/route_tracking/route_tracking_service.dart';
+import 'core/push/push_notification_service.dart';
+import 'core/routing/route_permissions.dart';
 import 'modules/auth/providers/auth_controller.dart';
 
 final authController = AuthController();
@@ -35,12 +40,35 @@ void main() {
       debugPrint('API base URL: ${ApiConfig.baseUrl}');
     }
 
+    await _startFirebase();
     unawaited(_safeStartupHousekeeping());
     runApp(const ProviderScope(child: SkillNexusApp()));
   }, (error, stack) {
     debugPrint('Uncaught startup/runtime error: $error\n$stack');
     routeTrackingLog('Uncaught error: $error');
   });
+}
+
+Future<void> _startFirebase() async {
+  if (kIsWeb || !Platform.isAndroid) return;
+  try {
+    await Firebase.initializeApp();
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+    PushNotificationService.instance.onOpenRoute = (route) {
+      if (!authController.authenticated) {
+        PushNotificationService.instance.pendingRoute = route;
+        return;
+      }
+      final path = route.split('?').first;
+      if (!RoutePermissions.canAccessPath(path, authController.userRole)) {
+        return;
+      }
+      appRouter.push(route);
+    };
+    await PushNotificationService.instance.start();
+  } catch (_) {
+    debugPrint('Firebase initialization failed.');
+  }
 }
 
 Future<void> _safeStartupHousekeeping() async {

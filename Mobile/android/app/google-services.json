@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "253637321900",
+    "project_id": "skillnexus-e0408",
+    "storage_bucket": "skillnexus-e0408.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:253637321900:android:f35a2cdb6bfe686f9c2b09",
+        "android_client_info": {
+          "package_name": "com.codevizor.skillnexus"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDWrc7kt-a8KVnOHOsFkuFMhwGQjUxQvjA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

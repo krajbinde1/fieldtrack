@@ -8,6 +8,7 @@ use App\Models\Admission;
 use App\Models\AdmissionTarget;
 use App\Models\Employee;
 use App\Models\User;
+use App\Services\Notifications\CenterAlertNotifier;
 use App\Support\AdmissionTargetPeriod;
 use App\Support\AttendanceCalendar;
 use Illuminate\Support\Carbon;
@@ -29,11 +30,19 @@ final class AdmissionTargetService
         $count = max(0, (int) $payload['target_count']);
         $anchor = Carbon::parse($payload['period'], AttendanceCalendar::TIMEZONE)->startOfDay();
 
-        if ($type === AdmissionTargetType::Monthly) {
-            return $this->assignMonthly($user, $employee, $anchor, $count);
-        }
+        $target = $type === AdmissionTargetType::Monthly
+            ? $this->assignMonthly($user, $employee, $anchor, $count)
+            : $this->assignWeekly($user, $employee, $anchor, $count);
+        app(CenterAlertNotifier::class)->employee(
+            $employee,
+            'admission_target_assigned',
+            'admission-target:'.$target->id,
+            'Admission target assigned',
+            'An admission target was assigned. Open Admission Targets to see it.',
+            '/admissions/targets',
+        );
 
-        return $this->assignWeekly($user, $employee, $anchor, $count);
+        return $target;
     }
 
     public function update(User $user, AdmissionTarget $target, array $payload): AdmissionTarget

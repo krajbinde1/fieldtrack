@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\AppVersionController;
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\CenterWalletController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\DeviceTokenController;
 use App\Http\Controllers\Api\Director\DirectorCenterController;
 use App\Http\Controllers\Api\Director\DirectorRouteTrackingController;
 use App\Http\Controllers\Api\EmployeeAdmissionController;
@@ -39,6 +40,8 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
     Route::get('dashboard', DashboardController::class);
     Route::get('notifications', [AppNotificationController::class, 'index']);
     Route::post('notifications/{notification}/read', [AppNotificationController::class, 'markRead']);
+    Route::post('device-tokens', [DeviceTokenController::class, 'store']);
+    Route::delete('device-tokens', [DeviceTokenController::class, 'destroy']);
     Route::get('tasks', [TaskController::class, 'mine']);
     Route::get('tasks/assigned', [TaskController::class, 'assigned']);
     Route::get('tasks/form', [TaskController::class, 'form']);

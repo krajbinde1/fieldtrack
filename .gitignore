@@ -27,6 +27,10 @@ Mobile/android/app/release
 *.apk
 *.aab
 
+# Firebase service-account keys stay outside the repository.
+*firebase-admin*.json
+*service-account*.json
+
 .DS_Store
 Thumbs.db
 .idea/
