@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\Manager\ManagerAdmissionTargetController;
 use App\Http\Controllers\Api\Manager\ManagerEmployeeController;
 use App\Http\Controllers\Api\Manager\ManagerRouteTrackingController;
 use App\Http\Controllers\Api\Manager\ManagerTeamAttendanceController;
+use App\Http\Controllers\Api\PayrollController;
 use App\Http\Controllers\Api\SupervisorAdmissionController;
 use App\Http\Controllers\Api\SupervisorFieldActivityController;
 use App\Http\Controllers\Api\SupervisorLeaveController;
@@ -189,6 +190,46 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
 
 Route::middleware(['auth:sanctum', 'role:finance_team'])->prefix('director')->group(function () {
     Route::post('expenses/{expenseClaim}/pay', [ExpenseApprovalController::class, 'pay'])->whereNumber('expenseClaim');
+});
+
+Route::middleware(['auth:sanctum', 'mobile.session'])->prefix('payroll')->group(function () {
+    Route::get('dashboard', [PayrollController::class, 'dashboard']);
+    Route::get('settings', [PayrollController::class, 'dashboard']);
+    Route::post('settings', [PayrollController::class, 'saveSettings']);
+    Route::get('employees/{employee}/salary', [PayrollController::class, 'salary'])->whereNumber('employee');
+    Route::post('employees/{employee}/salary', [PayrollController::class, 'saveSalary'])->whereNumber('employee');
+    Route::get('employees/{employee}/bank', [PayrollController::class, 'bank'])->whereNumber('employee');
+    Route::post('employees/{employee}/bank', [PayrollController::class, 'saveBank'])->whereNumber('employee');
+    Route::get('holidays', [PayrollController::class, 'holidays']);
+    Route::post('holidays', [PayrollController::class, 'saveHoliday']);
+    Route::get('corrections', [PayrollController::class, 'corrections']);
+    Route::post('corrections', [PayrollController::class, 'submitCorrection']);
+    Route::post('corrections/{correction}/decide', [PayrollController::class, 'decideCorrection'])->whereNumber('correction');
+    Route::post('runs', [PayrollController::class, 'generate']);
+    Route::get('runs', [PayrollController::class, 'runs']);
+    Route::get('runs/{run}', [PayrollController::class, 'showRun'])->whereNumber('run');
+    Route::post('runs/{run}/submit', [PayrollController::class, 'submitRun'])->whereNumber('run');
+    Route::post('runs/{run}/decide', [PayrollController::class, 'decideRun'])->whereNumber('run');
+    Route::get('runs/{run}/sheet.pdf', [PayrollController::class, 'sheetPdf'])->whereNumber('run');
+    Route::get('runs/{run}/sheet.xlsx', [PayrollController::class, 'sheetExcel'])->whereNumber('run');
+    Route::post('lines/{line}/adjust', [PayrollController::class, 'adjust'])->whereNumber('line');
+    Route::get('slips', [PayrollController::class, 'slips']);
+    Route::get('slips/{line}/pdf', [PayrollController::class, 'slipPdf'])->whereNumber('line');
+    Route::get('advances', [PayrollController::class, 'advances']);
+    Route::post('advances', [PayrollController::class, 'requestAdvance']);
+    Route::post('advances/{advance}/decide', [PayrollController::class, 'decideAdvance'])->whereNumber('advance');
+    Route::get('ledger', [PayrollController::class, 'ledger']);
+    Route::get('settlements', [PayrollController::class, 'settlements']);
+    Route::post('settlements', [PayrollController::class, 'startSettlement']);
+    Route::post('settlements/{settlement}/decide', [PayrollController::class, 'decideSettlement'])->whereNumber('settlement');
+});
+
+Route::middleware(['auth:sanctum', 'role:finance_team'])->prefix('payroll')->group(function () {
+    Route::post('lines/{line}/pay', [PayrollController::class, 'pay'])->whereNumber('line');
+    Route::post('runs/{run}/pay', [PayrollController::class, 'payBulk'])->whereNumber('run');
+    Route::get('runs/{run}/bank.xlsx', [PayrollController::class, 'bankExcel'])->whereNumber('run');
+    Route::post('advances/{advance}/pay', [PayrollController::class, 'payAdvance'])->whereNumber('advance');
+    Route::post('settlements/{settlement}/pay', [PayrollController::class, 'paySettlement'])->whereNumber('settlement');
 });
 
 Route::middleware(['auth:sanctum', 'role:employee,center_manager'])->prefix('attendance')->group(function () {

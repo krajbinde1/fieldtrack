@@ -32,6 +32,14 @@ class RoutePermissions {
       return true;
     }
 
+    if (path.startsWith('/payroll')) {
+      return role.isEmployee ||
+          role.isCenterManager ||
+          role.isCenterCoordinator ||
+          role.isDirector ||
+          role.isAdmin;
+    }
+
     if (path.startsWith('/admissions') || path.startsWith('/leaves')) {
       return role.isEmployee;
     }

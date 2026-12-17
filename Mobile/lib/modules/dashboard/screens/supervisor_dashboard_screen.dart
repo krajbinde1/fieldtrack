@@ -478,6 +478,14 @@ class SupervisorDashboardView extends StatelessWidget {
         members: tasks,
       ),
       _DashboardTile(
+        icon: const Icon(Icons.payments_outlined),
+        label: 'Payroll Management',
+        subtitle: 'Salary, corrections and settlement',
+        path: '/payroll',
+        color: const Color(0xFF0F766E),
+        background: const Color(0xFFE6F7F1),
+      ),
+      _DashboardTile(
         icon: const Icon(Icons.receipt_long_rounded),
         label: 'Expenses',
         subtitle: role.isCenterManager

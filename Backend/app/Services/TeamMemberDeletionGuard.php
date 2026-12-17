@@ -84,6 +84,13 @@ class TeamMemberDeletionGuard
         'tasks.assignee_user_id' => 'Tasks',
         'tasks.assigned_by_user_id' => 'Tasks',
         'tasks.assignee_employee_id' => 'Tasks',
+        'employee_salary_structures.employee_id' => 'Salary Configuration',
+        'employee_bank_details.employee_id' => 'Bank Details',
+        'attendance_correction_requests.employee_id' => 'Attendance Corrections',
+        'payroll_employee_lines.employee_id' => 'Payroll',
+        'salary_advance_requests.employee_id' => 'Salary Advances',
+        'salary_advance_ledgers.employee_id' => 'Salary Advance Ledger',
+        'final_settlements.employee_id' => 'Full and Final Settlements',
         'mobile_app_settings.updated_by' => 'App Settings',
     ];
 

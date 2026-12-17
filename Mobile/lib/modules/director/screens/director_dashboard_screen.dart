@@ -257,6 +257,14 @@ class DirectorDashboardView extends StatelessWidget {
       ),
       ..._taskTiles(),
       _DirectorTile(
+        icon: const Icon(Icons.payments_outlined),
+        label: 'Payroll Management',
+        value: 'Salary and approvals',
+        path: '/payroll',
+        color: const Color(0xFF0F766E),
+        background: const Color(0xFFE6F7F1),
+      ),
+      _DirectorTile(
         icon: const Icon(Icons.receipt_long_rounded),
         label: 'Expenses',
         value: role.isAdmin

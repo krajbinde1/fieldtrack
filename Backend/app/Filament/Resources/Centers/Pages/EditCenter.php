@@ -6,8 +6,10 @@ use App\Enums\UserRole;
 use App\Filament\Concerns\HoldsPendingCenterAccounts;
 use App\Filament\Resources\Centers\CenterResource;
 use App\Models\Center;
+use App\Models\User;
 use App\Services\CenterLoginService;
 use App\Services\IssuedManagerCredentials;
+use Filament\Actions\Action;
 use Filament\Resources\Pages\EditRecord;
 
 class EditCenter extends EditRecord
@@ -15,6 +17,16 @@ class EditCenter extends EditRecord
     use HoldsPendingCenterAccounts;
 
     protected static string $resource = CenterResource::class;
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('payrollSettings')
+                ->label('Payroll Settings')
+                ->url(fn (): string => url('/admin/payroll?section=settings&center='.$this->getRecord()->getKey()))
+                ->visible(fn (): bool => auth()->user() instanceof User && auth()->user()->isAdminOrDirector()),
+        ];
+    }
 
     public function hasDatabaseTransactions(): bool
     {

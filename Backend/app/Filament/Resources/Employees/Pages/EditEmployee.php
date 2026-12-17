@@ -13,6 +13,7 @@ use App\Services\OrganizationAccessService;
 use App\Services\TeamMemberDeletionGuard;
 use App\Support\LoginId;
 use App\Support\UserIdentity;
+use Filament\Actions\Action;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\QueryException;
 use Illuminate\Validation\ValidationException;
@@ -136,6 +137,14 @@ class EditEmployee extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('salaryDetails')
+                ->label('Salary Details')
+                ->url(fn (): string => url('/admin/payroll?section=salary&employee='.$this->getRecord()->getKey()))
+                ->visible(fn (): bool => auth()->user() instanceof User && auth()->user()->isAdminOrDirector()),
+            Action::make('bankDetails')
+                ->label('Bank Details')
+                ->url(fn (): string => url('/admin/payroll?section=bank&employee='.$this->getRecord()->getKey()))
+                ->visible(fn (): bool => auth()->user() instanceof User && auth()->user()->isAdminOrDirector()),
             EmployeeResource::resetPasswordAction(),
         ];
     }

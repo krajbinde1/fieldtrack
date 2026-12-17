@@ -32,6 +32,7 @@ import '../../modules/expenses/screens/expense_detail_screen.dart';
 import '../../modules/expenses/screens/expense_form_screen.dart';
 import '../../modules/expenses/screens/expense_queue_screen.dart';
 import '../../modules/notifications/screens/notification_list_screen.dart';
+import '../../modules/payroll/screens/payroll_hub_screen.dart';
 import '../../modules/field_activities/screens/field_activity_detail_screen.dart';
 import '../../modules/field_activities/screens/field_activity_form_screen.dart';
 import '../../modules/field_activities/screens/field_activity_hub_screen.dart';
@@ -589,6 +590,38 @@ GoRouter createRouter(
             apiPrefix: 'director',
             centerId: parseCenterId(state.uri.queryParameters['center_id']),
           ),
+        ),
+        GoRoute(
+          path: '/payroll',
+          builder: (_, _) => const PayrollHubScreen(),
+        ),
+        GoRoute(
+          path: '/payroll/slips',
+          builder: (_, _) => const PayrollSlipsScreen(),
+        ),
+        GoRoute(
+          path: '/payroll/advance-request',
+          builder: (_, _) => const PayrollSectionScreen(section: 'advance-request'),
+        ),
+        GoRoute(
+          path: '/payroll/advances',
+          builder: (_, _) => const PayrollSectionScreen(section: 'advances'),
+        ),
+        GoRoute(
+          path: '/payroll/corrections',
+          builder: (_, _) => const PayrollSectionScreen(section: 'corrections'),
+        ),
+        GoRoute(
+          path: '/payroll/generate',
+          builder: (_, _) => const PayrollSectionScreen(section: 'generate'),
+        ),
+        GoRoute(
+          path: '/payroll/approvals',
+          builder: (_, _) => const PayrollSectionScreen(section: 'approvals'),
+        ),
+        GoRoute(
+          path: '/payroll/settlements',
+          builder: (_, _) => const PayrollSectionScreen(section: 'settlements'),
         ),
         GoRoute(
           path: '/tasks/assign',

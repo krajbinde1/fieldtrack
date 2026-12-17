@@ -1,0 +1,290 @@
+<?php
+
+use App\Enums\UserRole;
+use App\Models\Attendance;
+use App\Models\AttendanceCorrectionRequest;
+use App\Models\CenterWalletTransaction;
+use App\Models\FinalSettlement;
+use App\Models\PayrollRun;
+use App\Models\User;
+use App\Services\Payroll\PayrollCalculator;
+use App\Services\Payroll\PayrollException;
+use App\Services\Payroll\PayrollService;
+use App\Support\Money;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Hash;
+
+function payrollInput(int $year, int $month, array $overrides = []): array
+{
+    $start = Carbon::create($year, $month, 1);
+    $days = [];
+    for ($date = $start->copy(); $date->lte($start->copy()->endOfMonth()); $date->addDay()) {
+        $days[$date->toDateString()] = ['attendance' => 'Present'];
+    }
+
+    return array_merge([
+        'year' => $year,
+        'month' => $month,
+        'today' => $start->copy()->addMonth()->toDateString(),
+        'joining_date' => $start->toDateString(),
+        'last_working_date' => null,
+        'weekly_off_days' => [0],
+        'holidays' => [],
+        'structures' => [[
+            'id' => 1,
+            'effective_from' => $start->toDateString(),
+            'monthly_gross' => '31000.00',
+            'components' => [],
+            'statutory_lines' => [],
+            'structure_method' => 'simple',
+        ]],
+        'days' => $days,
+        'incentive' => 0,
+        'bonus' => 0,
+        'additional' => 0,
+        'other_deduction' => 0,
+        'advance_available' => 0,
+        'advance_scheduled' => 0,
+    ], $overrides);
+}
+
+it('pays the full salary for 28, 29, 30 and 31 day months when every day is payable', function (int $year, int $month, int $days) {
+    $result = app(PayrollCalculator::class)->calculate(payrollInput($year, $month));
+
+    expect($result['calendar_days'])->toBe($days)
+        ->and($result['earned_salary'])->toBe('31000.00')
+        ->and($result['attendance_deduction'])->toBe('0.00')
+        ->and($result['net_payable'])->toBe('31000.00');
+})->with([
+    '28 day month' => [2025, 2, 28],
+    '29 day leap month' => [2024, 2, 29],
+    '30 day month' => [2026, 4, 30],
+    '31 day month' => [2026, 3, 31],
+]);
+
+it('deducts one absent day and keeps earned salary plus deduction equal to gross', function () {
+    $input = payrollInput(2026, 3);
+    $input['days']['2026-03-04']['attendance'] = 'Absent';
+    $result = app(PayrollCalculator::class)->calculate($input);
+
+    expect($result['absent_days'])->toBe(1)
+        ->and(Money::add($result['earned_salary'], $result['attendance_deduction']))->toBe('31000.00')
+        ->and(Money::compare($result['attendance_deduction'], '0') > 0)->toBeTrue();
+});
+
+it('counts a half day, paid leave, unpaid leave, weekly off and paid holiday once', function () {
+    $input = payrollInput(2026, 3);
+    $input['days']['2026-03-04'] = ['attendance' => 'Half Day'];
+    $input['days']['2026-03-05'] = ['leave' => 'paid'];
+    $input['days']['2026-03-06'] = ['leave' => 'unpaid'];
+    $input['holidays']['2026-03-07'] = true;
+    $input['days']['2026-03-07'] = ['attendance' => 'Present'];
+    $result = app(PayrollCalculator::class)->calculate($input);
+
+    expect($result['half_days'])->toBe(1)
+        ->and($result['paid_leave_days'])->toBe(1)
+        ->and($result['unpaid_leave_days'])->toBe(1)
+        ->and($result['paid_holidays'])->toBe(1)
+        ->and($result['weekly_offs'])->toBeGreaterThan(0)
+        ->and(Money::add($result['earned_salary'], $result['attendance_deduction']))->toBe('31000.00');
+});
+
+it('prorates a mid-month joining, exit and salary revision without paying a full gross twice', function () {
+    $joined = payrollInput(2026, 3, ['joining_date' => '2026-03-16']);
+    $joinedResult = app(PayrollCalculator::class)->calculate($joined);
+    expect($joinedResult['eligible_days'])->toBe(16)
+        ->and(Money::compare($joinedResult['net_payable'], '31000.00') < 0)->toBeTrue();
+
+    $exited = payrollInput(2026, 3, ['last_working_date' => '2026-03-10']);
+    expect(app(PayrollCalculator::class)->calculate($exited)['eligible_days'])->toBe(10);
+
+    $revised = payrollInput(2026, 3, [
+        'structures' => [
+            ['id' => 1, 'effective_from' => '2026-03-01', 'monthly_gross' => '20000.00', 'components' => [], 'statutory_lines' => [], 'structure_method' => 'simple'],
+            ['id' => 2, 'effective_from' => '2026-03-16', 'monthly_gross' => '40000.00', 'components' => [], 'statutory_lines' => [], 'structure_method' => 'professional'],
+        ],
+    ]);
+    $revision = app(PayrollCalculator::class)->calculate($revised);
+    expect($revision['segments'])->toHaveCount(2)
+        ->and(Money::compare($revision['net_payable'], '40000.00') < 0)->toBeTrue();
+});
+
+it('blocks a missing salary and keeps employer contributions out of net pay', function () {
+    $missing = app(PayrollCalculator::class)->calculate(payrollInput(2026, 3, ['structures' => []]));
+    expect($missing['missing_salary'])->toBeTrue()->and($missing['net_payable'])->toBe('0.00');
+
+    $statutory = payrollInput(2026, 3);
+    $statutory['structures'][0]['statutory_lines'] = [[
+        'name' => 'Configured PF',
+        'employee_monthly' => '1800.00',
+        'employer_monthly' => '1800.00',
+    ]];
+    $result = app(PayrollCalculator::class)->calculate($statutory);
+    expect($result['statutory_deduction'])->toBe('1800.00')
+        ->and($result['employer_contribution'])->toBe('1800.00')
+        ->and($result['net_payable'])->toBe('29200.00');
+});
+
+it('does not produce a negative salary when deductions exceed earnings', function () {
+    $result = app(PayrollCalculator::class)->calculate(payrollInput(2026, 3, [
+        'other_deduction' => '999999.00',
+        'advance_available' => '5000.00',
+        'advance_scheduled' => '5000.00',
+    ]));
+
+    expect($result['net_payable'])->toBe('0.00')
+        ->and(Money::compare($result['other_deductions_unapplied'], '0') > 0)->toBeTrue()
+        ->and(Money::compare($result['advance_unapplied'], '0') > 0)->toBeTrue();
+});
+
+it('runs the payroll approval, payment, advance and settlement workflow without touching the center wallet', function () {
+    $org = seedOrg();
+    $walletRows = CenterWalletTransaction::query()->count();
+    $coordinator = User::create([
+        'name' => 'Coordinator',
+        'email' => 'coord@test.local',
+        'login_id' => 'coord',
+        'password' => Hash::make('Coord@123'),
+        'role' => UserRole::CenterCoordinator->value,
+        'is_active' => true,
+    ]);
+    $coordinator->coordinatedCenters()->attach($org['centerA']->id);
+    $finance = User::create([
+        'name' => 'Finance',
+        'email' => 'finance-pay@test.local',
+        'login_id' => 'financepay',
+        'password' => Hash::make('Finance@123'),
+        'role' => UserRole::FinanceTeam->value,
+        'is_active' => true,
+    ]);
+    $finance->financeCenters()->attach($org['centerA']->id);
+    $org['empA']->update(['joining_date' => '2026-01-01', 'designation' => 'Field Officer']);
+
+    $service = app(PayrollService::class);
+    $service->saveSettings($org['admin'], [
+        'center_id' => $org['centerA']->id,
+        'structure_method' => 'simple',
+        'weekly_off_days' => [0],
+        'effective_from' => '2026-03-01',
+        'employer_name' => 'Param Rural Trust',
+        'statutory_lines' => [],
+    ]);
+    expect(fn () => $service->saveSettings($org['admin'], [
+        'center_id' => $org['centerA']->id,
+        'structure_method' => 'simple',
+        'effective_from' => '2026-04-01',
+        'employer_name' => 'Param FieldTrack',
+    ]))->toThrow(PayrollException::class);
+
+    expect(fn () => $service->saveSalary($org['centerManager'], $org['empA'], [
+        'monthly_gross' => '31000',
+        'effective_from' => '2026-03-01',
+    ]))->toThrow(PayrollException::class);
+
+    $service->saveSalary($org['director'], $org['empA'], [
+        'monthly_gross' => '31000',
+        'effective_from' => '2026-03-01',
+        'revision_reason' => 'Initial salary',
+    ]);
+    $start = Carbon::create(2026, 3, 1);
+    for ($date = $start->copy(); $date->lte($start->copy()->endOfMonth()); $date->addDay()) {
+        if ($date->isSunday()) {
+            continue;
+        }
+        Attendance::query()->create([
+            'employee_id' => $org['empA']->id,
+            'attendance_date' => $date->toDateString(),
+            'punch_in_time' => '09:00',
+            'punch_out_time' => '18:00',
+            'attendance_status' => 'Present',
+        ]);
+    }
+
+    $run = $service->generate($org['centerManager'], $org['centerA']->id, 2026, 3);
+    $line = $run->lines->firstWhere('employee_id', $org['empA']->id);
+    expect($line->net_payable)->toBe('31000.00');
+
+    $service->submitCorrection($org['centerManager'], [
+        'employee_id' => $org['empA']->id,
+        'attendance_date' => '2026-03-04',
+        'requested_status' => 'Half Day',
+        'requested_punch_in' => '09:00',
+        'requested_punch_out' => '13:00',
+        'reason' => 'Punch was missed at site',
+    ]);
+    expect(fn () => $service->submitRun($org['centerManager'], $run->fresh()))->toThrow(PayrollException::class);
+
+    $correction = $run->fresh();
+    $pending = AttendanceCorrectionRequest::query()->first();
+    expect(fn () => $service->decideCorrection($org['director'], $pending, 'approve'))->toThrow(PayrollException::class);
+    $service->decideCorrection($coordinator, $pending, 'approve');
+    expect(fn () => $service->decideCorrection($coordinator, $pending->fresh(), 'approve'))->toThrow(PayrollException::class);
+    $service->decideCorrection($org['director'], $pending->fresh(), 'approve');
+
+    $run = $service->generate($org['centerManager'], $org['centerA']->id, 2026, 3);
+    $line = $run->lines->firstWhere('employee_id', $org['empA']->id);
+    expect($line->snapshot['half_days'])->toBe(1)
+        ->and(Money::compare($line->net_payable, '31000.00') < 0)->toBeTrue();
+
+    $service->submitRun($org['centerManager'], $run);
+    expect(fn () => $service->decideRun($org['director'], $run->fresh(), 'approve'))->toThrow(PayrollException::class);
+    $service->decideRun($coordinator, $run->fresh(), 'approve');
+    $service->decideRun($org['director'], $run->fresh(), 'approve');
+    expect($run->fresh()->status)->toBe(PayrollRun::APPROVED);
+    expect(fn () => $service->generate($org['centerManager'], $org['centerA']->id, 2026, 3))->toThrow(PayrollException::class);
+
+    $service->payLine($finance, $line->fresh(), [
+        'amount' => $line->fresh()->net_payable,
+        'payment_mode' => 'neft',
+        'reference_number' => 'UTR123456',
+        'payment_date' => '2026-04-02',
+    ]);
+    expect(fn () => $service->payLine($finance, $line->fresh(), [
+        'amount' => '1.00',
+        'payment_mode' => 'neft',
+        'reference_number' => 'UTR123457',
+        'payment_date' => '2026-04-02',
+    ]))->toThrow(PayrollException::class);
+    expect(CenterWalletTransaction::query()->count())->toBe($walletRows);
+
+    $this->actingAs($org['userA'], 'sanctum')
+        ->getJson('/api/payroll/slips')
+        ->assertOk()
+        ->assertJsonPath('data.0.id', $line->id);
+    $this->actingAs($org['empB']->user ?? User::query()->where('login_id', '9000000002')->first(), 'sanctum')
+        ->getJson('/api/payroll/slips/'.$line->id.'/pdf')
+        ->assertForbidden();
+
+    $advance = $service->requestAdvance($org['userA'], [
+        'amount' => '2000',
+        'reason' => 'Medical',
+        'recovery_method' => 'full',
+        'recovery_start' => '2026-05-01',
+    ]);
+    $service->decideAdvance($org['centerManager'], $advance, 'approve');
+    $service->decideAdvance($coordinator, $advance->fresh(), 'approve');
+    $service->decideAdvance($org['director'], $advance->fresh(), 'approve', ['approved_amount' => '2000']);
+    $service->payAdvance($finance, $advance->fresh(), [
+        'payment_mode' => 'neft',
+        'reference_number' => 'ADV100',
+        'payment_date' => '2026-04-03',
+    ]);
+    expect($service->advanceOutstanding($org['empA']->id))->toBe('2000.00');
+    expect(CenterWalletTransaction::query()->count())->toBe($walletRows);
+
+    $settlement = $service->startSettlement($org['centerManager'], [
+        'employee_id' => $org['empA']->id,
+        'last_working_date' => '2026-04-15',
+        'exit_reason' => 'Resignation',
+    ]);
+    $service->decideSettlement($coordinator, $settlement, 'approve');
+    $service->decideSettlement($org['director'], $settlement->fresh(), 'approve');
+    $service->paySettlement($finance, $settlement->fresh(), [
+        'payment_mode' => 'neft',
+        'reference_number' => 'FNF100',
+        'payment_date' => '2026-04-20',
+    ]);
+    expect($org['empA']->fresh()->status)->toBeFalse()
+        ->and(FinalSettlement::query()->find($settlement->id)->status)->toBe(FinalSettlement::PAID)
+        ->and(CenterWalletTransaction::query()->count())->toBe($walletRows);
+});

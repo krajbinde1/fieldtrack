@@ -56,6 +56,16 @@ class CenterDeletionGuard
         'leave_requests.center_id' => 'Leave Requests',
         'field_activities.center_id' => 'Field Activities',
         'tasks.center_id' => 'Tasks',
+        'center_payroll_settings.center_id' => 'Payroll Settings',
+        'center_holidays.center_id' => 'Holiday Calendar',
+        'attendance_correction_requests.center_id' => 'Attendance Corrections',
+        'payroll_runs.center_id' => 'Payroll',
+        'payroll_payment_batches.center_id' => 'Salary Payments',
+        'payroll_payments.center_id' => 'Salary Payments',
+        'salary_advance_requests.center_id' => 'Salary Advances',
+        'salary_advance_ledgers.center_id' => 'Salary Advance Ledger',
+        'final_settlements.center_id' => 'Full and Final Settlements',
+        'payroll_audit_logs.center_id' => 'Payroll Audit',
     ];
 
     /**
@@ -84,6 +94,16 @@ class CenterDeletionGuard
         ['table' => 'leave_requests', 'column' => 'center_id'],
         ['table' => 'field_activities', 'column' => 'center_id'],
         ['table' => 'tasks', 'column' => 'center_id'],
+        ['table' => 'center_payroll_settings', 'column' => 'center_id'],
+        ['table' => 'center_holidays', 'column' => 'center_id'],
+        ['table' => 'attendance_correction_requests', 'column' => 'center_id'],
+        ['table' => 'payroll_runs', 'column' => 'center_id'],
+        ['table' => 'payroll_payment_batches', 'column' => 'center_id'],
+        ['table' => 'payroll_payments', 'column' => 'center_id'],
+        ['table' => 'salary_advance_requests', 'column' => 'center_id'],
+        ['table' => 'salary_advance_ledgers', 'column' => 'center_id'],
+        ['table' => 'final_settlements', 'column' => 'center_id'],
+        ['table' => 'payroll_audit_logs', 'column' => 'center_id'],
     ];
 
     /**
@@ -144,6 +164,10 @@ class CenterDeletionGuard
 
         try {
             foreach ($this->foreignKeys() as $foreignKey) {
+                if (! Schema::hasTable($foreignKey['table'])) {
+                    continue;
+                }
+
                 $found = DB::table($foreignKey['table'])
                     ->whereIn($foreignKey['column'], $missing)
                     ->distinct()
@@ -271,7 +295,7 @@ class CenterDeletionGuard
         $counts = [];
 
         foreach ($this->foreignKeys() as $foreignKey) {
-            if ($foreignKey['table'] === 'center_wallets') {
+            if ($foreignKey['table'] === 'center_wallets' || ! Schema::hasTable($foreignKey['table'])) {
                 continue;
             }
 

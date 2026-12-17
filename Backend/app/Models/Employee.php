@@ -65,6 +65,7 @@ class Employee extends Authenticatable
         'department',
         'designation',
         'joining_date',
+        'last_working_date',
         'base_location',
         'profile_photo_path',
         'status',
@@ -87,6 +88,7 @@ class Employee extends Authenticatable
     {
         return [
             'joining_date' => 'date',
+            'last_working_date' => 'date',
             'salary' => 'decimal:2',
             'daily_allowance' => 'decimal:2',
             'travel_allowance' => 'decimal:2',
@@ -109,6 +111,11 @@ class Employee extends Authenticatable
     public function center(): BelongsTo
     {
         return $this->belongsTo(Center::class);
+    }
+
+    public function bankDetails(): HasMany
+    {
+        return $this->hasMany(EmployeeBankDetail::class);
     }
 
     public function assignedCenters(): BelongsToMany

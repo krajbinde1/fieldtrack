@@ -196,6 +196,13 @@ class EmployeeDashboardView extends StatelessWidget {
       path: '/tasks',
     ),
     _EmployeeModule(
+      icon: Icon(Icons.payments_outlined),
+      label: 'My Salary',
+      subtitle: 'Slips, advance and ledger',
+      color: Color(0xFF0F766E),
+      path: '/payroll',
+    ),
+    _EmployeeModule(
       icon: Icon(Icons.receipt_long_rounded),
       label: 'Expenses',
       subtitle: 'Submit and track claims',
