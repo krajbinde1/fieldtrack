@@ -36,3 +36,12 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
+
+# Generated training kits, Gradle caches, and local test images are not application source.
+Mobile/android/.gradle/
+Mobile/test/failures/
+docs/training/
+docs/training_v2/
+docs/SkillNexus_Complete_Training_Kit.zip
+docs/SkillNexus_Complete_Training_Kit_V2.zip
+SkillNexus_Phase2_Final_Report.txt
