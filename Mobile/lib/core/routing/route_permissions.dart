@@ -1,3 +1,4 @@
+import '../../modules/dashboard/screens/dashboard_module_group_screen.dart';
 import '../auth/user_role.dart';
 
 class RoutePermissions {
@@ -13,6 +14,10 @@ class RoutePermissions {
         path == '/login' ||
         path == '/update-required') {
       return true;
+    }
+
+    if (path == dashboardModuleGroupPath) {
+      return role.isDirector || role.isCenterCoordinator || role.isCenterManager;
     }
 
     if (path.startsWith('/attendance')) {

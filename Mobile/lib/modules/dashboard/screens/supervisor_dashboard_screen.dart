@@ -18,6 +18,7 @@ import '../../attendance/models/attendance_format.dart';
 import '../../attendance/providers/attendance_provider.dart';
 import '../../auth/providers/auth_controller.dart';
 import '../../manager/api/manager_api.dart';
+import 'dashboard_module_group_screen.dart';
 
 class SupervisorDashboardScreen extends ConsumerStatefulWidget {
   const SupervisorDashboardScreen({super.key, required this.auth});
@@ -91,6 +92,12 @@ class _SupervisorDashboardScreenState
     _refresh(refreshOwnAttendance: false);
   }
 
+  Future<void> _openGroup(DashboardModuleGroupArgs group) async {
+    await context.push(dashboardModuleGroupPath, extra: group);
+    if (!mounted) return;
+    await _refresh();
+  }
+
   Future<void> _open(String path) async {
     final result = await context.push(path);
     if (!mounted) return;
@@ -135,6 +142,7 @@ class _SupervisorDashboardScreenState
               centerId: role.isCenterManager ? _selectedCenterId : null,
               onSelectCenter: role.isCenterManager ? _selectCenter : null,
               onOpen: _open,
+              onOpenGroup: _openGroup,
             ),
           );
         },
@@ -159,6 +167,7 @@ class SupervisorDashboardView extends StatelessWidget {
     this.schemeName,
     this.directorCenterView = false,
     this.onSelectCenter,
+    this.onOpenGroup,
   });
 
   final String name;
@@ -174,6 +183,10 @@ class SupervisorDashboardView extends StatelessWidget {
   final bool directorCenterView;
   final ValueChanged<String> onOpen;
   final ValueChanged<int?>? onSelectCenter;
+  final ValueChanged<DashboardModuleGroupArgs>? onOpenGroup;
+
+  bool get _canGroupModules =>
+      role.isDirector || role.isCenterCoordinator || role.isCenterManager;
 
   String get _prefix =>
       role.isAdmin || role.isDirector ? '/director' : '/manager';
@@ -291,17 +304,49 @@ class SupervisorDashboardView extends StatelessWidget {
     return 'In';
   }
 
+  List<_DashboardTile> _groupTiles({
+    required String label,
+    required Widget icon,
+    required Color color,
+    required Color background,
+    required List<_DashboardTile> members,
+  }) {
+    if (!_canGroupModules) return members;
+    return groupedDashboardModules(members, (grouped) {
+      return _DashboardTile(
+        icon: icon,
+        label: label,
+        subtitle: grouped.map((tile) => tile.label).join(' · '),
+        path: '',
+        color: color,
+        background: background,
+        children: [
+          for (final tile in grouped)
+            DashboardModuleLink(
+              icon: tile.icon,
+              label: tile.label,
+              subtitle: tile.subtitle,
+              path: tile.path,
+              color: tile.color,
+              background: tile.background,
+            ),
+        ],
+      );
+    });
+  }
+
+  void _openModule(_DashboardTile tile) {
+    if (tile.children.length >= 2) {
+      onOpenGroup?.call(
+        DashboardModuleGroupArgs(title: tile.label, links: tile.children),
+      );
+      return;
+    }
+    onOpen(tile.path);
+  }
+
   List<_DashboardTile> get _modules {
-    return [
-      if (role.isCenterManager && !directorCenterView)
-        _DashboardTile(
-          icon: const Icon(Icons.apartment_rounded),
-          label: 'My Centers',
-          subtitle: 'Assigned centers overview',
-          path: '/manager/centers',
-          color: const Color(0xFF0369A1),
-          background: const Color(0xFFE0F2FE),
-        ),
+    final team = <_DashboardTile>[
       if (role.isCenterManager || _centerScopedDirector)
         _DashboardTile(
           icon: const Icon(Icons.groups_rounded),
@@ -314,27 +359,6 @@ class SupervisorDashboardView extends StatelessWidget {
               : _path('/manager/employees'),
           color: const Color(0xFF2563EB),
           background: const Color(0xFFE8F1FF),
-        ),
-      _DashboardTile(
-        icon: const Icon(Icons.how_to_reg_rounded),
-        label: 'Admissions',
-        subtitle: 'Review field admissions',
-        path: _path('$_prefix/admissions'),
-        color: const Color(0xFF0EA5E9),
-        background: const Color(0xFFE0F4FF),
-      ),
-      if (role.isCenterManager || _centerScopedDirector)
-        _DashboardTile(
-          icon: const Icon(Icons.flag_rounded),
-          label: 'Admission Targets',
-          subtitle: _centerScopedDirector || _centerScopedCm
-              ? 'Targets for this center'
-              : 'Set employee/Mobilizer targets',
-          path: _centerScopedDirector
-              ? _path('/director/admission-targets')
-              : _path('/manager/admission-targets'),
-          color: const Color(0xFFDB2777),
-          background: const Color(0xFFFDE8F0),
         ),
       _DashboardTile(
         icon: const Icon(Icons.event_available_rounded),
@@ -360,15 +384,31 @@ class SupervisorDashboardView extends StatelessWidget {
         color: const Color(0xFFEA580C),
         background: const Color(0xFFFFF6E5),
       ),
-      if (role.isCenterManager)
+    ];
+    final admissions = <_DashboardTile>[
+      _DashboardTile(
+        icon: const Icon(Icons.how_to_reg_rounded),
+        label: 'Admissions',
+        subtitle: 'Review field admissions',
+        path: _path('$_prefix/admissions'),
+        color: const Color(0xFF0EA5E9),
+        background: const Color(0xFFE0F4FF),
+      ),
+      if (role.isCenterManager || _centerScopedDirector)
         _DashboardTile(
-          icon: const Icon(Icons.account_balance_wallet_outlined),
-          label: 'Center Wallet',
-          subtitle: 'Petty cash for assigned centers',
-          path: _path('/manager/wallet'),
-          color: const Color(0xFF064E3B),
-          background: const Color(0xFFD1FAE5),
+          icon: const Icon(Icons.flag_rounded),
+          label: 'Admission Targets',
+          subtitle: _centerScopedDirector || _centerScopedCm
+              ? 'Targets for this center'
+              : 'Set employee/Mobilizer targets',
+          path: _centerScopedDirector
+              ? _path('/director/admission-targets')
+              : _path('/manager/admission-targets'),
+          color: const Color(0xFFDB2777),
+          background: const Color(0xFFFDE8F0),
         ),
+    ];
+    final tasks = <_DashboardTile>[
       if (role.isCenterManager) ...[
         _DashboardTile(
           icon: const Icon(Icons.checklist_rounded),
@@ -395,6 +435,48 @@ class SupervisorDashboardView extends StatelessWidget {
           background: const Color(0xFFE0F2FE),
         ),
       ],
+    ];
+
+    return [
+      if (role.isCenterManager && !directorCenterView)
+        _DashboardTile(
+          icon: const Icon(Icons.apartment_rounded),
+          label: 'My Centers',
+          subtitle: 'Assigned centers overview',
+          path: '/manager/centers',
+          color: const Color(0xFF0369A1),
+          background: const Color(0xFFE0F2FE),
+        ),
+      ..._groupTiles(
+        label: 'Team Management',
+        icon: const Icon(Icons.groups_rounded),
+        color: const Color(0xFF2563EB),
+        background: const Color(0xFFE8F1FF),
+        members: team,
+      ),
+      ..._groupTiles(
+        label: 'Admissions Management',
+        icon: const Icon(Icons.how_to_reg_rounded),
+        color: const Color(0xFF0EA5E9),
+        background: const Color(0xFFE0F4FF),
+        members: admissions,
+      ),
+      if (role.isCenterManager)
+        _DashboardTile(
+          icon: const Icon(Icons.account_balance_wallet_outlined),
+          label: 'Center Wallet',
+          subtitle: 'Petty cash for assigned centers',
+          path: _path('/manager/wallet'),
+          color: const Color(0xFF064E3B),
+          background: const Color(0xFFD1FAE5),
+        ),
+      ..._groupTiles(
+        label: 'Task Management',
+        icon: const Icon(Icons.checklist_rounded),
+        color: const Color(0xFF0F766E),
+        background: const Color(0xFFE6F7F1),
+        members: tasks,
+      ),
       _DashboardTile(
         icon: const Icon(Icons.receipt_long_rounded),
         label: 'Expenses',
@@ -496,7 +578,7 @@ class SupervisorDashboardView extends StatelessWidget {
               ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        _ModuleGrid(tiles: _modules, onOpen: onOpen),
+        _ModuleGrid(tiles: _modules, onOpen: _openModule),
       ],
     ),
     );
@@ -1138,7 +1220,7 @@ class _ModuleGrid extends StatelessWidget {
   const _ModuleGrid({required this.tiles, required this.onOpen});
 
   final List<_DashboardTile> tiles;
-  final ValueChanged<String> onOpen;
+  final ValueChanged<_DashboardTile> onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -1158,7 +1240,7 @@ class _ModuleGrid extends StatelessWidget {
                 Expanded(
                   child: _ModuleCard(
                     tile: rows[i][0],
-                    onTap: () => onOpen(rows[i][0].path),
+                    onTap: () => onOpen(rows[i][0]),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -1166,7 +1248,7 @@ class _ModuleGrid extends StatelessWidget {
                   Expanded(
                     child: _ModuleCard(
                       tile: rows[i][1],
-                      onTap: () => onOpen(rows[i][1].path),
+                      onTap: () => onOpen(rows[i][1]),
                     ),
                   )
                 else
@@ -1273,6 +1355,7 @@ class _DashboardTile {
     this.value,
     this.subtitle,
     this.background,
+    this.children = const [],
   });
 
   final Widget icon;
@@ -1282,4 +1365,5 @@ class _DashboardTile {
   final String path;
   final Color color;
   final Color? background;
+  final List<DashboardModuleLink> children;
 }

@@ -5,6 +5,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/storage/session_store.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../dashboard/screens/dashboard_module_group_screen.dart';
 import 'director_dashboard_screen.dart';
 
 class DirectorCenterDashboardScreen extends StatefulWidget {
@@ -64,6 +65,12 @@ class _DirectorCenterDashboardScreenState
     await _refresh();
   }
 
+  Future<void> _openGroup(DashboardModuleGroupArgs group) async {
+    await context.push(dashboardModuleGroupPath, extra: group);
+    if (!mounted) return;
+    await _refresh();
+  }
+
   Map<String, dynamic> _centerMeta(Map<String, dynamic> data) {
     final nested = data['center'];
     if (nested is Map) {
@@ -97,6 +104,7 @@ class _DirectorCenterDashboardScreenState
                   '${center['scheme_name'] ?? center['project_name'] ?? ''}',
               centerManagerName: '${center['center_manager_name'] ?? ''}',
               onOpen: _open,
+              onOpenGroup: _openGroup,
             ),
           );
         },

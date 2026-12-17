@@ -19,6 +19,7 @@ import '../../modules/auth/providers/auth_controller.dart';
 import '../../modules/auth/screens/change_password_screen.dart';
 import '../../modules/auth/screens/login_screen.dart';
 import '../../modules/auth/screens/splash_screen.dart';
+import '../../modules/dashboard/screens/dashboard_module_group_screen.dart';
 import '../../modules/dashboard/screens/role_dashboard_screen.dart';
 import '../../modules/director/screens/director_center_dashboard_screen.dart';
 import '../../modules/director/screens/director_centers_screen.dart';
@@ -115,6 +116,19 @@ GoRouter createRouter(
         GoRoute(
           path: '/dashboard',
           builder: (_, _) => RoleDashboardScreen(auth: auth),
+        ),
+        GoRoute(
+          path: dashboardModuleGroupPath,
+          builder: (_, state) {
+            final extra = state.extra;
+            final args = extra is DashboardModuleGroupArgs
+                ? extra
+                : const DashboardModuleGroupArgs(title: 'Modules', links: []);
+            return DashboardModuleGroupScreen(
+              title: args.title,
+              links: args.links,
+            );
+          },
         ),
         GoRoute(
           path: '/profile',

@@ -1,5 +1,6 @@
 import 'package:fieldtrack/core/auth/user_role.dart';
 import 'package:fieldtrack/core/routing/route_permissions.dart';
+import 'package:fieldtrack/modules/dashboard/screens/dashboard_module_group_screen.dart';
 import 'package:fieldtrack/modules/dashboard/screens/supervisor_dashboard_screen.dart';
 import 'package:fieldtrack/modules/director/screens/director_dashboard_screen.dart';
 import 'package:flutter/material.dart';
@@ -31,6 +32,7 @@ void main() {
     expect(RoutePermissions.canAccessPath('/tasks', role), isTrue);
     expect(RoutePermissions.canAccessPath('/tasks/assign', role), isTrue);
     expect(RoutePermissions.canAccessPath('/tasks/assigned', role), isTrue);
+    expect(RoutePermissions.canAccessPath('/dashboard/group', role), isTrue);
   });
 
   test('Employee workflow routes stay available to employees', () {
@@ -47,6 +49,7 @@ void main() {
     expect(RoutePermissions.canAccessPath('/tasks', role), isTrue);
     expect(RoutePermissions.canAccessPath('/tasks/assign', role), isFalse);
     expect(RoutePermissions.canAccessPath('/tasks/assigned', role), isFalse);
+    expect(RoutePermissions.canAccessPath('/dashboard/group', role), isFalse);
   });
 
   test('Project Manager has no mobile module access', () {
@@ -63,6 +66,7 @@ void main() {
     expect(RoutePermissions.canAccessPath('/attendance', role), isFalse);
     expect(RoutePermissions.canAccessPath('/admissions', role), isFalse);
     expect(RoutePermissions.canAccessPath('/dashboard', role), isTrue);
+    expect(RoutePermissions.canAccessPath('/dashboard/group', role), isFalse);
   });
 
   test('Director can open center drill-down routes and not manager create routes', () {
@@ -89,6 +93,7 @@ void main() {
     expect(RoutePermissions.canAccessPath('/tasks', role), isTrue);
     expect(RoutePermissions.canAccessPath('/tasks/assign', role), isTrue);
     expect(RoutePermissions.canAccessPath('/tasks/assigned', role), isTrue);
+    expect(RoutePermissions.canAccessPath('/dashboard/group', role), isTrue);
   });
 
   test('Admin reaches the same director routes without manager create routes', () {
@@ -104,6 +109,7 @@ void main() {
     expect(RoutePermissions.canAccessPath('/tasks/assign', role), isFalse);
     expect(RoutePermissions.canAccessPath('/manager/employees/create', role), isFalse);
     expect(RoutePermissions.canAccessPath('/attendance/punch-in', role), isFalse);
+    expect(RoutePermissions.canAccessPath('/dashboard/group', role), isFalse);
   });
 
   testWidgets('Center Manager dashboard body shows summary and modules', (
@@ -156,13 +162,11 @@ void main() {
 
     for (final label in [
       'My Centers',
-      'Users / Employees',
-      'Admissions',
-      'Admission Targets',
-      'Attendance',
-      'Employee Routes',
-      'Leave Requests',
+      'Team Management',
+      'Admissions Management',
       'Center Wallet',
+      'Task Management',
+      'Expenses',
       'Field Activities',
       'Reports',
     ]) {
@@ -173,6 +177,15 @@ void main() {
       );
       expect(find.text(label), findsWidgets);
     }
+    expect(find.text('Users / Employees'), findsNothing);
+    expect(find.text('Attendance'), findsNothing);
+    expect(find.text('Employee Routes'), findsNothing);
+    expect(find.text('Leave Requests'), findsNothing);
+    expect(find.text('Admissions'), findsNothing);
+    expect(find.text('Admission Targets'), findsNothing);
+    expect(find.text('My Tasks'), findsNothing);
+    expect(find.text('Assign Task'), findsNothing);
+    expect(find.text('Assigned Tasks'), findsNothing);
   });
 
   testWidgets('Center Manager dashboard shows assigned-center selector', (
@@ -290,6 +303,12 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Field Activities Today'), findsOneWidget);
+    expect(find.text('Task Management'), findsOneWidget);
+    expect(find.text('My Tasks'), findsNothing);
+    expect(find.text('Assign Task'), findsNothing);
+    expect(find.text('Assigned Tasks'), findsNothing);
+    expect(find.text('Team Management'), findsNothing);
+    expect(find.text('Admissions Management'), findsNothing);
     expect(find.text('Attendance Status'), findsNothing);
     expect(find.text('View Details'), findsNothing);
     expect(find.text('My Attendance'), findsNothing);
@@ -342,6 +361,10 @@ void main() {
     expect(find.text('Confirmed Admissions'), findsOneWidget);
     expect(find.text('Total: 9'), findsOneWidget);
     expect(find.text('Field Activities Today'), findsOneWidget);
+    expect(find.text('Task Management'), findsOneWidget);
+    expect(find.text('My Tasks'), findsNothing);
+    expect(find.text('Team Management'), findsNothing);
+    expect(find.text('Admissions Management'), findsNothing);
     expect(find.text('Attendance Status'), findsNothing);
     expect(find.text('Targets'), findsNothing);
     expect(find.text('Modules'), findsNothing);
@@ -386,7 +409,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Attendance Status'), findsOneWidget);
     expect(find.text('Active Routes'), findsOneWidget);
-    for (final label in ['Employee Routes', 'Center Wallet']) {
+    for (final label in ['Team Management', 'Center Wallet']) {
       await tester.scrollUntilVisible(
         find.text(label),
         240,
@@ -401,5 +424,168 @@ void main() {
     expect(find.text('View Ledger'), findsNothing);
     expect(find.text('Download Ledger'), findsNothing);
     expect(find.text('Available wallet balance'), findsNothing);
+  });
+
+  testWidgets('Center Coordinator groups only the existing task modules', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    expect(
+      RoutePermissions.canAccessPath('/dashboard/group', UserRole.centerCoordinator),
+      isTrue,
+    );
+    DashboardModuleGroupArgs? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DirectorDashboardView(
+            name: 'Neha',
+            role: UserRole.centerCoordinator,
+            data: const {'pending_expenses': 2, 'employees': 4},
+            onOpen: (_) {},
+            onOpenGroup: (group) => opened = group,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Project Manager Leave'), findsNothing);
+    expect(find.text('Pending coordinator: 2'), findsOneWidget);
+    expect(find.text('Team Management'), findsNothing);
+    expect(find.text('Admissions Management'), findsNothing);
+    final taskGroup = find.text('Task Management');
+    await tester.ensureVisible(taskGroup);
+    await tester.pumpAndSettle();
+    expect(find.text('My Tasks'), findsNothing);
+    await tester.tap(taskGroup);
+    await tester.pump();
+    expect(opened?.title, 'Task Management');
+    expect(
+      opened?.links.map((link) => link.label).toList(),
+      ['My Tasks', 'Assign Task', 'Assigned Tasks'],
+    );
+    expect(opened?.links.map((link) => link.path).toList(), [
+      '/tasks',
+      '/tasks/assign',
+      '/tasks/assigned',
+    ]);
+  });
+
+  testWidgets('Admin dashboard keeps its cards and has no task group', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DirectorDashboardView(
+            name: 'Admin',
+            role: UserRole.admin,
+            data: const {'pending_expenses': 3, 'pending_project_head_leaves': 1},
+            onOpen: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Project Manager Leave'), findsOneWidget);
+    expect(find.text('Pending payment: 3'), findsOneWidget);
+    expect(find.text('Task Management'), findsNothing);
+    expect(find.text('My Tasks'), findsNothing);
+    expect(find.text('Team Management'), findsNothing);
+  });
+
+  testWidgets('Center Manager group keeps the selected center on each module', (
+    tester,
+  ) async {
+    DashboardModuleGroupArgs? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SupervisorDashboardView(
+            name: 'Anita Sharma',
+            role: UserRole.centerManager,
+            centerId: 4,
+            data: const {'employees': 1},
+            onOpen: (_) {},
+            onOpenGroup: (group) => opened = group,
+          ),
+        ),
+      ),
+    );
+
+    await tester.scrollUntilVisible(
+      find.text('Team Management'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Team Management'));
+    await tester.pump();
+
+    expect(
+      opened?.links.map((link) => link.path).toList(),
+      [
+        '/manager/employees?center_id=4',
+        '/manager/team-attendance?center_id=4',
+        '/manager/route-tracking?center_id=4',
+        '/manager/leaves?center_id=4',
+      ],
+    );
+  });
+
+  testWidgets('module group opens the existing route and can go back', (
+    tester,
+  ) async {
+    String? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            return Scaffold(
+              body: TextButton(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => DashboardModuleGroupScreen(
+                        title: 'Task Management',
+                        links: const [
+                          DashboardModuleLink(
+                            icon: Icon(Icons.checklist_rounded),
+                            label: 'My Tasks',
+                            subtitle: 'Tasks assigned to you',
+                            path: '/tasks',
+                            color: Color(0xFF0F766E),
+                          ),
+                        ],
+                        onOpen: (path) => opened = path,
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Open group'),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open group'));
+    await tester.pumpAndSettle();
+    expect(find.text('Task Management'), findsOneWidget);
+    expect(find.text('My Tasks'), findsOneWidget);
+    await tester.tap(find.text('My Tasks'));
+    await tester.pump();
+    expect(opened, '/tasks');
+
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Open group'), findsOneWidget);
+  });
+
+  test('a single related module stays ungrouped', () {
+    final result = groupedDashboardModules<String>(['My Tasks'], (members) => 'Task Management');
+    expect(result, ['My Tasks']);
+    expect(groupedDashboardModules<String>([], (_) => 'Task Management'), isEmpty);
   });
 }

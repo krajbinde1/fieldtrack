@@ -11,6 +11,7 @@ import '../../../core/storage/session_store.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_welcome_card.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../dashboard/screens/dashboard_module_group_screen.dart';
 import '../../wallets/widgets/center_wallet_card.dart';
 
 class DirectorDashboardScreen extends StatefulWidget {
@@ -53,6 +54,12 @@ class _DirectorDashboardScreenState extends State<DirectorDashboardScreen> {
     await next;
   }
 
+  Future<void> _openGroup(DashboardModuleGroupArgs group) async {
+    await context.push(dashboardModuleGroupPath, extra: group);
+    if (!mounted) return;
+    await _refresh();
+  }
+
   Future<void> _open(String path) async {
     await context.push(path);
     if (!mounted) return;
@@ -77,6 +84,7 @@ class _DirectorDashboardScreenState extends State<DirectorDashboardScreen> {
               role: widget.auth.userRole,
               data: snapshot.data ?? const {},
               onOpen: _open,
+              onOpenGroup: _openGroup,
             ),
           );
         },
@@ -92,6 +100,7 @@ class DirectorDashboardView extends StatelessWidget {
     required this.role,
     required this.data,
     required this.onOpen,
+    this.onOpenGroup,
     this.centerId,
     this.centerName,
     this.centerManagerName,
@@ -106,10 +115,72 @@ class DirectorDashboardView extends StatelessWidget {
   final String? centerManagerName;
   final String? schemeName;
   final ValueChanged<String> onOpen;
+  final ValueChanged<DashboardModuleGroupArgs>? onOpenGroup;
 
   bool get _centerScoped => centerId != null;
 
   String _path(String path) => withCenterId(path, centerId);
+
+  void _openTile(_DirectorTile tile) {
+    if (tile.children.length >= 2) {
+      onOpenGroup?.call(
+        DashboardModuleGroupArgs(title: tile.label, links: tile.children),
+      );
+      return;
+    }
+    onOpen(tile.path);
+  }
+
+  List<_DirectorTile> _taskTiles() {
+    if (!role.isDirector && !role.isCenterCoordinator) return const [];
+    final tasks = <_DirectorTile>[
+      _DirectorTile(
+        icon: const Icon(Icons.checklist_rounded),
+        label: 'My Tasks',
+        value: 'Your assignments',
+        path: '/tasks',
+        color: const Color(0xFF0F766E),
+        background: const Color(0xFFE6F7F1),
+      ),
+      _DirectorTile(
+        icon: const Icon(Icons.add_task_rounded),
+        label: 'Assign Task',
+        value: 'Center Managers',
+        path: '/tasks/assign',
+        color: const Color(0xFF7C3AED),
+        background: const Color(0xFFF0E9FF),
+      ),
+      _DirectorTile(
+        icon: const Icon(Icons.fact_check_rounded),
+        label: 'Assigned Tasks',
+        value: 'Track completion',
+        path: '/tasks/assigned',
+        color: const Color(0xFF0369A1),
+        background: const Color(0xFFE0F2FE),
+      ),
+    ];
+    return groupedDashboardModules(tasks, (grouped) {
+      return _DirectorTile(
+        icon: const Icon(Icons.checklist_rounded),
+        label: 'Task Management',
+        value: grouped.map((tile) => tile.label).join(' · '),
+        path: '',
+        color: const Color(0xFF0F766E),
+        background: const Color(0xFFE6F7F1),
+        children: [
+          for (final tile in grouped)
+            DashboardModuleLink(
+              icon: tile.icon,
+              label: tile.label,
+              subtitle: tile.value,
+              path: tile.path,
+              color: tile.color,
+              background: tile.background,
+            ),
+        ],
+      );
+    });
+  }
 
   int _count(String key) {
     final value = data[key];
@@ -184,32 +255,7 @@ class DirectorDashboardView extends StatelessWidget {
         color: const Color(0xFF064E3B),
         background: const Color(0xFFD1FAE5),
       ),
-      if (role.isDirector || role.isCenterCoordinator) ...[
-        _DirectorTile(
-          icon: const Icon(Icons.checklist_rounded),
-          label: 'My Tasks',
-          value: 'Your assignments',
-          path: '/tasks',
-          color: const Color(0xFF0F766E),
-          background: const Color(0xFFE6F7F1),
-        ),
-        _DirectorTile(
-          icon: const Icon(Icons.add_task_rounded),
-          label: 'Assign Task',
-          value: 'Center Managers',
-          path: '/tasks/assign',
-          color: const Color(0xFF7C3AED),
-          background: const Color(0xFFF0E9FF),
-        ),
-        _DirectorTile(
-          icon: const Icon(Icons.fact_check_rounded),
-          label: 'Assigned Tasks',
-          value: 'Track completion',
-          path: '/tasks/assigned',
-          color: const Color(0xFF0369A1),
-          background: const Color(0xFFE0F2FE),
-        ),
-      ],
+      ..._taskTiles(),
       _DirectorTile(
         icon: const Icon(Icons.receipt_long_rounded),
         label: 'Expenses',
@@ -281,7 +327,10 @@ class DirectorDashboardView extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
-          _DirectorSummaryGrid(tiles: _tiles, onOpen: onOpen),
+          _DirectorSummaryGrid(
+            tiles: _tiles,
+            onOpen: _openTile,
+          ),
         ],
       ),
     );
@@ -398,7 +447,7 @@ class _DirectorSummaryGrid extends StatelessWidget {
   const _DirectorSummaryGrid({required this.tiles, required this.onOpen});
 
   final List<_DirectorTile> tiles;
-  final ValueChanged<String> onOpen;
+  final ValueChanged<_DirectorTile> onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -414,7 +463,7 @@ class _DirectorSummaryGrid extends StatelessWidget {
       ),
       itemBuilder: (context, index) {
         final tile = tiles[index];
-        return _DirectorSummaryCard(tile: tile, onTap: () => onOpen(tile.path));
+        return _DirectorSummaryCard(tile: tile, onTap: () => onOpen(tile));
       },
     );
   }
@@ -529,6 +578,7 @@ class _DirectorTile {
     required this.path,
     required this.color,
     required this.background,
+    this.children = const [],
   });
 
   final Widget icon;
@@ -537,4 +587,5 @@ class _DirectorTile {
   final String path;
   final Color color;
   final Color background;
+  final List<DashboardModuleLink> children;
 }
