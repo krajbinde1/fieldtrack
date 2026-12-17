@@ -246,6 +246,11 @@ class _WalletScreenState extends State<WalletScreen> {
           Text(formatInr(wallet['current_balance']), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 30)),
           const SizedBox(height: 8),
           Text('Credit ${formatInr(wallet['total_credit'])}    Debit ${formatInr(wallet['total_debit'])}', style: const TextStyle(color: Colors.white)),
+          const SizedBox(height: 4),
+          Text(
+            'Last fund received: ${wallet['last_fund_received_date'] ?? '—'}',
+            style: const TextStyle(color: Color(0xFFD1FAE5), fontSize: 12),
+          ),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,

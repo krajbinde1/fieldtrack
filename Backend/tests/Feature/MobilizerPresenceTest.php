@@ -166,22 +166,22 @@ it('alerts only the assigned center manager for a confirmed GPS OFF event', func
         ->and(presenceCountFor($org['director']->id))->toBe(0)
         ->and(presenceCountFor($org['admin']->id))->toBe(0);
 
-    $rows = $this->actingAs($org['centerManager'], 'sanctum')
-        ->getJson('/api/dashboard')
-        ->assertOk()
-        ->json('data.mobilizer_presence');
+    $rows = app(MobilizerPresenceService::class)->dashboardRows($org['centerManager']);
 
     expect(collect($rows)->pluck('status')->all())->toBe([MobilizerPresenceService::GPS_OFF])
         ->and(collect($rows)->pluck('employee_name')->all())->toBe(['Emp A']);
 
+    expect($this->actingAs($org['centerManager'], 'sanctum')->getJson('/api/dashboard')->assertOk()->json('data'))
+        ->not->toHaveKey('mobilizer_presence')
+        ->not->toHaveKey('wallet');
     expect($this->actingAs($org['director'], 'sanctum')->getJson('/api/dashboard')->json('data'))
-        ->not->toHaveKey('mobilizer_presence');
+        ->not->toHaveKey('mobilizer_presence')
+        ->toHaveKey('wallet');
     expect($this->actingAs($org['coordinator'], 'sanctum')->getJson('/api/dashboard')->json('data'))
-        ->not->toHaveKey('mobilizer_presence');
+        ->not->toHaveKey('mobilizer_presence')
+        ->toHaveKey('wallet');
 
-    $otherRows = $this->actingAs($org['otherManager'], 'sanctum')
-        ->getJson('/api/dashboard')
-        ->json('data.mobilizer_presence');
+    $otherRows = app(MobilizerPresenceService::class)->dashboardRows($org['otherManager']);
     expect(collect($otherRows)->pluck('employee_id'))->not->toContain($org['empA']->id);
 
     Livewire::actingAs($org['centerManager'])
@@ -384,9 +384,7 @@ it('does not alert employees who are not punched in or are not mobilizers', func
 
     expect(AppNotification::query()->where('type', 'mobilizer_presence')->count())->toBe(0);
 
-    $rows = $this->actingAs($org['centerManager'], 'sanctum')
-        ->getJson('/api/dashboard')
-        ->json('data.mobilizer_presence');
+    $rows = app(MobilizerPresenceService::class)->dashboardRows($org['centerManager']);
     expect(collect($rows)->pluck('employee_name'))->not->toContain('Trainer A')
         ->and(collect($rows)->pluck('employee_name'))->not->toContain('Emp B');
 });
@@ -398,9 +396,7 @@ it('stores synced internet off history and shows it only after the device event 
     Carbon::setTestNow($start->copy()->addMinutes(6));
     $this->artisan('presence:monitor')->assertSuccessful();
 
-    $before = $this->actingAs($org['centerManager'], 'sanctum')
-        ->getJson('/api/dashboard')
-        ->json('data.mobilizer_presence.0');
+    $before = collect(app(MobilizerPresenceService::class)->dashboardRows($org['centerManager']))->first();
 
     expect($before['status'])->toBe('Employee Offline / Connection Lost')
         ->and($before['confirmed_internet_off'])->toBeFalse()
@@ -424,9 +420,7 @@ it('stores synced internet off history and shows it only after the device event 
         ->assertJsonPath('status', MobilizerPresenceService::INTERNET_OFF)
         ->assertJsonPath('confirmed_internet_off', true);
 
-    $after = $this->actingAs($org['centerManager'], 'sanctum')
-        ->getJson('/api/dashboard')
-        ->json('data.mobilizer_presence.0');
+    $after = collect(app(MobilizerPresenceService::class)->dashboardRows($org['centerManager']))->first();
     $stored = EmployeePresenceEvent::query()->where('event_type', 'internet_off')->first();
 
     expect($stored)->not->toBeNull()

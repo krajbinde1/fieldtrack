@@ -162,6 +162,7 @@ void main() {
       'Attendance',
       'Employee Routes',
       'Leave Requests',
+      'Center Wallet',
       'Field Activities',
       'Reports',
     ]) {
@@ -350,7 +351,7 @@ void main() {
     expect(find.text('Reports'), findsNothing);
   });
 
-  testWidgets('Center Manager dashboard shows mobilizer presence statuses', (
+  testWidgets('Center Manager dashboard omits wallet and mobilizer sections', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -361,56 +362,18 @@ void main() {
             role: UserRole.centerManager,
             data: const {
               'employees': 2,
+              'punched_in_today': 1,
+              'punched_out_today': 0,
+              'wallet': {
+                'available_balance': '1500.00',
+                'center': {'center_name': 'Center A', 'available_balance': '1500.00'},
+              },
               'mobilizer_presence': [
                 {
                   'employee_name': 'Ravi Mobilizer',
                   'center_name': 'Center A',
-                  'center_id': 1,
                   'status': 'Online / Tracking',
                   'last_location': '18.52000, 73.85000',
-                  'last_update_at': '2026-11-25T10:00:00+05:30',
-                  'offline_duration': '—',
-                  'route': '/manager/route-tracking/4',
-                },
-                {
-                  'employee_name': 'Mina Mobilizer',
-                  'center_name': 'Center A',
-                  'center_id': 1,
-                  'status': 'GPS OFF',
-                  'last_location': '18.53000, 73.86000',
-                  'last_update_at': '2026-11-25T10:04:00+05:30',
-                  'offline_duration': '4 minutes',
-                  'route': '/manager/route-tracking/5',
-                },
-                {
-                  'employee_name': 'Lost Signal',
-                  'center_name': 'Center A',
-                  'center_id': 1,
-                  'status': 'GPS Signal Lost',
-                  'last_location': '18.54000, 73.87000',
-                  'last_update_at': '2026-11-25T10:05:00+05:30',
-                  'offline_duration': '2 minutes',
-                  'route': '/manager/route-tracking/6',
-                },
-                {
-                  'employee_name': 'No Internet',
-                  'center_name': 'Center A',
-                  'center_id': 1,
-                  'status': 'Internet Disconnected / Offline',
-                  'last_location': '18.55000, 73.88000',
-                  'last_update_at': '2026-11-25T10:06:00+05:30',
-                  'offline_duration': '6 minutes',
-                  'route': '/manager/route-tracking/7',
-                },
-                {
-                  'employee_name': 'Silent Phone',
-                  'center_name': 'Center A',
-                  'center_id': 1,
-                  'status': 'Employee Offline / Connection Lost',
-                  'last_location': '18.56000, 73.89000',
-                  'last_update_at': '2026-11-25T10:07:00+05:30',
-                  'offline_duration': '5 minutes',
-                  'route': '/manager/route-tracking/8',
                 },
               ],
             },
@@ -421,14 +384,22 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Mobilizer tracking'), findsOneWidget);
-    expect(find.text('Ravi Mobilizer'), findsOneWidget);
-    expect(find.text('Online / Tracking'), findsOneWidget);
-    expect(find.text('GPS OFF'), findsOneWidget);
-    expect(find.text('GPS Signal Lost'), findsOneWidget);
-    expect(find.text('Internet Disconnected / Offline'), findsOneWidget);
-    expect(find.text('Employee Offline / Connection Lost'), findsOneWidget);
-    expect(find.textContaining('Last location: 18.52000, 73.85000'), findsOneWidget);
-    expect(find.textContaining('Offline duration: 5 minutes'), findsOneWidget);
+    expect(find.text('Attendance Status'), findsOneWidget);
+    expect(find.text('Active Routes'), findsOneWidget);
+    for (final label in ['Employee Routes', 'Center Wallet']) {
+      await tester.scrollUntilVisible(
+        find.text(label),
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text(label), findsWidgets);
+    }
+    expect(find.text('Mobilizer tracking'), findsNothing);
+    expect(find.text('Ravi Mobilizer'), findsNothing);
+    expect(find.text('View Wallet'), findsNothing);
+    expect(find.text('Add Expense'), findsNothing);
+    expect(find.text('View Ledger'), findsNothing);
+    expect(find.text('Download Ledger'), findsNothing);
+    expect(find.text('Available wallet balance'), findsNothing);
   });
 }
