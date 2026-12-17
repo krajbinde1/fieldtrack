@@ -1,18 +1,18 @@
 <?php
 
+use App\Database\MysqlSafeSchema;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('employees', function (Blueprint $table): void {
+        MysqlSafeSchema::ensureColumns('employees', function (Blueprint $table): void {
             $table->date('last_working_date')->nullable()->after('joining_date');
         });
 
-        Schema::create('center_payroll_settings', function (Blueprint $table): void {
+        MysqlSafeSchema::ensureTable('center_payroll_settings', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('center_id')->constrained()->restrictOnDelete();
             $table->string('structure_method', 32);
@@ -28,7 +28,7 @@ return new class extends Migration
             $table->unique(['center_id', 'effective_from']);
         });
 
-        Schema::create('employee_salary_structures', function (Blueprint $table): void {
+        MysqlSafeSchema::ensureTable('employee_salary_structures', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('employee_id')->constrained()->restrictOnDelete();
             $table->foreignId('center_id')->constrained()->restrictOnDelete();
@@ -43,7 +43,7 @@ return new class extends Migration
             $table->unique(['employee_id', 'effective_from']);
         });
 
-        Schema::create('employee_bank_details', function (Blueprint $table): void {
+        MysqlSafeSchema::ensureTable('employee_bank_details', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('employee_id')->constrained()->restrictOnDelete();
             $table->string('account_holder_name');
@@ -57,7 +57,7 @@ return new class extends Migration
             $table->index(['employee_id', 'is_current']);
         });
 
-        Schema::create('center_holidays', function (Blueprint $table): void {
+        MysqlSafeSchema::ensureTable('center_holidays', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('center_id')->constrained()->restrictOnDelete();
             $table->string('name');
@@ -69,7 +69,7 @@ return new class extends Migration
             $table->unique(['center_id', 'holiday_date']);
         });
 
-        Schema::create('attendance_correction_requests', function (Blueprint $table): void {
+        MysqlSafeSchema::ensureTable('attendance_correction_requests', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('employee_id')->constrained()->restrictOnDelete();
             $table->foreignId('center_id')->constrained()->restrictOnDelete();
@@ -88,10 +88,10 @@ return new class extends Migration
             $table->timestamp('decided_at')->nullable();
             $table->text('rejection_reason')->nullable();
             $table->timestamps();
-            $table->index(['employee_id', 'attendance_date', 'status']);
+            $table->index(['employee_id', 'attendance_date', 'status'], 'acr_emp_date_status_idx');
         });
 
-        Schema::create('payroll_runs', function (Blueprint $table): void {
+        MysqlSafeSchema::ensureTable('payroll_runs', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('center_id')->constrained()->restrictOnDelete();
             $table->unsignedSmallInteger('year');
@@ -109,7 +109,7 @@ return new class extends Migration
             $table->unique(['center_id', 'year', 'month']);
         });
 
-        Schema::create('payroll_employee_lines', function (Blueprint $table): void {
+        MysqlSafeSchema::ensureTable('payroll_employee_lines', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('payroll_run_id')->constrained()->restrictOnDelete();
             $table->foreignId('employee_id')->constrained()->restrictOnDelete();
@@ -136,7 +136,7 @@ return new class extends Migration
             $table->unique(['payroll_run_id', 'employee_id']);
         });
 
-        Schema::create('payroll_payment_batches', function (Blueprint $table): void {
+        MysqlSafeSchema::ensureTable('payroll_payment_batches', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('payroll_run_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignId('center_id')->constrained()->restrictOnDelete();
@@ -149,7 +149,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        Schema::create('salary_advance_requests', function (Blueprint $table): void {
+        MysqlSafeSchema::ensureTable('salary_advance_requests', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('employee_id')->constrained()->restrictOnDelete();
             $table->foreignId('center_id')->constrained()->restrictOnDelete();
@@ -173,7 +173,7 @@ return new class extends Migration
             $table->index(['employee_id', 'status']);
         });
 
-        Schema::create('final_settlements', function (Blueprint $table): void {
+        MysqlSafeSchema::ensureTable('final_settlements', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('employee_id')->constrained()->restrictOnDelete();
             $table->foreignId('center_id')->constrained()->restrictOnDelete();
@@ -198,7 +198,7 @@ return new class extends Migration
             $table->index(['employee_id', 'status']);
         });
 
-        Schema::create('payroll_payments', function (Blueprint $table): void {
+        MysqlSafeSchema::ensureTable('payroll_payments', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('batch_id')->nullable()->constrained('payroll_payment_batches')->nullOnDelete();
             $table->foreignId('payroll_employee_line_id')->nullable()->constrained()->restrictOnDelete();
@@ -218,7 +218,7 @@ return new class extends Migration
             $table->index(['payroll_employee_line_id', 'kind']);
         });
 
-        Schema::create('salary_advance_ledgers', function (Blueprint $table): void {
+        MysqlSafeSchema::ensureTable('salary_advance_ledgers', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('employee_id')->constrained()->restrictOnDelete();
             $table->foreignId('center_id')->constrained()->restrictOnDelete();
@@ -236,7 +236,7 @@ return new class extends Migration
             $table->index(['employee_id', 'created_at']);
         });
 
-        Schema::create('payroll_audit_logs', function (Blueprint $table): void {
+        MysqlSafeSchema::ensureTable('payroll_audit_logs', function (Blueprint $table): void {
             $table->id();
             $table->string('action', 64);
             $table->foreignId('center_id')->nullable()->constrained()->nullOnDelete();
@@ -255,22 +255,8 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('payroll_audit_logs');
-        Schema::dropIfExists('salary_advance_ledgers');
-        Schema::dropIfExists('payroll_payments');
-        Schema::dropIfExists('final_settlements');
-        Schema::dropIfExists('salary_advance_requests');
-        Schema::dropIfExists('payroll_payment_batches');
-        Schema::dropIfExists('payroll_employee_lines');
-        Schema::dropIfExists('payroll_runs');
-        Schema::dropIfExists('attendance_correction_requests');
-        Schema::dropIfExists('center_holidays');
-        Schema::dropIfExists('employee_bank_details');
-        Schema::dropIfExists('employee_salary_structures');
-        Schema::dropIfExists('center_payroll_settings');
-
-        Schema::table('employees', function (Blueprint $table): void {
-            $table->dropColumn('last_working_date');
-        });
+        throw new \RuntimeException(
+            'Rolling back 2026_12_17_180000_create_payroll_tables is disabled because it would remove payroll tables and employee data.'
+        );
     }
 };
