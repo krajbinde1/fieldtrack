@@ -2,8 +2,8 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Pages\Concerns\HasPayrollCenterEmployees;
 use App\Models\Center;
-use App\Models\Employee;
 use App\Models\User;
 use App\Services\Payroll\PayrollAccess;
 use App\Services\Payroll\PayrollException;
@@ -16,6 +16,8 @@ use Illuminate\Support\Collection;
 
 class PayrollReports extends Page
 {
+    use HasPayrollCenterEmployees;
+
     protected static ?string $slug = 'payroll-reports';
 
     protected static ?string $navigationLabel = 'Payroll Reports';
@@ -99,20 +101,27 @@ class PayrollReports extends Page
      */
     public function employees()
     {
+        if ($this->employeeSelectDisabled()) {
+            return collect();
+        }
         $user = auth()->user();
         if (! $user instanceof User) {
             return collect();
         }
-        $ids = app(PayrollAccess::class)->centerIds($user);
-        $query = Employee::query()->orderBy('full_name');
-        if ($ids !== null) {
-            $query->whereIn('center_id', $ids);
+
+        return app(PayrollAccess::class)->employeesForCenter($user, (int) $this->centerId, 300);
+    }
+
+    public function employeeSelectPlaceholder(): string
+    {
+        if ($this->employeeSelectDisabled()) {
+            return 'Select center first';
         }
-        if ($this->centerId) {
-            $query->where('center_id', (int) $this->centerId);
+        if ($this->employees()->isEmpty()) {
+            return 'No employees found';
         }
 
-        return $query->limit(300)->get();
+        return 'All employees';
     }
 
     /**

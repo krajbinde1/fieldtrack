@@ -6,6 +6,8 @@ use App\Models\Employee;
 use App\Models\PayrollEmployeeLine;
 use App\Models\User;
 use App\Services\OrganizationAccessService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 final class PayrollAccess
 {
@@ -74,6 +76,46 @@ final class PayrollAccess
         if ($user->isEmployeeUser() && (int) $user->employee_id !== (int) $employee->id) {
             throw new PayrollException('You can only access your own salary records.');
         }
+    }
+
+    public function applyCenterAssignment(Builder $query, int $centerId): Builder
+    {
+        return $query->where(function (Builder $inner) use ($centerId): void {
+            $inner->where('center_id', $centerId)
+                ->orWhereHas('assignedCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId));
+        });
+    }
+
+    /**
+     * @return Collection<int, Employee>
+     */
+    public function employeesForCenter(User $user, int $centerId, int $limit = 200): Collection
+    {
+        $this->assertCenter($user, $centerId);
+
+        return Employee::query()
+            ->tap(fn (Builder $query) => $this->applyCenterAssignment($query, $centerId))
+            ->orderBy('full_name')
+            ->limit($limit)
+            ->get();
+    }
+
+    public function assertEmployeeAtCenter(User $user, Employee $employee, int $centerId): void
+    {
+        $this->assertCenter($user, $centerId);
+        if (! $employee->isAssignedToCenter($centerId)) {
+            throw new PayrollException('This employee is not assigned to the selected center.');
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function resolveCenterId(array $data, Employee $employee): int
+    {
+        $centerId = (int) ($data['center_id'] ?? 0);
+
+        return $centerId > 0 ? $centerId : (int) $employee->center_id;
     }
 
     public function canViewLine(User $user, PayrollEmployeeLine $line): bool

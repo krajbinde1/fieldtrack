@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Filament\Pages\PayrollPage;
 use App\Models\Attendance;
 use App\Models\AttendanceCorrectionRequest;
 use App\Models\CenterWalletTransaction;
@@ -12,10 +13,12 @@ use App\Models\PayrollPaymentBatch;
 use App\Models\PayrollRun;
 use App\Models\SalaryAdvanceLedger;
 use App\Models\User;
+use App\Services\Payroll\PayrollAccess;
 use App\Services\Payroll\PayrollCalculator;
 use App\Services\Payroll\PayrollException;
 use App\Services\Payroll\PayrollReportService;
 use App\Services\Payroll\PayrollService;
+use Livewire\Livewire;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
@@ -552,4 +555,65 @@ it('repays an advance after an authorized reversal and keeps the first payment w
         'month' => 6,
         'year' => 2026,
     ]))->assertOk();
+});
+
+it('filters payroll employees by center assignment and rejects mismatched saves', function () {
+    $org = seedOrg();
+    $shared = Employee::create([
+        'center_id' => $org['centerA']->id,
+        'full_name' => 'Shared Multi',
+        'mobile' => '9000000099',
+        'status' => true,
+    ]);
+    $shared->assignedCenters()->attach($org['centerB']->id);
+
+    $access = app(PayrollAccess::class);
+    $centerAEmployees = $access->employeesForCenter($org['admin'], $org['centerA']->id)->pluck('id')->all();
+    $centerBEmployees = $access->employeesForCenter($org['admin'], $org['centerB']->id)->pluck('id')->all();
+
+    expect($centerAEmployees)->toContain($org['empA']->id, $shared->id)
+        ->not->toContain($org['empB']->id)
+        ->and($centerBEmployees)->toContain($org['empB']->id, $shared->id)
+        ->not->toContain($org['empA']->id);
+
+    Livewire::actingAs($org['admin'])
+        ->test(PayrollPage::class)
+        ->set('employeeId', $org['empA']->id)
+        ->set('centerId', $org['centerB']->id)
+        ->assertSet('employeeId', null);
+
+    $coordinator = User::create([
+        'name' => 'Coordinator Center A',
+        'email' => 'coord-a@test.local',
+        'login_id' => 'coorda',
+        'password' => Hash::make('Coord@123'),
+        'role' => UserRole::CenterCoordinator->value,
+        'is_active' => true,
+    ]);
+    $coordinator->coordinatedCenters()->attach($org['centerA']->id);
+
+    expect(fn () => $access->employeesForCenter($coordinator, $org['centerB']->id))
+        ->toThrow(PayrollException::class, 'You cannot access payroll for this center.');
+
+    $service = app(PayrollService::class);
+    $service->saveSettings($org['admin'], [
+        'center_id' => $org['centerB']->id,
+        'structure_method' => 'simple',
+        'weekly_off_days' => [0],
+        'effective_from' => '2026-03-01',
+        'employer_name' => 'Center B Trust',
+        'statutory_lines' => [],
+    ]);
+
+    expect(fn () => $service->saveSalary($org['director'], $org['empB'], [
+        'center_id' => $org['centerA']->id,
+        'monthly_gross' => '31000',
+        'effective_from' => '2026-03-01',
+        'revision_reason' => 'Tampered center',
+    ]))->toThrow(PayrollException::class, 'not assigned to the selected center');
+
+    expect(fn () => app(PayrollReportService::class)->build($org['admin'], 'salary_register', [
+        'center_id' => $org['centerA']->id,
+        'employee_id' => $org['empB']->id,
+    ]))->toThrow(PayrollException::class, 'not assigned to the selected center');
 });

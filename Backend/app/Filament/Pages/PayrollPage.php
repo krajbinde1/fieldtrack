@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Pages\Concerns\HasPayrollCenterEmployees;
 use App\Models\AttendanceCorrectionRequest;
 use App\Models\Center;
 use App\Models\CenterHoliday;
@@ -30,6 +31,7 @@ use Livewire\WithFileUploads;
 
 class PayrollPage extends Page
 {
+    use HasPayrollCenterEmployees;
     use WithFileUploads;
 
     protected static ?string $slug = 'payroll';
@@ -264,6 +266,7 @@ class PayrollPage extends Page
         $this->run(function (User $user): void {
             $employee = Employee::query()->findOrFail($this->employeeId);
             app(PayrollService::class)->saveSalary($user, $employee, [
+                'center_id' => $this->centerId,
                 'monthly_gross' => $this->monthlyGross,
                 'effective_from' => $this->salaryEffective,
                 'revision_reason' => $this->revisionReason,
@@ -288,6 +291,7 @@ class PayrollPage extends Page
         $this->run(function (User $user): void {
             $employee = Employee::query()->findOrFail($this->employeeId);
             app(PayrollService::class)->saveBank($user, $employee, [
+                'center_id' => $this->centerId,
                 'account_holder_name' => $this->accountHolder,
                 'bank_name' => $this->bankName,
                 'account_number' => $this->accountNumber,
@@ -333,6 +337,7 @@ class PayrollPage extends Page
     {
         $this->run(function (User $user): void {
             app(PayrollService::class)->submitCorrection($user, [
+                'center_id' => $this->centerId,
                 'employee_id' => $this->correctionEmployeeId,
                 'attendance_date' => $this->correctionDate,
                 'requested_status' => $this->correctionStatus,
@@ -449,6 +454,7 @@ class PayrollPage extends Page
     public function startSettlement(): void
     {
         $this->run(fn (User $user) => app(PayrollService::class)->startSettlement($user, [
+            'center_id' => $this->centerId,
             'employee_id' => $this->employeeId,
             'last_working_date' => $this->settlementDate,
             'exit_reason' => $this->settlementReason,
@@ -501,9 +507,27 @@ class PayrollPage extends Page
      */
     public function employees()
     {
-        $centers = $this->centers()->pluck('id');
+        if ($this->employeeSelectDisabled()) {
+            return collect();
+        }
+        $user = auth()->user();
+        if (! $user instanceof User) {
+            return collect();
+        }
 
-        return Employee::query()->whereIn('center_id', $centers)->orderBy('full_name')->limit(200)->get();
+        return app(PayrollAccess::class)->employeesForCenter($user, (int) $this->centerId);
+    }
+
+    public function employeeSelectPlaceholder(): string
+    {
+        if ($this->employeeSelectDisabled()) {
+            return 'Select center first';
+        }
+        if ($this->employees()->isEmpty()) {
+            return 'No employees found';
+        }
+
+        return 'Select';
     }
 
     /**

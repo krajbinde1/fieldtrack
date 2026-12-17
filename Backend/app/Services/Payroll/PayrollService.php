@@ -113,9 +113,10 @@ class PayrollService
     public function saveSalary(User $actor, Employee $employee, array $data): EmployeeSalaryStructure
     {
         $this->assert($this->access->canConfigure($actor), 'Only an admin or director can change salary.');
-        $this->access->assertCenter($actor, (int) $employee->center_id);
+        $centerId = $this->access->resolveCenterId($data, $employee);
+        $this->access->assertEmployeeAtCenter($actor, $employee, $centerId);
         $effective = Carbon::parse($data['effective_from'])->startOfDay();
-        $setting = $this->settingFor((int) $employee->center_id, $effective);
+        $setting = $this->settingFor($centerId, $effective);
         if ($setting === null) {
             throw new PayrollException('Configure this center\'s payroll settings before adding a salary.');
         }
@@ -136,7 +137,7 @@ class PayrollService
             throw new PayrollException('A salary revision needs a reason.');
         }
 
-        return DB::transaction(function () use ($actor, $employee, $effective, $method, $gross, $components, $data, $reason, $setting): EmployeeSalaryStructure {
+        return DB::transaction(function () use ($actor, $employee, $centerId, $effective, $method, $gross, $components, $data, $reason, $setting): EmployeeSalaryStructure {
             $locked = PayrollEmployeeLine::query()
                 ->where('employee_id', $employee->id)
                 ->whereHas('run', fn ($query) => $query->whereIn('status', [PayrollRun::APPROVED, PayrollRun::PARTIALLY_PAID, PayrollRun::PAID]))
@@ -156,7 +157,7 @@ class PayrollService
             $row = EmployeeSalaryStructure::query()->updateOrCreate(
                 ['employee_id' => $employee->id, 'effective_from' => $effective->toDateString()],
                 [
-                    'center_id' => $employee->center_id,
+                    'center_id' => $centerId,
                     'structure_method' => $method,
                     'monthly_gross' => $gross,
                     'components' => $components,
@@ -165,7 +166,7 @@ class PayrollService
                     'created_by' => $actor->id,
                 ],
             );
-            $this->audit($actor, 'salary_saved', (int) $employee->center_id, $reason, $row, ['previous_salary' => $previous], [
+            $this->audit($actor, 'salary_saved', $centerId, $reason, $row, ['previous_salary' => $previous], [
                 'monthly_gross' => $gross,
                 'effective_from' => $effective->toDateString(),
                 'structure_method' => $method,
@@ -181,7 +182,8 @@ class PayrollService
     public function saveBank(User $actor, Employee $employee, array $data): EmployeeBankDetail
     {
         $this->assert($this->access->canConfigure($actor), 'Only an admin or director can change bank details.');
-        $this->access->assertCenter($actor, (int) $employee->center_id);
+        $centerId = $this->access->resolveCenterId($data, $employee);
+        $this->access->assertEmployeeAtCenter($actor, $employee, $centerId);
         $account = preg_replace('/\s+/', '', (string) ($data['account_number'] ?? '')) ?? '';
         $confirm = preg_replace('/\s+/', '', (string) ($data['confirm_account_number'] ?? '')) ?? '';
         if ($account === '' || $account !== $confirm) {
@@ -195,7 +197,7 @@ class PayrollService
             throw new PayrollException('Enter a valid IFSC code.');
         }
 
-        return DB::transaction(function () use ($actor, $employee, $data, $account, $ifsc): EmployeeBankDetail {
+        return DB::transaction(function () use ($actor, $employee, $centerId, $data, $account, $ifsc): EmployeeBankDetail {
             $previous = EmployeeBankDetail::query()->where('employee_id', $employee->id)->where('is_current', true)->first();
             EmployeeBankDetail::query()->where('employee_id', $employee->id)->update(['is_current' => false]);
             $row = EmployeeBankDetail::query()->create([
@@ -208,7 +210,7 @@ class PayrollService
                 'is_current' => true,
                 'created_by' => $actor->id,
             ]);
-            $this->audit($actor, 'bank_details_saved', (int) $employee->center_id, null, $row, [
+            $this->audit($actor, 'bank_details_saved', $centerId, null, $row, [
                 'account' => $previous?->maskedAccount(),
             ], ['account' => $row->maskedAccount(), 'ifsc_code' => $ifsc]);
 
@@ -275,8 +277,8 @@ class PayrollService
     public function submitCorrection(User $actor, array $data): AttendanceCorrectionRequest
     {
         $employee = Employee::query()->findOrFail((int) $data['employee_id']);
-        $centerId = (int) $employee->center_id;
-        $this->access->assertCenter($actor, $centerId);
+        $centerId = $this->access->resolveCenterId($data, $employee);
+        $this->access->assertEmployeeAtCenter($actor, $employee, $centerId);
         $employeeUser = $this->employeeUser($employee);
         $isManagerRecord = $employeeUser?->isCenterManager() === true;
         if ($isManagerRecord) {
@@ -766,7 +768,12 @@ class PayrollService
         $employee = $actor->isEmployeeUser()
             ? Employee::query()->findOrFail($actor->employee_id)
             : Employee::query()->findOrFail((int) $data['employee_id']);
-        $this->access->assertCenter($actor, (int) $employee->center_id);
+        $centerId = $this->access->resolveCenterId($data, $employee);
+        if (! $actor->isEmployeeUser()) {
+            $this->access->assertEmployeeAtCenter($actor, $employee, $centerId);
+        } else {
+            $this->access->assertCenter($actor, $centerId);
+        }
         if ($actor->isEmployeeUser() && (int) $actor->employee_id !== (int) $employee->id) {
             throw new PayrollException('You can request an advance only for yourself.');
         }
@@ -788,12 +795,12 @@ class PayrollService
         $employeeUser = $this->employeeUser($employee);
         $status = $employeeUser?->isCenterManager() ? SalaryAdvanceRequest::PENDING_COORDINATOR : SalaryAdvanceRequest::PENDING_MANAGER;
         if ($status === SalaryAdvanceRequest::PENDING_COORDINATOR) {
-            $this->assertAssignedCoordinator((int) $employee->center_id);
+            $this->assertAssignedCoordinator($centerId);
         }
 
         $request = SalaryAdvanceRequest::query()->create([
             'employee_id' => $employee->id,
-            'center_id' => $employee->center_id,
+            'center_id' => $centerId,
             'requested_amount' => $amount,
             'reason' => $reason,
             'recovery_method' => $method,
@@ -805,8 +812,8 @@ class PayrollService
             'document_path' => $data['document_path'] ?? null,
             'outstanding_at_request' => $this->advanceOutstanding((int) $employee->id),
         ]);
-        $this->audit($actor, 'advance_requested', (int) $employee->center_id, $request->reason, $request, null, ['status' => $status]);
-        $center = Center::query()->findOrFail($employee->center_id);
+        $this->audit($actor, 'advance_requested', $centerId, $request->reason, $request, null, ['status' => $status]);
+        $center = Center::query()->findOrFail($centerId);
         $this->notifyRole($center, $status === SalaryAdvanceRequest::PENDING_COORDINATOR ? 'coordinator' : 'manager', 'advance_submitted', 'Salary advance submitted', 'A salary advance request is waiting for approval.', '/payroll/advances', '/admin/payroll?section=advances', 'advance:'.$request->id);
 
         return $request;
@@ -941,7 +948,8 @@ class PayrollService
     public function startSettlement(User $actor, array $data): FinalSettlement
     {
         $employee = Employee::query()->findOrFail((int) $data['employee_id']);
-        $this->access->assertCenter($actor, (int) $employee->center_id);
+        $centerId = $this->access->resolveCenterId($data, $employee);
+        $this->access->assertEmployeeAtCenter($actor, $employee, $centerId);
         $employeeUser = $this->employeeUser($employee);
         if ($employeeUser?->isCenterManager() === true) {
             $this->assert($actor->isCenterCoordinator(), 'The center coordinator starts the center manager\'s full and final settlement.');
@@ -985,7 +993,7 @@ class PayrollService
         $status = $employeeUser?->isCenterManager() ? FinalSettlement::PENDING_DIRECTOR : FinalSettlement::PENDING_COORDINATOR;
         $settlement = FinalSettlement::query()->create([
             'employee_id' => $employee->id,
-            'center_id' => $employee->center_id,
+            'center_id' => $centerId,
             'resignation_date' => $data['resignation_date'] ?? null,
             'last_working_date' => Carbon::parse($data['last_working_date'])->toDateString(),
             'exit_reason' => $exitReason,
@@ -1010,8 +1018,8 @@ class PayrollService
         ]);
         $employee->last_working_date = $settlement->last_working_date;
         $employee->save();
-        $this->audit($actor, 'settlement_started', (int) $employee->center_id, $settlement->exit_reason, $settlement, null, ['status' => $status]);
-        $this->notifyRole(Center::query()->findOrFail($employee->center_id), $status === FinalSettlement::PENDING_DIRECTOR ? 'director' : 'coordinator', 'settlement_submitted', 'Full and final settlement submitted', 'A full and final settlement is waiting for verification.', '/payroll/settlements', '/admin/payroll?section=settlements', 'settlement:'.$settlement->id);
+        $this->audit($actor, 'settlement_started', $centerId, $settlement->exit_reason, $settlement, null, ['status' => $status]);
+        $this->notifyRole(Center::query()->findOrFail($centerId), $status === FinalSettlement::PENDING_DIRECTOR ? 'director' : 'coordinator', 'settlement_submitted', 'Full and final settlement submitted', 'A full and final settlement is waiting for verification.', '/payroll/settlements', '/admin/payroll?section=settlements', 'settlement:'.$settlement->id);
 
         return $settlement;
     }

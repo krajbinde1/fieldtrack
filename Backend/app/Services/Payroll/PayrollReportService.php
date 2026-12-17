@@ -3,6 +3,7 @@
 namespace App\Services\Payroll;
 
 use App\Models\Center;
+use App\Models\Employee;
 use App\Models\FinalSettlement;
 use App\Models\PayrollAuditLog;
 use App\Models\PayrollEmployeeLine;
@@ -72,6 +73,7 @@ final class PayrollReportService
             throw new PayrollException('You cannot open payroll reports.');
         }
         $centerIds = $this->centerIds($actor, $filters);
+        $this->validateEmployeeFilter($actor, $filters, $centerIds);
         $built = match ($type) {
             'salary_register' => $this->salaryRegister($centerIds, $filters),
             'attendance_payable' => $this->attendancePayable($centerIds, $filters),
@@ -100,6 +102,35 @@ final class PayrollReportService
     private function canOpen(User $actor): bool
     {
         return $this->access->canOpen($actor) && ! $actor->isEmployeeUser();
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @param  list<int>  $centerIds
+     */
+    private function validateEmployeeFilter(User $actor, array $filters, array $centerIds): void
+    {
+        $employeeId = (int) ($filters['employee_id'] ?? 0);
+        if ($employeeId <= 0) {
+            return;
+        }
+
+        $employee = Employee::query()->find($employeeId);
+        if ($employee === null) {
+            throw new PayrollException('Employee not found.');
+        }
+
+        $requestedCenter = (int) ($filters['center_id'] ?? 0);
+        if ($requestedCenter > 0) {
+            $this->access->assertEmployeeAtCenter($actor, $employee, $requestedCenter);
+
+            return;
+        }
+
+        $overlap = array_intersect($employee->assignedCenterIds(), $centerIds);
+        if ($overlap === []) {
+            throw new PayrollException('You cannot access payroll for this employee.');
+        }
     }
 
     /**

@@ -56,11 +56,13 @@
                 </select>
             </label>
             <label class="sn-payroll-field">Employee
-                <select wire:model.live="employeeId" class="sn-payroll-control">
-                    <option value="">Select</option>
-                    @foreach($this->employees() as $employee)
-                        <option value="{{ $employee->id }}">{{ $employee->full_name }}</option>
-                    @endforeach
+                <select wire:model.live="employeeId" class="sn-payroll-control" @disabled($this->employeeSelectDisabled())>
+                    <option value="">{{ $this->employeeSelectPlaceholder() }}</option>
+                    @if(! $this->employeeSelectDisabled() && $this->employees()->isNotEmpty())
+                        @foreach($this->employees() as $employee)
+                            <option value="{{ $employee->id }}">{{ $employee->full_name }}</option>
+                        @endforeach
+                    @endif
                 </select>
             </label>
             <label class="sn-payroll-field">Month
@@ -256,11 +258,13 @@
                 <h2 class="sn-payroll-card-title">Attendance Correction</h2>
                 <div class="sn-payroll-form-grid">
                     <label class="sn-payroll-field">Employee
-                        <select wire:model="correctionEmployeeId" class="sn-payroll-control">
-                            <option value="">Select</option>
-                            @foreach($this->employees() as $employee)
-                                <option value="{{ $employee->id }}">{{ $employee->full_name }}</option>
-                            @endforeach
+                        <select wire:model="correctionEmployeeId" class="sn-payroll-control" @disabled($this->employeeSelectDisabled())>
+                            <option value="">{{ $this->employeeSelectPlaceholder() }}</option>
+                            @if(! $this->employeeSelectDisabled() && $this->employees()->isNotEmpty())
+                                @foreach($this->employees() as $employee)
+                                    <option value="{{ $employee->id }}">{{ $employee->full_name }}</option>
+                                @endforeach
+                            @endif
                         </select>
                     </label>
                     <label class="sn-payroll-field">Date

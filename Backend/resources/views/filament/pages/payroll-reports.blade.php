@@ -21,11 +21,13 @@
                 </select>
             </label>
             <label class="sn-payroll-field">Employee
-                <select wire:model.live="employeeId" class="sn-payroll-control">
-                    <option value="">All employees</option>
-                    @foreach($this->employees() as $employee)
-                        <option value="{{ $employee->id }}">{{ $employee->full_name }}</option>
-                    @endforeach
+                <select wire:model.live="employeeId" class="sn-payroll-control" @disabled($this->employeeSelectDisabled())>
+                    <option value="">{{ $this->employeeSelectPlaceholder() }}</option>
+                    @if(! $this->employeeSelectDisabled() && $this->employees()->isNotEmpty())
+                        @foreach($this->employees() as $employee)
+                            <option value="{{ $employee->id }}">{{ $employee->full_name }}</option>
+                        @endforeach
+                    @endif
                 </select>
             </label>
             <label class="sn-payroll-field">Status
