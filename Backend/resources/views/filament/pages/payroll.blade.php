@@ -1,11 +1,41 @@
 <x-filament-panels::page>
-    <div class="mb-4 flex flex-wrap gap-2">
-        @foreach($this->sections() as $item)
-            <button type="button" wire:click="open('{{ $item['id'] }}')" class="rounded-lg px-3 py-2 text-sm {{ $section === $item['id'] ? 'bg-teal-700 text-white' : 'bg-white text-gray-700 ring-1 ring-gray-200' }}">
-                {{ $item['label'] }}
-            </button>
+    @php
+        $payrollGroups = [
+            'Overview' => ['dashboard', 'history', 'reports'],
+            'Setup' => ['settings', 'salary', 'bank', 'holidays'],
+            'Attendance' => ['corrections'],
+            'Monthly payroll' => ['generate', 'approvals', 'payments', 'bulk', 'reopen'],
+            'Adjustments' => ['reversals', 'advances', 'ledger', 'settlements'],
+        ];
+        $payrollSections = collect($this->sections())->keyBy('id');
+        $groupedIds = collect($payrollGroups)->flatten();
+        $remaining = $payrollSections->except($groupedIds->all());
+        if ($remaining->isNotEmpty()) {
+            $payrollGroups['More'] = $remaining->keys()->all();
+        }
+    @endphp
+    <nav class="sn-payroll-nav" aria-label="Payroll sections">
+        @foreach($payrollGroups as $group => $ids)
+            @php($items = collect($ids)->map(fn ($id) => $payrollSections->get($id))->filter())
+            @if($items->isNotEmpty())
+                <section class="sn-payroll-group">
+                    <p class="sn-payroll-group-label" id="payroll-group-{{ \Illuminate\Support\Str::slug($group) }}">{{ $group }}</p>
+                    <div class="sn-payroll-links" role="group" aria-labelledby="payroll-group-{{ \Illuminate\Support\Str::slug($group) }}">
+                        @foreach($items as $item)
+                            <button
+                                type="button"
+                                wire:click="open('{{ $item['id'] }}')"
+                                class="sn-payroll-link {{ $section === $item['id'] ? 'is-active' : '' }}"
+                                @if($section === $item['id']) aria-current="page" @endif
+                            >
+                                {{ $item['label'] }}
+                            </button>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
         @endforeach
-    </div>
+    </nav>
 
     @if($notice)
         <div class="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ $notice }}</div>
@@ -162,8 +192,12 @@
             <button type="button" wire:click="generate" class="mb-4 rounded-lg bg-teal-700 px-4 py-2 text-white">Calculate draft payroll</button>
         @endif
         @foreach($this->runs() as $payrollRun)
-            <div class="mb-4 rounded-xl bg-white p-4 text-sm">
-                <p class="font-semibold">{{ $payrollRun->center?->name }} · {{ $payrollRun->month }}/{{ $payrollRun->year }} · {{ str_replace('_', ' ', $payrollRun->status) }} · Net {{ $payrollRun->totals['net_payable'] ?? '0.00' }}</p>
+            <div class="sn-sheet-card mb-4 text-sm">
+                <div class="sn-sheet-summary">
+                    <span>{{ $payrollRun->center?->name }} · {{ $payrollRun->month }}/{{ $payrollRun->year }}</span>
+                    <span class="sn-status">{{ str_replace('_', ' ', $payrollRun->status) }}</span>
+                    <span class="sn-sheet-total">Net {{ $payrollRun->totals['net_payable'] ?? '0.00' }}</span>
+                </div>
                 <p>Employer: {{ $payrollRun->settings_snapshot['employer_name'] ?? '' }} · {{ $payrollRun->structure_method }}</p>
                 <div class="mt-2 flex flex-wrap gap-2">
                     @if($section === 'generate')
@@ -181,23 +215,36 @@
                         <a class="rounded bg-gray-100 px-3 py-1" href="{{ route('admin.payroll.bank.xlsx', $payrollRun) }}">Bank Excel</a>
                     @endif
                 </div>
-                <table class="mt-3 w-full">
-                    <tr><th>Employee</th><th>Payable</th><th>Deduction</th><th>Net</th><th>Payment</th></tr>
-                    @foreach($payrollRun->lines as $line)
-                        <tr>
-                            <td>{{ $line->employee_name }}</td>
-                            <td>{{ $line->snapshot['payable_days'] ?? '' }}</td>
-                            <td>{{ $line->attendance_deduction }}</td>
-                            <td>{{ $line->net_payable }}</td>
-                            <td>{{ $line->payment_status }}
-                                <a class="ml-2 underline" href="{{ route('admin.payroll.slip.pdf', $line) }}">Slip preview</a>
-                                @if($section === 'payments' && auth()->user()?->isFinanceTeam() && in_array($line->payment_status, ['unpaid', 'partial']))
-                                    <button type="button" wire:click="payLine({{ $line->id }})" class="ml-2 rounded bg-teal-700 px-2 py-1 text-white">Record payment</button>
-                                @endif
-                            </td>
-                        </tr>
-                    @endforeach
-                </table>
+                <div class="sn-sheet-scroll">
+                    <table class="sn-sheet">
+                        <thead>
+                            <tr>
+                                <th>Employee</th>
+                                <th class="sn-num">Payable</th>
+                                <th class="sn-num">Deduction</th>
+                                <th class="sn-num">Net</th>
+                                <th>Payment</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($payrollRun->lines as $line)
+                                <tr>
+                                    <td class="sn-name">{{ $line->employee_name }}</td>
+                                    <td class="sn-num">{{ $line->snapshot['payable_days'] ?? '' }}</td>
+                                    <td class="sn-num">{{ $line->attendance_deduction }}</td>
+                                    <td class="sn-num">{{ $line->net_payable }}</td>
+                                    <td class="sn-actions">
+                                        <span class="sn-status">{{ $line->payment_status }}</span>
+                                        <a class="sn-sheet-action" href="{{ route('admin.payroll.slip.pdf', $line) }}">Slip preview</a>
+                                        @if($section === 'payments' && auth()->user()?->isFinanceTeam() && in_array($line->payment_status, ['unpaid', 'partial']))
+                                            <button type="button" wire:click="payLine({{ $line->id }})" class="ml-2 rounded bg-teal-700 px-2 py-1 text-white">Record payment</button>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
             </div>
         @endforeach
         @if($section === 'payments')
@@ -228,22 +275,36 @@
                     <a class="rounded bg-gray-100 px-3 py-1" href="{{ route('admin.payroll.bank.xlsx', $payableRun) }}">Bank Excel</a>
                     <span class="self-center">Selected total ₹{{ $this->selectedAmount() }}</span>
                 </div>
-                <table class="mt-3 w-full">
-                    <tr><th></th><th>Employee</th><th>Net</th><th>Paid</th><th>Outstanding</th><th>Status</th><th>Employee UTR</th></tr>
-                    @foreach($payableRun->lines as $line)
-                        @if(in_array($line->payment_status, ['unpaid', 'partial']))
+                <div class="sn-sheet-scroll">
+                    <table class="sn-sheet">
+                        <thead>
                             <tr>
-                                <td><input type="checkbox" value="{{ $line->id }}" wire:model.live="selectedLineIds"></td>
-                                <td>{{ $line->employee_name }}</td>
-                                <td>{{ $line->net_payable }}</td>
-                                <td>{{ $line->paid_amount }}</td>
-                                <td>{{ \App\Support\Money::sub($line->net_payable, $line->paid_amount) }}</td>
-                                <td>{{ $line->payment_status }}</td>
-                                <td><input wire:model="lineReferences.{{ $line->id }}" class="w-full rounded border-gray-300" placeholder="UTR"></td>
+                                <th></th>
+                                <th>Employee</th>
+                                <th class="sn-num">Net</th>
+                                <th class="sn-num">Paid</th>
+                                <th class="sn-num">Outstanding</th>
+                                <th>Status</th>
+                                <th>Employee UTR</th>
                             </tr>
-                        @endif
-                    @endforeach
-                </table>
+                        </thead>
+                        <tbody>
+                            @foreach($payableRun->lines as $line)
+                                @if(in_array($line->payment_status, ['unpaid', 'partial']))
+                                    <tr>
+                                        <td><input type="checkbox" value="{{ $line->id }}" wire:model.live="selectedLineIds" aria-label="Select {{ $line->employee_name }}"></td>
+                                        <td class="sn-name">{{ $line->employee_name }}</td>
+                                        <td class="sn-num">{{ $line->net_payable }}</td>
+                                        <td class="sn-num">{{ $line->paid_amount }}</td>
+                                        <td class="sn-num">{{ \App\Support\Money::sub($line->net_payable, $line->paid_amount) }}</td>
+                                        <td><span class="sn-status">{{ $line->payment_status }}</span></td>
+                                        <td><input wire:model="lineReferences.{{ $line->id }}" class="w-full rounded border-gray-300" placeholder="UTR" aria-label="Reference for {{ $line->employee_name }}"></td>
+                                    </tr>
+                                @endif
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
                 <div class="mt-4 grid gap-3 md:grid-cols-3">
                     <label class="text-sm">Payment date <input type="date" wire:model="paymentDate" class="mt-1 w-full rounded-lg border-gray-300"></label>
                     <label class="text-sm">Payment mode
