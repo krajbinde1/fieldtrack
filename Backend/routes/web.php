@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\CenterWalletController;
+use App\Http\Controllers\Api\PayrollController;
 use App\Http\Controllers\EmployeeRouteLiveController;
 use App\Http\Controllers\ExpenseReceiptController;
 use App\Http\Controllers\LatestApkController;
@@ -57,6 +58,10 @@ Route::middleware(FilamentAuthenticate::class)->group(function () {
     Route::get('/admin/center-wallets/attachments/{kind}/{id}', [CenterWalletController::class, 'attachment'])
         ->whereNumber('id')
         ->name('admin.wallet-attachment');
+    Route::get('/admin/payroll/runs/{run}/sheet.pdf', [PayrollController::class, 'sheetPdf'])->whereNumber('run')->name('admin.payroll.sheet.pdf');
+    Route::get('/admin/payroll/runs/{run}/sheet.xlsx', [PayrollController::class, 'sheetExcel'])->whereNumber('run')->name('admin.payroll.sheet.xlsx');
+    Route::get('/admin/payroll/runs/{run}/bank.xlsx', [PayrollController::class, 'bankExcel'])->whereNumber('run')->name('admin.payroll.bank.xlsx');
+    Route::get('/admin/payroll/slips/{line}/pdf', [PayrollController::class, 'slipPdf'])->whereNumber('line')->name('admin.payroll.slip.pdf');
     Route::get('/admin/expense-claims/{expenseClaim}/items/{item}/receipt/download', [ExpenseReceiptController::class, 'download'])
         ->whereNumber('expenseClaim')
         ->whereNumber('item')

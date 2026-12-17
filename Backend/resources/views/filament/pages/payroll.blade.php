@@ -161,7 +161,11 @@
                         <button type="button" wire:click="decideRun({{ $payrollRun->id }}, 'return')" class="rounded bg-amber-600 px-3 py-1 text-white">Return</button>
                         <button type="button" wire:click="decideRun({{ $payrollRun->id }}, 'reject')" class="rounded bg-red-700 px-3 py-1 text-white">Reject</button>
                     @endif
-                    <a class="rounded bg-gray-100 px-3 py-1" href="{{ url('/api/payroll/runs/'.$payrollRun->id.'/sheet.pdf') }}">PDF</a>
+                    <a class="rounded bg-gray-100 px-3 py-1" href="{{ route('admin.payroll.sheet.pdf', $payrollRun) }}">PDF</a>
+                    <a class="rounded bg-gray-100 px-3 py-1" href="{{ route('admin.payroll.sheet.xlsx', $payrollRun) }}">Excel</a>
+                    @if(auth()->user()?->isFinanceTeam())
+                        <a class="rounded bg-gray-100 px-3 py-1" href="{{ route('admin.payroll.bank.xlsx', $payrollRun) }}">Bank Excel</a>
+                    @endif
                 </div>
                 <table class="mt-3 w-full">
                     <tr><th>Employee</th><th>Payable</th><th>Deduction</th><th>Net</th><th>Payment</th></tr>

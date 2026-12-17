@@ -203,6 +203,9 @@ it('runs the payroll approval, payment, advance and settlement workflow without 
     $run = $service->generate($org['centerManager'], $org['centerA']->id, 2026, 3);
     $line = $run->lines->firstWhere('employee_id', $org['empA']->id);
     expect($line->net_payable)->toBe('31000.00');
+    $this->actingAs($org['centerManager'])
+        ->get(route('admin.payroll.sheet.pdf', $run))
+        ->assertOk();
 
     $service->submitCorrection($org['centerManager'], [
         'employee_id' => $org['empA']->id,
