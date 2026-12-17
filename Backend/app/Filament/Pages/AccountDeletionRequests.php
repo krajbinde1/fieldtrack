@@ -5,7 +5,6 @@ namespace App\Filament\Pages;
 use App\Models\AccountDeletionRequest;
 use App\Models\User;
 use App\Services\AccountDeletionService;
-use App\Support\RoleRegistry;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
@@ -39,9 +38,17 @@ class AccountDeletionRequests extends Page implements HasTable
 
     public static function canAccess(): bool
     {
-        $user = auth()->user();
+        return auth()->user()?->isAdmin() === true;
+    }
 
-        return $user instanceof User && RoleRegistry::isAdmin($user);
+    public static function shouldRegisterNavigation(): bool
+    {
+        return static::canAccess();
+    }
+
+    public function mount(): void
+    {
+        abort_unless(static::canAccess(), 403);
     }
 
     public function table(Table $table): Table
@@ -109,7 +116,7 @@ class AccountDeletionRequests extends Page implements HasTable
     private function admin(): User
     {
         $user = auth()->user();
-        abort_unless($user instanceof User && RoleRegistry::isAdmin($user), 403);
+        abort_unless($user instanceof User && $user->isAdmin(), 403);
 
         return $user;
     }
