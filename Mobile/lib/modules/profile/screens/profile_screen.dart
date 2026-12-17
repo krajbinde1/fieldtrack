@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../core/brand/brand.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_spacing.dart';
 import '../../../core/widgets/app_version_label.dart';
@@ -215,6 +216,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     : () async => widget.auth.logout(),
               ),
               const SizedBox(height: AppSpacing.lg),
+              const _AboutApplication(),
+              const SizedBox(height: AppSpacing.sm),
               const AppVersionLabel(),
             ],
           ),
@@ -272,7 +275,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 : () async => widget.auth.logout(),
           ),
           const SizedBox(height: AppSpacing.lg),
+          const _AboutApplication(),
+          const SizedBox(height: AppSpacing.sm),
           const AppVersionLabel(),
+        ],
+      ),
+    );
+  }
+}
+
+class _AboutApplication extends StatelessWidget {
+  const _AboutApplication();
+
+  @override
+  Widget build(BuildContext context) {
+    return PgCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(Brand.productName, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(Brand.tagline),
+          const SizedBox(height: 4),
+          Text(Brand.description, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 4),
+          Text(Brand.developer, style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
     );

@@ -8,12 +8,13 @@
     }
 
     html.fieldtrack-admin body.ft-auth-login {
-        --ft-login-navy: #0b1b3a;
-        --ft-login-navy-2: #15224a;
-        --ft-login-purple: #3b1d6d;
-        --ft-login-purple-2: #5b3aa8;
-        --ft-login-accent: #6d5ef6;
-        --ft-login-lavender: #ddd6fe;
+        --ft-login-navy: #0B2D6B;
+        --ft-login-navy-2: #0D6EFD;
+        --ft-login-purple: #0B2D6B;
+        --ft-login-purple-2: #0D6EFD;
+        --ft-login-accent: #00C2A8;
+        --ft-login-lavender: #CCFBF1;
+        font-family: Poppins, "Segoe UI", sans-serif;
         --ft-login-text: #0f172a;
         --ft-login-muted: #64748b;
         --ft-login-line: #e2e8f0;
@@ -44,7 +45,7 @@
         color: #fff;
         background-color: var(--ft-login-navy);
         background-image:
-            linear-gradient(165deg, rgba(11, 27, 58, 0.55) 0%, rgba(21, 34, 74, 0.42) 46%, rgba(59, 29, 109, 0.62) 100%),
+            linear-gradient(165deg, rgba(11, 45, 107, 0.88) 0%, rgba(13, 110, 253, 0.55) 58%, rgba(0, 194, 168, 0.45) 100%),
             url('{{ asset('images/fieldtrack-login-backdrop.svg') }}');
         background-size: cover;
         background-position: center;
@@ -85,8 +86,17 @@
         box-shadow: 0 10px 24px rgba(11, 27, 58, 0.28);
     }
 
+    html.fieldtrack-admin body.ft-auth-login .ft-login-brand__official {
+        display: block;
+        width: min(100%, 34rem);
+        height: auto;
+        background: #fff;
+        border-radius: 1.25rem;
+        padding: 0.75rem 1rem;
+    }
+
     html.fieldtrack-admin body.ft-auth-login .ft-login-brand__word {
-        font-family: var(--font-family), "Segoe UI", sans-serif;
+        font-family: Poppins, "Segoe UI", sans-serif;
         font-size: 1.15rem;
         font-weight: 700;
         letter-spacing: -0.03em;

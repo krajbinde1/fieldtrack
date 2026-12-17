@@ -211,7 +211,7 @@ class RouteTrackingForeground {
         channelId: routeTrackingNotificationChannelId,
         channelName: routeTrackingNotificationChannelName,
         channelDescription:
-            'Shows while Param FieldTrack is tracking your field route.',
+            'Shows while SkillNexus is tracking your field route.',
         onlyAlertOnce: true,
       ),
       iosNotificationOptions: const IOSNotificationOptions(

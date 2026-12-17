@@ -39,6 +39,6 @@
             @endforeach
         </p>
     @endif
-    <p class="muted">Param FieldTrack payroll report. Statutory figures are configured amounts, not a legal compliance certificate.</p>
+    <p class="muted">{{ config('brand.product_name') }} payroll report. Statutory figures are configured amounts, not a legal compliance certificate.</p>
 </body>
 </html>

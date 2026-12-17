@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.param.fieldtrack"
+    namespace = "com.codevizor.skillnexus"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -16,7 +16,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.param.fieldtrack"
+        applicationId = "com.codevizor.skillnexus"
         minSdk = maxOf(23, flutter.minSdkVersion)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

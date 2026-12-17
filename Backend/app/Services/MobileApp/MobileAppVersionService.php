@@ -14,7 +14,7 @@ class MobileAppVersionService
 
     public const DEFAULT_APK_URL = 'https://fieldtrack.paramsocialfoundation.org/apk/paramfieldtrack-latest.apk';
 
-    public const DEFAULT_MESSAGE = 'A new version of Param FieldTrack is available. Please update to continue.';
+    public const DEFAULT_MESSAGE = 'A new version of SkillNexus is available. Please update to continue.';
 
     /**
      * @return array{

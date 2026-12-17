@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:developer' as developer;
 
+import '../../../core/brand/brand.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_spacing.dart';
 import '../../../core/widgets/app_version_label.dart';
@@ -140,7 +141,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const PgBrandHeader(markSize: 68, light: true),
                     SizedBox(height: compact ? AppSpacing.lg : AppSpacing.xl),
                     Text(
-                      'Welcome to Param FieldTrack',
+                      'Welcome to ${Brand.appName}',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                             color: Colors.white,
@@ -150,7 +151,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
-                      'Manage Attendance, Admissions, Leave and Field Activities from one place.',
+                      Brand.tagline,
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             color: Colors.white.withValues(alpha: 0.84),
@@ -197,7 +198,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               },
                               decoration: const InputDecoration(
                                 labelText: 'Login ID',
-                                hintText: 'Your FieldTrack login ID',
+                                hintText: 'Your SkillNexus Login ID',
                                 prefixIcon:
                                     Icon(Icons.badge_outlined),
                               ),

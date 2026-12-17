@@ -6,18 +6,18 @@
     <style>
         @page { margin: 16mm 12mm 18mm; }
         body { font-family: DejaVu Sans, sans-serif; color: #0f172a; font-size: 11px; }
-        h1 { font-size: 18px; margin: 0; color: #065f46; }
+        h1 { font-size: 18px; margin: 0; color: #0B2D6B; }
         h2 { font-size: 13px; margin: 2px 0 0; }
         .meta { width: 100%; margin: 12px 0; border-collapse: collapse; }
         .meta td { padding: 3px 8px 3px 0; vertical-align: top; }
         .label { color: #64748b; width: 140px; }
         table.ledger { width: 100%; border-collapse: collapse; }
-        table.ledger th { background: #065f46; color: #fff; text-align: left; padding: 6px; font-size: 10px; }
+        table.ledger th { background: #0B2D6B; color: #fff; text-align: left; padding: 6px; font-size: 10px; }
         table.ledger td { border-bottom: 1px solid #e2e8f0; padding: 5px 6px; }
         .num { text-align: right; font-variant-numeric: tabular-nums; }
         .credit { color: #047857; }
         .debit { color: #b91c1c; }
-        .totals td { font-weight: 700; border-top: 2px solid #065f46; }
+        .totals td { font-weight: 700; border-top: 2px solid #0B2D6B; }
         .actions { margin: 12px 0; }
         @media print { .actions { display: none; } }
     </style>
@@ -28,7 +28,7 @@
             <button onclick="window.print()">Print ledger</button>
         </div>
     @endif
-    <h1>Param FieldTrack</h1>
+    <h1>{{ config('brand.product_name') }}</h1>
     <h2>Center Wallet Ledger</h2>
     <table class="meta">
         <tr><td class="label">Project</td><td>{{ $ledger['project_name'] ?: '—' }}</td><td class="label">Period</td><td>{{ $ledger['from_date'] }} to {{ $ledger['to_date'] }}</td></tr>

@@ -50,7 +50,7 @@
 
     @if($section === 'settings')
         <div class="grid gap-3 rounded-xl bg-white p-4 md:grid-cols-2">
-            <p class="md:col-span-2 text-sm text-gray-600">Legal employer details are printed on salary slips. They stay separate from the Param FieldTrack product name. Only an admin or director can save them.</p>
+            <p class="md:col-span-2 text-sm text-gray-600">Legal employer details are printed on salary slips. They stay separate from {{ config('brand.product_name') }}. Only an admin or director can save them.</p>
             <label class="text-sm">Legal employer name <input wire:model="employerName" class="mt-1 w-full rounded-lg border-gray-300"></label>
             <label class="text-sm">Address <textarea wire:model="employerAddress" class="mt-1 w-full rounded-lg border-gray-300"></textarea></label>
             <label class="text-sm">Contact <input wire:model="employerContact" class="mt-1 w-full rounded-lg border-gray-300"></label>

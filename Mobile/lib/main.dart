@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/api/api_config.dart';
+import 'core/brand/brand.dart';
 import 'core/design/app_theme.dart';
 import 'core/design/material_icon_retention.dart';
 import 'core/routing/app_router.dart';
@@ -35,7 +36,7 @@ void main() {
     }
 
     unawaited(_safeStartupHousekeeping());
-    runApp(const ProviderScope(child: ParamFieldTrackApp()));
+    runApp(const ProviderScope(child: SkillNexusApp()));
   }, (error, stack) {
     debugPrint('Uncaught startup/runtime error: $error\n$stack');
     routeTrackingLog('Uncaught error: $error');
@@ -54,14 +55,14 @@ Future<void> _safeStartupHousekeeping() async {
   }
 }
 
-class ParamFieldTrackApp extends StatefulWidget {
-  const ParamFieldTrackApp({super.key});
+class SkillNexusApp extends StatefulWidget {
+  const SkillNexusApp({super.key});
 
   @override
-  State<ParamFieldTrackApp> createState() => _ParamFieldTrackAppState();
+  State<SkillNexusApp> createState() => _SkillNexusAppState();
 }
 
-class _ParamFieldTrackAppState extends State<ParamFieldTrackApp>
+class _SkillNexusAppState extends State<SkillNexusApp>
     with WidgetsBindingObserver {
   bool _returnedFromBackground = false;
   bool _wasAuthenticated = false;
@@ -106,7 +107,7 @@ class _ParamFieldTrackAppState extends State<ParamFieldTrackApp>
   @override
   Widget build(BuildContext context) => RouteTrackingLifecycle(
         child: MaterialApp.router(
-          title: 'Param FieldTrack',
+          title: Brand.appName,
           debugShowCheckedModeBanner: false,
           themeMode: ThemeMode.light,
           routerConfig: appRouter,

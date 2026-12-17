@@ -27,7 +27,7 @@ class AppVersionInfo {
       apkUrl: (url == null || url.isEmpty) ? permanentApkUrl : url,
       forceUpdate: force == true || force == 1 || force == '1' || force == 'true',
       message: root['message']?.toString() ??
-          'A new version of Param FieldTrack is available. Please update to continue.',
+          'A new version of SkillNexus is available. Please update to continue.',
     );
   }
 

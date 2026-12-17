@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/brand/brand.dart';
 import '../../../core/design/app_spacing.dart';
 import '../../../core/widgets/design/pg_brand.dart';
 import '../providers/auth_controller.dart';
@@ -56,7 +57,7 @@ class SplashScreen extends StatelessWidget {
                       if (!hasError) ...[
                         const SizedBox(height: AppSpacing.xxl),
                         Text(
-                          'PARAMGOLD SALES ERP',
+                          Brand.productName,
                           textAlign: TextAlign.center,
                           style:
                               Theme.of(context).textTheme.labelMedium?.copyWith(

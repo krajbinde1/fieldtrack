@@ -46,7 +46,7 @@ it('returns the public mobile app version payload from config when no settings r
         'mobile_app.latest_build' => 5,
         'mobile_app.apk_url' => 'https://fieldtrack.paramsocialfoundation.org/apk/paramfieldtrack-latest.apk',
         'mobile_app.force_update' => false,
-        'mobile_app.message' => 'A new version of Param FieldTrack is available. Please update to continue.',
+        'mobile_app.message' => 'A new version of SkillNexus is available. Please update to continue.',
     ]);
 
     expect(MobileAppSetting::query()->count())->toBe(0);
@@ -58,7 +58,7 @@ it('returns the public mobile app version payload from config when no settings r
         ->assertJsonPath('latest_build', 5)
         ->assertJsonPath('apk_url', 'https://fieldtrack.paramsocialfoundation.org/apk/paramfieldtrack-latest.apk')
         ->assertJsonPath('force_update', false)
-        ->assertJsonPath('message', 'A new version of Param FieldTrack is available. Please update to continue.');
+        ->assertJsonPath('message', 'A new version of SkillNexus is available. Please update to continue.');
 });
 
 it('does not require authentication', function () {
@@ -79,7 +79,7 @@ it('prefers database settings over config once a row exists', function () {
         'latest_build' => 6,
         'force_update' => true,
         'apk_url' => 'https://fieldtrack.paramsocialfoundation.org/apk/paramfieldtrack-latest.apk',
-        'update_message' => 'A new version of Param FieldTrack is available. Please update to continue.',
+        'update_message' => 'A new version of SkillNexus is available. Please update to continue.',
     ]);
 
     $this->getJson('/api/app-version')
@@ -88,7 +88,7 @@ it('prefers database settings over config once a row exists', function () {
         ->assertJsonPath('latest_build', 6)
         ->assertJsonPath('apk_url', 'https://fieldtrack.paramsocialfoundation.org/apk/paramfieldtrack-latest.apk')
         ->assertJsonPath('force_update', true)
-        ->assertJsonPath('message', 'A new version of Param FieldTrack is available. Please update to continue.');
+        ->assertJsonPath('message', 'A new version of SkillNexus is available. Please update to continue.');
 });
 
 it('updates the single settings row instead of inserting duplicates', function () {

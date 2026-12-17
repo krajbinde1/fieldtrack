@@ -66,7 +66,7 @@ it('lets an admin open organization, people, and field-operation pages', functio
     $dashboard = $this->actingAs($admin)
         ->get('/admin/center-dashboard')
         ->assertOk()
-        ->assertSee('Param FieldTrack')
+        ->assertSee('SkillNexus ERP')
         ->assertSee('Demo Center Dashboard')
         ->assertSee('Center Dashboard')
         ->assertDontSee('Scheme Master')

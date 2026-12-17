@@ -3,7 +3,7 @@
     android:id="@+id/critical_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0F766E">
+    android:background="#0B2D6B">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -19,7 +19,7 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:letterSpacing="0.08"
-            android:text="PARAMGOLD"
+            android:text="SKILLNEXUS"
             android:textColor="#D9FFFFFF"
             android:textSize="14sp"
             android:textStyle="bold" />
@@ -157,7 +157,7 @@
             android:backgroundTint="@android:color/white"
             android:text="REVIEW"
             android:textAllCaps="true"
-            android:textColor="#0F766E"
+            android:textColor="#0B2D6B"
             android:textStyle="bold" />
 
         <LinearLayout

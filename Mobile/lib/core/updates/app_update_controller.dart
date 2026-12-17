@@ -57,7 +57,7 @@ class AppUpdateController extends ChangeNotifier {
   String get latestVersion => latest?.latestVersion ?? '';
   String get message =>
       latest?.message ??
-      'A new version of Param FieldTrack is available. Please update to continue.';
+      'A new version of SkillNexus is available. Please update to continue.';
   String get apkUrl => latest?.apkUrl ?? AppVersionInfo.permanentApkUrl;
 
   void _notify() {
@@ -235,7 +235,7 @@ class AppUpdateController extends ChangeNotifier {
     final canInstall = await _installer.canInstallPackages();
     if (!canInstall) {
       permissionHint =
-          'Allow Param FieldTrack to install updates, then tap Update Now again.';
+          'Allow SkillNexus to install updates, then tap Update Now again.';
       _notify();
       await _installer.openInstallPermissionSettings();
       return;

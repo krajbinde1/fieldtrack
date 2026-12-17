@@ -782,7 +782,7 @@ final class WalletService
         $manager = $this->notifier->managers($center)->first();
 
         return [
-            'company' => 'Param FieldTrack',
+            'company' => config('brand.product_name'),
             'project_name' => $center->scheme?->name,
             'center_id' => $center->id,
             'center_name' => $center->name,

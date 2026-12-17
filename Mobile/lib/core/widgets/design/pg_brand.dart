@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../brand/brand.dart';
 import '../../design/app_colors.dart';
 import '../../design/app_spacing.dart';
 
-/// ParamGold brand mark used on splash and welcome/login screens.
+/// SkillNexus mark used on splash and welcome/login screens.
 class PgBrandMark extends StatelessWidget {
   const PgBrandMark({
     super.key,
@@ -63,7 +64,6 @@ class PgBrandHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final titleColor = light ? Colors.white : AppColors.textPrimary;
     final subtitleColor = light
         ? Colors.white.withValues(alpha: 0.82)
         : AppColors.textSecondary;
@@ -71,20 +71,21 @@ class PgBrandHeader extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        PgBrandMark(size: markSize),
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Image.asset(
+            'assets/brand/skillnexus-logo.png',
+            height: markSize * 1.35,
+            fit: BoxFit.contain,
+          ),
+        ),
         SizedBox(height: compact ? AppSpacing.sm : AppSpacing.md),
         Text(
-          'FIELDTRACK',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-                letterSpacing: 2.4,
-                color: titleColor,
-              ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          'Attendance & Routes',
+          Brand.appName,
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w600,
@@ -111,9 +112,9 @@ class PgAuthBackdrop extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Color(0xFF0B4F4A),
-            Color(0xFF0F766E),
-            Color(0xFFF1F5F9),
+            Color(0xFF0B2D6B),
+            Color(0xFF0D6EFD),
+            Color(0xFFF8FAFC),
           ],
           stops: [0.0, 0.38, 0.72],
         ),
@@ -133,7 +134,7 @@ class PgAuthBackdrop extends StatelessWidget {
             left: -70,
             child: _GlowOrb(
               size: 180,
-              color: const Color(0xFF14B8A6).withValues(alpha: 0.16),
+              color: const Color(0xFF00C2A8).withValues(alpha: 0.16),
             ),
           ),
           Positioned(

@@ -17,9 +17,9 @@
     </style>
     <style name="Theme.ParamGold.CriticalAlert" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
         <item name="android:windowFullscreen">true</item>
-        <item name="android:windowBackground">#0F766E</item>
-        <item name="android:statusBarColor">#0F766E</item>
-        <item name="android:navigationBarColor">#0F766E</item>
+        <item name="android:windowBackground">#0B2D6B</item>
+        <item name="android:statusBarColor">#0B2D6B</item>
+        <item name="android:navigationBarColor">#0B2D6B</item>
         <item name="android:windowShowWallpaper">false</item>
     </style>
 </resources>

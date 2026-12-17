@@ -32,19 +32,42 @@
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0" />
 <meta http-equiv="Pragma" content="no-cache" />
 <style>
+    @font-face {
+        font-family: "Poppins";
+        src: url("{{ asset('brand/fonts/Poppins-Regular.ttf') }}") format("truetype");
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+    }
+    @font-face {
+        font-family: "Poppins";
+        src: url("{{ asset('brand/fonts/Poppins-SemiBold.ttf') }}") format("truetype");
+        font-weight: 600;
+        font-style: normal;
+        font-display: swap;
+    }
+    @font-face {
+        font-family: "Poppins";
+        src: url("{{ asset('brand/fonts/Poppins-Bold.ttf') }}") format("truetype");
+        font-weight: 700;
+        font-style: normal;
+        font-display: swap;
+    }
     /*
-     * Param FieldTrack admin design system.
+     * SkillNexus ERP admin design system.
      * Scoped to html.fieldtrack-admin so styles apply immediately from HEAD
      * (body class is added as soon as <body> exists).
      */
     html.fieldtrack-admin {
-        --ft-navy: #0b1b3a;
-        --ft-navy-2: #15224a;
-        --ft-purple: #3b1d6d;
-        --ft-purple-2: #5b3aa8;
-        --ft-primary: #6d5ef6;
-        --ft-primary-2: #4f46e5;
-        --ft-primary-soft: rgba(109, 94, 246, 0.14);
+        --ft-navy: #0B2D6B;
+        --ft-navy-2: #0D6EFD;
+        --ft-purple: #0B2D6B;
+        --ft-purple-2: #0D6EFD;
+        --ft-primary: #0B2D6B;
+        --ft-primary-2: #0D6EFD;
+        --ft-accent: #00C2A8;
+        --ft-primary-soft: rgba(11, 45, 107, 0.14);
+        font-family: Poppins, "Segoe UI", sans-serif;
         --ft-bg: #f4f6fb;
         --ft-header: #ffffff;
         --ft-card: #ffffff;
@@ -128,9 +151,29 @@
         overscroll-behavior: contain;
     }
 
+    html.fieldtrack-admin .fi-sidebar-header,
+    html.fieldtrack-admin .fi-sidebar-header-ctn,
+    html.fieldtrack-admin .fi-sidebar-header-logo-ctn {
+        display: flex !important;
+        height: auto !important;
+        min-height: 4.5rem;
+        align-items: center;
+    }
+
     html.fieldtrack-admin .fi-sidebar-header {
         padding: 0.75rem 0.85rem 0.55rem;
         border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+    }
+
+    html.fieldtrack-admin .fi-sidebar img.fi-logo {
+        display: block !important;
+        height: 3.25rem !important;
+        width: auto !important;
+        max-width: 100%;
+        background: #fff;
+        border-radius: 0.6rem;
+        padding: 0.15rem 0.35rem;
+        object-fit: contain;
     }
 
     html.fieldtrack-admin .fi-sidebar .fi-logo,
@@ -254,7 +297,7 @@
     html.fieldtrack-admin .fi-sidebar-item[aria-current="page"] .fi-sidebar-item-btn {
         background: rgba(255, 255, 255, 0.1) !important;
         color: #fff !important;
-        box-shadow: inset 2px 0 0 #ddd6fe !important;
+        box-shadow: inset 2px 0 0 #CCFBF1 !important;
     }
 
     html.fieldtrack-admin .fi-sidebar-item.fi-active .fi-sidebar-item-btn::after,
@@ -322,7 +365,7 @@
     html.fieldtrack-admin .fi-sidebar-nav .ft-main-dashboard-link[aria-current="page"] {
         color: #fff !important;
         background: rgba(255, 255, 255, 0.1);
-        box-shadow: inset 2px 0 0 #ddd6fe;
+        box-shadow: inset 2px 0 0 #CCFBF1;
     }
 
     html.fieldtrack-admin .fi-sidebar-nav .ft-main-dashboard-icon {
@@ -470,7 +513,7 @@
     }
 
     .ft-change-center-action {
-        color: #6d5ef6;
+        color: #0D6EFD;
         font-size: 0.68rem;
         font-weight: 700;
         background: transparent;
@@ -529,7 +572,7 @@
         width: 2.15rem;
         height: 2.15rem;
         border-radius: 999px;
-        background: linear-gradient(135deg, #6d5ef6, #4f7dff);
+        background: linear-gradient(135deg, #0B2D6B, #0D6EFD);
         color: #fff;
         font-size: 0.72rem;
         font-weight: 800;
@@ -1077,8 +1120,8 @@
         line-height: 1.25;
     }
 
-    html.fieldtrack-admin .ft-dash-card--lavender { background: #eee9fe; border-color: #ddd6fe; }
-    html.fieldtrack-admin .ft-dash-card--lavender .ft-dash-card-icon { color: #6d28d9; }
+    html.fieldtrack-admin .ft-dash-card--lavender { background: #E0F2FE; border-color: #CCFBF1; }
+    html.fieldtrack-admin .ft-dash-card--lavender .ft-dash-card-icon { color: #0B2D6B; }
     html.fieldtrack-admin .ft-dash-card--sky { background: #e8f3fe; border-color: #d7e9fd; }
     html.fieldtrack-admin .ft-dash-card--sky .ft-dash-card-icon { color: #2563eb; }
     html.fieldtrack-admin .ft-dash-card--mint { background: #e9f8f1; border-color: #d5f0e3; }
@@ -1646,7 +1689,7 @@
     .ft-cm-meta, .ft-cm-date { margin: 0.15rem 0 0; font-size: 0.78rem; color: #64748b; }
     .ft-cm-filters { flex-wrap: wrap; align-items: flex-end; }
     .ft-cm-chip, .ft-cm-shortcut-link {
-        border: 1px solid #ddd6fe;
+        border: 1px solid #CCFBF1;
         background: #fff;
         color: #5b21b6;
         border-radius: 999px;
@@ -1695,7 +1738,7 @@
     .ft-coord-back {
         display: inline-flex;
         align-items: center;
-        border: 1px solid #ddd6fe;
+        border: 1px solid #CCFBF1;
         background: #fff;
         color: #5b21b6;
         border-radius: 999px;

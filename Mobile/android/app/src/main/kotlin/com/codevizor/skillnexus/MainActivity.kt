@@ -1,4 +1,4 @@
-package com.param.fieldtrack
+package com.codevizor.skillnexus
 
 import android.content.Intent
 import android.content.pm.PackageManager

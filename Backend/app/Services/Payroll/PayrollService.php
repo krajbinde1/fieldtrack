@@ -54,8 +54,9 @@ class PayrollService
         $this->access->assertCenter($actor, $centerId);
         $effective = Carbon::parse($data['effective_from'])->startOfMonth()->toDateString();
         $employer = trim((string) $data['employer_name']);
-        if ($employer === '' || strcasecmp($employer, 'Param FieldTrack') === 0) {
-            throw new PayrollException('Enter the legal employer name for this center. Param FieldTrack is the product name, not the employer.');
+        $blocked = array_map('strtolower', config('brand.rejected_employer_names', []));
+        if ($employer === '' || in_array(strtolower($employer), $blocked, true)) {
+            throw new PayrollException('Enter the legal employer name for this center. '.config('brand.product_name').' is the software, not the employer.');
         }
 
         $method = $this->structureMethod($data['structure_method'] ?? '');

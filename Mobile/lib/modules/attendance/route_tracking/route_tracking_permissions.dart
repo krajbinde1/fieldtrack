@@ -23,7 +23,7 @@ class RouteTrackingPermissions {
   static const setupGuidance =
       'For reliable route tracking, set Location to "Allow all the time", '
       'enable Precise location, set Battery usage to Unrestricted, and allow '
-      'Background activity for Param FieldTrack.';
+      'Background activity for SkillNexus.';
 
   static const _batteryPromptedKey = 'route_tracking_battery_opt_prompted';
 

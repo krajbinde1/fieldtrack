@@ -36,6 +36,7 @@ abstract final class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'Poppins',
       brightness: brightness,
       colorScheme: scheme,
       scaffoldBackgroundColor: isLight

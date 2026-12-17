@@ -24,7 +24,7 @@ class WalletLedgerExport implements FromArray, ShouldAutoSize, WithTitle
     public function array(): array
     {
         $rows = [
-            ['Param FieldTrack'],
+            [config('brand.product_name')],
             ['Project', (string) ($this->ledger['project_name'] ?? '')],
             ['Center', (string) ($this->ledger['center_name'] ?? '')],
             ['Center Code', (string) ($this->ledger['center_code'] ?? '')],

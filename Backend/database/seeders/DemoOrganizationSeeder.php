@@ -19,7 +19,7 @@ class DemoOrganizationSeeder extends Seeder
             ['code' => 'DEMO'],
             [
                 'name' => 'Demo Project',
-                'description' => 'Local Param FieldTrack sample project',
+                'description' => 'Local SkillNexus ERP sample project',
                 'is_active' => true,
             ],
         );

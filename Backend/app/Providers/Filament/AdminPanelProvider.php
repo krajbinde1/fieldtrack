@@ -41,10 +41,13 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login(Login::class)
             ->profile(EditProfile::class, isSimple: false)
-            ->brandName('Param FieldTrack')
+            ->brandName(config('brand.product_name'))
+            ->brandLogo(asset('brand/skillnexus-logo.png'))
+            ->brandLogoHeight('3.25rem')
+            ->favicon(asset('brand/skillnexus-logo.png'))
             ->maxContentWidth(Width::Full)
             ->colors([
-                'primary' => Color::Violet,
+                'primary' => Color::hex('#0B2D6B'),
                 'success' => Color::Green,
                 'warning' => Color::Amber,
                 'danger' => Color::Red,

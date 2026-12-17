@@ -33,7 +33,7 @@ return [
 
     'message' => env(
         'MOBILE_APP_UPDATE_MESSAGE',
-        'A new version of Param FieldTrack is available. Please update to continue.',
+        'A new version of SkillNexus is available. Please update to continue.',
     ),
 
 ];

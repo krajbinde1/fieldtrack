@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Param FieldTrack'),
+    'name' => env('APP_NAME', 'SkillNexus ERP'),
 
     /*
     |--------------------------------------------------------------------------

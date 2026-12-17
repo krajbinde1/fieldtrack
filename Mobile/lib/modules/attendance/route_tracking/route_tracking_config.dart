@@ -17,10 +17,10 @@ const Duration routeDuplicateCoordWindow = Duration(seconds: 8);
 const String routeTrackingSource = 'foreground_location';
 
 const String routeTrackingNotificationTitle =
-    'Param FieldTrack route tracking is active';
+    'SkillNexus route tracking is active';
 const String routeTrackingNotificationText =
-    'Param FieldTrack route tracking is active';
-const String routeTrackingNotificationChannelName = 'FieldTrack Route Tracking';
+    'SkillNexus route tracking is active';
+const String routeTrackingNotificationChannelName = 'SkillNexus Route Tracking';
 const String routeTrackingNotificationChannelId = 'fieldtrack_route_tracking';
 
 /// Foreground task polling interval.
