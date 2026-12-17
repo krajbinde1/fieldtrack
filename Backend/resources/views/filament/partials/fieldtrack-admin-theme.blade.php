@@ -1941,4 +1941,379 @@
         }
     }
 
+    /* -------------------------------------------------------------------------
+     * Payroll pages — forms, filters, cards (no Tailwind compile required)
+     * ------------------------------------------------------------------------- */
+    html.fieldtrack-admin .sn-payroll-body {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        min-width: 0;
+    }
+    html.fieldtrack-admin .sn-payroll-alert {
+        margin: 0;
+        padding: 0.75rem 1rem;
+        border-radius: var(--ft-radius-sm);
+        font-size: 0.875rem;
+        line-height: 1.45;
+        border: 1px solid transparent;
+    }
+    html.fieldtrack-admin .sn-payroll-alert.is-success {
+        background: #dcfce7;
+        border-color: #bbf7d0;
+        color: #166534;
+    }
+    html.fieldtrack-admin .sn-payroll-alert.is-error {
+        background: #fee2e2;
+        border-color: #fecaca;
+        color: #991b1b;
+    }
+    html.fieldtrack-admin .sn-payroll-alert.is-warning {
+        background: #fef3c7;
+        border-color: #fde68a;
+        color: #92400e;
+    }
+    html.fieldtrack-admin .sn-payroll-note {
+        margin: 0;
+        font-size: 0.84rem;
+        line-height: 1.5;
+        color: var(--ft-muted);
+    }
+    html.fieldtrack-admin .sn-payroll-filters {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.85rem;
+        padding: 1rem 1.05rem;
+        background: var(--ft-card);
+        border: 1px solid rgba(11, 45, 107, 0.1);
+        border-radius: var(--ft-radius);
+        box-shadow: var(--ft-shadow);
+    }
+    @media (max-width: 1024px) {
+        html.fieldtrack-admin .sn-payroll-filters {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+    @media (max-width: 480px) {
+        html.fieldtrack-admin .sn-payroll-filters {
+            grid-template-columns: 1fr;
+        }
+    }
+    html.fieldtrack-admin .sn-payroll-field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        min-width: 0;
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: #334155;
+        line-height: 1.35;
+    }
+    html.fieldtrack-admin .sn-payroll-field.is-check {
+        flex-direction: row;
+        align-items: center;
+        gap: 0.55rem;
+        font-weight: 600;
+        padding-top: 0.15rem;
+    }
+    html.fieldtrack-admin .sn-payroll-field.is-block {
+        grid-column: 1 / -1;
+    }
+    html.fieldtrack-admin .sn-payroll-control,
+    html.fieldtrack-admin .sn-payroll-field input:not([type="checkbox"]):not([type="file"]),
+    html.fieldtrack-admin .sn-payroll-field select,
+    html.fieldtrack-admin .sn-payroll-field textarea,
+    html.fieldtrack-admin .sn-sheet input.sn-payroll-control {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0.55rem 0.7rem;
+        border: 1px solid #cbd5e1;
+        border-radius: var(--ft-radius-sm);
+        background: #fff;
+        color: var(--ft-text);
+        font: 400 0.875rem/1.4 Poppins, "Segoe UI", sans-serif;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    html.fieldtrack-admin .sn-payroll-field textarea {
+        min-height: 5rem;
+        resize: vertical;
+    }
+    html.fieldtrack-admin .sn-payroll-field input[type="file"] {
+        font-size: 0.82rem;
+        color: var(--ft-muted);
+    }
+    html.fieldtrack-admin .sn-payroll-field input[type="checkbox"] {
+        width: 1.05rem;
+        height: 1.05rem;
+        margin: 0;
+        accent-color: var(--ft-navy-2);
+        flex-shrink: 0;
+    }
+    html.fieldtrack-admin .sn-payroll-control:focus,
+    html.fieldtrack-admin .sn-payroll-field input:not([type="checkbox"]):not([type="file"]):focus,
+    html.fieldtrack-admin .sn-payroll-field select:focus,
+    html.fieldtrack-admin .sn-payroll-field textarea:focus {
+        outline: none;
+        border-color: var(--ft-navy-2);
+        box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.18);
+    }
+    html.fieldtrack-admin .sn-payroll-control::placeholder,
+    html.fieldtrack-admin .sn-payroll-field input::placeholder,
+    html.fieldtrack-admin .sn-payroll-field textarea::placeholder {
+        color: #94a3b8;
+    }
+    html.fieldtrack-admin .sn-payroll-kpis {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.85rem;
+    }
+    @media (max-width: 1024px) {
+        html.fieldtrack-admin .sn-payroll-kpis {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+    @media (max-width: 480px) {
+        html.fieldtrack-admin .sn-payroll-kpis {
+            grid-template-columns: 1fr;
+        }
+    }
+    html.fieldtrack-admin .sn-payroll-kpi {
+        background: var(--ft-card);
+        border: 1px solid rgba(11, 45, 107, 0.08);
+        border-radius: var(--ft-radius);
+        padding: 1rem 1.05rem;
+        box-shadow: var(--ft-shadow);
+    }
+    html.fieldtrack-admin .sn-payroll-kpi-label {
+        margin: 0;
+        font-size: 0.82rem;
+        color: var(--ft-muted);
+    }
+    html.fieldtrack-admin .sn-payroll-kpi-value {
+        margin: 0.35rem 0 0;
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: var(--ft-navy);
+        font-variant-numeric: tabular-nums;
+    }
+    html.fieldtrack-admin .sn-payroll-cards {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+    html.fieldtrack-admin .sn-payroll-card {
+        background: var(--ft-card);
+        border: 1px solid rgba(11, 45, 107, 0.1);
+        border-radius: var(--ft-radius);
+        padding: 1.05rem 1.15rem 1.15rem;
+        box-shadow: var(--ft-shadow);
+        min-width: 0;
+    }
+    html.fieldtrack-admin .sn-payroll-card-title {
+        margin: 0 0 0.85rem;
+        padding-bottom: 0.55rem;
+        border-bottom: 1px solid rgba(11, 45, 107, 0.08);
+        font-size: 0.95rem;
+        font-weight: 700;
+        color: var(--ft-navy);
+        letter-spacing: -0.01em;
+    }
+    html.fieldtrack-admin .sn-payroll-card-desc {
+        margin: 0 0 1rem;
+        font-size: 0.84rem;
+        line-height: 1.55;
+        color: var(--ft-muted);
+        font-weight: 400;
+    }
+    html.fieldtrack-admin .sn-payroll-form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.85rem 1rem;
+        align-items: start;
+    }
+    html.fieldtrack-admin .sn-payroll-form-grid.is-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    @media (max-width: 768px) {
+        html.fieldtrack-admin .sn-payroll-form-grid,
+        html.fieldtrack-admin .sn-payroll-form-grid.is-3 {
+            grid-template-columns: 1fr;
+        }
+    }
+    html.fieldtrack-admin .sn-payroll-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 0.65rem;
+    }
+    html.fieldtrack-admin .sn-payroll-actions--footer {
+        margin-top: 0.25rem;
+        padding-top: 0.25rem;
+    }
+    html.fieldtrack-admin .sn-payroll-actions--toolbar {
+        margin-top: 0.65rem;
+    }
+    html.fieldtrack-admin .sn-payroll-btn,
+    html.fieldtrack-admin a.sn-payroll-btn,
+    html.fieldtrack-admin button.sn-payroll-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        margin: 0;
+        padding: 0.55rem 1.05rem;
+        border-radius: var(--ft-radius-sm);
+        border: 1px solid transparent;
+        font: 600 0.84rem/1.25 Poppins, "Segoe UI", sans-serif;
+        cursor: pointer;
+        text-decoration: none;
+        white-space: nowrap;
+        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    }
+    html.fieldtrack-admin .sn-payroll-btn.is-primary {
+        background: var(--ft-navy);
+        border-color: var(--ft-navy);
+        color: #fff;
+        box-shadow: 0 4px 14px rgba(11, 45, 107, 0.22);
+    }
+    html.fieldtrack-admin .sn-payroll-btn.is-primary:hover {
+        background: var(--ft-navy-2);
+        border-color: var(--ft-navy-2);
+    }
+    html.fieldtrack-admin .sn-payroll-btn.is-primary:focus-visible {
+        outline: 2px solid var(--ft-accent);
+        outline-offset: 2px;
+    }
+    html.fieldtrack-admin .sn-payroll-btn.is-secondary,
+    html.fieldtrack-admin a.sn-payroll-btn.is-secondary {
+        background: #f1f5f9;
+        border-color: #e2e8f0;
+        color: #334155;
+    }
+    html.fieldtrack-admin .sn-payroll-btn.is-secondary:hover {
+        background: #e8f1ff;
+        border-color: #bfdbfe;
+        color: var(--ft-navy);
+    }
+    html.fieldtrack-admin .sn-payroll-btn.is-sm {
+        padding: 0.38rem 0.75rem;
+        font-size: 0.78rem;
+    }
+    html.fieldtrack-admin .sn-payroll-btn.is-warning {
+        background: #d97706;
+        border-color: #d97706;
+        color: #fff;
+    }
+    html.fieldtrack-admin .sn-payroll-btn.is-warning:hover {
+        background: #b45309;
+        border-color: #b45309;
+    }
+    html.fieldtrack-admin .sn-payroll-btn.is-danger {
+        background: #b91c1c;
+        border-color: #b91c1c;
+        color: #fff;
+    }
+    html.fieldtrack-admin .sn-payroll-btn.is-danger:hover {
+        background: #991b1b;
+        border-color: #991b1b;
+    }
+    html.fieldtrack-admin .sn-payroll-btn.is-dark {
+        background: #1e293b;
+        border-color: #1e293b;
+        color: #fff;
+    }
+    html.fieldtrack-admin .sn-payroll-btn.is-dark:hover {
+        background: #0f172a;
+        border-color: #0f172a;
+    }
+    html.fieldtrack-admin .sn-payroll-inline-input {
+        flex: 1 1 12rem;
+        min-width: 10rem;
+        max-width: 22rem;
+    }
+    html.fieldtrack-admin .sn-payroll-section-title {
+        margin: 0.5rem 0 0.65rem;
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--ft-navy);
+    }
+    html.fieldtrack-admin .sn-payroll-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+    }
+    html.fieldtrack-admin .sn-payroll-list-item {
+        background: var(--ft-card);
+        border: 1px solid rgba(11, 45, 107, 0.08);
+        border-radius: var(--ft-radius-sm);
+        padding: 0.85rem 1rem;
+        font-size: 0.84rem;
+        line-height: 1.5;
+        color: var(--ft-text);
+    }
+    html.fieldtrack-admin .sn-payroll-list-item p {
+        margin: 0.25rem 0 0;
+    }
+    html.fieldtrack-admin .sn-payroll-list-item p.is-muted {
+        margin-top: 0.5rem;
+        color: var(--ft-muted);
+        font-size: 0.8rem;
+    }
+    html.fieldtrack-admin .sn-payroll-list-item img {
+        margin-top: 0.5rem;
+        height: 3rem;
+        width: auto;
+        border-radius: 0.35rem;
+        border: 1px solid var(--ft-border);
+    }
+    html.fieldtrack-admin .sn-payroll-panel {
+        background: var(--ft-card);
+        border: 1px solid rgba(11, 45, 107, 0.1);
+        border-radius: var(--ft-radius);
+        padding: 1rem 1.05rem;
+        font-size: 0.84rem;
+        line-height: 1.5;
+        box-shadow: var(--ft-shadow);
+        min-width: 0;
+    }
+    html.fieldtrack-admin .sn-payroll-panel + .sn-payroll-panel {
+        margin-top: 0.65rem;
+    }
+    html.fieldtrack-admin .sn-payroll-panel-title {
+        margin: 0 0 0.35rem;
+        font-weight: 700;
+        color: var(--ft-navy);
+    }
+    html.fieldtrack-admin .sn-payroll-panel .sn-payroll-actions {
+        margin-top: 0.65rem;
+    }
+    html.fieldtrack-admin .sn-payroll-simple-list {
+        list-style: none;
+        margin: 1rem 0 0;
+        padding: 0;
+        font-size: 0.84rem;
+    }
+    html.fieldtrack-admin .sn-payroll-simple-list li {
+        padding: 0.45rem 0;
+        border-bottom: 1px solid #f1f5f9;
+        color: var(--ft-text);
+    }
+    html.fieldtrack-admin .sn-payroll-filters.is-wide {
+        grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    }
+    html.fieldtrack-admin .sn-payroll-body .sn-sheet-card {
+        margin-bottom: 0;
+    }
+    html.fieldtrack-admin .sn-payroll-body .sn-sheet-card + .sn-sheet-card,
+    html.fieldtrack-admin .sn-payroll-body .sn-payroll-actions + .sn-sheet-card {
+        margin-top: 0.85rem;
+    }
+
 </style>
