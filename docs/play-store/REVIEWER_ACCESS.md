@@ -24,7 +24,7 @@ Give each demonstration user a password that is not a production password. Enter
 3. Open Attendance, read the English and Marathi location disclosure, and use **Continue without route tracking** once so the decline path is visible.
 4. Punch out if that test punch succeeded, then punch in again and choose **Allow route tracking**. Grant precise location, notifications, and background location.
 5. Confirm the route-tracking notification. Punch out and confirm it stops.
-6. Open Profile. Open Privacy Policy. Submit an account deletion request. Explain in the review notes that the request does not delete payroll or attendance records.
+6. Open Profile. Open Privacy Policy. Submit an account deletion request. Explain in the review notes that an administrator may later deactivate the login, and that deactivation does not delete payroll or attendance records. The public form is https://fieldtrack.paramsocialfoundation.org/privacy/account-deletion after deployment. Support is support@codevizor.com and +91 9145433001.
 7. Sign in as the center manager or director and open the same employee's route. The route should be visible only inside the demonstration center.
 8. Notifications depend on the device allowing notifications and on Firebase being configured for `com.codevizor.skillnexus`. If a message does not arrive, say that delivery was not part of the recorded check.
 

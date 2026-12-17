@@ -36,6 +36,6 @@ Play bundle, only after a release keystore is authorized:
 
 1. Replace debug release signing with an owner-supplied upload keystore. Do not commit the keystore or passwords.
 2. Build the app bundle and check Play Console's pre-launch report, 16 KB alignment, and the background-location declaration.
-3. Publish the privacy policy at a URL the owner confirms. `https://codevizor.com/` was proposed and was not published.
+3. Deploy the privacy policy before entering a Play Console URL. The prepared addresses, after that deployment, are https://fieldtrack.paramsocialfoundation.org/privacy and https://fieldtrack.paramsocialfoundation.org/privacy/account-deletion.
 4. Create synthetic reviewer accounts. Do not send production admin credentials.
 5. Confirm Data safety answers that are marked for the owner, especially retention and encryption at rest.

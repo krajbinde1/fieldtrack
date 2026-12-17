@@ -333,6 +333,10 @@ class _AboutApplication extends StatelessWidget {
           Text(Brand.description, style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 4),
           Text(Brand.developer, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 8),
+          Text('Support: ${Brand.supportEmail}', style: Theme.of(context).textTheme.bodySmall),
+          Text(Brand.supportPhone, style: Theme.of(context).textTheme.bodySmall),
+          Text(Brand.officeAddress, style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
     );

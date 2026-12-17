@@ -6,7 +6,7 @@ Not submitted to Google Play. Answers below match the reviewed SkillNexus source
 
 - Permissions in the manifest: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, and `POST_NOTIFICATIONS`.
 - People who can be tracked: an Employee login, and a Center Manager login that has an attendance profile. Other mobile roles can sign in but the attendance routes are limited to those two. Finance Team and Project Manager cannot sign in to the mobile API.
-- Tracking starts only after punch-in and only if the person has accepted the in-app disclosure and Android has granted precise location, notifications, and background location.
+- Tracking starts only after punch-in, only after the person accepts the in-app disclosure, and only after Android grants precise location, notifications, and background location. Approximate location alone does not start tracking.
 - Tracking stops on punch-out. If the server shows the person has punched out, the service stops. If the disclosure was not accepted, cold start and attendance recovery do not start the service.
 - The foreground service shows a persistent notification while it runs. It can continue after the app is closed or removed from recent apps during that open attendance session. After reboot, the service is allowed to restart only when a previous session was active, and the task handler stops itself when the session is inactive.
 - Location is uploaded to the SkillNexus server as route points for that attendance record.

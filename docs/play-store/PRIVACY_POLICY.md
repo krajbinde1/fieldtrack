@@ -1,110 +1,127 @@
-# SkillNexus Privacy Policy
+# SkillNexus privacy policy
 
-Draft for review. This page is prepared in the application source and has not been published to https://codevizor.com/ or to the production server.
+**Codevizor Technologies Pvt. Ltd.** provides SkillNexus ERP and the SkillNexus mobile application (`com.codevizor.skillnexus`).
 
-**Product:** SkillNexus  
-**System:** SkillNexus ERP  
-**Android application ID:** com.codevizor.skillnexus  
-**Developer:** Codevizor Technologies Pvt. Ltd.
+Support: support@codevizor.com · +91 9145433001
 
-A verified public support email address or telephone number is not stored in the application source. Do not treat any address on this page as a published contact until the organization confirms it. The proposed public website is https://codevizor.com/. Publishing this policy there, or on the SkillNexus server, requires separate authorization.
+Office: P-701, Oasis Insignia, Near Maldhaka, Chhatrapati Sambhajinagar, Maharashtra, India
 
-## Who this policy covers
+After an authorized deployment, this policy is available without a login at https://fieldtrack.paramsocialfoundation.org/privacy. Account deletion requests are available at https://fieldtrack.paramsocialfoundation.org/privacy/account-deletion. This document describes behavior found in the application source. Items marked **Owner approval** are not decided in the source.
 
-SkillNexus is a workforce application. People do not create a personal consumer account from the sign-in screen. An authorized person in the organization issues a Login ID. A Center Manager can also create an employee login from inside the mobile application. Finance Team and Project Manager logins are not accepted by the mobile sign-in API.
+## Who this covers
 
-## Information the application and server handle
+Staff use a Login ID issued by their organization. The application does not offer public self-registration. A Center Manager can create an employee login from the mobile application. Finance Team and Project Manager users do not sign in to the mobile API.
 
-The statements below describe the source that was reviewed. They are not a claim that every optional field is filled for every person.
+## Personal and employee information
 
-### Account and profile
+The server stores the staff profile used to operate a center: name, Login ID, role, center assignment, employee code, designation, mobile number, and email when one is recorded. The mobile application displays the profile of the signed-in person and, for authorized roles, the staff in that person's scope.
 
-- Login ID and password. The password is checked by the server and stored as a hash. The mobile application does not keep the password after sign-in.
-- Session token, stored on the device to keep the person signed in.
-- Name, mobile number, email when present, employee code, designation, department, reporting manager, base location, joining date, center, and active status, as returned by the server.
-- Profile photo, when the person chooses a camera or gallery photo.
+## Account and authentication information
 
-### Device
+Sign-in uses the Login ID and password. The server stores the password only as a hash. After sign-in, the mobile application keeps the session token in secure device storage. A mobile login is limited to one registered device. The application generates an installation identifier for that device. It does not read the phone's IMEI.
 
-- An application-generated installation identifier used to bind one mobile login to one phone. This is not an IMEI, IMSI, or SIM serial number.
-- Firebase Cloud Messaging registration token, when the person allows notifications and the application registers the device. The token is stored on the SkillNexus server so the server can ask Firebase to deliver operational messages such as attendance, leave, admission, and payroll notices.
-- The notification itself is not a separate advertising profile. Message text is produced by the SkillNexus server.
+## Attendance and punch photographs
 
-### Location
+An attendance punch sends the time, a precise location, an address, and a photograph taken with the camera. The photograph is stored with that attendance record. Punch-in can proceed if the person declines route tracking. The punch itself still requires the one-time location and photograph already used by that screen.
 
-SkillNexus collects location data to enable attendance punch recording and field route tracking even when the app is closed or not in use.
+## Precise and approximate location
 
-- Precise location at punch-in and punch-out, together with a camera photo taken at that time. Gallery photos are not accepted for attendance punches.
-- Precise location while route tracking is running. Route tracking is available to Employee and Center Manager logins that have an employee attendance profile.
-- Background location only during an open attendance session: after a successful punch-in and before punch-out. A persistent notification states that route tracking is active. If the person does not accept the in-app location disclosure, the foreground location service is not started.
-- Punch-out, loss of the active attendance session, or stopping the service ends collection. Reopening the application does not start background tracking unless the disclosure was accepted and the server still has an open punch-in.
-- Field-activity capture can take a camera photo and a foreground location when an Employee submits that activity. That capture is not the background route service.
-- Location is not used for advertising. The reviewed application does not sell personal data and does not include an advertising SDK.
+The application declares precise and approximate location permissions because Android presents both. Attendance punch and route tracking require precise location. If Android grants only approximate location, route tracking does not start.
 
-### Attendance, admissions, tasks, leave, and expenses
+## Background location during active attendance
 
-- Punch time, attendance status, remarks, and punch photos.
-- Route points recorded during an active session, including coordinates, accuracy, time, and related presence events the application already sends.
-- Admission records and documents the user selects and uploads.
-- Tasks, leave requests, and leave documents.
-- Expense claims, amounts, and receipt images or files the user selects.
+Background location is used only to record a field route while the person is punched in. It does not start at install, at sign-in, or while the person is punched out.
 
-### Payroll, bank details, and center wallet
+Before the permission request, SkillNexus shows a full-screen disclosure in English and Marathi. The English text includes: "SkillNexus collects location data to enable attendance punch recording and field route tracking even when the app is closed or not in use."
 
-- Salary figures, advances, deductions, and slips are calculated and stored on the server. The mobile application displays what that person's role is already allowed to open. It does not calculate payroll.
-- Bank details are maintained on the server. Changing bank details is limited to an administrator or director. The mobile application does not contain its own bank-details editor.
-- Center wallet entries, fund additions, and fund returns, including files a permitted user attaches, are organization financial records on the server.
+The person must choose **Allow route tracking**. **Continue without route tracking**, or leaving the screen without that choice, is not consent. After that in-app choice, Android must still grant precise location, notifications, and background location. The route runs in a foreground service with the notification "SkillNexus route tracking is active". It can continue while the application is closed during that open punch. Punch-out stops it. Location is not used for advertising.
 
-## Why the information is used
+## Employee route tracking
 
-- To authenticate the login and keep the session on the registered device.
-- To operate attendance, route review, admissions, tasks, leave, expenses, payroll, notifications, and center wallet functions that the role is allowed to use.
-- To tell the person when a newer application version is required. A privately distributed build can download an APK from the organization's server. A Google Play build does not install replacement APK files. It sends the person to the Play Store listing. The server version check remains the same.
+Route points are stored against the open attendance record and uploaded to the SkillNexus server. A Center Manager can see routes for employees in that manager's scope. Admin, Director, and Center Coordinator can see routes through the existing center-scoped web and API checks. Finance Team users do not use the mobile application.
 
-## Who can see it
+## Camera and document uploads
 
-Access is role-based and, for center-scoped roles, limited to the centers assigned to that login.
+The camera is used for the punch photograph, field-activity photographs, and other captures the person starts. Gallery and document selection uses the system picker. The application does not request broad photo-library permission. Selected files can include expense receipts, admission documents, leave attachments, profile photographs, and payroll attachments where that workflow asks for a file.
 
-- An Employee sees the employee's own attendance, route session, admissions, tasks, leave, expenses, and the payroll screens that role can open.
-- A Center Manager sees employees and records in the manager's visible scope, and can punch in when a center-manager attendance profile exists.
-- A Center Coordinator, Director, or Administrator sees route, attendance, and related records inside the center scope the server already enforces. Administrator access is organization-wide when no center limit is applied.
-- Finance Team users work in the web application. They are not signed in by the mobile API. Their web access follows the center assignments already stored for that login.
-- Location and route records are not shown to a role merely because that person has the application installed. The server checks the existing organization access rules before returning a route.
+## Admissions information
 
-## Third-party services
+Authorized roles can create and update admission records, including the applicant's identity and contact details, course or batch information, and documents uploaded for that admission. Those records are stored on the SkillNexus server for the center that owns the admission.
 
-- **The organization's SkillNexus server.** Account, attendance, route, admission, expense, payroll, wallet, and notification data are sent to this server over HTTPS.
-- **Firebase Cloud Messaging.** Used to deliver notification messages to a registered device token. Google processes the token and message for delivery. The application does not use Firebase for advertising or analytics in the reviewed source.
-- **Google Play**, only for a Play-distributed build, when the person opens the store to install an update.
+## Payroll and salary information
 
-No advertising network was found in the Flutter dependencies.
+Payroll is calculated on the server. The mobile application shows salary information only to a role that already has access to it, and salary slips are downloaded from the server. The phone does not calculate pay.
+
+## Bank account information
+
+Bank details used for salary payment are stored on the server. In the reviewed source, only an admin or director can change them. The mobile application does not include a bank-details editor.
+
+## Expenses and financial records
+
+Expense claims, receipts, approvals, and center-wallet entries are stored on the server. The mobile application submits and displays the records the signed-in role is allowed to use.
+
+## Firebase Cloud Messaging
+
+The application uses Firebase Cloud Messaging to deliver operational notifications to the device token. The token is stored on the SkillNexus server with the user and installation identifier. No Firebase Analytics dependency is declared in the mobile application. The Firebase service-account file is kept outside this repository.
+
+## Device identifiers
+
+The application stores an app-generated installation identifier and the Firebase Cloud Messaging token. These identify the registered phone for the one-device sign-in rule and for notification delivery. They are removed when an administrator resets the device or deactivates the login after an approved deletion request.
+
+## Why data is collected
+
+The data above is used to authenticate staff, record attendance, track a consented field route, operate admissions, leave, tasks, and expenses, calculate and display payroll for authorized roles, send operational notifications, and keep the login bound to one device.
+
+## Sharing and authorized access
+
+Data is available to staff whose role and center scope already allow that screen. The application does not include an advertising SDK and does not sell personal information.
+
+Processors identified in the source:
+
+- The organization's SkillNexus server receives the data the application submits.
+- Google Firebase Cloud Messaging processes the device token to deliver a notification.
+- A Play Store build opens the Google Play listing when the person chooses to update. That build does not download an APK.
+
+**Owner approval:** confirm whether any other processor, including a hosting provider, backup vendor, or SMS or email provider, should be named. None is declared beyond the items above.
 
 ## Security
 
-- The Android application disallows cleartext traffic and uses the network security configuration already in the project.
-- API calls use HTTPS.
-- Passwords are stored as hashes.
-- Session tokens are stored in the device's secure storage used by the application.
-- The reviewed source does not implement a separate application-level encryption-at-rest product for the server database. Do not describe the database as encrypted unless the organization confirms that the server disk or database encryption is actually enabled.
+Traffic to the SkillNexus server uses HTTPS. The Android application does not permit cleartext traffic. Session tokens are stored with the platform secure-storage mechanism. Passwords are stored as hashes.
 
-## Retention
+Encryption of the server database at rest is **not claimed**. The reviewed application source does not implement database encryption.
 
-The application does not contain an automatic deletion schedule for attendance, route points, admissions, expenses, payroll, bank details, or wallet records. Those records remain until an authorized administrator changes or removes them, or until a retention rule the organization confirms is applied outside this application.
+## Data retention
 
-Any statutory retention period for wages, attendance, tax, or accounting records is **not defined in this source** and must be confirmed by the business owner and the organization's legal adviser before this policy is published.
+The source does not delete attendance, route points, payroll, expenses, admissions, or bank details on a schedule. No retention period is defined in the application.
 
-## Correction and deletion
+**Owner approval:** set the retention period for each category, including any period required for wages, tax, or accounting. Do not enter a period in the Play Data safety form until that decision is recorded.
 
-- A person can ask an administrator to correct profile information. Some fields are maintained by the organization rather than edited on the phone.
-- From the profile screen, a signed-in person can submit an account deletion request. The same request can be submitted on the web form at the server path `/privacy/account-deletion` after that page is deployed.
-- A request does not by itself delete the login or the historical records. An administrator reviews it in SkillNexus under Account Deletion Requests.
-- Payroll, attendance, route history, and financial records are not deleted automatically. The organization must decide, under the legal requirements it confirms, which of those records have to be kept and which profile or login data can be removed.
-- This policy does not create a self-service right that the application does not implement. It also does not waive any right a person has under law that applies to the organization. Those legal rights have to be identified by the organization. They are not invented here.
+## Account deletion
 
-## Children
+A signed-in person can submit a deletion request from the profile screen. A person who is not signed in can submit the public form with a Login ID and the mobile number or email registered on that account. The public result does not say whether an account was found and does not show employee information.
 
-SkillNexus is a staff application. It is not directed at children, and the reviewed sign-in flow does not offer a child account.
+An administrator reviews the request. A request is ready for a deactivation decision only when the signed-in session matches the login, or the public contact matches the registered mobile number or email. The administrator records a reason to approve or reject it.
 
-## Changes
+Approval deactivates the login, revokes its sessions, and removes its device notification tokens. The person cannot sign in while the login stays inactive. Approval does not delete payroll, attendance, route, admission, bank, or other financial records. Deactivation is not completed account deletion.
 
-The organization should replace this draft with the published policy and should change the published copy when the application's data practices change.
+The server records the decision in an audit history. It does not send the decision by email, because outbound mail for this notice is not configured as a confirmed delivery channel. Questions about a request go to support@codevizor.com or +91 9145433001.
+
+**Owner approval:** decide which personal fields, if any, may be removed after deactivation, and which records must be kept. The proposed matrix is `docs/play-store/DELETION_RETENTION_MATRIX.md`. The application does not perform that removal.
+
+## User rights
+
+A person can ask Codevizor Technologies Pvt. Ltd. to review, correct, or stop using information that is wrong, or to review a deletion request. The organization using SkillNexus ERP remains responsible for the employment, attendance, and financial records it asks the software to keep. Access inside the application follows the role already assigned to the login.
+
+**Owner approval:** confirm the correction and appeal steps the organization will actually follow. The source provides profile display, administrator-managed employee records, and the deletion-request workflow described above.
+
+## Contact and grievances
+
+Codevizor Technologies Pvt. Ltd.
+
+P-701, Oasis Insignia, Near Maldhaka, Chhatrapati Sambhajinagar, Maharashtra, India
+
+Email: support@codevizor.com
+
+Phone: +91 9145433001
+
+Use the same contact for a privacy question or a grievance about this application.

@@ -34,11 +34,21 @@ The launcher, adaptive icon, splash, and favicon use the alphabet-free ecosystem
 
 ## Support contact
 
-No verified public support email or phone number is stored in the application source. Do not invent one for the store listing. The owner must supply the contact used for Codevizor Technologies Pvt. Ltd.
+- Developer: Codevizor Technologies Pvt. Ltd.
+- Email: support@codevizor.com
+- Phone: +91 9145433001
+- Address: P-701, Oasis Insignia, Near Maldhaka, Chhatrapati Sambhajinagar, Maharashtra, India
 
 ## Privacy policy URL
 
-Not published. The draft is `docs/play-store/PRIVACY_POLICY.md`. The application can serve it at `/privacy` after that server code is deployed. The proposed public site is https://codevizor.com/. Do not enter that URL in Play Console until the owner publishes the policy.
+Prepared in the application. It is not deployed by this change.
+
+After an authorized deployment, use:
+
+- https://fieldtrack.paramsocialfoundation.org/privacy
+- https://fieldtrack.paramsocialfoundation.org/privacy/account-deletion
+
+Do not enter either URL in Play Console until that deployment is live.
 
 ## Screenshots
 

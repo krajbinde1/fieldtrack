@@ -6,6 +6,9 @@ return [
     'tagline' => 'Everything in One Ecosystem.',
     'description' => 'Integrated Skill Development & Workforce Management System',
     'developer' => 'Codevizor Technologies Pvt. Ltd.',
+    'support_email' => 'support@codevizor.com',
+    'support_phone' => '+91 9145433001',
+    'office_address' => 'P-701, Oasis Insignia, Near Maldhaka, Chhatrapati Sambhajinagar, Maharashtra, India',
     'font' => 'Poppins',
     'colors' => [
         'primary' => '#0B2D6B',

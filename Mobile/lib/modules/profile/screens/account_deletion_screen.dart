@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api/api_config.dart';
+import '../../../core/brand/brand.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_spacing.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
@@ -56,11 +57,15 @@ class _AccountDeletionScreenState extends State<AccountDeletionScreen> {
           ),
           const SizedBox(height: AppSpacing.md),
           const Text(
-            'Submitting this request does not immediately delete the login or its records. An administrator reviews it. Payroll, attendance, route history, expenses, admissions, and other financial records are kept where the organization must retain them. The application does not define the legal retention period. That period has to be confirmed by the organization.',
+            'Submitting this request does not delete the login. An administrator checks that the request came from the signed-in person, then may deactivate the login and sign its devices out. Deactivation is not completed deletion. Payroll, attendance, route history, expenses, admissions, and other financial records stay until the organization approves what may be removed. No retention period is set in the application.',
           ),
           const SizedBox(height: AppSpacing.md),
           const Text(
-            'हा विनंती पाठवल्याने लॉगिन किंवा नोंदी लगेच हटत नाहीत. प्रशासक ती तपासतो. पगार, उपस्थिती, मार्ग, खर्च आणि आर्थिक नोंदी संस्थेला ठेवाव्या लागतील तिथे ठेवल्या जातात.',
+            'ही विनंती लॉगिन लगेच हटवत नाही. प्रशासक तपासणीनंतर लॉगिन बंद करू शकतो. पगार, उपस्थिती आणि आर्थिक नोंदी त्यामुळे हटत नाहीत.',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Support: ${Brand.supportEmail}, ${Brand.supportPhone}',
           ),
           const SizedBox(height: AppSpacing.lg),
           FilledButton(

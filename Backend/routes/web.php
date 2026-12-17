@@ -18,7 +18,9 @@ Route::get('/', function () {
 
 Route::get('/privacy', [PrivacyController::class, 'show'])->name('privacy.show');
 Route::get('/privacy/account-deletion', [PrivacyController::class, 'deletionForm'])->name('privacy.deletion');
-Route::post('/privacy/account-deletion', [PrivacyController::class, 'storeDeletion'])->name('privacy.deletion.store');
+Route::post('/privacy/account-deletion', [PrivacyController::class, 'storeDeletion'])
+    ->middleware('throttle:10,1')
+    ->name('privacy.deletion.store');
 
 Route::post('/admin/clear-center', function () {
     $user = auth()->user();

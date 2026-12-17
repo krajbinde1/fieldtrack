@@ -6,7 +6,7 @@ Source reviewed: application commit on `main` after the Play preparation changes
 
 Encryption in transit: yes, for traffic to the SkillNexus server (HTTPS, cleartext disabled). Encryption at rest: **not claimed**. The reviewed application does not implement database encryption.
 
-Deletion: a signed-in person can submit an account deletion request in the app and, after the page is deployed, on `/privacy/account-deletion`. The request does not automatically delete the login or historical records. An administrator reviews it. See the privacy policy draft.
+Deletion: a signed-in person can submit a request in the app. A public form at `/privacy/account-deletion` asks for the Login ID and the registered mobile number or email. A match is reviewed by an administrator. Approval deactivates that login and revokes its sessions and device tokens. It does not delete payroll, attendance, route, or financial records, and deactivation is not completed deletion. The public response does not show whether an account was found.
 
 | Data type | Collected by the app or server | Shared | Purpose | Required or optional | Processing and retention | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -40,8 +40,9 @@ Payroll calculations, bank-detail edits, center-wallet ledgers, and role assignm
 
 ## Owner questions
 
-1. What is the confirmed public contact email and phone for the privacy policy and the store listing?
-2. Which wage, tax, and attendance records must be retained, and for how long?
-3. After a deletion request is approved, which profile fields may be removed and which financial records must stay?
-4. Is the production database encrypted at rest by the host? The application source does not show that.
+1. Public contact is now recorded from the owner: support@codevizor.com, +91 9145433001, P-701, Oasis Insignia, Near Maldhaka, Chhatrapati Sambhajinagar, Maharashtra, India.
+2. Which wage, tax, and attendance records must be retained, and for how long? No period is defined in the source. See `DELETION_RETENTION_MATRIX.md`.
+3. After deactivation, which profile fields may be removed and which financial records must stay? The application currently removes none of those records.
+4. Is the production database encrypted at rest by the host? The application source does not show that. Do not declare encryption at rest.
 5. Should Firebase Analytics or any other Google SDK be declared? Only `firebase_core` and `firebase_messaging` are in the Flutter dependencies.
+6. Which other processors, if any, should be named besides the SkillNexus server, Firebase Cloud Messaging, and Google Play updates?
