@@ -4,11 +4,17 @@ use App\Enums\UserRole;
 use App\Models\Attendance;
 use App\Models\AttendanceCorrectionRequest;
 use App\Models\CenterWalletTransaction;
+use App\Models\Employee;
 use App\Models\FinalSettlement;
+use App\Models\PayrollAuditLog;
+use App\Models\PayrollPayment;
+use App\Models\PayrollPaymentBatch;
 use App\Models\PayrollRun;
+use App\Models\SalaryAdvanceLedger;
 use App\Models\User;
 use App\Services\Payroll\PayrollCalculator;
 use App\Services\Payroll\PayrollException;
+use App\Services\Payroll\PayrollReportService;
 use App\Services\Payroll\PayrollService;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
@@ -290,4 +296,260 @@ it('runs the payroll approval, payment, advance and settlement workflow without 
     expect($org['empA']->fresh()->status)->toBeFalse()
         ->and(FinalSettlement::query()->find($settlement->id)->status)->toBe(FinalSettlement::PAID)
         ->and(CenterWalletTransaction::query()->count())->toBe($walletRows);
+});
+
+it('records bulk salary payments, reopening and reversals without deleting the original payment', function () {
+    $org = seedOrg();
+    $coordinator = User::create([
+        'name' => 'Coordinator Two',
+        'email' => 'coord2@test.local',
+        'login_id' => 'coord2',
+        'password' => Hash::make('Coord@123'),
+        'role' => UserRole::CenterCoordinator->value,
+        'is_active' => true,
+    ]);
+    $coordinator->coordinatedCenters()->attach($org['centerA']->id);
+    $finance = User::create([
+        'name' => 'Finance Two',
+        'email' => 'finance2@test.local',
+        'login_id' => 'finance2',
+        'password' => Hash::make('Finance@123'),
+        'role' => UserRole::FinanceTeam->value,
+        'is_active' => true,
+    ]);
+    $finance->financeCenters()->attach($org['centerA']->id);
+    $empC = Employee::create([
+        'center_id' => $org['centerA']->id,
+        'full_name' => 'Emp C',
+        'mobile' => '9000000003',
+        'status' => true,
+        'joining_date' => '2026-01-01',
+    ]);
+    $org['empA']->update(['joining_date' => '2026-01-01']);
+    $service = app(PayrollService::class);
+    $service->saveSettings($org['admin'], [
+        'center_id' => $org['centerA']->id,
+        'structure_method' => 'simple',
+        'weekly_off_days' => [0],
+        'effective_from' => '2026-04-01',
+        'employer_name' => 'Demonstration Employer',
+    ]);
+    foreach ([$org['empA'], $empC] as $employee) {
+        $service->saveSalary($org['director'], $employee, [
+            'monthly_gross' => '31000',
+            'effective_from' => '2026-04-01',
+            'revision_reason' => 'Initial salary',
+        ]);
+        Attendance::query()->create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-04-01',
+            'punch_in_time' => '09:00',
+            'punch_out_time' => '18:00',
+            'attendance_status' => 'Present',
+        ]);
+    }
+    $approve = function (PayrollRun $run) use ($service, $org, $coordinator): PayrollRun {
+        $service->submitRun($org['centerManager'], $run);
+        $service->decideRun($coordinator, $run->fresh(), 'approve');
+        $service->decideRun($org['director'], $run->fresh(), 'approve');
+
+        return $run->fresh('lines');
+    };
+    $run = $approve($service->generate($org['centerManager'], $org['centerA']->id, 2026, 4));
+    $ids = $run->lines->pluck('id')->all();
+    $references = [];
+    foreach ($ids as $id) {
+        $references[$id] = 'UTR-'.$id;
+    }
+    $batch = $service->payBulk($finance, $run, [
+        'line_ids' => $ids,
+        'payment_mode' => 'neft',
+        'payment_date' => '2026-05-02',
+        'batch_reference' => 'BATCH-1',
+        'references' => $references,
+    ]);
+    expect($batch)->toBeInstanceOf(PayrollPaymentBatch::class)
+        ->and(PayrollPayment::query()->where('batch_id', $batch->id)->count())->toBe(2)
+        ->and($run->fresh()->status)->toBe(PayrollRun::PAID);
+    expect(fn () => $service->payBulk($finance, $run->fresh(), [
+        'line_ids' => $ids,
+        'payment_mode' => 'neft',
+        'payment_date' => '2026-05-03',
+        'batch_reference' => 'BATCH-2',
+        'references' => $references,
+    ]))->toThrow(PayrollException::class);
+    expect(fn () => $service->reopen($org['director'], $run->fresh(), 'Need a correction'))->toThrow(PayrollException::class);
+
+    $payment = PayrollPayment::query()->where('kind', 'salary')->first();
+    $originalCount = PayrollPayment::query()->count();
+    $request = $service->requestReversal($finance, ['payment_id' => $payment->id, 'reason' => 'Wrong UTR']);
+    expect(fn () => $service->requestReversal($finance, ['payment_id' => $payment->id, 'reason' => 'Again']))->toThrow(PayrollException::class);
+    $authorization = $service->authorizeReversal($org['director'], ['request_id' => $request->id]);
+    $service->executeReversal($finance, $authorization);
+    $line = $payment->line()->first();
+    expect(PayrollPayment::query()->whereKey($payment->id)->exists())->toBeTrue()
+        ->and(PayrollPayment::query()->count())->toBe($originalCount + 1)
+        ->and($line->payment_status)->toBe('unpaid')
+        ->and(SalaryAdvanceLedger::query()->where('type', 'reversal')->exists())->toBeTrue()
+        ->and(PayrollAuditLog::query()->where('action', 'reversal_executed')->exists())->toBeTrue();
+
+    $may = $approve($service->generate($org['centerManager'], $org['centerA']->id, 2026, 5));
+    $reopened = $service->reopen($org['director'], $may, 'Attendance was incomplete');
+    $history = PayrollAuditLog::query()->where('action', 'payroll_reopened')->latest('id')->first();
+    expect($reopened->status)->toBe(PayrollRun::DRAFT)
+        ->and($history->previous_value['lines'] ?? [])->not->toBeEmpty()
+        ->and($history->reason)->toBe('Attendance was incomplete');
+
+    $managerEmployee = Employee::create([
+        'center_id' => $org['centerA']->id,
+        'full_name' => 'Center Manager',
+        'mobile' => '9000000099',
+        'status' => true,
+    ]);
+    $org['centerManager']->update(['employee_id' => $managerEmployee->id]);
+    expect(fn () => $service->submitCorrection($org['centerManager'], [
+        'employee_id' => $managerEmployee->id,
+        'attendance_date' => '2026-04-02',
+        'requested_status' => 'Present',
+        'requested_punch_in' => '09:00',
+        'requested_punch_out' => '18:00',
+        'reason' => 'Own attendance',
+    ]))->toThrow(PayrollException::class);
+    $own = $service->submitCorrection($coordinator, [
+        'employee_id' => $managerEmployee->id,
+        'attendance_date' => '2026-04-02',
+        'requested_status' => 'Present',
+        'requested_punch_in' => '09:00',
+        'requested_punch_out' => '18:00',
+        'reason' => 'Coordinator starts the manager correction',
+    ]);
+    expect($own->status)->toBe('pending_director');
+    $this->actingAs($org['centerManager'], 'sanctum')
+        ->getJson('/api/payroll/attendance?employee_id='.$org['empA']->id.'&attendance_date=2026-04-01')
+        ->assertOk()
+        ->assertJsonPath('data.original_status', 'Present');
+    $this->actingAs($org['centerManager'], 'sanctum')
+        ->postJson('/api/payroll/corrections', [
+            'employee_id' => $org['empA']->id,
+            'attendance_date' => '2026-04-02',
+            'requested_status' => 'Half Day',
+            'requested_punch_in' => '09:00',
+            'requested_punch_out' => '13:00',
+            'reason' => 'Left the site at noon',
+        ])->assertOk();
+    expect(AttendanceCorrectionRequest::query()->where('employee_id', $org['empA']->id)->value('requested_punch_out'))->toBe('13:00');
+});
+
+it('repays an advance after an authorized reversal and keeps the first payment when it has not been reversed', function () {
+    $org = seedOrg();
+    $coordinator = User::create([
+        'name' => 'Advance Coordinator',
+        'email' => 'advance-coord@test.local',
+        'login_id' => 'advancecoord',
+        'password' => Hash::make('Coord@123'),
+        'role' => UserRole::CenterCoordinator->value,
+        'is_active' => true,
+    ]);
+    $coordinator->coordinatedCenters()->attach($org['centerA']->id);
+    $finance = User::create([
+        'name' => 'Advance Finance',
+        'email' => 'advance-finance@test.local',
+        'login_id' => 'advancefinance',
+        'password' => Hash::make('Finance@123'),
+        'role' => UserRole::FinanceTeam->value,
+        'is_active' => true,
+    ]);
+    $finance->financeCenters()->attach($org['centerA']->id);
+    $service = app(PayrollService::class);
+    $setting = $service->saveSettings($org['admin'], [
+        'center_id' => $org['centerA']->id,
+        'structure_method' => 'simple',
+        'weekly_off_days' => [0],
+        'effective_from' => '2026-06-01',
+        'employer_name' => 'Param Rural Trust',
+        'employer_address' => 'Village Road, Pune',
+        'employer_contact' => '020-4000-1000',
+        'employer_registration' => 'REG-100',
+        'statutory_lines' => [[
+            'name' => 'Configured PF',
+            'employee_monthly' => '100',
+            'employer_monthly' => '100',
+        ]],
+    ]);
+    expect($setting->employer_address)->toBe('Village Road, Pune')
+        ->and($setting->employer_registration)->toBe('REG-100');
+
+    $run = $service->generate($org['centerManager'], $org['centerA']->id, 2026, 6);
+    expect($run->settings_snapshot['employer_name'])->toBe('Param Rural Trust')
+        ->and($run->settings_snapshot['employer_address'])->toBe('Village Road, Pune')
+        ->and($run->status)->toBe(PayrollRun::DRAFT);
+    $this->actingAs($org['admin'])->get(route('admin.payroll.slip.pdf', $run->lines->first()))->assertOk();
+
+    $service->saveSettings($org['admin'], [
+        'center_id' => $org['centerA']->id,
+        'structure_method' => 'simple',
+        'weekly_off_days' => [0],
+        'effective_from' => '2026-06-01',
+        'employer_name' => 'Updated Rural Trust',
+        'employer_address' => 'New Address',
+    ]);
+    expect($run->fresh()->settings_snapshot['employer_name'])->toBe('Param Rural Trust')
+        ->and($run->fresh()->settings_snapshot['employer_address'])->toBe('Village Road, Pune');
+
+    $advance = $service->requestAdvance($org['userA'], [
+        'amount' => '1500',
+        'reason' => 'Medical',
+        'recovery_method' => 'full',
+        'recovery_start' => '2026-07-01',
+    ]);
+    $service->decideAdvance($org['centerManager'], $advance, 'approve');
+    $service->decideAdvance($coordinator, $advance->fresh(), 'approve');
+    $service->decideAdvance($org['director'], $advance->fresh(), 'approve', ['approved_amount' => '1500']);
+    $payment = $service->payAdvance($finance, $advance->fresh(), [
+        'payment_mode' => 'neft',
+        'reference_number' => 'ADV-LOCK',
+        'payment_date' => '2026-06-10',
+    ]);
+    expect(fn () => $service->payAdvance($finance, $advance->fresh(), [
+        'payment_mode' => 'neft',
+        'reference_number' => 'ADV-DUP',
+        'payment_date' => '2026-06-11',
+    ]))->toThrow(PayrollException::class);
+    $advance->fresh()->update(['status' => \App\Models\SalaryAdvanceRequest::APPROVED]);
+    expect(fn () => $service->payAdvance($finance, $advance->fresh(), [
+        'payment_mode' => 'neft',
+        'reference_number' => 'ADV-DUP-KEY',
+        'payment_date' => '2026-06-11',
+    ]))->toThrow(PayrollException::class, 'This payment was already recorded.');
+
+    $request = $service->requestReversal($finance, ['payment_id' => $payment->id, 'reason' => 'Paid to the wrong account']);
+    $authorization = $service->authorizeReversal($org['director'], ['request_id' => $request->id]);
+    $service->executeReversal($finance, $authorization);
+    $repaid = $service->payAdvance($finance, $advance->fresh(), [
+        'payment_mode' => 'cash',
+        'reference_number' => 'ADV-REPAY',
+        'payment_date' => '2026-06-12',
+    ]);
+
+    expect($repaid->id)->not->toBe($payment->id)
+        ->and(PayrollPayment::query()->whereKey($payment->id)->exists())->toBeTrue()
+        ->and(PayrollPayment::query()->where('salary_advance_request_id', $advance->id)->where('kind', 'advance')->count())->toBe(2)
+        ->and($repaid->idempotency_key)->toBe('advance:'.$advance->id);
+
+    $report = app(PayrollReportService::class)->build($org['admin'], 'statutory_pf', [
+        'center_id' => $org['centerA']->id,
+        'month' => 6,
+        'year' => 2026,
+    ]);
+    expect($report['title'])->toBe('Configured PF')
+        ->and($report['note'])->toContain('not an automatic legal compliance');
+    expect(fn () => app(PayrollReportService::class)->build($coordinator, 'salary_register', [
+        'center_id' => $org['centerB']->id,
+    ]))->toThrow(PayrollException::class);
+    $this->actingAs($org['admin'])->get(route('admin.payroll.report.pdf', [
+        'type' => 'salary_register',
+        'center_id' => $org['centerA']->id,
+        'month' => 6,
+        'year' => 2026,
+    ]))->assertOk();
 });

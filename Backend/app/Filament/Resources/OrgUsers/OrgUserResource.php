@@ -308,14 +308,15 @@ class OrgUserResource extends Resource
 
     public static function constrainUsersByCenterId(Builder $query, int $centerId): Builder
     {
-        return $query->where(function (Builder $inner) use ($centerId): void {
-            $inner->whereHas('headedCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
-                ->orWhereHas('directedCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
-                ->orWhereHas('coordinatedCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
-                ->orWhereHas('managedCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
-                ->orWhereHas('financeCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
-                ->orWhereHas('employee', fn (Builder $employee) => $employee->where('center_id', $centerId));
-        });
+        return $query
+            ->where('role', '!=', UserRole::Director->value)
+            ->where(function (Builder $inner) use ($centerId): void {
+                $inner->whereHas('headedCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
+                    ->orWhereHas('coordinatedCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
+                    ->orWhereHas('managedCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
+                    ->orWhereHas('financeCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
+                    ->orWhereHas('employee', fn (Builder $employee) => $employee->where('center_id', $centerId));
+            });
     }
 
     public static function constrainUsersByCenterName(Builder $query, string $search): Builder

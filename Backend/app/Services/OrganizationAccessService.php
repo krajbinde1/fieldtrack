@@ -429,7 +429,14 @@ final class OrganizationAccessService
 
     public function projectHeadLeaveQuery(User $user): Builder
     {
-        return $this->constrainToProjectHeadLeaves($this->leaveQuery($user));
+        $query = LeaveRequest::query();
+
+        if (! $this->hasOrganizationWideAccess($user)) {
+            $centerIds = $this->visibleCenterIds($user) ?? [];
+            $query->whereIn('center_id', $centerIds === [] ? [-1] : $centerIds);
+        }
+
+        return $this->constrainToProjectHeadLeaves($query);
     }
 
     public function canReviewAdmission(User $user, Admission $admission): bool

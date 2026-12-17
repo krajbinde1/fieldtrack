@@ -42,11 +42,11 @@ class ExpenseReceiptController extends Controller
         abort_unless($user instanceof User, 403);
         abort_unless($user->canAccessPanel(Filament::getPanel('admin')), 403);
         abort_unless(ExpenseClaimResource::canAccess(), 403);
-        abort_unless(ExpenseClaimResource::canView($expenseClaim), 403);
         abort_unless(
             ExpenseClaimResource::getEloquentQuery()->whereKey($expenseClaim->getKey())->exists(),
             404,
         );
+        abort_unless(ExpenseClaimResource::canView($expenseClaim), 403);
         abort_unless((int) $item->expense_claim_id === (int) $expenseClaim->id, 404);
         abort_unless(
             $item->hasReceipt() && Storage::disk($item->receipt_disk)->exists($item->receipt_path),

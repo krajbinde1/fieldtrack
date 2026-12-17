@@ -151,6 +151,7 @@ it('lets admin and director manage finance users and keeps them on assigned cent
         'Expenses',
         'Payment Reports',
         'Payroll',
+        'Payroll Reports',
     ]);
 
     $this->get(FinanceDashboard::getUrl())->assertOk()->assertSee('Total Assigned Centers')->assertSee('Pending Payment Count');

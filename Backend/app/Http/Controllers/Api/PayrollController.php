@@ -85,16 +85,32 @@ class PayrollController extends Controller
         return $this->ok(CenterHoliday::query()->where('center_id', $centerId)->orderBy('holiday_date')->get());
     }
 
+    public function attendanceDay(Request $request): JsonResponse
+    {
+        return $this->call(fn () => $this->payroll->attendanceDay(
+            $this->actor($request),
+            (int) $request->query('employee_id'),
+            (string) $request->query('attendance_date'),
+        ));
+    }
+
     public function submitCorrection(Request $request): JsonResponse
     {
-        return $this->call(fn () => $this->payroll->submitCorrection($this->actor($request), $request->all()));
+        return $this->call(function () use ($request) {
+            $data = $request->all();
+            if ($request->hasFile('evidence')) {
+                $data['evidence_path'] = $this->payroll->storePrivateFile($request->file('evidence'), 'payroll/corrections');
+            }
+
+            return $this->payroll->submitCorrection($this->actor($request), $data);
+        });
     }
 
     public function corrections(Request $request): JsonResponse
     {
         $actor = $this->actor($request);
         $ids = $this->access->centerIds($actor) ?? Center::query()->pluck('id')->all();
-        $query = AttendanceCorrectionRequest::query()->whereIn('center_id', $ids)->latest('id');
+        $query = AttendanceCorrectionRequest::query()->with('employee:id,full_name')->whereIn('center_id', $ids)->latest('id');
         if ($actor->isEmployeeUser()) {
             $query->where('employee_id', $actor->employee_id);
         }
@@ -341,16 +357,22 @@ class PayrollController extends Controller
         $snapshot = $line->snapshot;
         $gross = number_format((float) $line->earned_salary + (float) $line->incentive + (float) $line->bonus + (float) ($snapshot['additional_earnings'] ?? 0), 2, '.', '');
         $deductions = number_format((float) $line->attendance_deduction + (float) $line->statutory_deduction + (float) $line->advance_recovery + (float) $line->other_deductions, 2, '.', '');
+        $branding = $line->run->settings_snapshot ?? [];
+        $approved = in_array($line->run->status, [PayrollRun::APPROVED, PayrollRun::PARTIALLY_PAID, PayrollRun::PAID], true);
         $pdf = Pdf::loadView('payroll.slip', [
             'line' => $line,
             'snapshot' => $snapshot,
-            'employer' => $line->run->settings_snapshot['employer_name'] ?? '',
+            'employer' => $branding['employer_name'] ?? '',
+            'address' => $branding['employer_address'] ?? '',
+            'contact' => $branding['employer_contact'] ?? '',
+            'registration' => $branding['employer_registration'] ?? '',
+            'logo' => $this->payroll->logoDataUri($branding['logo_path'] ?? null),
             'center' => $line->run->center?->name,
             'month' => $line->run->month.'/'.$line->run->year,
             'slip' => $line->slip_number,
             'joining' => $line->employee?->joining_date?->toDateString(),
-            'statusLabel' => $line->payment_status === 'paid' ? 'Paid' : 'Not paid',
-            'draft' => $line->run->status === PayrollRun::DRAFT,
+            'statusLabel' => $approved ? ($line->payment_status === 'paid' ? 'Paid' : 'Approved, not paid') : 'Draft preview',
+            'draft' => ! $approved,
             'gross' => $gross,
             'deductions' => $deductions,
             'paymentDate' => $payment?->payment_date?->toDateString(),

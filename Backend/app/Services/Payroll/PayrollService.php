@@ -26,10 +26,12 @@ use App\Models\User;
 use App\Services\Attendance\AttendanceStatusCalculator;
 use App\Support\AttendanceCalendar;
 use App\Support\Money;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class PayrollService
 {
@@ -69,20 +71,31 @@ class PayrollService
                 ->where('center_id', $centerId)
                 ->whereDate('effective_from', $effective)
                 ->first();
-            $previous = $existing?->only(['structure_method', 'weekly_off_days', 'employer_name', 'statutory_lines']);
-            $setting = CenterPayrollSetting::query()->updateOrCreate(
-                ['center_id' => $centerId, 'effective_from' => $effective],
-                [
-                    'structure_method' => $method,
-                    'calculation_method' => 'actual_calendar_days',
-                    'weekly_off_days' => $weekly === [] ? [0] : $weekly,
-                    'employer_name' => $employer,
-                    'logo_path' => $data['logo_path'] ?? $existing?->logo_path,
-                    'statutory_lines' => $this->statutoryLines($data['statutory_lines'] ?? []),
-                    'notes' => $data['notes'] ?? null,
-                    'created_by' => $actor->id,
-                ],
-            );
+            $previous = $existing?->only(['structure_method', 'weekly_off_days', 'employer_name', 'employer_address', 'employer_contact', 'employer_registration', 'logo_path', 'statutory_lines']);
+            $payload = [
+                'structure_method' => $method,
+                'calculation_method' => 'actual_calendar_days',
+                'weekly_off_days' => $weekly === [] ? [0] : $weekly,
+                'employer_name' => $employer,
+                'employer_address' => array_key_exists('employer_address', $data) ? $this->optionalText($data['employer_address'], 500) : $existing?->employer_address,
+                'employer_contact' => array_key_exists('employer_contact', $data) ? $this->optionalText($data['employer_contact'], 120) : $existing?->employer_contact,
+                'employer_registration' => array_key_exists('employer_registration', $data) ? $this->optionalText($data['employer_registration'], 500) : $existing?->employer_registration,
+                'logo_path' => array_key_exists('logo', $data) || array_key_exists('logo_path', $data)
+                    ? $this->storedLogo($data['logo'] ?? ($data['logo_path'] ?? null), $existing?->logo_path)
+                    : $existing?->logo_path,
+                'statutory_lines' => $this->statutoryLines($data['statutory_lines'] ?? []),
+                'notes' => $data['notes'] ?? null,
+                'created_by' => $actor->id,
+            ];
+            if ($existing instanceof CenterPayrollSetting) {
+                $existing->fill($payload)->save();
+                $setting = $existing;
+            } else {
+                $setting = CenterPayrollSetting::query()->create($payload + [
+                    'center_id' => $centerId,
+                    'effective_from' => $effective,
+                ]);
+            }
             $this->audit($actor, 'payroll_settings_saved', $centerId, 'Setting changes do not alter approved payroll.', $setting, $previous, [
                 'structure_method' => $method,
                 'effective_from' => $effective,
@@ -398,15 +411,7 @@ class PayrollService
                 'status' => PayrollRun::DRAFT,
                 'structure_method' => $setting->structure_method,
                 'calendar_days' => $start->daysInMonth,
-                'settings_snapshot' => [
-                    'employer_name' => $setting->employer_name,
-                    'logo_path' => $setting->logo_path,
-                    'weekly_off_days' => $setting->weekly_off_days,
-                    'structure_method' => $setting->structure_method,
-                    'calculation_method' => 'actual_calendar_days',
-                    'statutory_note' => PayrollCalculator::STATUTORY_NOTE,
-                    'setting_id' => $setting->id,
-                ],
+                'settings_snapshot' => $this->settingsSnapshot($setting),
             ]);
             $run->save();
             $run->lines()->delete();
@@ -600,10 +605,23 @@ class PayrollService
                 throw new PayrollException('Paid payroll cannot be reopened. Use an authorized reversal.');
             }
             $this->releaseReservations($locked);
+            $previous = [
+                'status' => $locked->status,
+                'totals' => $locked->totals,
+                'settings_snapshot' => $locked->settings_snapshot,
+                'lines' => $locked->lines()->get()->map(fn (PayrollEmployeeLine $line): array => [
+                    'employee_id' => $line->employee_id,
+                    'employee_name' => $line->employee_name,
+                    'net_payable' => (string) $line->net_payable,
+                    'paid_amount' => (string) $line->paid_amount,
+                    'payment_status' => $line->payment_status,
+                    'snapshot' => $line->snapshot,
+                ])->all(),
+            ];
             $locked->status = PayrollRun::DRAFT;
             $locked->reopen_reason = trim($reason);
             $locked->save();
-            $this->audit($actor, 'payroll_reopened', (int) $locked->center_id, $locked->reopen_reason, $locked, null, ['status' => PayrollRun::DRAFT]);
+            $this->audit($actor, 'payroll_reopened', (int) $locked->center_id, $locked->reopen_reason, $locked, $previous, ['status' => PayrollRun::DRAFT]);
 
             return $locked;
         });
@@ -690,12 +708,21 @@ class PayrollService
                 throw new PayrollException('A batch reference is required.');
             }
             $references = $data['references'] ?? [];
+            $paidAny = false;
             foreach ($ids as $id) {
                 $line = PayrollEmployeeLine::query()->where('payroll_run_id', $run->id)->findOrFail($id);
                 if (in_array($line->payment_status, ['paid', 'zero', 'settled'], true)) {
                     continue;
                 }
-                $reference = $references[$id] ?? $references[(string) $id] ?? $batch->batch_reference;
+                $reference = trim((string) ($references[$id] ?? $references[(string) $id] ?? ''));
+                if (in_array($batch->payment_mode, self::BANK_MODES, true)) {
+                    if ($reference === '') {
+                        throw new PayrollException('Enter a UTR for every selected employee.');
+                    }
+                } elseif ($reference === '') {
+                    $reference = $batch->batch_reference;
+                }
+                $paidAny = true;
                 $this->payLine($actor, $line, [
                     'amount' => $this->outstanding($line->fresh()),
                     'payment_date' => $batch->payment_date->toDateString(),
@@ -706,6 +733,9 @@ class PayrollService
                     'batch_id' => $batch->id,
                     'idempotency_key' => 'bulk:'.$batch->id.':'.$line->id,
                 ]);
+            }
+            if (! $paidAny) {
+                throw new PayrollException('None of the selected employees have an unpaid salary.');
             }
             $this->audit($actor, 'salary_bulk_paid', (int) $run->center_id, null, $batch, null, ['batch_reference' => $batch->batch_reference]);
 
@@ -1074,9 +1104,70 @@ class PayrollService
     /**
      * @param  array<string, mixed>  $data
      */
+    public function requestReversal(User $actor, array $data): PayrollAuditLog
+    {
+        $this->assert($actor->isFinanceTeam(), 'The finance team requests a financial reversal.');
+        $payment = PayrollPayment::query()->with('line')->findOrFail((int) ($data['payment_id'] ?? 0));
+        if (! in_array($payment->kind, ['salary', 'advance'], true)) {
+            throw new PayrollException('Only a recorded salary or advance payment can be reversed here.');
+        }
+        $this->access->assertCenter($actor, (int) $payment->center_id);
+        $employeeId = (int) ($payment->line?->employee_id
+            ?? SalaryAdvanceRequest::query()->find($payment->salary_advance_request_id)?->employee_id);
+        if ($employeeId === 0) {
+            throw new PayrollException('The original payment has no employee.');
+        }
+        $reason = trim((string) ($data['reason'] ?? ''));
+        if ($reason === '') {
+            throw new PayrollException('A reversal reason is required.');
+        }
+        $this->assertNoReversal($payment->id);
+
+        return $this->audit($actor, 'reversal_requested', (int) $payment->center_id, $reason, $payment, [
+            'payment_id' => $payment->id,
+            'kind' => $payment->kind,
+            'amount' => (string) $payment->amount,
+            'reference' => $this->maskReference($payment->reference_number),
+            'payment_date' => $payment->payment_date?->toDateString(),
+            'employee_id' => $employeeId,
+            'employee_name' => $payment->line?->employee_name,
+        ], [
+            'payment_id' => $payment->id,
+            'kind' => $payment->kind,
+            'amount' => (string) $payment->amount,
+            'employee_id' => $employeeId,
+            'evidence_path' => $data['evidence_path'] ?? null,
+            'executed' => false,
+            'authorized' => false,
+        ]);
+    }
+
     public function authorizeReversal(User $actor, array $data): PayrollAuditLog
     {
         $this->assert($actor->isDirector(), 'A director must authorize a financial reversal.');
+        if (isset($data['request_id'])) {
+            $request = PayrollAuditLog::query()->findOrFail((int) $data['request_id']);
+            $this->access->assertCenter($actor, (int) $request->center_id);
+            if ($request->action !== 'reversal_requested' || ($request->new_value['authorized'] ?? false) === true) {
+                throw new PayrollException('This reversal request cannot be authorized.');
+            }
+            if ((int) $request->actor_id === (int) $actor->id) {
+                throw new PayrollException('You cannot authorize your own reversal request.');
+            }
+            $request->new_value = array_merge($request->new_value ?? [], ['authorized' => true]);
+            $request->save();
+
+            return $this->audit($actor, 'reversal_authorized', (int) $request->center_id, (string) $request->reason, $request, $request->previous_value, [
+                'request_id' => $request->id,
+                'payment_id' => (int) ($request->new_value['payment_id'] ?? 0),
+                'kind' => $request->new_value['kind'] ?? null,
+                'amount' => $request->new_value['amount'] ?? '0.00',
+                'employee_id' => (int) ($request->new_value['employee_id'] ?? 0),
+                'evidence_path' => $request->new_value['evidence_path'] ?? null,
+                'executed' => false,
+            ]);
+        }
+
         $centerId = (int) $data['center_id'];
         $this->access->assertCenter($actor, $centerId);
         $reason = trim((string) ($data['reason'] ?? ''));
@@ -1100,25 +1191,58 @@ class PayrollService
             throw new PayrollException('This reversal authorization cannot be used.');
         }
         $this->access->assertCenter($actor, (int) $authorization->center_id);
-        $amount = Money::decimal($authorization->new_value['amount'] ?? 0);
-        if (Money::minor($amount) <= 0) {
-            throw new PayrollException('The reversal amount is invalid.');
-        }
-        $direction = $authorization->new_value['direction'] ?? 'advance';
-        $entry = SalaryAdvanceLedger::query()->create([
-            'employee_id' => $authorization->new_value['employee_id'],
-            'center_id' => $authorization->center_id,
-            'type' => 'reversal',
-            'advance_paid' => $direction === 'advance' ? $amount : 0,
-            'recovery_amount' => $direction === 'recovery' ? $amount : 0,
-            'remarks' => 'Authorized reversal '.$authorization->id,
-            'recorded_by' => $actor->id,
-        ]);
-        $authorization->new_value = array_merge($authorization->new_value ?? [], ['executed' => true, 'ledger_id' => $entry->id]);
-        $authorization->save();
-        $this->audit($actor, 'reversal_executed', (int) $authorization->center_id, $authorization->reason, $entry, null, ['authorization_id' => $authorization->id]);
 
-        return $entry;
+        return DB::transaction(function () use ($actor, $authorization): SalaryAdvanceLedger {
+            $lockedAuth = PayrollAuditLog::query()->whereKey($authorization->id)->lockForUpdate()->firstOrFail();
+            if (($lockedAuth->new_value['executed'] ?? false) === true) {
+                throw new PayrollException('This reversal authorization cannot be used.');
+            }
+            $paymentId = (int) ($lockedAuth->new_value['payment_id'] ?? 0);
+            if ($paymentId > 0) {
+                $this->assertReversalNotExecuted($paymentId);
+                $entry = $this->reverseRecordedPayment($actor, $lockedAuth, $paymentId);
+            } else {
+                $amount = Money::decimal($lockedAuth->new_value['amount'] ?? 0);
+                if (Money::minor($amount) <= 0) {
+                    throw new PayrollException('The reversal amount is invalid.');
+                }
+                $direction = $lockedAuth->new_value['direction'] ?? 'advance';
+                $entry = SalaryAdvanceLedger::query()->create([
+                    'employee_id' => $lockedAuth->new_value['employee_id'],
+                    'center_id' => $lockedAuth->center_id,
+                    'type' => 'reversal',
+                    'advance_paid' => $direction === 'advance' ? $amount : 0,
+                    'recovery_amount' => $direction === 'recovery' ? $amount : 0,
+                    'remarks' => 'Authorized reversal '.$lockedAuth->id,
+                    'recorded_by' => $actor->id,
+                ]);
+            }
+            $lockedAuth->new_value = array_merge($lockedAuth->new_value ?? [], ['executed' => true, 'ledger_id' => $entry->id]);
+            $lockedAuth->save();
+            $this->audit($actor, 'reversal_executed', (int) $lockedAuth->center_id, $lockedAuth->reason, $entry, null, [
+                'authorization_id' => $lockedAuth->id,
+                'payment_id' => $paymentId,
+            ]);
+
+            return $entry;
+        });
+    }
+
+    public function attendanceDay(User $actor, int $employeeId, string $date): array
+    {
+        $employee = Employee::query()->findOrFail($employeeId);
+        $this->access->assertCenter($actor, (int) $employee->center_id);
+        $day = Carbon::parse($date)->startOfDay();
+        $attendance = Attendance::query()->where('employee_id', $employee->id)->whereDate('attendance_date', $day)->first();
+
+        return [
+            'employee_id' => $employee->id,
+            'employee_name' => $employee->full_name,
+            'attendance_date' => $day->toDateString(),
+            'original_status' => $attendance?->attendance_status,
+            'original_punch_in' => $attendance?->punch_in_time,
+            'original_punch_out' => $attendance?->punch_out_time,
+        ];
     }
 
     /**
@@ -1286,6 +1410,10 @@ class PayrollService
         ]);
         $snapshot['advance_plan'] = $this->scalePlan($advances['plan'], (string) $snapshot['advance_recovery']);
         $snapshot['employer_name'] = $setting->employer_name ?? '';
+        $snapshot['employer_address'] = $setting->employer_address ?? '';
+        $snapshot['employer_contact'] = $setting->employer_contact ?? '';
+        $snapshot['employer_registration'] = $setting->employer_registration ?? '';
+        $snapshot['logo_path'] = $setting->logo_path;
         $net = $snapshot['net_payable'];
         $line = $existing ?? new PayrollEmployeeLine(['payroll_run_id' => $run->id, 'employee_id' => $employee->id]);
         $line->fill([
@@ -1587,9 +1715,15 @@ class PayrollService
      */
     private function storePayment(User $actor, array $data): PayrollPayment
     {
-        $existing = PayrollPayment::query()->where('idempotency_key', $data['idempotency_key'])->first();
+        $key = (string) $data['idempotency_key'];
+        $existing = PayrollPayment::query()->where('idempotency_key', $key)->lockForUpdate()->first();
         if ($existing !== null) {
-            throw new PayrollException('This payment was already recorded.');
+            if (! $this->paymentWasReversed((int) $existing->id)) {
+                throw new PayrollException('This payment was already recorded.');
+            }
+
+            $existing->idempotency_key = $key.':reversed:'.$existing->id;
+            $existing->save();
         }
 
         return PayrollPayment::query()->create($data + ['recorded_by' => $actor->id]);
@@ -1812,6 +1946,114 @@ class PayrollService
         }
     }
 
+    private function assertNoReversal(int $paymentId): void
+    {
+        $exists = PayrollAuditLog::query()
+            ->whereIn('action', ['reversal_requested', 'reversal_authorized', 'reversal_executed'])
+            ->get()
+            ->contains(fn (PayrollAuditLog $log): bool => (int) ($log->new_value['payment_id'] ?? 0) === $paymentId);
+        if ($exists) {
+            throw new PayrollException('This payment already has a reversal request.');
+        }
+    }
+
+    private function assertReversalNotExecuted(int $paymentId): void
+    {
+        $exists = PayrollAuditLog::query()
+            ->where('action', 'reversal_executed')
+            ->get()
+            ->contains(fn (PayrollAuditLog $log): bool => (int) ($log->new_value['payment_id'] ?? 0) === $paymentId);
+        if ($exists) {
+            throw new PayrollException('This payment has already been reversed.');
+        }
+    }
+
+    private function reverseRecordedPayment(User $actor, PayrollAuditLog $authorization, int $paymentId): SalaryAdvanceLedger
+    {
+        $payment = PayrollPayment::query()->whereKey($paymentId)->lockForUpdate()->firstOrFail();
+        $amount = Money::decimal($payment->amount);
+        $entry = SalaryAdvanceLedger::query()->create([
+            'employee_id' => (int) ($authorization->new_value['employee_id'] ?? $payment->line?->employee_id),
+            'center_id' => $payment->center_id,
+            'salary_advance_request_id' => $payment->salary_advance_request_id,
+            'payroll_employee_line_id' => $payment->payroll_employee_line_id,
+            'final_settlement_id' => $payment->final_settlement_id,
+            'type' => 'reversal',
+            'advance_paid' => $payment->kind === 'advance' ? Money::fromMinor(-Money::minor($amount)) : 0,
+            'recovery_amount' => 0,
+            'payment_reference' => 'REV-'.$payment->id,
+            'remarks' => 'Reversal of payment '.$payment->id.'. The original payment is unchanged.',
+            'recorded_by' => $actor->id,
+        ]);
+        if ($payment->kind === 'salary' && $payment->payroll_employee_line_id !== null) {
+            $line = PayrollEmployeeLine::query()->whereKey($payment->payroll_employee_line_id)->lockForUpdate()->firstOrFail();
+            if (Money::compare($line->paid_amount, $amount) < 0) {
+                throw new PayrollException('The salary payment cannot be reversed for more than the amount paid.');
+            }
+            $wasPaid = $line->payment_status === 'paid';
+            $line->paid_amount = Money::sub($line->paid_amount, $amount);
+            $line->payment_status = Money::minor($line->paid_amount) === 0 ? 'unpaid' : 'partial';
+            $line->save();
+            if ($wasPaid) {
+                $this->reverseRecoveries($actor, $line);
+            }
+            $run = PayrollRun::query()->whereKey($line->payroll_run_id)->lockForUpdate()->firstOrFail();
+            $this->refreshPaymentStatus($run);
+        }
+        if ($payment->kind === 'advance' && $payment->salary_advance_request_id !== null) {
+            $advance = SalaryAdvanceRequest::query()->whereKey($payment->salary_advance_request_id)->lockForUpdate()->first();
+            if ($advance !== null && $advance->status !== SalaryAdvanceRequest::REJECTED && $advance->status !== SalaryAdvanceRequest::CANCELLED) {
+                $advance->status = SalaryAdvanceRequest::APPROVED;
+                $advance->save();
+            }
+        }
+        PayrollPayment::query()->create([
+            'payroll_employee_line_id' => $payment->payroll_employee_line_id,
+            'salary_advance_request_id' => $payment->salary_advance_request_id,
+            'final_settlement_id' => $payment->final_settlement_id,
+            'center_id' => $payment->center_id,
+            'kind' => $payment->kind.'_reversal',
+            'amount' => $amount,
+            'payment_date' => AttendanceCalendar::today()->toDateString(),
+            'payment_mode' => $payment->payment_mode,
+            'reference_number' => 'REV-'.$payment->id,
+            'remarks' => 'Reversal of payment '.$payment->id,
+            'idempotency_key' => 'reversal-payment:'.$authorization->id,
+            'recorded_by' => $actor->id,
+        ]);
+
+        return $entry;
+    }
+
+    private function reverseRecoveries(User $actor, PayrollEmployeeLine $line): void
+    {
+        $entries = SalaryAdvanceLedger::query()
+            ->where('payroll_employee_line_id', $line->id)
+            ->where('type', 'recovery')
+            ->get();
+        foreach ($entries as $entry) {
+            SalaryAdvanceLedger::query()->create([
+                'employee_id' => $entry->employee_id,
+                'center_id' => $entry->center_id,
+                'salary_advance_request_id' => $entry->salary_advance_request_id,
+                'payroll_employee_line_id' => $line->id,
+                'type' => 'reversal',
+                'advance_paid' => 0,
+                'recovery_amount' => Money::fromMinor(-Money::minor($entry->recovery_amount)),
+                'payroll_month' => $entry->payroll_month,
+                'payment_reference' => 'REV-'.$entry->id,
+                'remarks' => 'Reversal of recovery '.$entry->id.'. The original recovery remains.',
+                'recorded_by' => $actor->id,
+            ]);
+            $advance = SalaryAdvanceRequest::query()->whereKey($entry->salary_advance_request_id)->lockForUpdate()->first();
+            if ($advance === null) {
+                continue;
+            }
+            $advance->status = $this->requestOutstanding($advance) > 0 ? SalaryAdvanceRequest::RECOVERING : SalaryAdvanceRequest::RECOVERED;
+            $advance->save();
+        }
+    }
+
     /**
      * @param  array<string, mixed>|null  $previous
      * @param  array<string, mixed>|null  $new
@@ -1853,5 +2095,116 @@ class PayrollService
     public function readPrivate(string $path): ?string
     {
         return Storage::disk('local')->exists($path) ? Storage::disk('local')->path($path) : null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function settingsSnapshot(CenterPayrollSetting $setting): array
+    {
+        return [
+            'employer_name' => $setting->employer_name,
+            'employer_address' => $setting->employer_address,
+            'employer_contact' => $setting->employer_contact,
+            'employer_registration' => $setting->employer_registration,
+            'logo_path' => $setting->logo_path,
+            'weekly_off_days' => $setting->weekly_off_days,
+            'structure_method' => $setting->structure_method,
+            'calculation_method' => 'actual_calendar_days',
+            'statutory_note' => PayrollCalculator::STATUTORY_NOTE,
+            'setting_id' => $setting->id,
+        ];
+    }
+
+    public function logoDataUri(?string $path): ?string
+    {
+        if ($path === null || $path === '' || ! Storage::disk('local')->exists($path)) {
+            return null;
+        }
+
+        $absolute = Storage::disk('local')->path($path);
+        $mime = (string) (Storage::disk('local')->mimeType($path) ?: '');
+        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            return null;
+        }
+
+        $bytes = Storage::disk('local')->get($path);
+        if ($bytes === null) {
+            return null;
+        }
+
+        if ($mime === 'image/webp' && function_exists('imagecreatefromwebp')) {
+            $image = @imagecreatefromwebp($absolute);
+            if ($image !== false) {
+                ob_start();
+                imagepng($image);
+                $encoded = ob_get_clean();
+                imagedestroy($image);
+                if (is_string($encoded) && $encoded !== '') {
+                    $bytes = $encoded;
+                    $mime = 'image/png';
+                }
+            }
+        }
+
+        return 'data:'.$mime.';base64,'.base64_encode($bytes);
+    }
+
+    private function paymentWasReversed(int $paymentId): bool
+    {
+        return PayrollAuditLog::query()
+            ->where('action', 'reversal_executed')
+            ->get(['new_value'])
+            ->contains(fn (PayrollAuditLog $log): bool => (int) ($log->new_value['payment_id'] ?? 0) === $paymentId);
+    }
+
+    private function optionalText(mixed $value, int $max): ?string
+    {
+        $text = trim((string) $value);
+        if ($text === '') {
+            return null;
+        }
+        if (mb_strlen($text) > $max) {
+            throw new PayrollException('Employer details are too long.');
+        }
+
+        return $text;
+    }
+
+    private function storedLogo(mixed $file, ?string $existing): ?string
+    {
+        if ($file === null || $file === '') {
+            return $existing;
+        }
+
+        if (is_string($file)) {
+            return $file;
+        }
+
+        if (! $file instanceof UploadedFile) {
+            throw new PayrollException('Employer logo must be a JPG, PNG, or WEBP image.');
+        }
+
+        if ($file->getSize() > 2 * 1024 * 1024) {
+            throw new PayrollException('Employer logo must be 2 MB or smaller.');
+        }
+
+        $mime = (string) $file->getMimeType();
+        $extensions = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+        ];
+        $realPath = $file->getRealPath();
+        if (! isset($extensions[$mime]) || $realPath === false || @getimagesize($realPath) === false) {
+            throw new PayrollException('Employer logo must be a JPG, PNG, or WEBP image.');
+        }
+
+        $stored = $file->storeAs('payroll-logos', (string) Str::uuid().'.'.$extensions[$mime], 'local');
+        if ($stored === false) {
+            throw new PayrollException('The employer logo could not be stored.');
+        }
+
+        return $stored;
     }
 }

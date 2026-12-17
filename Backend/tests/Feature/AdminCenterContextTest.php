@@ -85,6 +85,9 @@ it('opens the main admin dashboard across all authorized centers', function () {
             'Team Management',
             'Expenses',
             'Payment Reports',
+            'Payroll',
+            'Payroll Reports',
+            'Center Wallet',
             'App Update Settings',
             'Device Management',
         ])
@@ -262,6 +265,9 @@ it('persists the selected center and scopes lists, filters, and direct urls', fu
         'Reports',
         'Expenses',
         'Payment Reports',
+        'Payroll',
+        'Payroll Reports',
+        'Center Wallet',
         'App Update Settings',
         'Device Management',
     ]);
@@ -555,7 +561,7 @@ it('does not force center selection on a center manager', function () {
         ->assertSee('/admin/expense-claims', false);
 
     $this->actingAs($org['centerManager'])->get('/admin/center-dashboard')->assertRedirect('/admin/centers');
-    expect(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Center Dashboard', 'Users', 'Expenses'])
+    expect(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Center Dashboard', 'Users', 'Expenses', 'Payroll', 'Payroll Reports', 'Center Wallet', 'My Tasks', 'Assign Task', 'Assigned Tasks'])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard');
 
     $this->actingAs($org['centerManager'])->get('/admin/attendances')->assertRedirect('/admin/centers');
@@ -600,7 +606,7 @@ it('does not force center selection on a director', function () {
 
     $this->actingAs($org['director'])->get('/admin/center-dashboard')->assertRedirect('/admin/centers');
     expect(CenterDashboard::canAccess())->toBeTrue()
-        ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Center Dashboard', 'Team Management', 'Expenses', 'Payment Reports'])
+        ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Center Dashboard', 'Team Management', 'Expenses', 'Payment Reports', 'Payroll', 'Payroll Reports', 'Center Wallet', 'My Tasks', 'Assign Task', 'Assigned Tasks'])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard');
 
     expect(OrgUserResource::shouldRegisterNavigation())->toBeTrue();

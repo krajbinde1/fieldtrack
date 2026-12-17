@@ -62,6 +62,7 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('Tasks')->collapsible(false),
                 NavigationGroup::make('Expenses')->collapsible(false),
                 NavigationGroup::make('Center Wallets')->collapsible(false),
+                NavigationGroup::make('Payroll Management')->collapsible(false),
                 NavigationGroup::make('Reports'),
                 NavigationGroup::make('System'),
             ])

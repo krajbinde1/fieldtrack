@@ -19,12 +19,10 @@ class SupervisorLeaveController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = $this->access->leaveQuery($request->user())
+        $query = ($request->user()->isAdminOrDirector()
+            ? $this->access->projectHeadLeaveQuery($request->user())
+            : $this->access->leaveQuery($request->user()))
             ->with($this->leaves->relations());
-
-        if ($request->user()->isAdminOrDirector()) {
-            $this->access->constrainToProjectHeadLeaves($query);
-        }
 
         if ($request->filled('status')) {
             $query->where('status', $request->string('status'));

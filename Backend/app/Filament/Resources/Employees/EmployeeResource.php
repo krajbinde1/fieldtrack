@@ -250,17 +250,19 @@ class EmployeeResource extends Resource
             TextInput::make('travel_km_rate')
                 ->label('Travelling KM Rate (₹ per KM)')
                 ->numeric()
-                ->minValue(0.01)
-                ->maxValue(9999)
-                ->required(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value)
-                ->visible(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value),
+                ->nullable()
+                ->rule(fn (Get $get): \Closure => self::mobilizerMeasureRule($get, 0.01, 9999))
+                ->required(fn (Get $get, string $operation): bool => $operation === 'create' && $get('staff_role') === CenterStaffRole::Mobilizer->value)
+                ->visible(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value)
+                ->dehydrated(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value),
             TextInput::make('monthly_km_limit')
                 ->label('Monthly Allowed KM Limit')
                 ->numeric()
-                ->minValue(0.01)
-                ->maxValue(99999)
-                ->required(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value)
-                ->visible(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value),
+                ->nullable()
+                ->rule(fn (Get $get): \Closure => self::mobilizerMeasureRule($get, 0.01, 99999))
+                ->required(fn (Get $get, string $operation): bool => $operation === 'create' && $get('staff_role') === CenterStaffRole::Mobilizer->value)
+                ->visible(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value)
+                ->dehydrated(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value),
             Toggle::make('status')->label('Active')->default(true),
             Section::make('Organization')
                 ->description('Linked automatically from the Center Manager assignment.')
@@ -348,6 +350,19 @@ class EmployeeResource extends Resource
                     ->persistent()
                     ->send();
             });
+    }
+
+    private static function mobilizerMeasureRule(Get $get, float $min, float $max): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($get, $min, $max): void {
+            if ($get('staff_role') !== CenterStaffRole::Mobilizer->value || $value === null || $value === '') {
+                return;
+            }
+
+            if (! is_numeric($value) || (float) $value < $min || (float) $value > $max) {
+                $fail('Enter a value between '.$min.' and '.$max.'.');
+            }
+        };
     }
 
     private static function canResetEmployeePassword(User $actor, Employee $record): bool

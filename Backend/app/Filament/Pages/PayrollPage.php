@@ -11,6 +11,8 @@ use App\Models\EmployeeSalaryStructure;
 use App\Models\FinalSettlement;
 use App\Models\PayrollAuditLog;
 use App\Models\PayrollEmployeeLine;
+use App\Models\PayrollPayment;
+use App\Models\PayrollPaymentBatch;
 use App\Models\PayrollRun;
 use App\Models\SalaryAdvanceRequest;
 use App\Models\User;
@@ -19,13 +21,17 @@ use App\Services\Payroll\PayrollCalculator;
 use App\Services\Payroll\PayrollException;
 use App\Services\Payroll\PayrollService;
 use App\Support\AttendanceCalendar;
+use App\Support\Money;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
+use Livewire\WithFileUploads;
 
 class PayrollPage extends Page
 {
+    use WithFileUploads;
+
     protected static ?string $slug = 'payroll';
 
     protected static ?string $navigationLabel = 'Payroll';
@@ -53,6 +59,14 @@ class PayrollPage extends Page
     public ?string $error = null;
 
     public string $employerName = '';
+
+    public string $employerAddress = '';
+
+    public string $employerContact = '';
+
+    public string $employerRegistration = '';
+
+    public $employerLogo = null;
 
     public string $structureMethod = 'simple';
 
@@ -130,6 +144,24 @@ class PayrollPage extends Page
 
     public string $settlementReason = '';
 
+    /** @var list<int|string> */
+    public array $selectedLineIds = [];
+
+    /** @var array<int|string, string> */
+    public array $lineReferences = [];
+
+    public string $batchReference = '';
+
+    public $paymentProof = null;
+
+    public string $reopenReason = '';
+
+    public $reversalPaymentId = null;
+
+    public string $reversalReason = '';
+
+    public $reversalEvidence = null;
+
     public function mount(): void
     {
         $today = AttendanceCalendar::today();
@@ -184,6 +216,9 @@ class PayrollPage extends Page
             ['id' => 'generate', 'label' => 'Generate Monthly Payroll', 'show' => $user->isCenterManager() || $user->isAdmin()],
             ['id' => 'approvals', 'label' => 'Salary Approvals', 'show' => $user->isCenterCoordinator() || $user->isDirector() || $user->isAdmin()],
             ['id' => 'payments', 'label' => 'Salary Payments', 'show' => $user->isFinanceTeam() || $user->isAdmin() || $user->isDirector()],
+            ['id' => 'bulk', 'label' => 'Bulk Salary Payment', 'show' => $user->isFinanceTeam()],
+            ['id' => 'reopen', 'label' => 'Reopen Payroll', 'show' => $user->isDirector()],
+            ['id' => 'reversals', 'label' => 'Financial Reversal', 'show' => $user->isFinanceTeam() || $user->isDirector()],
             ['id' => 'advances', 'label' => 'Salary Advance', 'show' => true],
             ['id' => 'ledger', 'label' => 'Advance Ledger', 'show' => ! $user->isEmployeeUser()],
             ['id' => 'settlements', 'label' => 'Full & Final Settlement', 'show' => true],
@@ -210,12 +245,17 @@ class PayrollPage extends Page
                 'weekly_off_days' => array_map('intval', explode(',', $this->weeklyOff)),
                 'effective_from' => $this->effectiveFrom,
                 'employer_name' => $this->employerName,
+                'employer_address' => $this->employerAddress,
+                'employer_contact' => $this->employerContact,
+                'employer_registration' => $this->employerRegistration,
+                'logo' => $this->employerLogo,
                 'statutory_lines' => $this->statutoryName === '' ? [] : [[
                     'name' => $this->statutoryName,
                     'employee_monthly' => $this->statutoryEmployee,
                     'employer_monthly' => $this->statutoryEmployer,
                 ]],
             ]);
+            $this->employerLogo = null;
         }, 'Payroll settings saved. Approved payroll is unchanged.');
     }
 
@@ -306,6 +346,74 @@ class PayrollPage extends Page
     public function decideCorrection(int $id, string $decision): void
     {
         $this->run(fn (User $user) => app(PayrollService::class)->decideCorrection($user, AttendanceCorrectionRequest::query()->findOrFail($id), $decision, $this->revisionReason), 'Correction decision recorded.');
+    }
+
+    public function selectAllPayable(): void
+    {
+        $run = $this->payableRun();
+        $this->selectedLineIds = $run === null ? [] : $run->lines
+            ->filter(fn (PayrollEmployeeLine $line): bool => in_array($line->payment_status, ['unpaid', 'partial'], true))
+            ->pluck('id')
+            ->map(fn ($id): string => (string) $id)
+            ->all();
+    }
+
+    public function clearPayableSelection(): void
+    {
+        $this->selectedLineIds = [];
+    }
+
+    public function payBulkSelected(): void
+    {
+        $this->run(function (User $user): void {
+            $run = $this->payableRun();
+            if (! $run instanceof PayrollRun) {
+                throw new PayrollException('Select a center and month with director-approved unpaid salary.');
+            }
+            $proof = app(PayrollService::class)->storePrivateFile($this->paymentProof, 'payroll/payments');
+            app(PayrollService::class)->payBulk($user, $run, [
+                'line_ids' => array_values(array_unique(array_map('intval', $this->selectedLineIds))),
+                'payment_date' => $this->paymentDate,
+                'payment_mode' => $this->paymentMode,
+                'batch_reference' => $this->batchReference,
+                'references' => $this->lineReferences,
+                'proof_path' => $proof,
+                'remarks' => 'Bulk salary payment recorded. No bank transfer was sent.',
+            ]);
+            $this->selectedLineIds = [];
+            $this->lineReferences = [];
+            $this->batchReference = '';
+            $this->paymentProof = null;
+        }, 'Bulk salary payment recorded. No bank transfer was sent.');
+    }
+
+    public function reopenRun(int $runId): void
+    {
+        $this->run(fn (User $user) => app(PayrollService::class)->reopen($user, PayrollRun::query()->findOrFail($runId), $this->reopenReason), 'Approved payroll was reopened as a draft. Recalculate it and send it through coordinator and director approval again.');
+    }
+
+    public function requestReversal(): void
+    {
+        $this->run(function (User $user): void {
+            $evidence = app(PayrollService::class)->storePrivateFile($this->reversalEvidence, 'payroll/reversals');
+            app(PayrollService::class)->requestReversal($user, [
+                'payment_id' => $this->reversalPaymentId,
+                'reason' => $this->reversalReason,
+                'evidence_path' => $evidence,
+            ]);
+            $this->reversalReason = '';
+            $this->reversalEvidence = null;
+        }, 'Reversal requested. A director must authorize it before finance can record it.');
+    }
+
+    public function authorizeReversal(int $requestId): void
+    {
+        $this->run(fn (User $user) => app(PayrollService::class)->authorizeReversal($user, ['request_id' => $requestId]), 'Reversal authorized. Finance can now record it. The original payment was not deleted.');
+    }
+
+    public function executeReversal(int $authorizationId): void
+    {
+        $this->run(fn (User $user) => app(PayrollService::class)->executeReversal($user, PayrollAuditLog::query()->findOrFail($authorizationId)), 'Reversal recorded. The original payment remains in the history.');
     }
 
     public function payLine(int $lineId): void
@@ -479,6 +587,91 @@ class PayrollPage extends Page
     public function auditRows()
     {
         return PayrollAuditLog::query()->whereIn('center_id', $this->centers()->pluck('id'))->latest('id')->limit(40)->get();
+    }
+
+    public function payableRun(): ?PayrollRun
+    {
+        if ($this->centerId === null || $this->centerId === '') {
+            return null;
+        }
+
+        return PayrollRun::query()
+            ->with(['center', 'lines'])
+            ->where('center_id', $this->centerId)
+            ->where('year', $this->year)
+            ->where('month', $this->month)
+            ->whereIn('status', [PayrollRun::APPROVED, PayrollRun::PARTIALLY_PAID])
+            ->first();
+    }
+
+    public function selectedAmount(): string
+    {
+        $run = $this->payableRun();
+        if (! $run instanceof PayrollRun) {
+            return '0.00';
+        }
+        $ids = array_map('intval', $this->selectedLineIds);
+        $minor = 0;
+        foreach ($run->lines as $line) {
+            if (in_array((int) $line->id, $ids, true) && in_array($line->payment_status, ['unpaid', 'partial'], true)) {
+                $minor += Money::minor(Money::sub($line->net_payable, $line->paid_amount));
+            }
+        }
+
+        return Money::fromMinor($minor);
+    }
+
+    public function paymentBatches()
+    {
+        return PayrollPaymentBatch::query()
+            ->with('payments.line')
+            ->whereIn('center_id', $this->centers()->pluck('id'))
+            ->latest('id')
+            ->limit(20)
+            ->get();
+    }
+
+    public function reopenableRuns()
+    {
+        return PayrollRun::query()
+            ->with('center')
+            ->whereIn('center_id', $this->centers()->pluck('id'))
+            ->where('status', PayrollRun::APPROVED)
+            ->whereDoesntHave('lines', fn ($query) => $query->where('paid_amount', '>', 0))
+            ->latest('id')
+            ->limit(20)
+            ->get();
+    }
+
+    public function reopenHistory()
+    {
+        return PayrollAuditLog::query()
+            ->where('action', 'payroll_reopened')
+            ->whereIn('center_id', $this->centers()->pluck('id'))
+            ->latest('id')
+            ->limit(20)
+            ->get();
+    }
+
+    public function reversiblePayments()
+    {
+        return PayrollPayment::query()
+            ->with('line')
+            ->whereIn('kind', ['salary', 'advance'])
+            ->whereIn('center_id', $this->centers()->pluck('id'))
+            ->latest('id')
+            ->limit(40)
+            ->get();
+    }
+
+    public function reversalRows()
+    {
+        return PayrollAuditLog::query()
+            ->whereIn('action', ['reversal_requested', 'reversal_authorized', 'reversal_executed'])
+            ->whereIn('center_id', $this->centers()->pluck('id'))
+            ->latest('id')
+            ->limit(40)
+            ->get();
     }
 
     private function run(callable $callback, string $success): void

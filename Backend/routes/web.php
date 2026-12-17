@@ -62,6 +62,9 @@ Route::middleware(FilamentAuthenticate::class)->group(function () {
     Route::get('/admin/payroll/runs/{run}/sheet.xlsx', [PayrollController::class, 'sheetExcel'])->whereNumber('run')->name('admin.payroll.sheet.xlsx');
     Route::get('/admin/payroll/runs/{run}/bank.xlsx', [PayrollController::class, 'bankExcel'])->whereNumber('run')->name('admin.payroll.bank.xlsx');
     Route::get('/admin/payroll/slips/{line}/pdf', [PayrollController::class, 'slipPdf'])->whereNumber('line')->name('admin.payroll.slip.pdf');
+    Route::get('/admin/payroll/reports/export.pdf', [\App\Http\Controllers\PayrollReportController::class, 'pdf'])->name('admin.payroll.report.pdf');
+    Route::get('/admin/payroll/reports/export.xlsx', [\App\Http\Controllers\PayrollReportController::class, 'excel'])->name('admin.payroll.report.xlsx');
+    Route::get('/admin/payroll/settings/{setting}/logo', [\App\Http\Controllers\PayrollReportController::class, 'logo'])->whereNumber('setting')->name('admin.payroll.logo');
     Route::get('/admin/expense-claims/{expenseClaim}/items/{item}/receipt/download', [ExpenseReceiptController::class, 'download'])
         ->whereNumber('expenseClaim')
         ->whereNumber('item')

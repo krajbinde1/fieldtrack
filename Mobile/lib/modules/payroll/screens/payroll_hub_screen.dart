@@ -1,7 +1,9 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -209,6 +211,8 @@ class _PayrollSectionScreenState extends State<PayrollSectionScreen> {
   List<Map<String, dynamic>> _rows = [];
   bool _loading = true;
   String? _message;
+  UserRole _role = UserRole.employee;
+  int _selfEmployeeId = 0;
   final _reason = TextEditingController();
   final _amount = TextEditingController();
   int? _centerId;
@@ -229,6 +233,7 @@ class _PayrollSectionScreenState extends State<PayrollSectionScreen> {
 
   Future<void> _load() async {
     try {
+      final session = await SessionStore().read();
       final api = await PayrollApi.create();
       final dashboard = await api.dashboard();
       final rows = switch (widget.section) {
@@ -242,6 +247,8 @@ class _PayrollSectionScreenState extends State<PayrollSectionScreen> {
       if (!mounted) return;
       setState(() {
         _api = api;
+        _role = UserRole.fromValue(session?.user.role);
+        _selfEmployeeId = session?.user.employeeId ?? 0;
         _dashboard = dashboard;
         _rows = rows;
         _loading = false;
@@ -324,7 +331,15 @@ class _PayrollSectionScreenState extends State<PayrollSectionScreen> {
                     child: const Text('Submit request'),
                   ),
                 ],
-                if (widget.section == 'corrections' || widget.section == 'settlements') ...[
+                if (widget.section == 'corrections' && _api != null)
+                  _CorrectionForm(
+                    api: _api!,
+                    employees: employees,
+                    role: _role,
+                    selfEmployeeId: _selfEmployeeId,
+                    onSubmitted: _load,
+                  ),
+                if (widget.section == 'settlements') ...[
                   DropdownButtonFormField<int>(
                     initialValue: _employeeId,
                     decoration: const InputDecoration(labelText: 'Employee'),
@@ -336,20 +351,6 @@ class _PayrollSectionScreenState extends State<PayrollSectionScreen> {
                   ),
                   TextField(controller: _reason, decoration: const InputDecoration(labelText: 'Reason')),
                   const SizedBox(height: 12),
-                  if (widget.section == 'corrections')
-                    FilledButton(
-                      onPressed: _employeeId == null
-                          ? null
-                          : () => _act(() => _api!.submitCorrection({
-                                'employee_id': _employeeId,
-                                'attendance_date': DateTime.now().subtract(const Duration(days: 1)).toIso8601String().split('T').first,
-                                'requested_status': 'Present',
-                                'requested_punch_in': '09:00',
-                                'requested_punch_out': '18:00',
-                                'reason': _reason.text,
-                              })),
-                      child: const Text('Submit yesterday as present'),
-                    ),
                   if (widget.section == 'settlements')
                     FilledButton(
                       onPressed: _employeeId == null
@@ -369,8 +370,10 @@ class _PayrollSectionScreenState extends State<PayrollSectionScreen> {
                     child: PgCard(
                       child: ListTile(
                         title: Text('${row['employee']?['full_name'] ?? row['status'] ?? row['outstanding'] ?? 'Record'}'),
-                        subtitle: Text('${row['status'] ?? row['requested_status'] ?? row['net_payable'] ?? ''}'),
-                        trailing: widget.section == 'ledger'
+                        subtitle: Text(widget.section == 'corrections'
+                            ? '${row['attendance_date'] ?? ''} · ${row['original_status'] ?? 'No punch'} → ${row['requested_status'] ?? ''} · ${row['status'] ?? ''}${row['rejection_reason'] == null ? '' : ' · ${row['rejection_reason']}'}'
+                            : '${row['status'] ?? row['requested_status'] ?? row['net_payable'] ?? ''}'),
+                        trailing: widget.section == 'ledger' || !_canDecide(row)
                             ? null
                             : Wrap(
                                 spacing: 4,
@@ -391,6 +394,15 @@ class _PayrollSectionScreenState extends State<PayrollSectionScreen> {
               ],
             ),
     );
+  }
+
+  bool _canDecide(Map<String, dynamic> row) {
+    if (widget.section == 'ledger') return false;
+    if (widget.section != 'corrections') return true;
+    final status = '${row['status'] ?? ''}';
+    if (status == 'pending_coordinator') return _role.isCenterCoordinator;
+    if (status == 'pending_director') return _role.isDirector;
+    return false;
   }
 
   Future<void> _decide(Map<String, dynamic> row, String decision) async {
@@ -434,6 +446,206 @@ class _Stat extends StatelessWidget {
           Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
         ],
       ),
+    );
+  }
+}
+
+class _CorrectionForm extends StatefulWidget {
+  const _CorrectionForm({
+    required this.api,
+    required this.employees,
+    required this.role,
+    required this.selfEmployeeId,
+    required this.onSubmitted,
+  });
+
+  final PayrollApi api;
+  final List<dynamic> employees;
+  final UserRole role;
+  final int selfEmployeeId;
+  final Future<void> Function() onSubmitted;
+
+  @override
+  State<_CorrectionForm> createState() => _CorrectionFormState();
+}
+
+class _CorrectionFormState extends State<_CorrectionForm> {
+  static const _statuses = ['Present', 'Half Day', 'Absent', 'Leave', 'Weekly Off'];
+  int? _employeeId;
+  DateTime? _date;
+  String _status = 'Present';
+  final _in = TextEditingController(text: '09:00');
+  final _out = TextEditingController(text: '18:00');
+  final _reason = TextEditingController();
+  String? _evidencePath;
+  Map<String, dynamic>? _original;
+  String? _message;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _in.dispose();
+    _out.dispose();
+    _reason.dispose();
+    super.dispose();
+  }
+
+  List<Map<dynamic, dynamic>> get _choices {
+    final rows = widget.employees.whereType<Map>();
+    if (widget.role.isCenterManager) {
+      return rows.where((row) => int.tryParse('${row['id']}') != widget.selfEmployeeId).toList();
+    }
+    return rows.toList();
+  }
+
+  Future<void> _loadOriginal() async {
+    if (_employeeId == null || _date == null) return;
+    try {
+      final day = await widget.api.attendanceDay(_employeeId!, _iso(_date!));
+      if (!mounted) return;
+      setState(() => _original = day);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _message = '$error');
+    }
+  }
+
+  Future<void> _pickDate() async {
+    final yesterday = DateTime.now().subtract(const Duration(days: 1));
+    final picked = await showDatePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: yesterday,
+      initialDate: _date ?? yesterday,
+    );
+    if (picked == null) return;
+    setState(() => _date = picked);
+    await _loadOriginal();
+  }
+
+  Future<void> _pickTime(TextEditingController controller) async {
+    final initial = _parseTime(controller.text);
+    final picked = await showTimePicker(context: context, initialTime: initial);
+    if (picked == null) return;
+    controller.text = '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+    setState(() {});
+  }
+
+  TimeOfDay _parseTime(String value) {
+    final parts = value.split(':');
+    return TimeOfDay(hour: int.tryParse(parts.first) ?? 9, minute: parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0);
+  }
+
+  Future<void> _submit() async {
+    if (_employeeId == null || _date == null || _reason.text.trim().isEmpty) {
+      setState(() => _message = 'Choose an employee, a completed date, and a reason.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _message = null;
+    });
+    try {
+      await widget.api.submitCorrection({
+        'employee_id': _employeeId,
+        'attendance_date': _iso(_date!),
+        'requested_status': _status,
+        'requested_punch_in': _needsPunch ? _in.text : null,
+        'requested_punch_out': _needsPunch ? _out.text : null,
+        'reason': _reason.text.trim(),
+      }, evidencePath: _evidencePath);
+      if (!mounted) return;
+      setState(() => _message = 'Correction submitted.');
+      await widget.onSubmitted();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _message = '$error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  bool get _needsPunch => _status == 'Present' || _status == 'Half Day';
+
+  String _iso(DateTime date) => '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final originalIn = _original?['original_punch_in'] ?? '—';
+    final originalOut = _original?['original_punch_out'] ?? '—';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.role.isCenterManager)
+          const Text('Your own attendance correction is started by the Center Coordinator and approved by the Director.'),
+        if (widget.role.isCenterCoordinator)
+          const Text('Start a correction only for the Center Manager\'s own attendance. Team corrections are submitted by the Center Manager.'),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<int>(
+          initialValue: _employeeId,
+          decoration: const InputDecoration(labelText: 'Employee'),
+          items: [
+            for (final employee in _choices)
+              DropdownMenuItem(value: int.tryParse('${employee['id']}'), child: Text('${employee['name']}')),
+          ],
+          onChanged: (value) async {
+            setState(() => _employeeId = value);
+            await _loadOriginal();
+          },
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton(onPressed: _pickDate, child: Text(_date == null ? 'Attendance date' : _iso(_date!))),
+        const SizedBox(height: 8),
+        Text('Original status: ${_original?['original_status'] ?? 'No attendance record'}'),
+        Text('Original Punch In: $originalIn'),
+        Text('Original Punch Out: $originalOut'),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          initialValue: _status,
+          decoration: const InputDecoration(labelText: 'Requested attendance status'),
+          items: [for (final status in _statuses) DropdownMenuItem(value: status, child: Text(status))],
+          onChanged: (value) => setState(() => _status = value ?? 'Present'),
+        ),
+        if (_needsPunch) ...[
+          const SizedBox(height: 8),
+          OutlinedButton(onPressed: () => _pickTime(_in), child: Text('Corrected Punch In ${_in.text}')),
+          OutlinedButton(onPressed: () => _pickTime(_out), child: Text('Corrected Punch Out ${_out.text}')),
+        ],
+        TextField(controller: _reason, decoration: const InputDecoration(labelText: 'Correction reason')),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            OutlinedButton(
+              onPressed: () async {
+                final image = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 70);
+                if (image == null) return;
+                setState(() => _evidencePath = image.path);
+              },
+              child: const Text('Photo'),
+            ),
+            OutlinedButton(
+              onPressed: () async {
+                final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png']);
+                if (files.isEmpty) return;
+                final path = files.first.path;
+                if (path == null) return;
+                setState(() => _evidencePath = path);
+              },
+              child: const Text('Document'),
+            ),
+          ],
+        ),
+        if (_evidencePath != null) Text('Evidence: ${_evidencePath!.split(Platform.pathSeparator).last}'),
+        if (_message != null) Text(_message!),
+        const SizedBox(height: 8),
+        FilledButton(
+          onPressed: _saving ? null : _submit,
+          child: Text(_saving ? 'Submitting' : 'Submit correction'),
+        ),
+        const SizedBox(height: 16),
+        const Text('Request history'),
+      ],
     );
   }
 }

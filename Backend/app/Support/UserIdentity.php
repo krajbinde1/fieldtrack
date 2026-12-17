@@ -119,7 +119,15 @@ final class UserIdentity
         bool $allowCoordinatorReuse,
         Collection $employees,
     ): bool {
-        if ($employees->count() > 1 || self::nameKey($loginUser->name) !== $nameKey) {
+        if ($employees->count() > 1) {
+            return false;
+        }
+
+        if ($allowManagerReuse && $loginUser->role === UserRole::CenterManager->value && $loginUser->is_center_login !== true) {
+            return $employees->isEmpty();
+        }
+
+        if (self::nameKey($loginUser->name) !== $nameKey) {
             return false;
         }
 
@@ -130,10 +138,6 @@ final class UserIdentity
             }
 
             return $employees->isEmpty() || (int) $employees->first()?->id === (int) $employee->id;
-        }
-
-        if ($allowManagerReuse && $loginUser->role === UserRole::CenterManager->value && $loginUser->is_center_login !== true) {
-            return $employees->isEmpty();
         }
 
         if ($allowCoordinatorReuse && $loginUser->isCenterCoordinator() && $loginUser->is_center_login !== true) {

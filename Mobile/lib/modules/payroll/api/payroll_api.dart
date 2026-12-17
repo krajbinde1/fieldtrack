@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -50,13 +51,32 @@ class PayrollApi {
     return Uint8List.fromList(response.data ?? const []);
   }
 
+  Future<Map<String, dynamic>> attendanceDay(int employeeId, String date) async {
+    final response = await _dio.get('/payroll/attendance', queryParameters: {
+      'employee_id': employeeId,
+      'attendance_date': date,
+    });
+    return _map(response.data);
+  }
+
   Future<List<Map<String, dynamic>>> corrections() async {
     final response = await _dio.get('/payroll/corrections');
     return _list(response.data);
   }
 
-  Future<void> submitCorrection(Map<String, dynamic> body) async {
-    await _dio.post('/payroll/corrections', data: body);
+  Future<void> submitCorrection(Map<String, dynamic> body, {String? evidencePath}) async {
+    if (evidencePath == null || evidencePath.isEmpty) {
+      await _dio.post('/payroll/corrections', data: body);
+      return;
+    }
+    final form = FormData.fromMap({
+      ...body,
+      'evidence': await MultipartFile.fromFile(
+        evidencePath,
+        filename: evidencePath.split(Platform.pathSeparator).last,
+      ),
+    });
+    await _dio.post('/payroll/corrections', data: form);
   }
 
   Future<void> decideCorrection(int id, String decision, {String? reason}) async {

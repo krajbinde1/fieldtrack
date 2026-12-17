@@ -14,7 +14,13 @@
     </style>
 </head>
 <body>
+    @if(! empty($logo))
+        <img src="{{ $logo }}" alt="Employer logo" style="height:48px">
+    @endif
     <h1>{{ $employer }}</h1>
+    @if(! empty($address))<p>{{ $address }}</p>@endif
+    @if(! empty($contact))<p>{{ $contact }}</p>@endif
+    @if(! empty($registration))<p>{{ $registration }}</p>@endif
     <p>{{ $center }} · Salary slip {{ $month }} · {{ $slip }}</p>
     <p class="{{ $draft ? 'draft' : '' }}">Status: {{ $statusLabel }}</p>
     <table>

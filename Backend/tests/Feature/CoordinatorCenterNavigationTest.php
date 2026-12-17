@@ -74,6 +74,18 @@ function centerSidebarLabels(): array
         'Leave Requests',
         'Reports',
         'Expenses',
+        'Payroll',
+        'Payroll Reports',
+        'Center Wallet',
+    ];
+}
+
+function taskSidebarLabels(): array
+{
+    return [
+        'My Tasks',
+        'Assign Task',
+        'Assigned Tasks',
     ];
 }
 
@@ -84,6 +96,9 @@ function mainSidebarLabels(): array
         'Center Dashboard',
         'Team Management',
         'Expenses',
+        'Payroll',
+        'Payroll Reports',
+        'Center Wallet',
     ];
 }
 
@@ -185,7 +200,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         ->assertDontSee('Center modules', false)
         ->assertDontSee('ft-coord-modules', false);
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing(mainSidebarLabels())
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), ...taskSidebarLabels()])
         ->and(AppUpdateSettings::shouldRegisterNavigation())->toBeFalse()
         ->and(DeviceManagement::shouldRegisterNavigation())->toBeFalse()
         ->and(AttendanceResource::canAccess())->toBeTrue()
@@ -212,8 +227,8 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
 
     expect($centerPage->getContent())->toMatch('/<li[^>]*fi-active[^>]*>[\s\S]*?href="[^"]*\/admin\/attendances"/');
     expect(session(AdminCenterContext::SESSION_KEY))->toBe($org['centerA']->id);
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing(centerSidebarLabels())
-        ->and(array_values(array_intersect(mainSidebarLabels(), coordinatorSidebarLabels())))->toBe(['Main Dashboard', 'Center Dashboard', 'Expenses']);
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels()])
+        ->and(array_values(array_intersect(mainSidebarLabels(), coordinatorSidebarLabels())))->toBe(['Main Dashboard', 'Center Dashboard', 'Expenses', 'Payroll', 'Payroll Reports', 'Center Wallet']);
 
     $this->actingAs($coordinator)
         ->post(route('admin.clear-center'))
@@ -222,7 +237,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
 
     $this->actingAs($coordinator)->get('/admin')->assertOk();
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing(mainSidebarLabels());
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), ...taskSidebarLabels()]);
 
     $this->flushSession();
     $this->actingAs($org['admin'])->get('/admin')->assertOk();
@@ -269,7 +284,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
     $this->flushSession();
     $this->actingAs($org['director'])->get('/admin')->assertOk();
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), 'Payment Reports'])
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), 'Payment Reports', ...taskSidebarLabels()])
         ->and(array_values(array_intersect($removed, coordinatorSidebarLabels())))->toBe([])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard')
         ->and(CenterDashboard::canAccess())->toBeTrue()
@@ -291,7 +306,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         ->assertSee('Back to All Centers', false)
         ->assertDontSee('ft-coord-modules', false);
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), 'Payment Reports']);
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), 'Payment Reports', ...taskSidebarLabels()]);
 
     expect(fn () => app(AdminCenterContext::class)->select($org['director'], 999999))
         ->toThrow(ValidationException::class);
@@ -306,6 +321,10 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         'Center Dashboard',
         'Users',
         'Expenses',
+        'Payroll',
+        'Payroll Reports',
+        'Center Wallet',
+        ...taskSidebarLabels(),
     ])
         ->and(array_values(array_intersect(array_merge(['Team Management'], $removed), coordinatorSidebarLabels())))->toBe([])
         ->and(EmployeeResource::getNavigationLabel())->toBe('Users')
@@ -327,7 +346,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         ->assertSee('Back to All Centers', false)
         ->assertSee($org['centerA']->name, false);
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing(centerSidebarLabels())
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels()])
         ->and(coordinatorSidebarLabels())->not->toContain('Users', 'Team Management');
 
     $this->actingAs($org['centerManager'])
@@ -344,6 +363,10 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         'Center Dashboard',
         'Users',
         'Expenses',
+        'Payroll',
+        'Payroll Reports',
+        'Center Wallet',
+        ...taskSidebarLabels(),
     ]);
 });
 
@@ -425,7 +448,7 @@ it('scopes coordinator modules to the selected center and can switch assigned ce
         ->assertSee('Back to All Centers', false)
         ->assertDontSee('Back to Center Dashboard', false);
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing(centerSidebarLabels());
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels()]);
 
     foreach ([
         AttendanceResource::getUrl(),

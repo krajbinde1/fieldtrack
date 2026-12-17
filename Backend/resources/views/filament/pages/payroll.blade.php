@@ -50,7 +50,12 @@
 
     @if($section === 'settings')
         <div class="grid gap-3 rounded-xl bg-white p-4 md:grid-cols-2">
-            <label class="text-sm">Employer name <input wire:model="employerName" class="mt-1 w-full rounded-lg border-gray-300"></label>
+            <p class="md:col-span-2 text-sm text-gray-600">Legal employer details are printed on salary slips. They stay separate from the Param FieldTrack product name. Only an admin or director can save them.</p>
+            <label class="text-sm">Legal employer name <input wire:model="employerName" class="mt-1 w-full rounded-lg border-gray-300"></label>
+            <label class="text-sm">Address <textarea wire:model="employerAddress" class="mt-1 w-full rounded-lg border-gray-300"></textarea></label>
+            <label class="text-sm">Contact <input wire:model="employerContact" class="mt-1 w-full rounded-lg border-gray-300"></label>
+            <label class="text-sm">Registration details <textarea wire:model="employerRegistration" class="mt-1 w-full rounded-lg border-gray-300"></textarea></label>
+            <label class="text-sm">Logo (JPG, PNG, or WEBP, max 2 MB) <input type="file" wire:model="employerLogo" accept="image/jpeg,image/png,image/webp" class="mt-1 w-full"></label>
             <label class="text-sm">Structure
                 <select wire:model="structureMethod" class="mt-1 w-full rounded-lg border-gray-300">
                     <option value="simple">Simple Salary Structure</option>
@@ -64,9 +69,18 @@
             <label class="text-sm">Employer contribution <input wire:model="statutoryEmployer" class="mt-1 w-full rounded-lg border-gray-300"></label>
             <button type="button" wire:click="saveSettings" class="rounded-lg bg-teal-700 px-4 py-2 text-white">Save settings</button>
         </div>
-        <ul class="mt-4 text-sm">
+        <ul class="mt-4 space-y-3 text-sm">
             @foreach($this->settingHistory() as $setting)
-                <li>{{ $setting->effective_from->toDateString() }} · {{ $setting->structure_method }} · {{ $setting->employer_name }}</li>
+                <li class="rounded-lg bg-white p-3 ring-1 ring-gray-200">
+                    <p>{{ $setting->effective_from->toDateString() }} · {{ $setting->structure_method }} · {{ $setting->employer_name }}</p>
+                    @if($setting->employer_address)<p>{{ $setting->employer_address }}</p>@endif
+                    @if($setting->employer_contact)<p>{{ $setting->employer_contact }}</p>@endif
+                    @if($setting->employer_registration)<p>{{ $setting->employer_registration }}</p>@endif
+                    @if($setting->logo_path)
+                        <img src="{{ route('admin.payroll.logo', $setting) }}" alt="Employer logo" class="mt-2 h-12">
+                    @endif
+                    <p class="mt-2 text-gray-500">Salary slip preview uses this legal employer. Approved payroll keeps the snapshot from the time it was generated.</p>
+                </li>
             @endforeach
         </ul>
     @endif
@@ -176,7 +190,8 @@
                             <td>{{ $line->attendance_deduction }}</td>
                             <td>{{ $line->net_payable }}</td>
                             <td>{{ $line->payment_status }}
-                                @if($section === 'payments' && in_array($line->payment_status, ['unpaid', 'partial']))
+                                <a class="ml-2 underline" href="{{ route('admin.payroll.slip.pdf', $line) }}">Slip preview</a>
+                                @if($section === 'payments' && auth()->user()?->isFinanceTeam() && in_array($line->payment_status, ['unpaid', 'partial']))
                                     <button type="button" wire:click="payLine({{ $line->id }})" class="ml-2 rounded bg-teal-700 px-2 py-1 text-white">Record payment</button>
                                 @endif
                             </td>
@@ -197,13 +212,118 @@
             </div>
         @endif
         @if($section === 'reports')
-            <h2 class="mt-4 font-semibold">Audit</h2>
-            <ul class="text-sm">
-                @foreach($this->auditRows() as $log)
-                    <li>{{ $log->created_at }} · {{ $log->action }} · {{ $log->actor_role }}</li>
-                @endforeach
-            </ul>
+            <a class="mt-4 inline-block rounded-lg bg-teal-700 px-4 py-2 text-white" href="{{ \App\Filament\Pages\PayrollReports::getUrl() }}">Open payroll reports</a>
         @endif
+    @endif
+
+    @if($section === 'bulk' && auth()->user()?->isFinanceTeam())
+        @php($payableRun = $this->payableRun())
+        <div class="mb-4 rounded-xl bg-white p-4 text-sm">
+            <p class="font-semibold">Record a completed bank or cash payment. This does not send a transfer.</p>
+            @if($payableRun)
+                <p class="mt-2">{{ $payableRun->center?->name }} · {{ $payableRun->month }}/{{ $payableRun->year }} · {{ str_replace('_', ' ', $payableRun->status) }}</p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    <button type="button" wire:click="selectAllPayable" class="rounded bg-gray-100 px-3 py-1">Select all unpaid</button>
+                    <button type="button" wire:click="clearPayableSelection" class="rounded bg-gray-100 px-3 py-1">Clear</button>
+                    <a class="rounded bg-gray-100 px-3 py-1" href="{{ route('admin.payroll.bank.xlsx', $payableRun) }}">Bank Excel</a>
+                    <span class="self-center">Selected total ₹{{ $this->selectedAmount() }}</span>
+                </div>
+                <table class="mt-3 w-full">
+                    <tr><th></th><th>Employee</th><th>Net</th><th>Paid</th><th>Outstanding</th><th>Status</th><th>Employee UTR</th></tr>
+                    @foreach($payableRun->lines as $line)
+                        @if(in_array($line->payment_status, ['unpaid', 'partial']))
+                            <tr>
+                                <td><input type="checkbox" value="{{ $line->id }}" wire:model.live="selectedLineIds"></td>
+                                <td>{{ $line->employee_name }}</td>
+                                <td>{{ $line->net_payable }}</td>
+                                <td>{{ $line->paid_amount }}</td>
+                                <td>{{ \App\Support\Money::sub($line->net_payable, $line->paid_amount) }}</td>
+                                <td>{{ $line->payment_status }}</td>
+                                <td><input wire:model="lineReferences.{{ $line->id }}" class="w-full rounded border-gray-300" placeholder="UTR"></td>
+                            </tr>
+                        @endif
+                    @endforeach
+                </table>
+                <div class="mt-4 grid gap-3 md:grid-cols-3">
+                    <label class="text-sm">Payment date <input type="date" wire:model="paymentDate" class="mt-1 w-full rounded-lg border-gray-300"></label>
+                    <label class="text-sm">Payment mode
+                        <select wire:model="paymentMode" class="mt-1 w-full rounded-lg border-gray-300">
+                            <option value="neft">NEFT</option><option value="rtgs">RTGS</option><option value="imps">IMPS</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option><option value="other">Other</option>
+                        </select>
+                    </label>
+                    <label class="text-sm">Batch reference <input wire:model="batchReference" class="mt-1 w-full rounded-lg border-gray-300"></label>
+                    <label class="text-sm">Payment proof <input type="file" wire:model="paymentProof" class="mt-1 w-full"></label>
+                </div>
+                <button type="button" wire:click="payBulkSelected" wire:confirm="Record these completed salary payments? This does not send a bank transfer." class="mt-3 rounded bg-teal-700 px-4 py-2 text-white">Record selected payments</button>
+            @else
+                <p class="mt-2">Choose a center, month and year that has director-approved salary still waiting for payment.</p>
+            @endif
+        </div>
+        <h2 class="mb-2 font-semibold">Batch payment history</h2>
+        @foreach($this->paymentBatches() as $batch)
+            <div class="mb-3 rounded-xl bg-white p-3 text-sm">
+                <p>{{ $batch->payment_date?->toDateString() }} · {{ $batch->payment_mode }} · {{ $batch->batch_reference }} · {{ $batch->payments->count() }} payments</p>
+                <ul class="mt-2">
+                    @foreach($batch->payments as $payment)
+                        <li>{{ $payment->line?->employee_name ?? 'Employee' }} · ₹{{ $payment->amount }} · {{ $payment->reference_number }} · {{ $payment->kind }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endforeach
+    @endif
+
+    @if($section === 'reopen' && auth()->user()?->isDirector())
+        <div class="mb-4 rounded-xl bg-white p-4 text-sm">
+            <p>Only approved payroll with no recorded payment can be reopened. Paid payroll stays locked. Use Financial Reversal for a recorded payment.</p>
+            <label class="mt-3 block">Reopening reason
+                <textarea wire:model="reopenReason" class="mt-1 w-full rounded-lg border-gray-300" rows="3"></textarea>
+            </label>
+        </div>
+        @foreach($this->reopenableRuns() as $payrollRun)
+            <div class="mb-3 rounded-xl bg-white p-3 text-sm">
+                {{ $payrollRun->center?->name }} · {{ $payrollRun->month }}/{{ $payrollRun->year }} · {{ str_replace('_', ' ', $payrollRun->status) }} · Net {{ $payrollRun->totals['net_payable'] ?? '0.00' }}
+                <button type="button" wire:click="reopenRun({{ $payrollRun->id }})" wire:confirm="Reopen this approved payroll? It returns to draft and must be approved again." class="ml-2 rounded bg-amber-600 px-3 py-1 text-white">Reopen</button>
+            </div>
+        @endforeach
+        <h2 class="mb-2 mt-4 font-semibold">Reopening history</h2>
+        @foreach($this->reopenHistory() as $log)
+            <div class="mb-2 rounded-xl bg-white p-3 text-sm">
+                {{ $log->created_at }} · {{ $log->actor_role }} · {{ $log->reason }}
+                <p>Previous net {{ $log->previous_value['totals']['net_payable'] ?? '—' }} · {{ count($log->previous_value['lines'] ?? []) }} employee snapshot rows kept</p>
+            </div>
+        @endforeach
+    @endif
+
+    @if($section === 'reversals' && (auth()->user()?->isFinanceTeam() || auth()->user()?->isDirector()))
+        <p class="mb-3 text-sm">A reversal keeps the original payment. Finance requests it, the director authorizes it, and finance records it.</p>
+        @if(auth()->user()?->isFinanceTeam())
+            <div class="mb-4 grid gap-3 rounded-xl bg-white p-4 md:grid-cols-2">
+                <label class="text-sm">Original payment
+                    <select wire:model="reversalPaymentId" class="mt-1 w-full rounded-lg border-gray-300">
+                        <option value="">Select</option>
+                        @foreach($this->reversiblePayments() as $payment)
+                            <option value="{{ $payment->id }}">{{ $payment->kind }} · {{ $payment->line?->employee_name ?? 'Advance' }} · ₹{{ $payment->amount }} · {{ $payment->payment_date?->toDateString() }} · {{ $payment->reference_number }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <label class="text-sm">Reason <textarea wire:model="reversalReason" class="mt-1 w-full rounded-lg border-gray-300" rows="2"></textarea></label>
+                <label class="text-sm">Supporting evidence <input type="file" wire:model="reversalEvidence" class="mt-1 w-full"></label>
+                <button type="button" wire:click="requestReversal" class="rounded-lg bg-teal-700 px-4 py-2 text-white">Request reversal</button>
+            </div>
+        @endif
+        @foreach($this->reversalRows() as $log)
+            <div class="mb-3 rounded-xl bg-white p-3 text-sm">
+                <p>{{ $log->created_at }} · {{ str_replace('_', ' ', $log->action) }} · {{ $log->actor_role }}</p>
+                <p>Payment {{ $log->new_value['payment_id'] ?? '—' }} · ₹{{ $log->new_value['amount'] ?? ($log->previous_value['amount'] ?? '—') }} · {{ $log->previous_value['employee_name'] ?? '' }} · {{ $log->previous_value['reference'] ?? '' }}</p>
+                <p>{{ $log->reason }}</p>
+                @if($log->action === 'reversal_requested' && auth()->user()?->isDirector() && ($log->new_value['authorized'] ?? false) !== true)
+                    <button type="button" wire:click="authorizeReversal({{ $log->id }})" class="mt-2 rounded bg-teal-700 px-3 py-1 text-white">Authorize</button>
+                @endif
+                @if($log->action === 'reversal_authorized' && auth()->user()?->isFinanceTeam() && ($log->new_value['executed'] ?? false) !== true)
+                    <button type="button" wire:click="executeReversal({{ $log->id }})" wire:confirm="Record this reversal? The original payment will stay in the history." class="mt-2 rounded bg-gray-800 px-3 py-1 text-white">Record reversal</button>
+                @endif
+            </div>
+        @endforeach
     @endif
 
     @if($section === 'advances' || $section === 'ledger')

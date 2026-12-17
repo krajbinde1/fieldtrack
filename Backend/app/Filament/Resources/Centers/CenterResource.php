@@ -248,6 +248,10 @@ class CenterResource extends Resource
                 TextColumn::make('name')
                     ->label('Center Name')
                     ->searchable(),
+                TextColumn::make('code')
+                    ->label('Center Code')
+                    ->searchable()
+                    ->sortable(),
                 TextColumn::make('scheme.name')
                     ->label('Scheme')
                     ->searchable()
@@ -415,8 +419,7 @@ class CenterResource extends Resource
     {
         $actor = auth()->user();
 
-        return $actor instanceof User
-            && app(OrganizationAccessService::class)->hasOrganizationWideAccess($actor);
+        return $actor instanceof User && ($actor->isAdmin() || $actor->isDirector());
     }
 
     public static function deleteUnusedScheme(mixed $schemeId): bool
@@ -424,7 +427,7 @@ class CenterResource extends Resource
         $actor = auth()->user();
 
         abort_unless(
-            $actor instanceof User && app(OrganizationAccessService::class)->hasOrganizationWideAccess($actor),
+            $actor instanceof User && ($actor->isAdmin() || $actor->isDirector()),
             403,
         );
 

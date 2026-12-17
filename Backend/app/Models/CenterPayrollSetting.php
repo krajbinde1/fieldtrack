@@ -9,7 +9,7 @@ class CenterPayrollSetting extends Model
 {
     protected $fillable = [
         'center_id', 'structure_method', 'calculation_method', 'weekly_off_days', 'effective_from',
-        'employer_name', 'logo_path', 'statutory_lines', 'notes', 'created_by',
+        'employer_name', 'employer_address', 'employer_contact', 'employer_registration', 'logo_path', 'statutory_lines', 'notes', 'created_by',
     ];
 
     protected function casts(): array

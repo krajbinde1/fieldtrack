@@ -209,12 +209,16 @@ final class PendingCenterAccount
     private static function reusableAccount(array $payload, UserRole $role, bool $reuseManager): ?User
     {
         $existing = UserIdentity::userByLogin($payload['mobile']);
-        if (! $existing instanceof User || UserIdentity::nameKey($existing->name) !== UserIdentity::nameKey($payload['name'])) {
+        if (! $existing instanceof User) {
             return null;
         }
 
         if ($reuseManager && $role === UserRole::CenterManager && self::canReuseManager($existing)) {
             return $existing;
+        }
+
+        if (UserIdentity::nameKey($existing->name) !== UserIdentity::nameKey($payload['name'])) {
+            return null;
         }
 
         if ($role === UserRole::CenterCoordinator && $existing->isCenterCoordinator() && $existing->is_center_login !== true) {
