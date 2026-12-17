@@ -26,7 +26,9 @@ abstract final class AppTheme {
       onError: Colors.white,
       surface: isLight ? AppColors.surface : const Color(0xFF1E293B),
       onSurface: isLight ? AppColors.textPrimary : Colors.white,
-      onSurfaceVariant: isLight ? AppColors.textSecondary : const Color(0xFF94A3B8),
+      onSurfaceVariant: isLight
+          ? AppColors.textSecondary
+          : const Color(0xFF94A3B8),
       outline: AppColors.border,
       outlineVariant: AppColors.border.withValues(alpha: 0.6),
       shadow: AppColors.shadow,
@@ -36,12 +38,16 @@ abstract final class AppTheme {
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
-      scaffoldBackgroundColor: isLight ? AppColors.background : const Color(0xFF0F172A),
+      scaffoldBackgroundColor: isLight
+          ? AppColors.background
+          : const Color(0xFF0F172A),
       appBarTheme: AppBarTheme(
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        backgroundColor: isLight ? AppColors.background : const Color(0xFF0F172A),
+        backgroundColor: isLight
+            ? AppColors.background
+            : const Color(0xFF0F172A),
         foregroundColor: scheme.onSurface,
         systemOverlayStyle: isLight
             ? SystemUiOverlayStyle.dark
@@ -60,7 +66,9 @@ abstract final class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
           side: BorderSide(
-            color: isLight ? AppColors.border.withValues(alpha: 0.7) : Colors.transparent,
+            color: isLight
+                ? AppColors.border.withValues(alpha: 0.7)
+                : Colors.transparent,
           ),
         ),
         margin: EdgeInsets.zero,
@@ -89,10 +97,7 @@ abstract final class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           ),
-          textStyle: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -110,16 +115,35 @@ abstract final class AppTheme {
         ),
       ),
       chipTheme: ChipThemeData(
+        backgroundColor: isLight ? AppColors.surface : const Color(0xFF1E293B),
+        disabledColor: isLight ? AppColors.background : const Color(0xFF0F172A),
+        selectedColor: AppColors.primary,
+        secondarySelectedColor: AppColors.primary,
+        checkmarkColor: Colors.white,
+        side: BorderSide(
+          color: isLight ? AppColors.border : const Color(0xFF334155),
+        ),
+        labelStyle: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: isLight ? AppColors.textPrimary : Colors.white,
+        ),
+        secondaryLabelStyle: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
         ),
-        side: const BorderSide(color: AppColors.border),
-        labelStyle: const TextStyle(fontWeight: FontWeight.w500),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: isLight ? AppColors.surface : const Color(0xFF1E293B),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           borderSide: const BorderSide(color: AppColors.border),
