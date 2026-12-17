@@ -4,7 +4,7 @@ import '../../brand/brand.dart';
 import '../../design/app_colors.dart';
 import '../../design/app_spacing.dart';
 
-/// SkillNexus mark used on splash and welcome/login screens.
+/// Alphabet-free SkillNexus icon used where a compact mark is required.
 class PgBrandMark extends StatelessWidget {
   const PgBrandMark({
     super.key,
@@ -21,30 +21,25 @@ class PgBrandMark extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: AppColors.tealGradient,
-        ),
-        borderRadius: BorderRadius.circular(size * 0.28),
+        borderRadius: BorderRadius.circular(size * 0.22),
         boxShadow: showShadow
             ? [
                 BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.28),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
+                  color: AppColors.primary.withValues(alpha: 0.18),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
                 ),
               ]
             : null,
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.22),
-          width: 1.2,
-        ),
       ),
-      child: Icon(
-        Icons.route_rounded,
-        size: size * 0.48,
-        color: Colors.white,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.22),
+        child: Image.asset(
+          'assets/brand/skillnexus-icon.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+        ),
       ),
     );
   }

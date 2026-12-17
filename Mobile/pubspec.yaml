@@ -38,6 +38,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/brand/skillnexus-logo.png
+    - assets/brand/skillnexus-icon.png
   fonts:
     - family: Poppins
       fonts:

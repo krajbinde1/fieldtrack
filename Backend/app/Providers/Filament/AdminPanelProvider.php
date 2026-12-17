@@ -44,7 +44,7 @@ class AdminPanelProvider extends PanelProvider
             ->brandName(config('brand.product_name'))
             ->brandLogo(asset('brand/skillnexus-logo.png'))
             ->brandLogoHeight('3.25rem')
-            ->favicon(asset('brand/skillnexus-logo.png'))
+            ->favicon(asset('brand/favicon.ico'))
             ->maxContentWidth(Width::Full)
             ->colors([
                 'primary' => Color::hex('#0B2D6B'),

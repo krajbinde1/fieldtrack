@@ -21,14 +21,14 @@ SkillNexus ERP is the software name. Salary slips continue to show the legal emp
 
 ## Assets
 
-The approved artwork supplied with this change is:
+The official kit is `branding/SkillNexus_Official_Branding_Kit`. Nothing in it has been published.
 
-- `branding/SkillNexus ERP Corporate Ecosystem Logo.png` — 1774 by 887 pixels, white background, full corporate logo.
-- `branding/SkillNexus ERP Branding Asset Board.png` — 1536 by 1024 pixels, a contact sheet.
+Preserved for later Play submission, unchanged:
 
-The contact sheet is not large enough to extract a clean 512 by 512 app icon, adaptive icon, favicon, white logo, or 1024 by 500 feature graphic without enlarging a small cell. Those separate exports are still required before Play submission. Do not upload the contact sheet as a store asset.
+- `03_Google_Play/SkillNexus_Play_Icon_512.png` — 512 by 512 pixels.
+- `03_Google_Play/SkillNexus_Feature_Graphic_1024x500.png` — 1024 by 500 pixels.
 
-The web and mobile apps use the full corporate logo file directly. It is shown on a white panel because the file has no transparency.
+The web login and mobile login header still use the original corporate logo, `01_Logos/SkillNexus_Corporate_Original.png`. The launcher, adaptive icon, splash, and favicon use the alphabet-free ecosystem icon. A separate monochrome white logo is not in the kit.
 
 ## Support contact
 
