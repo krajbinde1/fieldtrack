@@ -25,9 +25,9 @@ class CenterWalletOverview extends Page implements HasTable
 
     protected static ?int $navigationSort = 1;
 
-    protected static ?string $navigationLabel = 'Wallet Overview';
+    protected static ?string $navigationLabel = 'Center Wallet';
 
-    protected static ?string $title = 'Center Wallets';
+    protected static ?string $title = 'Center Wallet';
 
     protected static ?string $slug = 'center-wallets';
 
@@ -38,6 +38,18 @@ class CenterWalletOverview extends Page implements HasTable
         $user = auth()->user();
 
         return $user instanceof User && ($user->isAdmin() || $user->isDirector() || $user->isCenterCoordinator() || $user->isCenterManager());
+    }
+
+    public static function getNavigationItemActiveRoutePattern(): string|array
+    {
+        return [
+            static::getRouteName(),
+            AddCenterWalletFunds::getRouteName(),
+            CenterWalletTransfers::getRouteName(),
+            CenterWalletReturns::getRouteName(),
+            CenterWalletLedger::getRouteName(),
+            CenterWalletReports::getRouteName(),
+        ];
     }
 
     public function table(Table $table): Table

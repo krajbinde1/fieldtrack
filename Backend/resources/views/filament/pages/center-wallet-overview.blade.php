@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    @include('filament.partials.wallet-page-styles')
+    @include('filament.partials.wallet-tabs')
     @php($summary = $this->summary())
     <div class="ft-wallet-grid">
         @foreach ([

@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    @include('filament.partials.wallet-page-styles')
+    @include('filament.partials.wallet-tabs')
     <form method="get" class="ft-wallet-filters">
         <label>Center
             <select name="center">

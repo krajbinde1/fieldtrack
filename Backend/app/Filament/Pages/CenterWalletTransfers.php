@@ -11,6 +11,8 @@ use Filament\Support\Icons\Heroicon;
 
 class CenterWalletTransfers extends Page
 {
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowDownTray;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Center Wallets';

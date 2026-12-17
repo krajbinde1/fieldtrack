@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    @include('filament.partials.wallet-page-styles')
+    @include('filament.partials.wallet-tabs')
     <div class="ft-wallet-table-wrap">
         <table class="ft-wallet-table">
             <thead>

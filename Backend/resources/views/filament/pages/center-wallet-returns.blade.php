@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    @include('filament.partials.wallet-page-styles')
+    @include('filament.partials.wallet-tabs')
     @if (auth()->user()?->isCenterManager())
         <form wire:submit="submit" class="ft-wallet-filters">
             <label class="text-sm">Center
