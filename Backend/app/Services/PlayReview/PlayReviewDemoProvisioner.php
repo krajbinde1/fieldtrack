@@ -397,6 +397,7 @@ final class PlayReviewDemoProvisioner
         $this->expense($center, $scheme, $trainer, $users['manager'], 'PLAY-REVIEW-COORDINATOR', ExpenseClaimStatus::PendingCenterCoordinator, ExpensePaymentStatus::Unpaid, '560.00', true);
         $directorClaim = $this->expense($center, $scheme, $trainer, $users['manager'], 'PLAY-REVIEW-DIRECTOR', ExpenseClaimStatus::PendingDirector, ExpensePaymentStatus::Unpaid, '890.00', true);
         $this->approval($directorClaim, 2, $users['coordinator'], 'Fictional coordinator approval.');
+        $this->payableExpenses($center, $scheme, $users, $mobilizer, $trainer);
         $paid = $this->expense($center, $scheme, $mobilizer, $users['employee'], 'PLAY-REVIEW-PAID', ExpenseClaimStatus::Approved, ExpensePaymentStatus::Paid, '500.00', true);
         $this->approval($paid, 1, $users['manager'], 'Fictional manager approval.');
         $this->approval($paid, 2, $users['coordinator'], 'Fictional coordinator approval.');
@@ -536,6 +537,48 @@ final class PlayReviewDemoProvisioner
         );
     }
 
+    /**
+     * @param  array<string, User>  $users
+     */
+    private function payableExpenses(Center $center, Scheme $scheme, array $users, Employee $mobilizer, Employee $trainer): void
+    {
+        $samples = [
+            ['PLAY-REVIEW-FINANCE-1', $mobilizer, $users['employee'], '180.00', ExpenseType::Food, 'Fictional tea and snacks for a demo training batch.', [1, 2, 3]],
+            ['PLAY-REVIEW-FINANCE-2', $mobilizer, $users['employee'], '275.00', ExpenseType::Travelling, 'Fictional bus fare for a demo field visit.', [1, 2, 3]],
+            ['PLAY-REVIEW-FINANCE-3', $trainer, $users['manager'], '430.00', ExpenseType::Hotel, 'Fictional one-night stay during a demo camp.', [2, 3]],
+        ];
+        $approvers = [
+            1 => [$users['manager'], 'Fictional center manager approval.'],
+            2 => [$users['coordinator'], 'Fictional coordinator approval.'],
+            3 => [$users['director'], 'Fictional director approval.'],
+        ];
+
+        foreach ($samples as [$number, $employee, $creator, $amount, $type, $description, $levels]) {
+            $claim = $this->expense(
+                $center,
+                $scheme,
+                $employee,
+                $creator,
+                $number,
+                ExpenseClaimStatus::Approved,
+                ExpensePaymentStatus::Unpaid,
+                $amount,
+                true,
+                $type,
+                $description,
+                3,
+            );
+            foreach ($levels as $level) {
+                [$approver, $remarks] = $approvers[$level];
+                $this->approval($claim, $level, $approver, $remarks);
+            }
+            ExpensePayment::query()
+                ->where('expense_claim_id', $claim->id)
+                ->where('center_id', $center->id)
+                ->delete();
+        }
+    }
+
     private function approval(ExpenseClaim $claim, int $level, User $user, string $remarks): void
     {
         ExpenseApproval::query()->updateOrCreate(
@@ -560,7 +603,15 @@ final class PlayReviewDemoProvisioner
         ExpensePaymentStatus $payment,
         string $amount,
         bool $withFile,
+        ExpenseType $type = ExpenseType::Food,
+        string $description = 'Fictional meal during a demo field visit.',
+        ?int $currentLevel = null,
     ): ExpenseClaim {
+        $existing = ExpenseClaim::query()->where('claim_number', $number)->first();
+        if ($existing instanceof ExpenseClaim && (int) $existing->center_id !== (int) $center->id) {
+            throw new RuntimeException('Expense '.$number.' belongs to another center. The review setup will not change it.');
+        }
+
         $claim = ExpenseClaim::query()->updateOrCreate(
             ['claim_number' => $number],
             [
@@ -572,7 +623,9 @@ final class PlayReviewDemoProvisioner
                 'payment_status' => $payment->value,
                 'payment_type' => ExpensePaymentType::Reimbursement->value,
                 'wallet_settlement_status' => 'not_applicable',
-                'current_level' => $status->level(),
+                'current_level' => $currentLevel ?? $status->level(),
+                'blocked_level' => null,
+                'designated_approver_id' => null,
                 'total_amount' => $amount,
                 'content_revision' => 0,
                 'submitted_at' => $status === ExpenseClaimStatus::Draft ? null : '2026-12-05 09:00:00',
@@ -584,9 +637,9 @@ final class PlayReviewDemoProvisioner
             ['expense_claim_id' => $claim->id, 'sort_order' => 0],
             [
                 'expense_date' => '2026-12-04',
-                'type' => ExpenseType::Food->value,
+                'type' => $type->value,
                 'amount' => $amount,
-                'description' => 'Fictional meal during a demo field visit.',
+                'description' => $description,
             ],
         );
 
