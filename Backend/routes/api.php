@@ -108,6 +108,10 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
         Route::get('expenses/{expenseClaim}/items/{item}/receipt', [ExpenseApprovalController::class, 'receipt'])
             ->whereNumber('expenseClaim')
             ->whereNumber('item');
+        Route::get('expenses/{expenseClaim}/items/{item}/attachments/{attachment}', [ExpenseApprovalController::class, 'attachment'])
+            ->whereNumber('expenseClaim')
+            ->whereNumber('item')
+            ->whereNumber('attachment');
         Route::post('expenses/{expenseClaim}/approve', [ExpenseApprovalController::class, 'approve'])->whereNumber('expenseClaim');
         Route::post('expenses/{expenseClaim}/reject', [ExpenseApprovalController::class, 'reject'])->whereNumber('expenseClaim');
     });
@@ -145,6 +149,10 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
         Route::get('expenses/{expenseClaim}/items/{item}/receipt', [ExpenseApprovalController::class, 'receipt'])
             ->whereNumber('expenseClaim')
             ->whereNumber('item');
+        Route::get('expenses/{expenseClaim}/items/{item}/attachments/{attachment}', [ExpenseApprovalController::class, 'attachment'])
+            ->whereNumber('expenseClaim')
+            ->whereNumber('item')
+            ->whereNumber('attachment');
         Route::post('expenses/{expenseClaim}/approve', [ExpenseApprovalController::class, 'approve'])->whereNumber('expenseClaim');
         Route::post('expenses/{expenseClaim}/reject', [ExpenseApprovalController::class, 'reject'])->whereNumber('expenseClaim');
     });
@@ -284,6 +292,10 @@ Route::middleware(['auth:sanctum', 'role:employee,center_manager'])->prefix('exp
     Route::get('{expenseClaim}/items/{item}/receipt', [EmployeeExpenseController::class, 'receipt'])
         ->whereNumber('expenseClaim')
         ->whereNumber('item');
+    Route::get('{expenseClaim}/items/{item}/attachments/{attachment}', [EmployeeExpenseController::class, 'attachment'])
+        ->whereNumber('expenseClaim')
+        ->whereNumber('item')
+        ->whereNumber('attachment');
     Route::get('{expenseClaim}', [EmployeeExpenseController::class, 'show'])->whereNumber('expenseClaim');
 });
 

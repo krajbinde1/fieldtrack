@@ -6,6 +6,7 @@ use App\Enums\ExpensePaymentStatus;
 use App\Enums\ExpensePaymentType;
 use App\Models\ExpenseClaim;
 use App\Models\ExpenseItem;
+use App\Models\ExpenseItemAttachment;
 use App\Models\User;
 use App\Services\Expenses\ExpenseApprovalTimeline;
 use App\Services\Expenses\ExpenseClaimService;
@@ -31,6 +32,11 @@ class ExpenseClaimInfolist
                     ->label('Status')
                     ->badge()
                     ->state(fn (ExpenseClaim $record): string => $record->displayStatus()),
+                TextEntry::make('edit_lock_message')
+                    ->label('Editing')
+                    ->state('This expense has been approved and can no longer be edited.')
+                    ->visible(fn (ExpenseClaim $record): bool => app(ExpenseClaimService::class)->hasFirstApproval($record))
+                    ->columnSpanFull(),
                 TextEntry::make('finance_assignment_warning')
                     ->label('Finance assignment')
                     ->color('warning')
@@ -145,11 +151,44 @@ class ExpenseClaimInfolist
      */
     public static function receiptCards(ExpenseClaim $record): array
     {
-        $record->loadMissing('items');
+        $record->loadMissing('items.attachments');
         $receipts = [];
 
         foreach ($record->items as $item) {
-            if (! $item instanceof ExpenseItem || ! $item->hasReceipt()) {
+            if (! $item instanceof ExpenseItem) {
+                continue;
+            }
+
+            $type = match ($item->travel_mode) {
+                'self' => 'Self Travelling',
+                'public' => 'Public Transport',
+                default => $item->type?->label() ?? 'Expense',
+            };
+            $label = collect([
+                $item->expense_date?->format('d M Y'),
+                $type,
+                $item->description,
+            ])->filter(fn (mixed $part): bool => filled($part))->implode(' · ');
+
+            if ($item->attachments->isNotEmpty()) {
+                foreach ($item->attachments as $attachment) {
+                    if (! $attachment instanceof ExpenseItemAttachment) {
+                        continue;
+                    }
+                    $params = ['expenseClaim' => $record->getKey(), 'item' => $item->getKey(), 'attachment' => $attachment->getKey()];
+                    $receipts[] = [
+                        'label' => $label,
+                        'filename' => $attachment->original_name,
+                        'kind' => $attachment->isImage() ? 'image' : ($attachment->isPdf() ? 'pdf' : 'file'),
+                        'preview_url' => route('admin.expense-attachments.preview', $params),
+                        'download_url' => route('admin.expense-attachments.download', $params),
+                    ];
+                }
+
+                continue;
+            }
+
+            if (! $item->hasReceipt()) {
                 continue;
             }
 
@@ -160,19 +199,9 @@ class ExpenseClaimInfolist
                 $mime === 'application/pdf' || str_ends_with(strtolower($filename), '.pdf') => 'pdf',
                 default => 'file',
             };
-            $type = match ($item->travel_mode) {
-                'self' => 'Self Travelling',
-                'public' => 'Public Transport',
-                default => $item->type?->label() ?? 'Expense',
-            };
             $params = ['expenseClaim' => $record->getKey(), 'item' => $item->getKey()];
-
             $receipts[] = [
-                'label' => collect([
-                    $item->expense_date?->format('d M Y'),
-                    $type,
-                    $item->description,
-                ])->filter(fn (mixed $part): bool => filled($part))->implode(' · '),
+                'label' => $label,
                 'filename' => $filename,
                 'kind' => $kind,
                 'preview_url' => route('admin.expense-receipts.preview', $params),

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Casts\ExpenseItemTypeCast;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
 
 class ExpenseItem extends Model
@@ -64,8 +65,17 @@ class ExpenseItem extends Model
         return $this->belongsTo(ExpenseClaim::class, 'expense_claim_id');
     }
 
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(ExpenseItemAttachment::class)->orderBy('sort_order')->orderBy('id');
+    }
+
     public function hasReceipt(): bool
     {
+        if ($this->relationLoaded('attachments') && $this->attachments->isNotEmpty()) {
+            return true;
+        }
+
         return filled($this->receipt_path) && filled($this->receipt_disk);
     }
 

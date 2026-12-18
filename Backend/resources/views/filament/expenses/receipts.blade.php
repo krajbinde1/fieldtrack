@@ -37,6 +37,10 @@
 
 <style>
     .expense-receipts { color: #0f172a; }
+    html.fieldtrack-admin.dark .expense-receipts,
+    html.fieldtrack-admin.dark .expense-receipt-card,
+    html.fieldtrack-admin.dark .expense-receipt-label { color: #e8eef8; }
+    html.fieldtrack-admin.dark .expense-receipt-card { background: #111827; border-color: rgba(255,255,255,0.12); }
     .expense-receipts-empty { margin: 0; font-size: 14px; font-weight: 600; }
     .expense-receipts-grid {
         display: grid;

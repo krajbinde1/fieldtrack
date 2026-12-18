@@ -57,10 +57,30 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
   }
 
   Future<void> _openReceipt(int itemId) async {
+    await _openBytes(
+      () async => (await ExpenseApi.create()).downloadReceipt(widget.apiPrefix, widget.claimId, itemId),
+      'expense-receipt-$itemId',
+    );
+  }
+
+  Future<void> _openAttachment(int itemId, Object attachmentId, String name) async {
+    final numericId = int.tryParse('$attachmentId');
+    if (numericId == null) {
+      await _openReceipt(itemId);
+      return;
+    }
+    final safeName = name.replaceAll(RegExp(r'[\\/]'), '-');
+    await _openBytes(
+      () async => (await ExpenseApi.create()).downloadAttachment(widget.apiPrefix, widget.claimId, itemId, numericId),
+      'expense-$itemId-$safeName',
+    );
+  }
+
+  Future<void> _openBytes(Future<List<int>> Function() load, String filename) async {
     try {
-      final bytes = await (await ExpenseApi.create()).downloadReceipt(widget.apiPrefix, widget.claimId, itemId);
+      final bytes = await load();
       final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/expense-receipt-$itemId');
+      final file = File('${dir.path}/$filename');
       await file.writeAsBytes(Uint8List.fromList(bytes), flush: true);
       await OpenFilex.open(file.path);
     } catch (error) {
@@ -134,6 +154,10 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
             onConfirmWallet: (value) => setState(() => _confirmWallet = value),
             onPaymentMode: (value) => setState(() => _paymentMode = value),
             onOpenReceipt: _openReceipt,
+            onOpenAttachment: _openAttachment,
+            onEdit: widget.apiPrefix == '/expenses' && snapshot.data!.editable
+                ? () => context.push('/expenses/${widget.claimId}/edit')
+                : null,
             onApprove: () {
               final claim = snapshot.data!;
               if (claim.walletConfirmationRequired && !_confirmWallet) {
@@ -148,6 +172,7 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
                     'approve',
                     remarks: _remarks.text,
                     confirmWalletPayment: _confirmWallet,
+                    contentRevision: claim.contentRevision,
                   ));
             },
             onReject: () => _act((api) => api.decide(widget.apiPrefix, snapshot.data!.id, 'reject', remarks: _remarks.text)),
@@ -165,6 +190,38 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
   }
 }
 
+class _AttachmentRow {
+  const _AttachmentRow({required this.itemId, required this.name, this.attachmentId, this.pdf = false});
+
+  final int itemId;
+  final String name;
+  final Object? attachmentId;
+  final bool pdf;
+}
+
+List<_AttachmentRow> _attachmentRows(ExpenseRecord claim) {
+  final rows = <_AttachmentRow>[];
+  for (final item in claim.items) {
+    final itemId = int.tryParse('${item['id']}') ?? 0;
+    final attachments = item['attachments'];
+    if (attachments is List && attachments.isNotEmpty) {
+      for (final raw in attachments.whereType<Map>()) {
+        rows.add(_AttachmentRow(
+          itemId: itemId,
+          attachmentId: raw['id'],
+          name: '${raw['name'] ?? item['type_label'] ?? 'Attachment'}',
+          pdf: raw['is_pdf'] == true,
+        ));
+      }
+      continue;
+    }
+    if (item['has_receipt'] == true) {
+      rows.add(_AttachmentRow(itemId: itemId, name: '${item['type_label'] ?? 'Receipt'}'));
+    }
+  }
+  return rows;
+}
+
 class ExpenseDetailView extends StatelessWidget {
   const ExpenseDetailView({
     super.key,
@@ -178,6 +235,8 @@ class ExpenseDetailView extends StatelessWidget {
     this.onConfirmWallet,
     required this.onPaymentMode,
     required this.onOpenReceipt,
+    this.onOpenAttachment,
+    this.onEdit,
     required this.onApprove,
     required this.onReject,
     required this.onPay,
@@ -193,6 +252,8 @@ class ExpenseDetailView extends StatelessWidget {
   final ValueChanged<bool>? onConfirmWallet;
   final ValueChanged<String> onPaymentMode;
   final ValueChanged<int> onOpenReceipt;
+  final void Function(int itemId, Object attachmentId, String name)? onOpenAttachment;
+  final VoidCallback? onEdit;
   final VoidCallback onApprove;
   final VoidCallback onReject;
   final VoidCallback onPay;
@@ -250,32 +311,46 @@ class ExpenseDetailView extends StatelessWidget {
             children: [
               Text('Attachments', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
               const SizedBox(height: 8),
-              if (claim.items.every((item) => item['has_receipt'] != true))
+              if (_attachmentRows(claim).isEmpty)
                 Text('No attachment uploaded.', style: TextStyle(fontSize: 12, color: muted))
               else
-                for (final item in claim.items)
-                  if (item['has_receipt'] == true)
-                    GestureDetector(
-                      onTap: () => onOpenReceipt(int.tryParse('${item['id']}') ?? 0),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.receipt_long, color: AppColors.primary),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('${item['type_label'] ?? 'Receipt'}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: title)),
-                                  Text('Open attachment', style: TextStyle(fontSize: 12, color: muted)),
-                                ],
-                              ),
+                for (final row in _attachmentRows(claim))
+                  GestureDetector(
+                    onTap: () {
+                      final opener = onOpenAttachment;
+                      if (row.attachmentId != null && opener != null) {
+                        opener(row.itemId, row.attachmentId!, row.name);
+                      } else {
+                        onOpenReceipt(row.itemId);
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        children: [
+                          Icon(row.pdf ? Icons.picture_as_pdf_outlined : Icons.receipt_long, color: AppColors.primary),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(row.name, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: title)),
+                                Text('Open attachment', style: TextStyle(fontSize: 12, color: muted)),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
+                  ),
+              if (claim.editLockMessage.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(claim.editLockMessage, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: title)),
+              ],
+              if (onEdit != null) ...[
+                const SizedBox(height: 8),
+                FilledButton(onPressed: onEdit, child: const Text('Edit Expense')),
+              ],
             ],
           ),
         ),

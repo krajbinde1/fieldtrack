@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ExpenseClaim;
 use App\Models\ExpenseItem;
+use App\Models\ExpenseItemAttachment;
 use App\Models\ExpenseReceiptUpload;
 use App\Services\Expenses\ExpenseClaimService;
 use App\Services\Expenses\SelfTravelService;
@@ -37,8 +38,9 @@ class EmployeeExpenseController extends Controller
 
     public function storeReceipt(Request $request): JsonResponse
     {
+        $max = max(1, (int) config('expenses.attachments.max_kilobytes', 10240));
         $data = $request->validate([
-            'receipt' => ['required', 'file', 'max:5120', 'mimetypes:image/jpeg,image/png,image/webp,application/pdf'],
+            'receipt' => ['required', 'file', 'max:'.$max, 'mimetypes:image/jpeg,image/png,image/webp,application/pdf'],
         ]);
         /** @var UploadedFile $file */
         $file = $data['receipt'];
@@ -135,6 +137,20 @@ class EmployeeExpenseController extends Controller
         $claim = $this->expenses->submit($request->user(), $expenseClaim);
 
         return $this->ok('Expense submitted.', $this->expenses->present($claim));
+    }
+
+    public function attachment(Request $request, ExpenseClaim $expenseClaim, ExpenseItem $item, ExpenseItemAttachment $attachment): StreamedResponse
+    {
+        $this->expenses->assertCanView($request->user(), $expenseClaim);
+        abort_unless((int) $item->expense_claim_id === (int) $expenseClaim->id, 404);
+        abort_unless((int) $attachment->expense_item_id === (int) $item->id, 404);
+        abort_unless(Storage::disk($attachment->disk)->exists($attachment->path), 404);
+
+        return Storage::disk($attachment->disk)->response(
+            $attachment->path,
+            $attachment->original_name ?: 'attachment',
+            ['Content-Type' => $attachment->mime ?: 'application/octet-stream'],
+        );
     }
 
     public function receipt(Request $request, ExpenseClaim $expenseClaim, ExpenseItem $item): StreamedResponse

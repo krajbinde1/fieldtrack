@@ -42,6 +42,18 @@ class EditExpenseClaim extends EditRecord
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
         [$items, $receipts] = $this->claimPayload($data);
+        if ($record instanceof ExpenseClaim) {
+            $record->loadMissing('items.attachments');
+            foreach ($items as $index => $item) {
+                $existing = $record->items->values()->get($index);
+                if (! $existing instanceof \App\Models\ExpenseItem) {
+                    continue;
+                }
+                $items[$index]['id'] = $existing->id;
+                $kept = $existing->attachments->pluck('id')->map(fn ($id): int => (int) $id)->all();
+                $items[$index]['keep_attachment_ids'] = $kept === [] && $existing->hasReceipt() ? ['legacy'] : $kept;
+            }
+        }
 
         return app(ExpenseClaimService::class)->save(
             auth()->user(),

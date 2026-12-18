@@ -12,7 +12,9 @@ use App\Enums\UserRole;
 use App\Models\Center;
 use App\Models\ExpenseApproval;
 use App\Models\ExpenseClaim;
+use App\Models\ExpenseClaimEdit;
 use App\Models\ExpenseItem;
+use App\Models\ExpenseItemAttachment;
 use App\Models\ExpensePayment;
 use App\Models\ExpenseReceiptUpload;
 use App\Models\User;
@@ -34,6 +36,9 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 final class ExpenseClaimService
 {
+    /** @var list<array{0: string, 1: string}> */
+    private array $retiredFiles = [];
+
     public function __construct(
         private readonly ExpenseApproverResolver $approvers,
         private readonly ExpensePushNotifier $notifier,
@@ -55,7 +60,8 @@ final class ExpenseClaimService
             'scheme',
             'createdBy',
             'designatedApprover',
-            'items',
+            'items.attachments',
+            'edits.user',
             'approvals.user',
             'payment.paidBy',
         ];
@@ -73,18 +79,28 @@ final class ExpenseClaimService
             'This account cannot submit expenses.',
         );
 
-        $center = $this->submissionCenter($user, $centerId);
+        $editing = $claim instanceof ExpenseClaim;
+        if ($editing) {
+            $claim->loadMissing('center');
+            $center = $claim->center;
+            if (! $center instanceof Center) {
+                throw ValidationException::withMessages([
+                    'center' => 'This expense is not assigned to a center.',
+                ]);
+            }
+        } else {
+            $center = $this->submissionCenter($user, $centerId);
+        }
         $employeeId = $this->submissionEmployeeId($user, $center);
 
-        return DB::transaction(function () use ($user, $employeeId, $center, $items, $receipts, $submit, $claim, $paymentType): ExpenseClaim {
-            if ($claim instanceof ExpenseClaim) {
+        $this->retiredFiles = [];
+
+        try {
+            $saved = DB::transaction(function () use ($user, $employeeId, $center, $items, $receipts, $submit, $claim, $paymentType, $editing): ExpenseClaim {
+            if ($editing) {
                 $claim = ExpenseClaim::query()->whereKey($claim->id)->lockForUpdate()->firstOrFail();
                 $this->assertOwner($user, $claim);
-                if ($claim->status !== ExpenseClaimStatus::Draft) {
-                    throw ValidationException::withMessages([
-                        'status' => 'Only a draft can be changed.',
-                    ]);
-                }
+                $this->assertOwnerCanEdit($claim);
             } else {
                 $claim = ExpenseClaim::query()->create([
                     'employee_id' => $employeeId,
@@ -107,13 +123,38 @@ final class ExpenseClaimService
                 'total_amount' => $claim->items()->sum('amount'),
             ]);
             $this->applyPaymentType($claim, $paymentType);
+            if ($editing) {
+                $claim->increment('content_revision');
+                ExpenseClaimEdit::query()->create([
+                    'expense_claim_id' => $claim->id,
+                    'user_id' => $user->id,
+                    'changes' => [
+                        'total_amount' => number_format((float) $claim->fresh()->total_amount, 2, '.', ''),
+                        'payment_type' => $claim->fresh()->payment_type?->value,
+                        'item_count' => $claim->items()->count(),
+                        'attachment_count' => ExpenseItemAttachment::query()->whereIn('expense_item_id', $claim->items()->pluck('id'))->count(),
+                    ],
+                ]);
+                $claim->touch();
+            }
 
-            if ($submit) {
+            if ($submit && $claim->status === ExpenseClaimStatus::Draft) {
                 $this->submitLocked($user, $claim->fresh());
             }
 
             return $claim->fresh($this->relations());
-        });
+            });
+        } catch (\Throwable $exception) {
+            $this->retiredFiles = [];
+            throw $exception;
+        }
+
+        foreach ($this->retiredFiles as [$disk, $path]) {
+            Storage::disk($disk)->delete($path);
+        }
+        $this->retiredFiles = [];
+
+        return $saved;
     }
 
     public function submit(User $user, ExpenseClaim $claim): ExpenseClaim
@@ -127,10 +168,16 @@ final class ExpenseClaimService
         });
     }
 
-    public function approve(User $user, ExpenseClaim $claim, ?string $remarks, bool $confirmWalletPayment = false): ExpenseClaim
+    public function approve(User $user, ExpenseClaim $claim, ?string $remarks, bool $confirmWalletPayment = false, ?int $expectedRevision = null): ExpenseClaim
     {
-        return DB::transaction(function () use ($user, $claim, $remarks, $confirmWalletPayment): ExpenseClaim {
+        return DB::transaction(function () use ($user, $claim, $remarks, $confirmWalletPayment, $expectedRevision): ExpenseClaim {
             $claim = ExpenseClaim::query()->whereKey($claim->id)->lockForUpdate()->firstOrFail();
+            $revision = (int) $claim->content_revision;
+            if ($revision > 0 && $expectedRevision !== $revision) {
+                throw ValidationException::withMessages([
+                    'content_revision' => 'Reload the latest expense details before approval.',
+                ]);
+            }
             $level = $this->assertCanDecide($user, $claim);
             if ($claim->usesCenterWallet() && $level === 1 && ! $confirmWalletPayment) {
                 throw ValidationException::withMessages([
@@ -754,6 +801,15 @@ final class ExpenseClaimService
             'wallet' => $claim->usesCenterWallet() ? $this->wallets->expensePreview($claim) : null,
             'current_level' => $claim->current_level,
             'total_amount' => number_format((float) $claim->total_amount, 2, '.', ''),
+            'updated_at' => $claim->updated_at?->toDateTimeString(),
+            'content_revision' => (int) $claim->content_revision,
+            'editable' => $this->claimIsEditable($claim),
+            'edit_locked' => $this->hasFirstApproval($claim),
+            'edit_lock_message' => $this->hasFirstApproval($claim)
+                ? 'This expense has been approved and can no longer be edited.'
+                : null,
+            'last_edited_at' => $claim->edits->last()?->created_at?->toDateTimeString(),
+            'last_edited_by' => $claim->edits->last()?->user?->name,
             'employee_name' => $claim->employee?->full_name ?: $claim->createdBy?->name,
             'employee_designation' => $this->claimantDesignation($claim),
             'employee_role' => $claim->createdBy?->roleEnum()->label() ?? '',
@@ -763,14 +819,19 @@ final class ExpenseClaimService
             'final_approved_at' => $claim->final_approved_at?->toDateTimeString(),
             'rejected_at' => $claim->rejected_at?->toDateTimeString(),
             'rejection_remarks' => $claim->rejection_remarks,
-            'items' => $claim->items->map(fn (ExpenseItem $item): array => [
+            'items' => $claim->items->map(function (ExpenseItem $item): array {
+                $attachments = $this->attachmentPayload($item);
+
+                return [
                 'id' => $item->id,
                 'expense_date' => $item->expense_date?->toDateString(),
                 'type' => $item->type->value,
                 'type_label' => $item->type->label(),
                 'amount' => number_format((float) $item->amount, 2, '.', ''),
                 'description' => $item->description,
-                'has_receipt' => $item->hasReceipt(),
+                'has_receipt' => $attachments !== [],
+                'attachment_count' => count($attachments),
+                'attachments' => $attachments,
                 'travel_from' => $item->travel_from,
                 'travel_to' => $item->travel_to,
                 'travel_km' => $item->travel_km,
@@ -788,7 +849,8 @@ final class ExpenseClaimService
                 'travel_to_source' => $item->travel_to_source,
                 'gps_from_address' => $item->gps_from_address,
                 'gps_to_address' => $item->gps_to_address,
-            ])->values()->all(),
+                ];
+            })->values()->all(),
             'approvals' => $claim->approvals->map(fn (ExpenseApproval $approval): array => [
                 'level' => $approval->level,
                 'action' => $approval->action,
@@ -1344,6 +1406,7 @@ final class ExpenseClaimService
         }
 
         $previous = $claim->items()->orderBy('sort_order')->orderBy('id')->get()->values();
+        $used = [];
         $selfDates = [];
         $selfKmByMonth = [];
 
@@ -1429,26 +1492,41 @@ final class ExpenseClaimService
                 $stored['travel_km'] = null;
             }
 
-            $file = $receipts[$index] ?? null;
-            $old = $previous->get($index);
-            $token = $this->nullableString($item['receipt_token'] ?? null);
-            if ($file instanceof UploadedFile) {
-                $stored = array_merge($stored, $this->storeReceiptFile($file, $claim));
-            } elseif ($token !== null) {
-                $stored = array_merge($stored, $this->consumeReceiptToken($user, $token, $claim));
-            } elseif ($old instanceof ExpenseItem && $old->hasReceipt()) {
-                $stored['receipt_disk'] = $old->receipt_disk;
-                $stored['receipt_path'] = $old->receipt_path;
-                $stored['receipt_original_name'] = $old->receipt_original_name;
-                $stored['receipt_mime'] = $old->receipt_mime;
-                $old->receipt_path = null;
+            $old = null;
+            $itemId = (int) ($item['id'] ?? 0);
+            if ($itemId > 0) {
+                $old = $previous->first(fn (ExpenseItem $existing): bool => (int) $existing->id === $itemId && ! isset($used[$existing->id]));
+            }
+            if (! $old instanceof ExpenseItem) {
+                $candidate = $previous->get($index);
+                if ($candidate instanceof ExpenseItem && ! isset($used[$candidate->id])) {
+                    $old = $candidate;
+                }
             }
 
-            $claim->items()->create($stored);
+            if ($old instanceof ExpenseItem) {
+                $used[$old->id] = true;
+                $old->fill($stored)->save();
+                $target = $old;
+            } else {
+                $target = $claim->items()->create($stored);
+            }
+
+            $this->syncAttachments($target, $user, $claim, $item, $receipts[$index] ?? null);
         }
 
-        $previous->each(function (ExpenseItem $item): void {
-            $item->deleteStoredReceipt();
+        $previous->each(function (ExpenseItem $item) use ($used): void {
+            if (isset($used[$item->id])) {
+                return;
+            }
+            $item->load('attachments');
+            foreach ($item->attachments as $attachment) {
+                $this->retireAttachment($attachment);
+            }
+            if (filled($item->receipt_path) && filled($item->receipt_disk)) {
+                $this->retiredFiles[] = [$item->receipt_disk, $item->receipt_path];
+                $item->forceFill(['receipt_path' => null])->save();
+            }
             $item->delete();
         });
     }
@@ -1509,12 +1587,194 @@ final class ExpenseClaimService
 
     private function assertReceipt(UploadedFile $file): void
     {
-        $allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
-        if (! in_array($file->getMimeType(), $allowed, true) || $file->getSize() > 5 * 1024 * 1024) {
+        $allowed = config('expenses.attachments.mimes', ['image/jpeg', 'image/png', 'application/pdf']);
+        $maxBytes = max(1, (int) config('expenses.attachments.max_kilobytes', 10240)) * 1024;
+        if (! in_array($file->getMimeType(), $allowed, true) || $file->getSize() > $maxBytes) {
             throw ValidationException::withMessages([
-                'receipts' => 'Receipts must be a JPG, PNG, WEBP, or PDF no larger than 5 MB.',
+                'receipts' => 'Attachments must be a JPG, JPEG, PNG, or PDF no larger than '.(int) ($maxBytes / 1024 / 1024).' MB.',
             ]);
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function syncAttachments(ExpenseItem $item, User $user, ExpenseClaim $claim, array $payload, mixed $file): void
+    {
+        $this->materializeLegacyReceipt($item);
+        $item->load('attachments');
+        $tokens = [];
+        foreach ((array) ($payload['attachment_tokens'] ?? []) as $token) {
+            $token = $this->nullableString($token);
+            if ($token !== null) {
+                $tokens[] = $token;
+            }
+        }
+        $single = $this->nullableString($payload['receipt_token'] ?? null);
+        if ($single !== null && ! in_array($single, $tokens, true)) {
+            $tokens[] = $single;
+        }
+
+        $keepSpecified = array_key_exists('keep_attachment_ids', $payload);
+        $incomingFile = $file instanceof UploadedFile;
+        if (! $keepSpecified && ($incomingFile || $tokens !== [])) {
+            foreach ($item->attachments as $attachment) {
+                $this->retireAttachment($attachment);
+            }
+        } elseif ($keepSpecified) {
+            $keep = array_map('strval', (array) $payload['keep_attachment_ids']);
+            if (in_array('legacy', $keep, true)) {
+                $legacy = $item->attachments->first();
+                if ($legacy instanceof ExpenseItemAttachment) {
+                    $keep[] = (string) $legacy->id;
+                }
+            }
+            foreach ($item->attachments as $attachment) {
+                if (! in_array((string) $attachment->id, $keep, true)) {
+                    $this->retireAttachment($attachment);
+                }
+            }
+        }
+
+        $sort = (int) $item->attachments()->max('sort_order');
+        foreach ($tokens as $token) {
+            $this->storeAttachmentRow($item, $user, $this->consumeReceiptToken($user, $token, $claim), ++$sort);
+        }
+        if ($incomingFile) {
+            $this->storeAttachmentRow($item, $user, $this->storeReceiptFile($file, $claim), ++$sort);
+        }
+
+        $rows = $item->attachments()->orderBy('sort_order')->orderBy('id')->get();
+        $max = max(1, (int) config('expenses.attachments.max_count', 10));
+        if ($rows->count() > $max) {
+            throw ValidationException::withMessages([
+                'attachments' => 'An expense can have at most '.$max.' attachments.',
+            ]);
+        }
+
+        $first = $rows->first();
+        $item->forceFill([
+            'receipt_disk' => $first?->disk,
+            'receipt_path' => $first?->path,
+            'receipt_original_name' => $first?->original_name,
+            'receipt_mime' => $first?->mime,
+        ])->save();
+    }
+
+    private function materializeLegacyReceipt(ExpenseItem $item): void
+    {
+        if ($item->attachments()->exists() || ! filled($item->receipt_path) || ! filled($item->receipt_disk)) {
+            return;
+        }
+
+        $item->attachments()->create([
+            'disk' => $item->receipt_disk,
+            'path' => $item->receipt_path,
+            'original_name' => $item->receipt_original_name ?: 'receipt',
+            'mime' => $item->receipt_mime,
+            'size' => Storage::disk($item->receipt_disk)->exists($item->receipt_path)
+                ? Storage::disk($item->receipt_disk)->size($item->receipt_path)
+                : null,
+            'sort_order' => 0,
+        ]);
+    }
+
+    /**
+     * @param  array{receipt_disk: string, receipt_path: string, receipt_original_name: string, receipt_mime: ?string}  $stored
+     */
+    private function storeAttachmentRow(ExpenseItem $item, User $user, array $stored, int $sort): void
+    {
+        $item->attachments()->create([
+            'disk' => $stored['receipt_disk'],
+            'path' => $stored['receipt_path'],
+            'original_name' => $stored['receipt_original_name'] ?: 'attachment',
+            'mime' => $stored['receipt_mime'],
+            'size' => Storage::disk($stored['receipt_disk'])->exists($stored['receipt_path'])
+                ? Storage::disk($stored['receipt_disk'])->size($stored['receipt_path'])
+                : null,
+            'sort_order' => $sort,
+            'uploaded_by' => $user->id,
+        ]);
+    }
+
+    private function retireAttachment(ExpenseItemAttachment $attachment): void
+    {
+        $shared = ExpenseItemAttachment::query()
+            ->where('disk', $attachment->disk)
+            ->where('path', $attachment->path)
+            ->whereKeyNot($attachment->id)
+            ->exists();
+        if (! $shared && filled($attachment->path) && filled($attachment->disk)) {
+            $this->retiredFiles[] = [$attachment->disk, $attachment->path];
+        }
+        $attachment->delete();
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function attachmentPayload(ExpenseItem $item): array
+    {
+        $item->loadMissing('attachments');
+        if ($item->attachments->isNotEmpty()) {
+            return $item->attachments->map(fn (ExpenseItemAttachment $attachment): array => [
+                'id' => $attachment->id,
+                'name' => $attachment->original_name,
+                'mime' => $attachment->mime,
+                'size' => $attachment->size,
+                'is_image' => $attachment->isImage(),
+                'is_pdf' => $attachment->isPdf(),
+                'uploaded_at' => $attachment->created_at?->toDateTimeString(),
+            ])->values()->all();
+        }
+
+        if (! filled($item->receipt_path)) {
+            return [];
+        }
+
+        $mime = strtolower((string) $item->receipt_mime);
+
+        return [[
+            'id' => 'legacy',
+            'name' => $item->receipt_original_name ?: 'receipt',
+            'mime' => $item->receipt_mime,
+            'size' => null,
+            'is_image' => str_starts_with($mime, 'image/'),
+            'is_pdf' => $mime === 'application/pdf',
+            'uploaded_at' => $item->created_at?->toDateTimeString(),
+        ]];
+    }
+
+    public function claimIsEditable(ExpenseClaim $claim): bool
+    {
+        if ($this->hasFirstApproval($claim)) {
+            return false;
+        }
+        if (in_array($claim->payment_status, [ExpensePaymentStatus::Paid, ExpensePaymentStatus::SettledViaWallet], true)) {
+            return false;
+        }
+
+        return $claim->status === ExpenseClaimStatus::Draft || $claim->status->isPendingApproval();
+    }
+
+    public function hasFirstApproval(ExpenseClaim $claim): bool
+    {
+        $claim->loadMissing('approvals');
+
+        return $claim->approvals->contains(fn (ExpenseApproval $approval): bool => $approval->action === 'approved');
+    }
+
+    private function assertOwnerCanEdit(ExpenseClaim $claim): void
+    {
+        if ($this->claimIsEditable($claim)) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'status' => $this->hasFirstApproval($claim)
+                ? 'This expense has been approved and can no longer be edited.'
+                : 'This expense can no longer be edited.',
+        ]);
     }
 
     private function tellMobilizer(ExpenseClaim $claim, string $type, string $title, string $body): void

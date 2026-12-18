@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:open_filex/open_filex.dart';
 
 import '../../../core/design/app_spacing.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
@@ -36,10 +38,11 @@ const _centerCategories = <(String, String)>[
 ];
 
 class ExpenseFormScreen extends StatefulWidget {
-  const ExpenseFormScreen({super.key, this.centerId, this.centerManager = false});
+  const ExpenseFormScreen({super.key, this.centerId, this.centerManager = false, this.claimId});
 
   final int? centerId;
   final bool centerManager;
+  final int? claimId;
 
   @override
   State<ExpenseFormScreen> createState() => _ExpenseFormScreenState();
@@ -87,10 +90,8 @@ class _ExpenseLine {
   bool manualTo = false;
   String? gpsFrom;
   String? gpsTo;
-  String? receiptPath;
-  String? receiptToken;
-  String? receiptName;
-  String receiptStatus = 'none';
+  int? itemId;
+  final List<_ExpenseAttachment> attachments = [];
   Map<String, dynamic>? quote;
   String? quoteError;
   bool loadingQuote = false;
@@ -110,6 +111,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   List<Map<String, dynamic>> _centers = const [];
   int? _selectedCenterId;
   String _paymentType = 'reimbursement';
+  String? _existingStatus;
   Map<String, dynamic>? _walletBalance;
   String? _walletError;
 
@@ -118,11 +120,58 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     super.initState();
     _selectedCenterId = widget.centerId;
     _lines.first.date.text = _today();
-    if (widget.centerManager) {
+    if (widget.claimId != null) {
+      _loadExisting();
+    } else if (widget.centerManager) {
       _lines.first.type = 'office_expenses';
       _loadCenters();
     } else {
       WidgetsBinding.instance.addPostFrameCallback((_) => _loadQuote(0));
+    }
+  }
+
+  Future<void> _loadExisting() async {
+    try {
+      final record = await (await ExpenseApi.create()).show('/expenses', widget.claimId!);
+      if (!mounted) return;
+      final lines = record.items.map((item) {
+        final line = _ExpenseLine()
+          ..itemId = int.tryParse('${item['id']}')
+          ..type = '${item['type'] ?? 'office_expenses'}'
+          ..travelMode = '${item['travel_mode'] ?? 'self'}'
+          ..date.text = '${item['expense_date'] ?? ''}'
+          ..amount.text = '${item['amount'] ?? ''}'
+          ..description.text = '${item['description'] ?? ''}'
+          ..from.text = '${item['travel_from'] ?? ''}'
+          ..to.text = '${item['travel_to'] ?? ''}';
+        final attachments = item['attachments'];
+        if (attachments is List) {
+          for (final raw in attachments.whereType<Map>()) {
+            line.attachments.add(_ExpenseAttachment.saved(
+              id: raw['id'],
+              name: '${raw['name'] ?? 'Attachment'}',
+              mime: raw['mime']?.toString(),
+            ));
+          }
+        }
+        return line;
+      }).toList();
+      setState(() {
+        _existingStatus = record.status;
+        _paymentType = record.paymentType.isEmpty ? 'reimbursement' : record.paymentType;
+        _selectedCenterId = int.tryParse('${record.json['center_id']}') ?? widget.centerId;
+        if (lines.isNotEmpty) {
+          _lines
+            ..clear()
+            ..addAll(lines);
+        }
+      });
+      if (widget.centerManager) {
+        await _loadCenters();
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     }
   }
 
@@ -399,37 +448,98 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     }
   }
 
-  Future<void> _pickReceipt(int index) async {
-    final file = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 70);
-    if (file == null) return;
+  static const _maxAttachments = 10;
+
+  Future<void> _addAttachments(int index, List<({String path, String name})> files, {int? replaceAt}) async {
+    if (files.isEmpty) return;
     final line = _lines[index];
+    final room = _maxAttachments - line.attachments.length + (replaceAt == null ? 0 : 1);
+    if (room <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('An expense can have at most 10 attachments.')));
+      return;
+    }
+    final accepted = files.take(room).toList();
+    if (accepted.length < files.length && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Only 10 attachments can be added to one expense.')));
+    }
+    final slots = <_ExpenseAttachment>[];
     setState(() {
-      line.receiptPath = file.path;
-      line.receiptName = file.name;
-      line.receiptToken = null;
-      line.receiptStatus = 'uploading';
+      if (replaceAt != null && replaceAt >= 0 && replaceAt < line.attachments.length) {
+        line.attachments.removeAt(replaceAt);
+      }
+      for (final file in accepted) {
+        final slot = _ExpenseAttachment.local(file.path, file.name);
+        line.attachments.add(slot);
+        slots.add(slot);
+      }
     });
-    try {
-      final uploaded = await (await ExpenseApi.create()).uploadReceipt(file.path);
-      if (!mounted) return;
-      setState(() {
-        line.receiptToken = uploaded.token;
-        line.receiptName = uploaded.filename.isEmpty ? file.name : uploaded.filename;
-        line.receiptStatus = 'uploaded';
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => line.receiptStatus = 'failed');
+    for (final slot in slots) {
+      await _uploadAttachment(index, slot);
     }
   }
 
-  void _removeReceipt(int index) {
-    setState(() {
-      _lines[index].receiptPath = null;
-      _lines[index].receiptToken = null;
-      _lines[index].receiptName = null;
-      _lines[index].receiptStatus = 'none';
-    });
+  Future<void> _uploadAttachment(int index, _ExpenseAttachment slot) async {
+    final path = slot.localPath;
+    if (path == null) return;
+    setState(() => slot.status = 'uploading');
+    try {
+      final uploaded = await (await ExpenseApi.create()).uploadReceipt(path);
+      if (!mounted) return;
+      setState(() {
+        slot.token = uploaded.token;
+        slot.name = uploaded.filename.isEmpty ? slot.name : uploaded.filename;
+        slot.status = 'uploaded';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => slot.status = 'failed');
+    }
+  }
+
+  Future<void> _chooseAttachments(int index, {int? replaceAt}) async {
+    final source = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Camera'), onTap: () => Navigator.pop(context, 'camera')),
+            ListTile(leading: const Icon(Icons.photo_library_outlined), title: const Text('Gallery'), onTap: () => Navigator.pop(context, 'gallery')),
+            ListTile(leading: const Icon(Icons.description_outlined), title: const Text('Document'), onTap: () => Navigator.pop(context, 'document')),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    if (source == 'camera') {
+      final file = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 70);
+      if (file == null) return;
+      await _addAttachments(index, [(path: file.path, name: file.name)], replaceAt: replaceAt);
+      return;
+    }
+    if (source == 'gallery') {
+      final files = await ImagePicker().pickMultiImage(imageQuality: 70);
+      await _addAttachments(index, files.map((file) => (path: file.path, name: file.name)).toList(), replaceAt: replaceAt);
+      return;
+    }
+    final picked = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['jpg', 'jpeg', 'png', 'pdf'],
+    );
+    if (picked.isEmpty) return;
+    final chosen = replaceAt == null ? picked : picked.take(1);
+    final files = <({String path, String name})>[];
+    for (final file in chosen) {
+      final path = file.path;
+      if (path == null) continue;
+      files.add((path: path, name: file.name));
+    }
+    await _addAttachments(index, files, replaceAt: replaceAt);
+  }
+
+  void _removeAttachment(int index, int attachmentIndex) {
+    setState(() => _lines[index].attachments.removeAt(attachmentIndex));
   }
 
   String _joinStops(List<_ChosenStop> stops) {
@@ -471,12 +581,12 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           return;
         }
       }
-      if (line.receiptStatus == 'uploading') {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Wait for the receipt upload to finish.')));
+      if (line.attachments.any((attachment) => attachment.status == 'uploading')) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Wait for the attachment upload to finish.')));
         return;
       }
-      if (line.receiptStatus == 'failed') {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Replace the receipt that failed to upload.')));
+      if (line.attachments.any((attachment) => attachment.status == 'failed')) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Retry or remove the attachment that failed to upload.')));
         return;
       }
     }
@@ -493,6 +603,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       final items = _lines.map((line) {
         final self = line.type == 'travelling' && line.travelMode == 'self';
         return {
+          if (line.itemId != null) 'id': line.itemId,
           'expense_date': line.date.text.trim(),
           'type': line.type,
           if (line.type == 'travelling') 'travel_mode': line.travelMode,
@@ -504,13 +615,22 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           'travel_to_source': self ? _stopSource(line.toPlaces) : (line.manualTo ? 'manual' : 'gps'),
           if (line.gpsFrom != null) 'gps_from_address': line.gpsFrom,
           if (line.gpsTo != null) 'gps_to_address': line.gpsTo,
-          if (line.receiptToken != null) 'receipt_token': line.receiptToken,
+          'keep_attachment_ids': [
+            for (final attachment in line.attachments)
+              if (attachment.id != null) attachment.id,
+          ],
+          'attachment_tokens': [
+            for (final attachment in line.attachments)
+              if (attachment.token != null) attachment.token,
+          ],
         };
       }).toList();
+      final editingSubmitted = widget.claimId != null && _existingStatus != null && _existingStatus != 'draft';
       await (await ExpenseApi.create()).save(
-        action: action,
+        action: editingSubmitted ? 'save' : action,
         items: items,
         receipts: List<String?>.filled(_lines.length, null),
+        id: widget.claimId,
         centerId: widget.centerManager ? _selectedCenterId : widget.centerId,
         paymentType: _paymentType,
       );
@@ -542,7 +662,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   @override
   Widget build(BuildContext context) {
     return PgPageScaffold(
-      title: 'Add Expense',
+      title: widget.claimId == null ? 'Add Expense' : 'Edit Expense',
       showBack: true,
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.screenPadding),
@@ -761,10 +881,12 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                 ),
               ),
             ],
-            _ReceiptPicker(
+            _SupportingDocuments(
               line: _lines[index],
-              onPick: () => _pickReceipt(index),
-              onRemove: () => _removeReceipt(index),
+              onAdd: () => _chooseAttachments(index),
+              onReplace: (attachmentIndex) => _chooseAttachments(index, replaceAt: attachmentIndex),
+              onRemove: (attachmentIndex) => _removeAttachment(index, attachmentIndex),
+              onRetry: (attachmentIndex) => _uploadAttachment(index, _lines[index].attachments[attachmentIndex]),
             ),
             const Divider(height: 32),
           ],
@@ -778,15 +900,22 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
             label: const Text('Add another expense'),
           ),
           const SizedBox(height: 12),
-          OutlinedButton(
-            onPressed: _saving ? null : () => _save('draft'),
-            child: const Text('Save Draft'),
-          ),
-          const SizedBox(height: 8),
-          FilledButton(
-            onPressed: _saving ? null : () => _save('submit'),
-            child: const Text('Submit'),
-          ),
+          if (widget.claimId != null && _existingStatus != null && _existingStatus != 'draft')
+            FilledButton(
+              onPressed: _saving ? null : () => _save('save'),
+              child: const Text('Save Changes'),
+            )
+          else ...[
+            OutlinedButton(
+              onPressed: _saving ? null : () => _save('draft'),
+              child: const Text('Save Draft'),
+            ),
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed: _saving ? null : () => _save('submit'),
+              child: const Text('Submit'),
+            ),
+          ],
         ],
       ),
     );
@@ -1044,41 +1173,132 @@ class _LocationEditorState extends State<_LocationEditor> {
   }
 }
 
-class _ReceiptPicker extends StatelessWidget {
-  const _ReceiptPicker({required this.line, required this.onPick, required this.onRemove});
+class _ExpenseAttachment {
+  _ExpenseAttachment.local(this.localPath, String filename)
+      : name = filename,
+        status = 'uploading';
+
+  _ExpenseAttachment.saved({required this.id, required this.name, this.mime}) : status = 'saved';
+
+  Object? id;
+  String? localPath;
+  String? token;
+  String name;
+  String? mime;
+  String status;
+
+  bool get isPdf => name.toLowerCase().endsWith('.pdf') || mime == 'application/pdf';
+  bool get isImage => !isPdf && (mime?.startsWith('image/') == true || _imageName(name));
+
+  static bool _imageName(String name) {
+    final lower = name.toLowerCase();
+    return lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.png');
+  }
+}
+
+class _SupportingDocuments extends StatelessWidget {
+  const _SupportingDocuments({
+    required this.line,
+    required this.onAdd,
+    required this.onReplace,
+    required this.onRemove,
+    required this.onRetry,
+  });
 
   final _ExpenseLine line;
-  final VoidCallback onPick;
-  final VoidCallback onRemove;
+  final VoidCallback onAdd;
+  final ValueChanged<int> onReplace;
+  final ValueChanged<int> onRemove;
+  final ValueChanged<int> onRetry;
 
   @override
   Widget build(BuildContext context) {
-    final status = switch (line.receiptStatus) {
-      'uploading' => 'Uploading',
-      'uploaded' => 'Uploaded Successfully',
-      'failed' => 'Upload Failed',
-      _ => 'No receipt selected',
-    };
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (line.receiptPath != null) ...[
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.file(File(line.receiptPath!), height: 72, width: 72, fit: BoxFit.cover),
+        Text('Supporting Documents', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 4),
+        Text('${line.attachments.length} attachment${line.attachments.length == 1 ? '' : 's'}', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
+        const SizedBox(height: 8),
+        for (var index = 0; index < line.attachments.length; index++)
+          _AttachmentTile(
+            attachment: line.attachments[index],
+            onReplace: () => onReplace(index),
+            onRemove: () => onRemove(index),
+            onRetry: () => onRetry(index),
           ),
-          Text(line.receiptName ?? 'Receipt'),
-        ],
-        Text(status),
-        Wrap(
-          spacing: 8,
-          children: [
-            TextButton(onPressed: onPick, child: Text(line.receiptPath == null ? 'Add receipt' : 'Replace')),
-            if (line.receiptPath != null) TextButton(onPressed: onRemove, child: const Text('Remove')),
-          ],
+        OutlinedButton.icon(
+          onPressed: onAdd,
+          icon: const Icon(Icons.attach_file),
+          label: Text(line.attachments.isEmpty ? 'Add attachments' : 'Add more attachments'),
         ),
       ],
+    );
+  }
+}
+
+class _AttachmentTile extends StatelessWidget {
+  const _AttachmentTile({
+    required this.attachment,
+    required this.onReplace,
+    required this.onRemove,
+    required this.onRetry,
+  });
+
+  final _ExpenseAttachment attachment;
+  final VoidCallback onReplace;
+  final VoidCallback onRemove;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final status = switch (attachment.status) {
+      'uploading' => 'Uploading',
+      'uploaded' => 'Uploaded',
+      'failed' => 'Upload failed',
+      _ => 'Saved',
+    };
+    final path = attachment.localPath;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      color: scheme.surface,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (attachment.isImage && path != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.file(File(path), height: 56, width: 56, fit: BoxFit.cover),
+              )
+            else
+              Icon(attachment.isPdf ? Icons.picture_as_pdf_outlined : Icons.insert_drive_file_outlined, color: scheme.primary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(attachment.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  Text(status, style: TextStyle(fontSize: 12, color: attachment.status == 'failed' ? scheme.error : scheme.onSurfaceVariant)),
+                  Wrap(
+                    spacing: 4,
+                    children: [
+                      if (path != null)
+                        TextButton(onPressed: () => OpenFilex.open(path), child: const Text('Preview')),
+                      TextButton(onPressed: onReplace, child: const Text('Replace')),
+                      TextButton(onPressed: onRemove, child: const Text('Remove')),
+                      if (attachment.status == 'failed') TextButton(onPressed: onRetry, child: const Text('Retry')),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

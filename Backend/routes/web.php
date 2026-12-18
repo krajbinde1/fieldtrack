@@ -76,4 +76,14 @@ Route::middleware(FilamentAuthenticate::class)->group(function () {
         ->whereNumber('expenseClaim')
         ->whereNumber('item')
         ->name('admin.expense-receipts.download');
+    Route::get('/admin/expense-claims/{expenseClaim}/items/{item}/attachments/{attachment}', [ExpenseReceiptController::class, 'previewAttachment'])
+        ->whereNumber('expenseClaim')
+        ->whereNumber('item')
+        ->whereNumber('attachment')
+        ->name('admin.expense-attachments.preview');
+    Route::get('/admin/expense-claims/{expenseClaim}/items/{item}/attachments/{attachment}/download', [ExpenseReceiptController::class, 'downloadAttachment'])
+        ->whereNumber('expenseClaim')
+        ->whereNumber('item')
+        ->whereNumber('attachment')
+        ->name('admin.expense-attachments.download');
 });

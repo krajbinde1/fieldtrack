@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\ExpenseClaims;
 
 use App\Enums\CenterExpenseCategory;
-use App\Enums\ExpenseClaimStatus;
 use App\Filament\Concerns\ScopesRecordsByOrganization;
 use App\Filament\Resources\ExpenseClaims\Pages\CreateExpenseClaim;
 use App\Filament\Resources\ExpenseClaims\Pages\EditExpenseClaim;
@@ -103,7 +102,7 @@ class ExpenseClaimResource extends Resource
             && $user->isCenterManager()
             && $record instanceof ExpenseClaim
             && (int) $record->created_by_user_id === (int) $user->id
-            && $record->status === ExpenseClaimStatus::Draft;
+            && app(ExpenseClaimService::class)->claimIsEditable($record);
     }
 
     public static function canDelete(Model $record): bool

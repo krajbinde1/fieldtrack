@@ -161,6 +161,13 @@ GoRouter createRouter(
           ),
         ),
         GoRoute(
+          path: '/expenses/:id/edit',
+          builder: (_, state) => ExpenseFormScreen(
+            claimId: int.parse(state.pathParameters['id']!),
+            centerManager: auth.userRole.isCenterManager,
+          ),
+        ),
+        GoRoute(
           path: '/expenses/:id',
           builder: (_, state) => ExpenseDetailScreen(
             auth: auth,

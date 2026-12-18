@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ExpenseClaim;
 use App\Models\ExpenseItem;
+use App\Models\ExpenseItemAttachment;
 use App\Services\Expenses\ExpenseClaimService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -60,6 +61,20 @@ class ExpenseApprovalController extends Controller
         ]);
     }
 
+    public function attachment(Request $request, ExpenseClaim $expenseClaim, ExpenseItem $item, ExpenseItemAttachment $attachment): StreamedResponse
+    {
+        $this->expenses->assertCanView($request->user(), $expenseClaim);
+        abort_unless((int) $item->expense_claim_id === (int) $expenseClaim->id, 404);
+        abort_unless((int) $attachment->expense_item_id === (int) $item->id, 404);
+        abort_unless(Storage::disk($attachment->disk)->exists($attachment->path), 404);
+
+        return Storage::disk($attachment->disk)->response(
+            $attachment->path,
+            $attachment->original_name ?: 'attachment',
+            ['Content-Type' => $attachment->mime ?: 'application/octet-stream'],
+        );
+    }
+
     public function receipt(Request $request, ExpenseClaim $expenseClaim, ExpenseItem $item): StreamedResponse
     {
         $this->expenses->assertCanView($request->user(), $expenseClaim);
@@ -89,6 +104,7 @@ class ExpenseApprovalController extends Controller
             $expenseClaim,
             $request->input('remarks'),
             $request->boolean('confirm_wallet_payment'),
+            $request->exists('content_revision') ? $request->integer('content_revision') : null,
         );
 
         return response()->json([

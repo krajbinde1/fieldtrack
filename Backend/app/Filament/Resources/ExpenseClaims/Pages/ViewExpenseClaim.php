@@ -11,6 +11,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -81,9 +82,17 @@ class ViewExpenseClaim extends ViewRecord
                             && $this->getRecord()->usesCenterWallet()
                             && $this->getRecord()->status?->value === 'pending_center_manager'),
                     Textarea::make('remarks')->label('Remarks')->maxLength(1000),
+                    Hidden::make('content_revision')
+                        ->default(fn (): int => $this->getRecord() instanceof ExpenseClaim ? (int) $this->getRecord()->content_revision : 0),
                 ])
                 ->action(function (array $data) use ($service, $user): void {
-                    $this->decide(fn () => $service->approve($user, $this->record, $data['remarks'] ?? null, (bool) ($data['confirm_wallet_payment'] ?? false)), 'Expense approved');
+                    $this->decide(fn () => $service->approve(
+                        $user,
+                        $this->record,
+                        $data['remarks'] ?? null,
+                        (bool) ($data['confirm_wallet_payment'] ?? false),
+                        (int) ($data['content_revision'] ?? 0),
+                    ), 'Expense approved');
                 });
             $actions[] = Action::make('reject')
                 ->label('Reject')

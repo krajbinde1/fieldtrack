@@ -30,6 +30,7 @@ class ExpenseClaim extends Model
         'blocked_level',
         'designated_approver_id',
         'total_amount',
+        'content_revision',
         'submitted_at',
         'final_approved_at',
         'rejected_at',
@@ -47,6 +48,7 @@ class ExpenseClaim extends Model
             'current_level' => 'integer',
             'blocked_level' => 'integer',
             'total_amount' => 'decimal:2',
+            'content_revision' => 'integer',
             'submitted_at' => 'datetime',
             'final_approved_at' => 'datetime',
             'rejected_at' => 'datetime',
@@ -81,6 +83,11 @@ class ExpenseClaim extends Model
     public function items(): HasMany
     {
         return $this->hasMany(ExpenseItem::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    public function edits(): HasMany
+    {
+        return $this->hasMany(ExpenseClaimEdit::class)->orderBy('id');
     }
 
     public function approvals(): HasMany

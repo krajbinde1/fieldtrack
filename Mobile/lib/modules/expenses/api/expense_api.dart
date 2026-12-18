@@ -60,6 +60,10 @@ class ExpenseRecord {
   String get submittedAt => '${json['submitted_at'] ?? ''}';
   String get rejection => '${json['rejection_remarks'] ?? ''}';
   String get pendingWith => '${json['pending_with'] ?? ''}'.trim();
+  bool get editable => json['editable'] == true;
+  bool get editLocked => json['edit_locked'] == true;
+  String get editLockMessage => '${json['edit_lock_message'] ?? ''}'.trim();
+  int get contentRevision => int.tryParse('${json['content_revision'] ?? 0}') ?? 0;
   List<Map<String, dynamic>> get items => (json['items'] as List? ?? const [])
       .whereType<Map>()
       .map((item) => Map<String, dynamic>.from(item))
@@ -245,13 +249,25 @@ class ExpenseApi {
     String action, {
     String? remarks,
     bool confirmWalletPayment = false,
+    int? contentRevision,
   }) {
     return _call(() async {
       final response = await _dio.post('$prefix/$id/$action', data: {
         'remarks': ?remarks,
         if (confirmWalletPayment) 'confirm_wallet_payment': true,
+        'content_revision': ?contentRevision,
       });
       return ExpenseRecord(_map(response.data));
+    });
+  }
+
+  Future<List<int>> downloadAttachment(String prefix, int claimId, int itemId, int attachmentId) {
+    return _call(() async {
+      final response = await _dio.get<List<int>>(
+        '$prefix/$claimId/items/$itemId/attachments/$attachmentId',
+        options: Options(responseType: ResponseType.bytes),
+      );
+      return response.data ?? const <int>[];
     });
   }
 
