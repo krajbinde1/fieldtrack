@@ -30,6 +30,13 @@
                     @endif
                 </select>
             </label>
+            <label class="sn-payroll-field">Employees
+                <select wire:model.live="employeeScope" class="sn-payroll-control">
+                    <option value="all">All employees</option>
+                    <option value="active">Active employees</option>
+                    <option value="former">Former employees</option>
+                </select>
+            </label>
             <label class="sn-payroll-field">Status
                 <input wire:model.live="status" placeholder="Status or payment mode" class="sn-payroll-control">
             </label>

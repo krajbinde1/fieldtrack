@@ -2315,5 +2315,60 @@
     html.fieldtrack-admin .sn-payroll-body .sn-payroll-actions + .sn-sheet-card {
         margin-top: 0.85rem;
     }
+    html.fieldtrack-admin .sn-steps {
+        display: flex;
+        gap: 0.5rem;
+        overflow-x: auto;
+        margin: 0.85rem 0 1rem;
+        padding: 0;
+        list-style: none;
+    }
+    html.fieldtrack-admin .sn-step {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        min-width: 9.5rem;
+        padding: 0.55rem 0.7rem;
+        border: 1px solid #d7e0ee;
+        border-radius: 10px;
+        background: #fff;
+        color: var(--ft-navy);
+        font-size: 0.78rem;
+        font-weight: 650;
+    }
+    html.fieldtrack-admin .sn-step-mark {
+        display: inline-grid;
+        place-items: center;
+        width: 1.3rem;
+        height: 1.3rem;
+        border-radius: 999px;
+        background: #e8eef8;
+        flex-shrink: 0;
+    }
+    html.fieldtrack-admin .sn-step.is-done {
+        border-color: #00C2A8;
+    }
+    html.fieldtrack-admin .sn-step.is-done .sn-step-mark {
+        background: #00C2A8;
+        color: #fff;
+    }
+    html.fieldtrack-admin .sn-step.is-current {
+        background: #0B2D6B;
+        border-color: #0B2D6B;
+        color: #fff;
+    }
+    html.fieldtrack-admin .sn-step.is-current .sn-step-mark {
+        background: #0D6EFD;
+        color: #fff;
+    }
+    html.fieldtrack-admin.dark .sn-step {
+        background: var(--ft-card);
+        border-color: rgba(255, 255, 255, 0.12);
+        color: #e8eef8;
+    }
+    html.fieldtrack-admin.dark .sn-step.is-current {
+        background: #0B2D6B;
+        color: #fff;
+    }
 
 </style>

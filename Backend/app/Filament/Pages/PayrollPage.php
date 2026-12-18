@@ -56,6 +56,10 @@ class PayrollPage extends Page
 
     public $employeeId = null;
 
+    public string $employeeScope = 'active';
+
+    public string $payrollStatus = '';
+
     public ?string $notice = null;
 
     public ?string $error = null;
@@ -133,6 +137,8 @@ class PayrollPage extends Page
     public string $paymentReference = '';
 
     public string $paymentDate = '';
+
+    public string $paymentRemarks = '';
 
     public string $advanceAmount = '';
 
@@ -215,7 +221,7 @@ class PayrollPage extends Page
             ['id' => 'bank', 'label' => 'Bank Details', 'show' => $user->isAdminOrDirector() || $user->isFinanceTeam()],
             ['id' => 'holidays', 'label' => 'Holiday Calendar', 'show' => $user->isAdminOrDirector() || $user->isCenterCoordinator() || $user->isCenterManager()],
             ['id' => 'corrections', 'label' => 'Attendance Correction', 'show' => ! $user->isFinanceTeam()],
-            ['id' => 'generate', 'label' => 'Generate Monthly Payroll', 'show' => $user->isCenterManager() || $user->isAdmin()],
+            ['id' => 'generate', 'label' => 'Monthly Payroll', 'show' => $user->isCenterManager() || $user->isAdmin() || $user->isCenterCoordinator() || $user->isDirector() || $user->isFinanceTeam()],
             ['id' => 'approvals', 'label' => 'Salary Approvals', 'show' => $user->isCenterCoordinator() || $user->isDirector() || $user->isAdmin()],
             ['id' => 'payments', 'label' => 'Salary Payments', 'show' => $user->isFinanceTeam() || $user->isAdmin() || $user->isDirector()],
             ['id' => 'bulk', 'label' => 'Bulk Salary Payment', 'show' => $user->isFinanceTeam()],
@@ -316,11 +322,32 @@ class PayrollPage extends Page
         }, 'Holiday saved.');
     }
 
-    public function generate(): void
+    public function preparePayroll(): void
     {
         $this->run(function (User $user): void {
-            app(PayrollService::class)->generate($user, (int) $this->centerId, $this->year, $this->month);
-        }, 'Draft payroll calculated.');
+            app(PayrollService::class)->preparePeriod($user, (int) $this->centerId, $this->year, $this->month);
+        }, 'Payroll month loaded. Verify attendance before calculating salary.');
+    }
+
+    public function verifyAttendance(): void
+    {
+        $this->run(function (User $user): void {
+            $run = $this->requireCurrentRun();
+            app(PayrollService::class)->verifyAttendance($user, $run, $this->revisionReason);
+        }, 'Attendance verified. Salary can now be calculated.');
+    }
+
+    public function calculatePayroll(): void
+    {
+        $this->run(function (User $user): void {
+            $run = $this->requireCurrentRun();
+            app(PayrollService::class)->calculateSalaries($user, $run);
+        }, 'Salary calculated. The center manager can verify and forward it.');
+    }
+
+    public function generate(): void
+    {
+        $this->calculatePayroll();
     }
 
     public function submitRun(int $runId): void
@@ -430,6 +457,7 @@ class PayrollPage extends Page
                 'reference_number' => $this->paymentReference,
                 'payment_date' => $this->paymentDate,
                 'amount' => $line->net_payable,
+                'remarks' => $this->paymentRemarks,
             ]);
         }, 'Salary payment recorded. The center wallet was not changed.');
     }
@@ -515,7 +543,7 @@ class PayrollPage extends Page
             return collect();
         }
 
-        return app(PayrollAccess::class)->employeesForCenter($user, (int) $this->centerId);
+        return app(PayrollAccess::class)->employeesForCenter($user, (int) $this->centerId, 200, $this->employeeScope);
     }
 
     public function employeeSelectPlaceholder(): string
@@ -537,7 +565,158 @@ class PayrollPage extends Page
     {
         $centers = $this->centers()->pluck('id');
 
-        return PayrollRun::query()->with('center', 'lines')->whereIn('center_id', $centers)->latest('id')->limit(24)->get();
+        return PayrollRun::query()->with('center', 'lines')
+            ->whereIn('center_id', $centers)
+            ->when($this->centerId, fn ($query) => $query->where('center_id', $this->centerId))
+            ->when($this->month, fn ($query) => $query->where('month', $this->month))
+            ->when($this->year, fn ($query) => $query->where('year', $this->year))
+            ->when($this->payrollStatus !== '', fn ($query) => $query->where('status', $this->payrollStatus))
+            ->latest('id')
+            ->limit(24)
+            ->get();
+    }
+
+    public function currentRun(): ?PayrollRun
+    {
+        if ($this->centerId === null || $this->centerId === '') {
+            return null;
+        }
+
+        return PayrollRun::query()
+            ->with(['center', 'lines.employee'])
+            ->where('center_id', $this->centerId)
+            ->where('year', $this->year)
+            ->where('month', $this->month)
+            ->first();
+    }
+
+    /**
+     * @return array<string, int|string>
+     */
+    public function monthlyCards(): array
+    {
+        $run = $this->currentRun();
+        $lines = $run?->lines ?? collect();
+        if ($this->employeeId) {
+            $lines = $lines->where('employee_id', (int) $this->employeeId);
+        }
+        $user = auth()->user();
+        $eligible = 0;
+        if ($user instanceof User && $this->centerId) {
+            $eligible = count(app(PayrollService::class)->attendancePreview($user, (int) $this->centerId, $this->year, $this->month));
+            if ($this->employeeId) {
+                $eligible = $lines->isNotEmpty() || $eligible > 0 ? min($eligible, 1) : 0;
+            }
+        }
+        $status = $run?->status;
+        $paid = $lines->where('payment_status', 'paid');
+        $money = fn (string $field): string => number_format((float) $lines->sum(fn ($line) => (float) $line->{$field}), 2, '.', '');
+
+        return [
+            'eligible' => $run === null ? $eligible : ($lines->count() ?: $eligible),
+            'attendance_pending' => $status === PayrollRun::ATTENDANCE_PENDING ? ($lines->count() ?: $eligible) : 0,
+            'salary_pending' => $status === PayrollRun::ATTENDANCE_VERIFIED ? ($lines->count() ?: $eligible) : 0,
+            'manager_pending' => in_array($status, [PayrollRun::SALARY_CALCULATED, PayrollRun::DRAFT, PayrollRun::RETURNED, PayrollRun::REJECTED], true) ? $lines->count() : 0,
+            'coordinator_pending' => $status === PayrollRun::PENDING_COORDINATOR ? $lines->count() : 0,
+            'director_pending' => $status === PayrollRun::PENDING_DIRECTOR ? $lines->count() : 0,
+            'finance_pending' => in_array($status, [PayrollRun::APPROVED, PayrollRun::PARTIALLY_PAID], true) ? $lines->whereIn('payment_status', ['unpaid', 'partial'])->count() : 0,
+            'paid_employees' => $paid->count(),
+            'gross' => $money('monthly_gross'),
+            'deductions' => number_format((float) $lines->sum(fn ($line) => (float) $line->attendance_deduction + (float) $line->statutory_deduction + (float) $line->advance_recovery + (float) $line->other_deductions), 2, '.', ''),
+            'net' => $money('net_payable'),
+            'paid_amount' => $money('paid_amount'),
+        ];
+    }
+
+    /**
+     * @return list<array{label: string, state: string}>
+     */
+    public function workflowSteps(): array
+    {
+        $labels = [
+            'Select month and center',
+            'Attendance verification',
+            'Salary calculation',
+            'Center manager verification',
+            'Coordinator approval',
+            'Director approval',
+            'Finance mark as paid',
+        ];
+        $current = $this->currentRun()?->workflowIndex() ?? ($this->centerId ? 1 : 0);
+
+        return array_map(function (string $label, int $index) use ($current): array {
+            $step = $index + 1;
+
+            return [
+                'label' => $label,
+                'state' => $current > $step ? 'done' : ($current === $step ? 'current' : 'pending'),
+            ];
+        }, $labels, array_keys($labels));
+    }
+
+    /**
+     * @return Collection<int, PayrollAuditLog>
+     */
+    public function workflowHistory()
+    {
+        $run = $this->currentRun();
+        if ($run === null) {
+            return collect();
+        }
+
+        return PayrollAuditLog::query()
+            ->where('subject_type', 'PayrollRun')
+            ->where('subject_id', $run->id)
+            ->latest()
+            ->limit(20)
+            ->get();
+    }
+
+    private function requireCurrentRun(): PayrollRun
+    {
+        $run = $this->currentRun();
+        if ($run === null) {
+            throw new PayrollException('Load the payroll month for this center first.');
+        }
+
+        return $run;
+    }
+
+    /**
+     * @return list<array<string, int|string>>
+     */
+    public function attendancePreview(): array
+    {
+        $user = auth()->user();
+        if (! $user instanceof User || $this->centerId === null || $this->centerId === '') {
+            return [];
+        }
+
+        $rows = app(PayrollService::class)->attendancePreview($user, (int) $this->centerId, $this->year, $this->month);
+        if ($this->employeeId) {
+            $rows = array_values(array_filter($rows, fn (array $row): bool => (int) $row['employee_id'] === (int) $this->employeeId));
+        }
+
+        return $rows;
+    }
+
+    public function bankLabel(PayrollEmployeeLine $line): string
+    {
+        $user = auth()->user();
+        $employee = $line->employee;
+        if (! $user instanceof User || $employee === null || ! $user->isFinanceTeam()) {
+            return '';
+        }
+        try {
+            $bank = app(PayrollService::class)->bankPayload($user, $employee);
+        } catch (PayrollException) {
+            return '';
+        }
+        if (! ($bank['configured'] ?? false)) {
+            return 'Bank details not configured';
+        }
+
+        return trim(($bank['bank_name'] ?? '').' '.($bank['account_number'] ?? ''));
     }
 
     public function statutoryNote(): string
@@ -620,7 +799,7 @@ class PayrollPage extends Page
         }
 
         return PayrollRun::query()
-            ->with(['center', 'lines'])
+            ->with(['center', 'lines.employee'])
             ->where('center_id', $this->centerId)
             ->where('year', $this->year)
             ->where('month', $this->month)

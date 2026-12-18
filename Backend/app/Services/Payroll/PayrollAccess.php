@@ -89,12 +89,14 @@ final class PayrollAccess
     /**
      * @return Collection<int, Employee>
      */
-    public function employeesForCenter(User $user, int $centerId, int $limit = 200): Collection
+    public function employeesForCenter(User $user, int $centerId, int $limit = 200, string $scope = 'all'): Collection
     {
         $this->assertCenter($user, $centerId);
 
         return Employee::query()
             ->tap(fn (Builder $query) => $this->applyCenterAssignment($query, $centerId))
+            ->when($scope === 'active', fn (Builder $query) => $query->where('status', true))
+            ->when($scope === 'former', fn (Builder $query) => $query->where('status', false))
             ->orderBy('full_name')
             ->limit($limit)
             ->get();

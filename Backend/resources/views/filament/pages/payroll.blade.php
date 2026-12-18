@@ -71,6 +71,27 @@
             <label class="sn-payroll-field">Year
                 <input type="number" wire:model.live="year" class="sn-payroll-control">
             </label>
+            <label class="sn-payroll-field">Employees
+                <select wire:model.live="employeeScope" class="sn-payroll-control">
+                    <option value="active">Active employees</option>
+                    <option value="former">Former employees</option>
+                    <option value="all">All employees</option>
+                </select>
+            </label>
+            <label class="sn-payroll-field">Payroll status
+                <select wire:model.live="payrollStatus" class="sn-payroll-control">
+                    <option value="">All statuses</option>
+                    <option value="attendance_pending">Attendance verification pending</option>
+                    <option value="attendance_verified">Attendance verified</option>
+                    <option value="salary_calculated">Pending center manager verification</option>
+                    <option value="pending_coordinator">Pending coordinator approval</option>
+                    <option value="pending_director">Pending director approval</option>
+                    <option value="approved_pending_payment">Approved – pending payment</option>
+                    <option value="partially_paid">Partially paid</option>
+                    <option value="paid">Paid</option>
+                    <option value="returned">Returned for correction</option>
+                </select>
+            </label>
         </div>
 
         @if($section === 'dashboard')
@@ -300,17 +321,16 @@
             @endforeach
         @endif
 
-        @if($section === 'generate' || $section === 'approvals' || $section === 'history' || $section === 'payments' || $section === 'reports')
-            @if($section === 'generate')
-                <div class="sn-payroll-actions">
-                    <button type="button" wire:click="generate" class="sn-payroll-btn is-primary">Calculate draft payroll</button>
-                </div>
-            @endif
+        @if($section === 'generate')
+            @include('filament.pages.partials.monthly-payroll')
+        @endif
+
+        @if($section === 'approvals' || $section === 'history' || $section === 'payments' || $section === 'reports')
             @foreach($this->runs() as $payrollRun)
                 <div class="sn-sheet-card">
                     <div class="sn-sheet-summary">
                         <span>{{ $payrollRun->center?->name }} · {{ $payrollRun->month }}/{{ $payrollRun->year }}</span>
-                        <span class="sn-status">{{ str_replace('_', ' ', $payrollRun->status) }}</span>
+                        <span class="sn-status">{{ $payrollRun->statusLabel() }}</span>
                         <span class="sn-sheet-total">Net {{ $payrollRun->totals['net_payable'] ?? '0.00' }}</span>
                     </div>
                     <p>Employer: {{ $payrollRun->settings_snapshot['employer_name'] ?? '' }} · {{ $payrollRun->structure_method }}</p>

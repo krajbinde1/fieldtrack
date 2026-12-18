@@ -46,6 +46,8 @@ class PayrollReports extends Page
 
     public string $status = '';
 
+    public string $employeeScope = 'all';
+
     public ?string $error = null;
 
     public function mount(): void
@@ -109,7 +111,7 @@ class PayrollReports extends Page
             return collect();
         }
 
-        return app(PayrollAccess::class)->employeesForCenter($user, (int) $this->centerId, 300);
+        return app(PayrollAccess::class)->employeesForCenter($user, (int) $this->centerId, 300, $this->employeeScope);
     }
 
     public function employeeSelectPlaceholder(): string

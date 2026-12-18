@@ -387,56 +387,112 @@ class PayrollService
 
     public function generate(User $actor, int $centerId, int $year, int $month): PayrollRun
     {
-        $this->assert($actor->isCenterManager() || $actor->isAdmin(), 'Only a center manager can generate monthly payroll.');
+        $run = $this->preparePeriod($actor, $centerId, $year, $month);
+        if (in_array($run->status, [PayrollRun::ATTENDANCE_PENDING, PayrollRun::DRAFT, PayrollRun::RETURNED, PayrollRun::REJECTED], true)) {
+            $run = $this->verifyAttendance($actor, $run, 'Attendance verified before salary calculation.');
+        }
+        if (in_array($run->status, [PayrollRun::ATTENDANCE_VERIFIED, PayrollRun::SALARY_CALCULATED, PayrollRun::DRAFT], true)) {
+            $run = $this->calculateSalaries($actor, $run);
+        }
+
+        return $run->fresh('lines');
+    }
+
+    public function preparePeriod(User $actor, int $centerId, int $year, int $month): PayrollRun
+    {
+        $this->assert($actor->isCenterManager() || $actor->isAdmin(), 'Only a center manager can prepare monthly payroll.');
         $this->access->assertCenter($actor, $centerId);
         $start = Carbon::create($year, $month, 1)->startOfDay();
         if ($start->gt(AttendanceCalendar::today())) {
             throw new PayrollException('Payroll cannot be generated for a future month.');
         }
+        if ($this->settingFor($centerId, $start) === null) {
+            throw new PayrollException('Configure payroll settings for this center before generating payroll.');
+        }
 
-        $setting = $this->settingFor($centerId, $start);
+        return DB::transaction(function () use ($actor, $centerId, $year, $month, $start): PayrollRun {
+            $run = PayrollRun::query()->where('center_id', $centerId)->where('year', $year)->where('month', $month)->lockForUpdate()->first();
+            if ($run !== null) {
+                if ($run->locked()) {
+                    throw new PayrollException('Approved payroll for this center and month is locked.');
+                }
+
+                return $run;
+            }
+
+            $employees = $this->periodEmployees($centerId, $start);
+            $setting = $this->settingFor($centerId, $start);
+            $run = new PayrollRun([
+                'center_id' => $centerId,
+                'year' => $year,
+                'month' => $month,
+                'status' => PayrollRun::ATTENDANCE_PENDING,
+                'structure_method' => $setting->structure_method,
+                'calendar_days' => $start->daysInMonth,
+                'settings_snapshot' => $this->settingsSnapshot($setting),
+                'totals' => ['eligible_employees' => $employees->count()],
+            ]);
+            $run->save();
+            $this->audit($actor, 'payroll_prepared', $centerId, null, $run, null, ['eligible_employees' => $employees->count()]);
+
+            return $run;
+        });
+    }
+
+    public function verifyAttendance(User $actor, PayrollRun $run, ?string $remarks = null): PayrollRun
+    {
+        $this->assert($actor->isCenterManager() || $actor->isAdmin(), 'Only a center manager can verify attendance for payroll.');
+        $this->access->assertCenter($actor, (int) $run->center_id);
+
+        return DB::transaction(function () use ($actor, $run, $remarks): PayrollRun {
+            $locked = PayrollRun::query()->whereKey($run->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($locked->status, [PayrollRun::ATTENDANCE_PENDING, PayrollRun::DRAFT, PayrollRun::RETURNED], true)) {
+                throw new PayrollException('Attendance can be verified only before salary is sent for approval.');
+            }
+            $this->assertNoPendingCorrections($locked);
+            $locked->status = PayrollRun::ATTENDANCE_VERIFIED;
+            $locked->save();
+            $this->audit($actor, 'attendance_verified', (int) $locked->center_id, $remarks, $locked, null, ['status' => $locked->status]);
+
+            return $locked;
+        });
+    }
+
+    public function calculateSalaries(User $actor, PayrollRun $run): PayrollRun
+    {
+        $this->assert($actor->isCenterManager() || $actor->isAdmin(), 'Only a center manager can calculate monthly payroll.');
+        $this->access->assertCenter($actor, (int) $run->center_id);
+        $start = Carbon::create($run->year, $run->month, 1)->startOfDay();
+        $setting = $this->settingFor((int) $run->center_id, $start);
         if ($setting === null) {
             throw new PayrollException('Configure payroll settings for this center before generating payroll.');
         }
 
-        return DB::transaction(function () use ($actor, $centerId, $year, $month, $start, $setting): PayrollRun {
-            $run = PayrollRun::query()->where('center_id', $centerId)->where('year', $year)->where('month', $month)->lockForUpdate()->first();
-            if ($run !== null && $run->locked()) {
-                throw new PayrollException('Approved payroll for this center and month is locked.');
-            }
-            if ($run !== null && ! in_array($run->status, [PayrollRun::DRAFT, PayrollRun::RETURNED, PayrollRun::REJECTED], true)) {
+        return DB::transaction(function () use ($actor, $run, $start, $setting): PayrollRun {
+            $locked = PayrollRun::query()->whereKey($run->id)->lockForUpdate()->firstOrFail();
+            if ($locked->locked() || in_array($locked->status, [PayrollRun::PENDING_COORDINATOR, PayrollRun::PENDING_DIRECTOR], true)) {
                 throw new PayrollException('This payroll is already in an approval workflow.');
             }
+            if (! in_array($locked->status, [PayrollRun::ATTENDANCE_VERIFIED, PayrollRun::SALARY_CALCULATED, PayrollRun::DRAFT], true)) {
+                throw new PayrollException('Verify attendance before calculating salary.');
+            }
 
-            $run ??= new PayrollRun(['center_id' => $centerId, 'year' => $year, 'month' => $month]);
-            $previous = $run->exists ? $run->lines()->get()->keyBy('employee_id') : collect();
-            $run->fill([
-                'status' => PayrollRun::DRAFT,
+            $previous = $locked->lines()->get()->keyBy('employee_id');
+            $locked->fill([
+                'status' => PayrollRun::SALARY_CALCULATED,
                 'structure_method' => $setting->structure_method,
                 'calendar_days' => $start->daysInMonth,
                 'settings_snapshot' => $this->settingsSnapshot($setting),
             ]);
-            $run->save();
-            $run->lines()->delete();
+            $locked->save();
+            $locked->lines()->delete();
 
-            $end = $start->copy()->endOfMonth()->startOfDay();
-            $employees = Employee::query()
-                ->where('center_id', $centerId)
-                ->where(function ($query) use ($end): void {
-                    $query->whereNull('joining_date')->orWhereDate('joining_date', '<=', $end);
-                })
-                ->where(function ($query) use ($start): void {
-                    $query->whereNull('last_working_date')->orWhereDate('last_working_date', '>=', $start);
-                })
-                ->where(function ($query) use ($start, $end): void {
-                    $query->where('status', true)->orWhereBetween('last_working_date', [$start->toDateString(), $end->toDateString()]);
-                })
-                ->orderBy('full_name')
-                ->get();
-
-            foreach ($employees as $employee) {
+            foreach ($this->periodEmployees((int) $locked->center_id, $start) as $employee) {
+                if ($this->alreadyPaidElsewhere($employee, $locked)) {
+                    continue;
+                }
                 $old = $previous->get($employee->id);
-                $this->writeLine($run, $employee, $setting, [
+                $this->writeLine($locked, $employee, $setting, [
                     'incentive' => $old->incentive ?? 0,
                     'bonus' => $old->bonus ?? 0,
                     'additional' => $old->additional_earnings ?? 0,
@@ -445,11 +501,53 @@ class PayrollService
                 ]);
             }
 
-            $this->refreshTotals($run);
-            $this->audit($actor, 'payroll_generated', $centerId, null, $run, null, ['month' => $month, 'year' => $year]);
+            $this->refreshTotals($locked);
+            $this->audit($actor, 'payroll_generated', (int) $locked->center_id, null, $locked, null, ['month' => $locked->month, 'year' => $locked->year]);
 
-            return $run->fresh('lines');
+            return $locked->fresh('lines');
         });
+    }
+
+    public function attendancePreview(User $actor, int $centerId, int $year, int $month): array
+    {
+        $this->access->assertCenter($actor, $centerId);
+        $start = Carbon::create($year, $month, 1)->startOfDay();
+        $end = $start->copy()->endOfMonth();
+        $setting = $this->settingFor($centerId, $start);
+        $rows = [];
+        foreach ($this->periodEmployees($centerId, $start) as $employee) {
+            $corrections = AttendanceCorrectionRequest::query()
+                ->where('employee_id', $employee->id)
+                ->where('center_id', $centerId)
+                ->whereDate('attendance_date', '>=', $start->toDateString())
+                ->whereDate('attendance_date', '<=', $end->toDateString())
+                ->count();
+            $snapshot = $setting === null ? [] : $this->calculator->calculate([
+                'year' => $year,
+                'month' => $month,
+                'today' => AttendanceCalendar::today()->toDateString(),
+                'joining_date' => $employee->joining_date?->toDateString(),
+                'last_working_date' => $employee->last_working_date?->toDateString(),
+                'weekly_off_days' => $setting->weekly_off_days ?? [0],
+                'holidays' => $this->holidayMap($centerId, $start, $end),
+                'structures' => [],
+                'days' => $this->dayMap($employee, $start, $end),
+            ]);
+            $rows[] = [
+                'employee_id' => $employee->id,
+                'name' => $employee->full_name,
+                'working' => $snapshot['eligible_days'] ?? 0,
+                'present' => $snapshot['present_days'] ?? 0,
+                'absent' => $snapshot['absent_days'] ?? 0,
+                'half' => $snapshot['half_days'] ?? 0,
+                'leave' => ($snapshot['paid_leave_days'] ?? 0) + ($snapshot['unpaid_leave_days'] ?? 0),
+                'weekly' => $snapshot['weekly_offs'] ?? 0,
+                'holidays' => $snapshot['paid_holidays'] ?? 0,
+                'corrections' => $corrections,
+            ];
+        }
+
+        return $rows;
     }
 
     /**
@@ -460,8 +558,8 @@ class PayrollService
         $this->assert($actor->isCenterManager(), 'Only a center manager can propose payroll adjustments.');
         $line->load('run');
         $this->access->assertCenter($actor, (int) $line->run->center_id);
-        if (! in_array($line->run->status, [PayrollRun::DRAFT, PayrollRun::RETURNED], true)) {
-            throw new PayrollException('Adjustments can be changed only on a draft payroll.');
+        if (! in_array($line->run->status, [PayrollRun::DRAFT, PayrollRun::SALARY_CALCULATED, PayrollRun::RETURNED, PayrollRun::REJECTED], true)) {
+            throw new PayrollException('Adjustments can be changed only before the payroll is submitted.');
         }
         $reason = trim((string) ($data['reason'] ?? ''));
         $amounts = [$data['incentive'] ?? 0, $data['bonus'] ?? 0, $data['additional'] ?? 0, $data['other_deduction'] ?? 0];
@@ -493,8 +591,8 @@ class PayrollService
 
         return DB::transaction(function () use ($actor, $run, $center): PayrollRun {
             $locked = PayrollRun::query()->whereKey($run->id)->lockForUpdate()->firstOrFail();
-            if (! in_array($locked->status, [PayrollRun::DRAFT, PayrollRun::RETURNED], true)) {
-                throw new PayrollException('This payroll cannot be submitted from its current status.');
+            if (! in_array($locked->status, [PayrollRun::SALARY_CALCULATED, PayrollRun::DRAFT], true)) {
+                throw new PayrollException('Calculate the salary and finish attendance verification before sending payroll to the coordinator.');
             }
             $end = Carbon::create($locked->year, $locked->month, 1)->endOfMonth()->startOfDay();
             if (AttendanceCalendar::today()->lte($end) && blank($locked->early_exception_reason)) {
@@ -1400,6 +1498,55 @@ class PayrollService
         }
 
         return $rows;
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, Employee>
+     */
+    private function periodEmployees(int $centerId, Carbon $start): \Illuminate\Support\Collection
+    {
+        $end = $start->copy()->endOfMonth()->startOfDay();
+
+        return Employee::query()
+            ->where('center_id', $centerId)
+            ->where(function ($query) use ($end): void {
+                $query->whereNull('joining_date')->orWhereDate('joining_date', '<=', $end);
+            })
+            ->where(function ($query) use ($start): void {
+                $query->whereNull('last_working_date')->orWhereDate('last_working_date', '>=', $start);
+            })
+            ->where(function ($query) use ($start, $end): void {
+                $query->where('status', true)
+                    ->orWhereBetween('last_working_date', [$start->toDateString(), $end->toDateString()]);
+            })
+            ->orderBy('full_name')
+            ->get();
+    }
+
+    private function alreadyPaidElsewhere(Employee $employee, PayrollRun $run): bool
+    {
+        return PayrollEmployeeLine::query()
+            ->where('employee_id', $employee->id)
+            ->whereHas('run', function ($query) use ($run): void {
+                $query->where('year', $run->year)
+                    ->where('month', $run->month)
+                    ->whereKeyNot($run->id);
+            })
+            ->exists();
+    }
+
+    private function assertNoPendingCorrections(PayrollRun $run): void
+    {
+        $start = Carbon::create($run->year, $run->month, 1);
+        $pending = AttendanceCorrectionRequest::query()
+            ->where('center_id', $run->center_id)
+            ->whereIn('status', ['pending_coordinator', 'pending_director'])
+            ->whereDate('attendance_date', '>=', $start->toDateString())
+            ->whereDate('attendance_date', '<=', $start->copy()->endOfMonth()->toDateString())
+            ->exists();
+        if ($pending) {
+            throw new PayrollException('Pending attendance corrections for this payroll month must be decided before verification.');
+        }
     }
 
     private function writeLine(PayrollRun $run, Employee $employee, ?CenterPayrollSetting $setting, array $adjustment, ?PayrollEmployeeLine $existing = null): PayrollEmployeeLine

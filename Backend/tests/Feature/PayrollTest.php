@@ -485,7 +485,7 @@ it('repays an advance after an authorized reversal and keeps the first payment w
     $run = $service->generate($org['centerManager'], $org['centerA']->id, 2026, 6);
     expect($run->settings_snapshot['employer_name'])->toBe('Param Rural Trust')
         ->and($run->settings_snapshot['employer_address'])->toBe('Village Road, Pune')
-        ->and($run->status)->toBe(PayrollRun::DRAFT);
+        ->and($run->status)->toBe(PayrollRun::SALARY_CALCULATED);
     $this->actingAs($org['admin'])->get(route('admin.payroll.slip.pdf', $run->lines->first()))->assertOk();
 
     $service->saveSettings($org['admin'], [
@@ -616,4 +616,131 @@ it('filters payroll employees by center assignment and rejects mismatched saves'
         'center_id' => $org['centerA']->id,
         'employee_id' => $org['empB']->id,
     ]))->toThrow(PayrollException::class, 'not assigned to the selected center');
+});
+
+it('runs monthly payroll through finance payment and filters employees by the payroll month', function () {
+    $org = seedOrg();
+    $coordinator = User::create([
+        'name' => 'Coordinator Flow',
+        'email' => 'coord-flow@test.local',
+        'login_id' => 'coordflow',
+        'password' => Hash::make('Coord@123'),
+        'role' => UserRole::CenterCoordinator->value,
+        'is_active' => true,
+    ]);
+    $coordinator->coordinatedCenters()->attach($org['centerA']->id);
+    $finance = User::create([
+        'name' => 'Finance Flow',
+        'email' => 'finance-flow@test.local',
+        'login_id' => 'financeflow',
+        'password' => Hash::make('Finance@123'),
+        'role' => UserRole::FinanceTeam->value,
+        'is_active' => true,
+    ]);
+    $finance->financeCenters()->attach($org['centerA']->id);
+    $otherFinance = User::create([
+        'name' => 'Finance Other',
+        'email' => 'finance-other@test.local',
+        'login_id' => 'financeother',
+        'password' => Hash::make('Finance@123'),
+        'role' => UserRole::FinanceTeam->value,
+        'is_active' => true,
+    ]);
+    $otherFinance->financeCenters()->attach($org['centerB']->id);
+    $shared = Employee::create([
+        'center_id' => $org['centerB']->id,
+        'full_name' => 'Shared Employee',
+        'mobile' => '9000000091',
+        'status' => true,
+        'joining_date' => '2026-01-01',
+    ]);
+    $shared->assignedCenters()->syncWithoutDetaching([$org['centerA']->id]);
+    $leaver = Employee::create([
+        'center_id' => $org['centerA']->id,
+        'full_name' => 'March Leaver',
+        'mobile' => '9000000092',
+        'status' => false,
+        'joining_date' => '2026-01-01',
+        'last_working_date' => '2026-03-15',
+    ]);
+    $lateJoiner = Employee::create([
+        'center_id' => $org['centerA']->id,
+        'full_name' => 'April Joiner',
+        'mobile' => '9000000093',
+        'status' => true,
+        'joining_date' => '2026-04-01',
+    ]);
+    $org['empA']->update(['joining_date' => '2026-01-01', 'status' => true]);
+    $service = app(PayrollService::class);
+    $service->saveSettings($org['admin'], [
+        'center_id' => $org['centerA']->id,
+        'structure_method' => 'simple',
+        'weekly_off_days' => [0],
+        'effective_from' => '2026-03-01',
+        'employer_name' => 'Flow Employer',
+    ]);
+    foreach ([$org['empA'], $leaver, $lateJoiner] as $employee) {
+        $service->saveSalary($org['director'], $employee, [
+            'center_id' => $employee->center_id,
+            'monthly_gross' => '31000',
+            'effective_from' => '2026-03-01',
+            'revision_reason' => 'Initial salary',
+        ]);
+    }
+
+    $prepared = $service->preparePeriod($org['centerManager'], $org['centerA']->id, 2026, 3);
+    expect($prepared->status)->toBe(PayrollRun::ATTENDANCE_PENDING);
+    expect(fn () => $service->calculateSalaries($org['centerManager'], $prepared))->toThrow(PayrollException::class);
+    $service->verifyAttendance($org['centerManager'], $prepared->fresh(), 'Attendance checked');
+    $run = $service->calculateSalaries($org['centerManager'], $prepared->fresh());
+    $names = $run->lines->pluck('employee_name');
+    expect($names)->toContain('Emp A')
+        ->and($names)->toContain('March Leaver')
+        ->and($names)->not->toContain('April Joiner')
+        ->and($names)->not->toContain('Shared Employee');
+    expect($service->preparePeriod($org['centerManager'], $org['centerA']->id, 2026, 3)->id)->toBe($prepared->id);
+
+    expect(fn () => $service->decideRun($finance, $run, 'approve'))->toThrow(PayrollException::class);
+    expect(fn () => $service->payLine($finance, $run->lines->first(), [
+        'amount' => '100.00',
+        'payment_mode' => 'neft',
+        'reference_number' => 'EARLY',
+        'payment_date' => '2026-04-02',
+    ]))->toThrow(PayrollException::class);
+
+    $service->decideRun($coordinator, $service->submitRun($org['centerManager'], $run), 'return', 'Check the leaver');
+    expect($run->fresh()->status)->toBe(PayrollRun::RETURNED);
+    expect(fn () => $service->calculateSalaries($org['centerManager'], $run->fresh()))->toThrow(PayrollException::class);
+    $service->verifyAttendance($org['centerManager'], $run->fresh(), 'Corrected');
+    $run = $service->calculateSalaries($org['centerManager'], $run->fresh());
+    $service->submitRun($org['centerManager'], $run);
+    $service->decideRun($coordinator, $run->fresh(), 'approve');
+    $service->decideRun($org['director'], $run->fresh(), 'approve');
+    expect($run->fresh()->status)->toBe(PayrollRun::APPROVED)
+        ->and($run->fresh()->locked())->toBeTrue();
+    expect(fn () => $service->payLine($otherFinance, $run->lines->first(), [
+        'amount' => $run->lines->first()->net_payable,
+        'payment_mode' => 'neft',
+        'reference_number' => 'WRONG-CENTER',
+        'payment_date' => '2026-04-02',
+    ]))->toThrow(PayrollException::class);
+
+    foreach ($run->fresh('lines')->lines as $line) {
+        if (! in_array($line->payment_status, ['unpaid', 'partial'], true)) {
+            continue;
+        }
+        $service->payLine($finance, $line, [
+            'amount' => $line->net_payable,
+            'payment_mode' => 'neft',
+            'reference_number' => 'PAY-'.$line->id,
+            'payment_date' => '2026-04-02',
+        ]);
+    }
+    expect($run->fresh()->status)->toBe(PayrollRun::PAID);
+    expect(fn () => $service->decideRun($org['director'], $run->fresh(), 'approve'))->toThrow(PayrollException::class);
+
+    $active = app(PayrollAccess::class)->employeesForCenter($org['admin'], $org['centerA']->id, 50, 'active');
+    $former = app(PayrollAccess::class)->employeesForCenter($org['admin'], $org['centerA']->id, 50, 'former');
+    expect($active->pluck('full_name'))->not->toContain('March Leaver')
+        ->and($former->pluck('full_name'))->toContain('March Leaver');
 });
