@@ -20,6 +20,7 @@ class Center extends Model
         'code',
         'address',
         'is_active',
+        'is_play_review',
         'login_id',
         'primary_center_manager_id',
     ];
@@ -59,6 +60,7 @@ class Center extends Model
     {
         return [
             'is_active' => 'boolean',
+            'is_play_review' => 'boolean',
         ];
     }
 

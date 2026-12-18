@@ -1,21 +1,26 @@
 # Google Play app access instructions
 
-Draft only. Do not paste these notes into Play Console until the owner creates the demonstration accounts. Do not use a production administrator password or production employee, payroll, or bank records.
+SkillNexus has no public sign-up. Reviewers use Login ID and password accounts in the fictional SkillNexus Demo Training Center.
 
-SkillNexus has no public sign-up. Reviewers need Login IDs created in a demonstration center with synthetic data.
+Create or refresh those accounts on the server that the Play build calls:
 
-## Accounts to create
+```bash
+php artisan skillnexus:play-review-demo --confirm-play-review
+```
 
-Create these on a non-production SkillNexus server, or on a demonstration center that contains only synthetic people:
+The command prints each Login ID and password once in the terminal. It does not write passwords into this repository. Set `SKILLNEXUS_REVIEW_MANAGER_PASSWORD`, `SKILLNEXUS_REVIEW_COORDINATOR_PASSWORD`, `SKILLNEXUS_REVIEW_DIRECTOR_PASSWORD`, `SKILLNEXUS_REVIEW_EMPLOYEE_PASSWORD`, or `SKILLNEXUS_REVIEW_FINANCE_PASSWORD` beforehand when a chosen password should be kept. Pass `--reset-passwords` to replace a password that was not supplied in the environment.
 
-| Login | Role | Why the reviewer needs it |
+On production the command stops unless `--confirm-play-review` is present. It updates only the reserved review logins and the `PLAYREVIEW` center.
+
+| Login ID | Role | Mobile app |
 | --- | --- | --- |
-| Synthetic employee | Employee | Punch in, location disclosure, route tracking, profile, notifications, leave, expense, and the employee payroll screen |
-| Synthetic center manager | Center Manager | Team attendance and route view for that center, employee creation, and the manager's own punch if an attendance profile exists |
-| Synthetic coordinator or director | Center Coordinator or Director | Route and attendance view limited to the assigned demonstration center |
-| Do not provide | Finance Team, production Admin | Finance is web-only. An unrestricted administrator can see every center and financial record |
+| playreview.employee | Employee / Mobilizer | Yes. Punch, location disclosure, route tracking, profile, tasks, expenses, admissions, and the employee salary screen |
+| playreview.manager | Center Manager | Yes. Team attendance, routes, admissions, expenses, and tasks for the demo center |
+| playreview.coordinator | Center Coordinator | Yes. Assigned demo center only |
+| playreview.director | Director | Yes. Assigned demo center only, including when the account is also attached to another center |
+| playreview.finance | Finance Team | No. Finance remains web-only and is not a Play Console mobile login |
 
-Give each demonstration user a password that is not a production password. Enter those credentials in the Play Console App access form, not in this repository.
+Do not give the reviewer a production administrator password or a login that can see live centers, employees, payroll, or bank records.
 
 ## Reviewer steps
 
@@ -34,4 +39,4 @@ Give each demonstration user a password that is not a production password. Enter
 - A login that can change bank details for every center.
 - The private APK update flow. The Play build opens the Play Store instead of installing an APK.
 
-The credentials for this review have not been created as part of this source change.
+Enter the Login IDs and the passwords printed by the server command in the Play Console App access form. Do not paste those passwords into this repository.

@@ -1005,6 +1005,24 @@ final class WalletService
         return $total;
     }
 
+    /**
+     * Demo-center alerts stay with play review accounts.
+     *
+     * @param  iterable<User>  $users
+     * @return \Illuminate\Support\Collection<int, User>
+     */
+    private function playReviewAudience(Center $center, iterable $users): \Illuminate\Support\Collection
+    {
+        $audience = collect($users);
+        if (! $center->is_play_review) {
+            return $audience;
+        }
+
+        return $audience
+            ->filter(fn (User $user): bool => (bool) $user->is_play_review)
+            ->values();
+    }
+
     private function notifyLowBalance(Center $center, CenterWallet $wallet, string $before, string $after, CenterWalletTransaction $transaction): void
     {
         $threshold = Money::decimal($wallet->low_balance_threshold);
@@ -1018,7 +1036,7 @@ final class WalletService
         $body = $center->name.' wallet balance is '.Money::inr($after).', below the '.Money::inr($threshold).' threshold.';
         $extra = ['center_id' => (string) $center->id];
         $this->notifier->notifyUsers(
-            $this->notifier->managers($center),
+            $this->playReviewAudience($center, $this->notifier->managers($center)),
             'wallet_low_balance',
             'wallet_low_balance:'.$transaction->id,
             'Low wallet balance',
@@ -1027,11 +1045,13 @@ final class WalletService
             $extra,
         );
         $center->loadMissing(['coordinators', 'directors']);
-        $admins = User::query()->where('is_active', true)->where('role', UserRole::Admin->value)->get();
+        $admins = $center->is_play_review
+            ? collect()
+            : User::query()->where('is_active', true)->where('role', UserRole::Admin->value)->get();
         $this->notifier->notifyUsers(
-            $center->coordinators->where('is_active', true)
+            $this->playReviewAudience($center, $center->coordinators->where('is_active', true)
                 ->merge($center->directors->where('is_active', true))
-                ->merge($admins),
+                ->merge($admins)),
             'wallet_low_balance',
             'wallet_low_balance:'.$transaction->id,
             'Low wallet balance',
@@ -1045,7 +1065,7 @@ final class WalletService
     {
         $extra = ['center_id' => (string) $center->id, 'transaction_id' => (string) $transaction->id];
         $this->notifier->notifyUsers(
-            $this->notifier->managers($center),
+            $this->playReviewAudience($center, $this->notifier->managers($center)),
             'wallet_reversal',
             'wallet_reversal:'.$transaction->id,
             'Wallet transaction reversed',
@@ -1054,11 +1074,13 @@ final class WalletService
             $extra,
         );
         $center->loadMissing(['coordinators', 'directors']);
-        $admins = User::query()->where('is_active', true)->where('role', UserRole::Admin->value)->get();
+        $admins = $center->is_play_review
+            ? collect()
+            : User::query()->where('is_active', true)->where('role', UserRole::Admin->value)->get();
         $this->notifier->notifyUsers(
-            $center->coordinators->where('is_active', true)
+            $this->playReviewAudience($center, $center->coordinators->where('is_active', true)
                 ->merge($center->directors->where('is_active', true))
-                ->merge($admins),
+                ->merge($admins)),
             'wallet_reversal',
             'wallet_reversal:'.$transaction->id,
             'Wallet transaction reversed',

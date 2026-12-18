@@ -2055,7 +2055,12 @@ class PayrollService
             'finance' => $center->financeUsers()->where('users.is_active', true)->get(),
             default => collect(),
         };
-        if ($role === 'finance' && $users->isEmpty()) {
+        if ($center->is_play_review) {
+            $users = $users->filter(fn (User $user): bool => (bool) $user->is_play_review)->values();
+            if ($users->isEmpty()) {
+                return;
+            }
+        } elseif ($role === 'finance' && $users->isEmpty()) {
             $users = User::query()->where('role', UserRole::Admin->value)->where('is_active', true)->get();
             $body = 'An approved payroll item is waiting, and this center has no finance user assigned.';
         }

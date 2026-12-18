@@ -33,6 +33,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
         'must_change_password',
         'role',
         'is_active',
+        'is_play_review',
         'is_center_login',
         'active_mobile_session_id',
         'active_mobile_device_id',
@@ -55,6 +56,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
             'password' => 'hashed',
             'must_change_password' => 'boolean',
             'is_active' => 'boolean',
+            'is_play_review' => 'boolean',
             'is_center_login' => 'boolean',
             'active_mobile_login_at' => 'datetime',
         ];
@@ -213,6 +215,10 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
      */
     public function shouldLockMobileDevice(): bool
     {
+        if ($this->is_play_review) {
+            return false;
+        }
+
         return $this->isDirector()
             || $this->isCenterCoordinator()
             || $this->isCenterManager()

@@ -2,6 +2,7 @@
 
 namespace App\Services\Payroll;
 
+use App\Models\Center;
 use App\Models\Employee;
 use App\Models\PayrollEmployeeLine;
 use App\Models\User;
@@ -55,6 +56,10 @@ final class PayrollAccess
 
     public function allowsCenter(User $user, int $centerId): bool
     {
+        if ($user->is_play_review && ! Center::query()->whereKey($centerId)->where('is_play_review', true)->exists()) {
+            return false;
+        }
+
         if ($user->isEmployeeUser()) {
             return (int) $user->employee?->center_id === $centerId;
         }

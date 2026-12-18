@@ -73,6 +73,11 @@ final class TaskService
 
         $center = $this->authorizedCenter($actor, (int) ($input['center_id'] ?? 0));
         $assignee = $this->authorizedAssignee($actor, $center, (int) ($input['assignee_user_id'] ?? 0));
+        if ($center->is_play_review && ! $assignee->is_play_review) {
+            throw ValidationException::withMessages([
+                'assignee_user_id' => 'Play review accounts can only assign tasks inside the demo center.',
+            ]);
+        }
         $priority = TaskPriority::tryFrom((string) ($input['priority'] ?? ''));
         $title = trim((string) ($input['title'] ?? ''));
         $description = trim((string) ($input['description'] ?? ''));

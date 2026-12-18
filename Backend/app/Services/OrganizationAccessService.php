@@ -53,6 +53,14 @@ final class OrganizationAccessService
      */
     public function visibleCenterIds(User $user): ?array
     {
+        return $this->applyPlayReviewCenterScope($user, $this->resolveVisibleCenterIds($user));
+    }
+
+    /**
+     * @return list<int>|null
+     */
+    private function resolveVisibleCenterIds(User $user): ?array
+    {
         if ($user->isDirector()) {
             return $user->directedCenters()->pluck('centers.id')->map(fn ($id) => (int) $id)->all();
         }
@@ -84,6 +92,32 @@ final class OrganizationAccessService
         }
 
         return [];
+    }
+
+    /**
+     * Play review accounts stay inside flagged demo centers even if a later
+     * assignment would otherwise widen their role.
+     *
+     * @param  list<int>|null  $ids
+     * @return list<int>|null
+     */
+    private function applyPlayReviewCenterScope(User $user, ?array $ids): ?array
+    {
+        if (! $user->is_play_review) {
+            return $ids;
+        }
+
+        $demoIds = Center::query()
+            ->where('is_play_review', true)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if ($ids === null) {
+            return $demoIds;
+        }
+
+        return array_values(array_intersect($ids, $demoIds));
     }
 
     /**
@@ -348,8 +382,15 @@ final class OrganizationAccessService
     public function canViewAdmission(User $user, Admission $admission): bool
     {
         if ($user->isEmployeeUser()) {
-            return $user->employee_id !== null
+            $owns = $user->employee_id !== null
                 && (int) $admission->employee_id === (int) $user->employee_id;
+            if (! $owns || ! $user->is_play_review) {
+                return $owns;
+            }
+
+            $centerIds = $this->visibleCenterIds($user) ?? [];
+
+            return in_array((int) $admission->center_id, $centerIds, true);
         }
 
         $centerIds = $this->visibleCenterIds($user);
@@ -855,6 +896,10 @@ final class OrganizationAccessService
 
     public function hasOrganizationWideAccess(User $user): bool
     {
+        if ($user->is_play_review) {
+            return false;
+        }
+
         return $user->isAdmin();
     }
 

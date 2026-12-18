@@ -36,6 +36,11 @@ final class ExpensePushNotifier
             return;
         }
 
+        $claim->loadMissing('center');
+        if ($claim->center?->is_play_review && ! $user->is_play_review) {
+            return;
+        }
+
         $key = $type.':'.$claim->id.':'.$user->id;
         $mobile = $user->isFinanceTeam() ? '' : NotificationRoutes::mobile($route);
         $data = [

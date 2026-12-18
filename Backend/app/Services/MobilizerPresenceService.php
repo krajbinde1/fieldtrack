@@ -566,6 +566,10 @@ class MobilizerPresenceService
             return;
         }
 
+        if ($center->is_play_review && ! $manager->is_play_review) {
+            return;
+        }
+
         $status = $kind === 'restored'
             ? self::ONLINE
             : match ($kind) {
