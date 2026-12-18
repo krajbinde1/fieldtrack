@@ -281,9 +281,9 @@ class ExpenseApi {
     });
   }
 
-  Future<ExpenseRecord> pay(int id, Map<String, dynamic> payload) {
+  Future<ExpenseRecord> pay(String prefix, int id, Map<String, dynamic> payload) {
     return _call(() async {
-      final response = await _dio.post('/director/expenses/$id/pay', data: payload);
+      final response = await _dio.post('$prefix/$id/pay', data: payload);
       return ExpenseRecord(_map(response.data));
     });
   }

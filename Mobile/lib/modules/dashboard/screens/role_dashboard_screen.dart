@@ -4,6 +4,7 @@ import '../../auth/providers/auth_controller.dart';
 import 'employee_dashboard_screen.dart';
 import 'supervisor_dashboard_screen.dart';
 import '../../director/screens/director_dashboard_screen.dart';
+import '../../finance/screens/finance_dashboard_screen.dart';
 
 class _NoRoleAccess extends StatelessWidget {
   const _NoRoleAccess();
@@ -34,6 +35,7 @@ class RoleDashboardScreen extends StatelessWidget {
       UserRole.employee => EmployeeDashboardScreen(auth: auth),
       UserRole.centerManager => SupervisorDashboardScreen(auth: auth),
       UserRole.projectHead => const _NoRoleAccess(),
+      UserRole.financeTeam => FinanceDashboardScreen(auth: auth),
       UserRole.centerCoordinator ||
       UserRole.director ||
       UserRole.admin =>

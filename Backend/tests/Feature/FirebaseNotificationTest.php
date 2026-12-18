@@ -120,12 +120,20 @@ it('registers, refreshes, and isolates device tokens for the authenticated user'
     expect(DeviceToken::query()->where('token', $token)->exists())->toBeFalse();
 });
 
-it('refuses mobile device registration for the finance team and removes tokens on logout', function () {
-    $finance = User::factory()->create(['role' => UserRole::FinanceTeam->value]);
+it('lets the finance team register a mobile device and removes tokens on logout', function () {
+    $finance = User::factory()->create(['role' => UserRole::FinanceTeam->value, 'is_active' => true]);
     Sanctum::actingAs($finance);
     $this->postJson('/api/device-tokens', [
         'token' => str_repeat('c', 40),
         'installation_id' => 'install-finance',
+    ])->assertOk();
+    expect(DeviceToken::query()->where('user_id', $finance->id)->exists())->toBeTrue();
+
+    $projectHead = User::factory()->create(['role' => UserRole::ProjectHead->value, 'is_active' => true]);
+    Sanctum::actingAs($projectHead);
+    $this->postJson('/api/device-tokens', [
+        'token' => str_repeat('g', 40),
+        'installation_id' => 'install-project-head',
     ])->assertForbidden();
 
     $director = User::factory()->create([

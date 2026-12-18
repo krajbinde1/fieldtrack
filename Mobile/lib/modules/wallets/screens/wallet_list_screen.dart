@@ -62,9 +62,12 @@ class _WalletListScreenState extends State<WalletListScreen> {
   }
 
   void _open(int centerId) {
-    final path = widget.auth.userRole.isCenterManager
+    final role = widget.auth.userRole;
+    final path = role.isCenterManager
         ? '/manager/wallet?center_id=$centerId'
-        : '/director/wallets/$centerId';
+        : role.isFinanceTeam
+            ? '/finance/wallets/$centerId'
+            : '/director/wallets/$centerId';
     context.push(path);
   }
 

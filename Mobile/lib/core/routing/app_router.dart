@@ -147,6 +147,44 @@ GoRouter createRouter(
           builder: (_, _) => const NotificationListScreen(),
         ),
         GoRoute(
+          path: '/finance/expenses',
+          builder: (_, _) => ExpenseQueueScreen(
+            auth: auth,
+            apiPrefix: '/finance/expenses',
+            detailPrefix: '/finance/expenses',
+            audience: ExpenseAudience.finance,
+          ),
+        ),
+        GoRoute(
+          path: '/finance/expenses/:id',
+          builder: (_, state) => ExpenseDetailScreen(
+            auth: auth,
+            claimId: int.parse(state.pathParameters['id']!),
+            apiPrefix: '/finance/expenses',
+            canDecide: false,
+            canPay: auth.userRole.isFinanceTeam,
+          ),
+        ),
+        GoRoute(
+          path: '/finance/wallets',
+          builder: (_, _) => WalletListScreen(auth: auth),
+        ),
+        GoRoute(
+          path: '/finance/wallets/:centerId/transactions/:transactionId',
+          builder: (_, state) => WalletTransactionScreen(
+            auth: auth,
+            centerId: int.parse(state.pathParameters['centerId']!),
+            transactionId: int.parse(state.pathParameters['transactionId']!),
+          ),
+        ),
+        GoRoute(
+          path: '/finance/wallets/:centerId',
+          builder: (_, state) => WalletScreen(
+            auth: auth,
+            centerId: int.parse(state.pathParameters['centerId']!),
+          ),
+        ),
+        GoRoute(
           path: '/expenses',
           builder: (_, state) => ExpenseDashboardScreen(
             auth: auth,

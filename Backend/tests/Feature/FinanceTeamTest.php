@@ -85,7 +85,8 @@ it('lets admin and director manage finance users and keeps them on assigned cent
     expect($access->creatableOrgUserRoles($org['admin']))->toContain(UserRole::FinanceTeam->value)
         ->and($access->creatableOrgUserRoles($org['director']))->toContain(UserRole::FinanceTeam->value)
         ->and($access->creatableOrgUserRoles($coordinator))->not->toContain(UserRole::FinanceTeam->value)
-        ->and(UserRole::mobileValues())->not->toContain(UserRole::FinanceTeam->value)
+        ->and(UserRole::mobileValues())->toContain(UserRole::FinanceTeam->value)
+        ->and(UserRole::mobileValues())->not->toContain(UserRole::ProjectHead->value)
         ->and(UserRole::FinanceTeam->canAccessWeb())->toBeTrue();
 
     Livewire::actingAs($org['admin'])
@@ -109,13 +110,33 @@ it('lets admin and director manage finance users and keeps them on assigned cent
             $org['centerA']->id,
             $org['centerB']->id,
         ])
-        ->and($finance->canLoginToMobile())->toBeFalse()
+        ->and($finance->canLoginToMobile())->toBeTrue()
+        ->and($finance->shouldLockMobileDevice())->toBeFalse()
         ->and($finance->assignedCenterNames())->toEqualCanonicalizing(['Center A', 'Center B']);
 
-    $this->postJson('/api/login', [
+    $login = $this->postJson('/api/login', [
         'login_id' => 'financeadmin',
         'password' => 'Finance@123',
-    ])->assertStatus(422);
+        'device_id' => 'finance-phone',
+    ])->assertOk()
+        ->assertJsonPath('success', true)
+        ->assertJsonPath('user.role', UserRole::FinanceTeam->value)
+        ->assertJsonPath('user.must_change_password', false)
+        ->assertJsonMissing(['otp' => true]);
+
+    $this->app['auth']->forgetGuards();
+    $this->withToken($login->json('token'))
+        ->getJson('/api/finance/dashboard')
+        ->assertOk()
+        ->assertJsonPath('data.assigned_centers', 2);
+    $this->withToken($login->json('token'))
+        ->postJson('/api/wallets/fund-transfers', [
+            'center_id' => $org['centerA']->id,
+            'amount' => 10,
+        ])
+        ->assertForbidden();
+    $this->app['auth']->forgetGuards();
+    $this->app['auth']->shouldUse('web');
 
     Livewire::actingAs($org['director'])
         ->test(EditOrgUser::class, ['record' => $finance->id])
@@ -208,6 +229,11 @@ it('records a director-approved payment once and refuses every other payment pat
             'paid_on' => '2026-12-17',
         ])
         ->assertStatus(422);
+    $this->actingAs($finance, 'sanctum')
+        ->getJson('/api/finance/expenses/'.$id)
+        ->assertForbidden();
+    expect(collect($this->actingAs($finance, 'sanctum')->getJson('/api/finance/expenses?status=pending')->assertOk()->json('data'))->pluck('id'))
+        ->not->toContain($id);
 
     $this->actingAs($org['centerManager'], 'sanctum')->postJson('/api/manager/expenses/'.$id.'/approve')->assertOk();
     $this->actingAs($coordinator, 'sanctum')->postJson('/api/director/expenses/'.$id.'/approve')->assertOk();
@@ -217,8 +243,16 @@ it('records a director-approved payment once and refuses every other payment pat
         ->assertJsonPath('data.status_label', 'Approved – Pending Payment');
 
     expect(AppNotification::query()->where('user_id', $finance->id)->where('type', 'expense_pending_payment')->count())->toBe(1)
+        ->and(AppNotification::query()->where('user_id', $finance->id)->where('type', 'expense_pending_payment')->first()?->data['route'] ?? null)->toBe('/finance/expenses/'.$id)
         ->and(AppNotification::query()->where('user_id', $outsider->id)->where('type', 'expense_pending_payment')->count())->toBe(0)
         ->and(AppNotification::query()->where('user_id', $org['admin']->id)->where('type', 'expense_pending_payment')->count())->toBe(0);
+
+    expect(collect($this->actingAs($finance, 'sanctum')->getJson('/api/finance/expenses?status=pending')->assertOk()->json('data'))->pluck('id'))
+        ->toContain($id);
+    $this->actingAs($finance, 'sanctum')
+        ->getJson('/api/finance/expenses/'.$id)
+        ->assertOk()
+        ->assertJsonPath('data.payment_status', 'unpaid');
 
     $ledger = CenterWalletTransaction::query()->count();
     $this->actingAs($org['admin'], 'sanctum')
@@ -321,6 +355,15 @@ it('records a director-approved payment once and refuses every other payment pat
             'amount' => 40,
             'payment_mode' => 'cash',
             'paid_on' => '2026-12-17',
+        ])
+        ->assertForbidden();
+    $this->actingAs($solo, 'sanctum')
+        ->getJson('/api/wallets/'.$org['centerB']->id)
+        ->assertForbidden();
+    $this->actingAs($solo, 'sanctum')
+        ->postJson('/api/wallets/adjustments', [
+            'center_id' => $org['centerA']->id,
+            'amount' => 5,
         ])
         ->assertForbidden();
     $this->flushSession();

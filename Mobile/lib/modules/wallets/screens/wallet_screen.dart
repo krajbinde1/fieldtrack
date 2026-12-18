@@ -168,7 +168,9 @@ class _WalletScreenState extends State<WalletScreen> {
     final role = widget.auth.userRole;
     final path = role.isCenterManager
         ? '/manager/wallet/transactions/$id?center_id=${widget.centerId}'
-        : '/director/wallets/${widget.centerId}/transactions/$id';
+        : role.isFinanceTeam
+            ? '/finance/wallets/${widget.centerId}/transactions/$id'
+            : '/director/wallets/${widget.centerId}/transactions/$id';
     context.push(path);
   }
 

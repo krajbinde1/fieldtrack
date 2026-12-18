@@ -4,6 +4,7 @@ enum UserRole {
   centerCoordinator('center_coordinator'),
   projectHead('project_head'),
   director('director'),
+  financeTeam('finance_team'),
   admin('admin');
 
   const UserRole(this.value);
@@ -22,6 +23,7 @@ enum UserRole {
         UserRole.centerCoordinator => 'Center Coordinator',
         UserRole.projectHead => 'Project Manager',
         UserRole.director => 'Director',
+        UserRole.financeTeam => 'Finance Team',
         UserRole.admin => 'Admin',
       };
 
@@ -30,6 +32,7 @@ enum UserRole {
   bool get isCenterCoordinator => this == UserRole.centerCoordinator;
   bool get isProjectHead => this == UserRole.projectHead;
   bool get isDirector => this == UserRole.director;
+  bool get isFinanceTeam => this == UserRole.financeTeam;
   bool get isAdmin => this == UserRole.admin;
   bool get isManager => isCenterManager;
 

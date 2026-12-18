@@ -739,6 +739,12 @@ final class ExpenseClaimService
             })
             ->where('created_by_user_id', '!=', $user->id);
 
+        if ($user->isFinanceTeam()) {
+            $query->whereHas('approvals', fn (Builder $approvals): Builder => $approvals
+                ->where('level', 3)
+                ->where('action', 'approved'));
+        }
+
         return $this->applyVisibilityScope($query, $user);
     }
 
@@ -2017,7 +2023,7 @@ final class ExpenseClaimService
     }
 
     /**
-     * @return list<array{center: string, payments: int, amount: string}>
+     * @return list<array{center_id: int, center: string, payments: int, amount: string}>
      */
     public function centerPaymentSummary(User $user): array
     {
@@ -2025,7 +2031,7 @@ final class ExpenseClaimService
         $query = DB::table('expense_payments')
             ->join('expense_claims', 'expense_claims.id', '=', 'expense_payments.expense_claim_id')
             ->join('centers', 'centers.id', '=', 'expense_claims.center_id')
-            ->selectRaw('centers.name as center_name, count(expense_payments.id) as payments, sum(expense_payments.amount) as amount')
+            ->selectRaw('centers.id as center_id, centers.name as center_name, count(expense_payments.id) as payments, sum(expense_payments.amount) as amount')
             ->groupBy('centers.id', 'centers.name')
             ->orderBy('centers.name');
 
@@ -2034,6 +2040,7 @@ final class ExpenseClaimService
         }
 
         return $query->get()->map(fn ($row): array => [
+            'center_id' => (int) $row->center_id,
             'center' => (string) $row->center_name,
             'payments' => (int) $row->payments,
             'amount' => number_format((float) $row->amount, 2, '.', ''),

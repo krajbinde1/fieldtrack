@@ -53,10 +53,7 @@ enum UserRole: string
                 static fn (self $role): string => $role->value,
                 self::cases(),
             ),
-            static fn (string $role): bool => ! in_array($role, [
-                self::ProjectHead->value,
-                self::FinanceTeam->value,
-            ], true),
+            static fn (string $role): bool => $role !== self::ProjectHead->value,
         ));
     }
 
@@ -136,7 +133,12 @@ enum UserRole: string
                 'admission_review_center',
                 'admission_target_manage_center',
             ],
-            self::ProjectHead, self::FinanceTeam => [],
+            self::ProjectHead => [],
+            self::FinanceTeam => [
+                'finance_dashboard',
+                'expense_payment',
+                'wallet_view_assigned',
+            ],
             self::Director => [
                 'director_dashboard',
                 'attendance_view_assigned',

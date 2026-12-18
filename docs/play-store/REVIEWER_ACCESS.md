@@ -18,7 +18,7 @@ On production the command stops unless `--confirm-play-review` is present. It up
 | playreview.manager | Center Manager | Yes. Team attendance, routes, admissions, expenses, and tasks for the demo center |
 | playreview.coordinator | Center Coordinator | Yes. Assigned demo center only |
 | playreview.director | Director | Yes. Assigned demo center only, including when the account is also attached to another center |
-| playreview.finance | Finance Team | No. Finance remains web-only and is not a Play Console mobile login |
+| playreview.finance | Finance Team | Yes. Assigned demo center only. Pending payments, payment recording, documents, payment history, and wallet ledger |
 
 Do not give the reviewer a production administrator password or a login that can see live centers, employees, payroll, or bank records.
 
@@ -31,7 +31,8 @@ Do not give the reviewer a production administrator password or a login that can
 5. Confirm the route-tracking notification. Punch out and confirm it stops.
 6. Open Profile. Open Privacy Policy. Submit an account deletion request. Explain in the review notes that an administrator may later deactivate the login, and that deactivation does not delete payroll or attendance records. The public form is https://fieldtrack.paramsocialfoundation.org/privacy/account-deletion after deployment. Support is support@codevizor.com and +91 9145433001.
 7. Sign in as the center manager or director and open the same employee's route. The route should be visible only inside the demonstration center.
-8. Notifications depend on the device allowing notifications and on Firebase being configured for `com.codevizor.skillnexus`. If a message does not arrive, say that delivery was not part of the recorded check.
+8. Sign in as playreview.finance. Open the finance dashboard and confirm the only center is SkillNexus Demo Training Center. Open an expense that a director has approved and record a payment with a date, mode, UTR or reference, and remarks. The same expense cannot be paid a second time.
+9. Notifications depend on the device allowing notifications and on Firebase being configured for `com.codevizor.skillnexus`. If a message does not arrive, say that delivery was not part of the recorded check.
 
 ## What not to give the reviewer
 

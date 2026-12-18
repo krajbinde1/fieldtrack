@@ -8,7 +8,7 @@ import '../api/expense_api.dart';
 import '../widgets/expense_board.dart';
 import 'expense_dashboard_screen.dart';
 
-enum ExpenseAudience { team, coordinator, director, admin }
+enum ExpenseAudience { team, coordinator, director, admin, finance }
 
 class ExpenseQueueScreen extends StatelessWidget {
   const ExpenseQueueScreen({
@@ -73,14 +73,14 @@ class ExpenseQueueScreen extends StatelessWidget {
 
   Widget _teamBoard({required bool embedded}) {
     return ExpenseBoard(
-      title: 'Expense Approval',
+      title: audience == ExpenseAudience.finance ? 'Finance Payments' : 'Expense Approval',
       auth: auth,
       welcomeName: auth?.session?.displayName ?? '',
       embedded: embedded,
       detailPrefix: detailPrefix,
       tabs: _tabs,
-      reviewTabs: audience == ExpenseAudience.admin ? const {} : const {'pending'},
-      paymentTabs: audience == ExpenseAudience.admin ? const {'pending'} : const {},
+      reviewTabs: audience == ExpenseAudience.admin || audience == ExpenseAudience.finance ? const {} : const {'pending'},
+      paymentTabs: audience == ExpenseAudience.admin || audience == ExpenseAudience.finance ? const {'pending'} : const {},
       load: (tab) async {
         final result = await (await ExpenseApi.create()).queue(apiPrefix, status: tab);
         return ExpenseBoardSnapshot(claims: result.claims, counts: result.counts);
@@ -105,6 +105,11 @@ class ExpenseQueueScreen extends StatelessWidget {
             ExpenseBoardTab('pending', 'Pending'),
             ExpenseBoardTab('approved', 'Approved by Me'),
             ExpenseBoardTab('rejected', 'Rejected'),
+          ],
+        ExpenseAudience.finance => const [
+            ExpenseBoardTab('pending', 'Awaiting payment'),
+            ExpenseBoardTab('paid', 'Paid'),
+            ExpenseBoardTab('history', 'History'),
           ],
       };
 }

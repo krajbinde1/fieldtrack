@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\EmployeeFieldActivityController;
 use App\Http\Controllers\Api\EmployeeLeaveController;
 use App\Http\Controllers\Api\EmployeeRoutePointController;
 use App\Http\Controllers\Api\ExpenseApprovalController;
+use App\Http\Controllers\Api\FinanceMobileController;
 use App\Http\Controllers\Api\Manager\ManagerAdmissionTargetController;
 use App\Http\Controllers\Api\Manager\ManagerEmployeeController;
 use App\Http\Controllers\Api\Manager\ManagerRouteTrackingController;
@@ -157,12 +158,26 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
         Route::post('expenses/{expenseClaim}/reject', [ExpenseApprovalController::class, 'reject'])->whereNumber('expenseClaim');
     });
 
+    Route::middleware('role:finance_team')->prefix('finance')->group(function () {
+        Route::get('dashboard', [FinanceMobileController::class, 'dashboard']);
+        Route::get('expenses', [ExpenseApprovalController::class, 'index']);
+        Route::get('expenses/{expenseClaim}', [ExpenseApprovalController::class, 'show'])->whereNumber('expenseClaim');
+        Route::get('expenses/{expenseClaim}/items/{item}/receipt', [ExpenseApprovalController::class, 'receipt'])
+            ->whereNumber('expenseClaim')
+            ->whereNumber('item');
+        Route::get('expenses/{expenseClaim}/items/{item}/attachments/{attachment}', [ExpenseApprovalController::class, 'attachment'])
+            ->whereNumber('expenseClaim')
+            ->whereNumber('item')
+            ->whereNumber('attachment');
+        Route::post('expenses/{expenseClaim}/pay', [ExpenseApprovalController::class, 'pay'])->whereNumber('expenseClaim');
+    });
+
     Route::prefix('wallets')->group(function () {
         Route::middleware('role:employee,center_manager,center_coordinator,director,admin')->group(function () {
             Route::get('balance', [CenterWalletController::class, 'balance']);
         });
 
-        Route::middleware('role:center_manager,center_coordinator,director,admin')->group(function () {
+        Route::middleware('role:finance_team,center_manager,center_coordinator,director,admin')->group(function () {
             Route::get('summary', [CenterWalletController::class, 'summary']);
             Route::get('fund-transfers', [CenterWalletController::class, 'transfers']);
             Route::get('fund-returns', [CenterWalletController::class, 'returns']);
@@ -201,7 +216,7 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
     });
 });
 
-Route::middleware(['auth:sanctum', 'role:finance_team'])->prefix('director')->group(function () {
+Route::middleware(['auth:sanctum', 'mobile.session', 'role:finance_team'])->prefix('director')->group(function () {
     Route::post('expenses/{expenseClaim}/pay', [ExpenseApprovalController::class, 'pay'])->whereNumber('expenseClaim');
 });
 

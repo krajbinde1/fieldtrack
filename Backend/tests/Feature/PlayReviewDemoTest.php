@@ -69,8 +69,30 @@ it('creates isolated play review accounts that can sign in without a password ch
         ->assertOk()
         ->assertJsonPath('success', true);
 
-    playReviewLogin('playreview.finance', $secrets['SKILLNEXUS_REVIEW_FINANCE_PASSWORD'])
-        ->assertStatus(422);
+    $financeLogin = playReviewLogin('playreview.finance', $secrets['SKILLNEXUS_REVIEW_FINANCE_PASSWORD'])
+        ->assertOk()
+        ->assertJsonPath('success', true)
+        ->assertJsonPath('user.role', 'finance_team')
+        ->assertJsonPath('user.must_change_password', false)
+        ->assertJsonMissing(['otp' => true]);
+
+    $this->app['auth']->forgetGuards();
+    $financeToken = $financeLogin->json('token');
+    $this->withToken($financeToken)
+        ->getJson('/api/finance/dashboard')
+        ->assertOk()
+        ->assertJsonPath('data.assigned_centers', 1)
+        ->assertJsonPath('data.centers.0.center_name', 'SkillNexus Demo Training Center');
+    $this->withToken($financeToken)
+        ->getJson('/api/wallets/'.$org['centerA']->id)
+        ->assertForbidden();
+    $this->withToken($financeToken)
+        ->getJson('/api/director/centers')
+        ->assertForbidden();
+    $this->withToken($financeToken)
+        ->postJson('/api/wallets/fund-transfers', [])
+        ->assertForbidden();
+    $this->app['auth']->forgetGuards();
 
     $normalPassword = 'Aa1!'.bin2hex(random_bytes(8));
     $org['director']->update(['password' => $normalPassword, 'must_change_password' => false]);

@@ -95,7 +95,7 @@ final class PlayReviewDemoProvisioner
             'login_id' => 'playreview.finance',
             'email' => 'playreview.finance@example.com',
             'role' => UserRole::FinanceTeam,
-            'mobile' => false,
+            'mobile' => true,
             'env' => 'SKILLNEXUS_REVIEW_FINANCE_PASSWORD',
         ],
     ];

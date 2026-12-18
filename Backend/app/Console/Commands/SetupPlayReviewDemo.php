@@ -54,8 +54,7 @@ class SetupPlayReviewDemo extends Command
             $this->newLine();
         }
 
-        $this->line('Finance cannot sign in on the mobile app. Use the four mobile Login IDs for Google Play review.');
-        $this->line('These accounts are limited to the demo center, including the director account.');
+        $this->line('All five accounts can sign in on the mobile app. Each account is limited to the demo center.');
 
         return self::SUCCESS;
     }

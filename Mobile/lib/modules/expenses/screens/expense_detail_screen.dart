@@ -41,6 +41,7 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
   final _remarks = TextEditingController();
   final _reference = TextEditingController();
   String _paymentMode = 'upi';
+  String _paidOn = DateFormat('yyyy-MM-dd').format(DateTime.now());
   bool _confirmWallet = false;
 
   @override
@@ -54,6 +55,18 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
     _remarks.dispose();
     _reference.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickPaidOn() async {
+    final initial = DateTime.tryParse(_paidOn) ?? DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _paidOn = DateFormat('yyyy-MM-dd').format(picked));
   }
 
   Future<void> _openReceipt(int itemId) async {
@@ -176,13 +189,24 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
                   ));
             },
             onReject: () => _act((api) => api.decide(widget.apiPrefix, snapshot.data!.id, 'reject', remarks: _remarks.text)),
-            onPay: () => _act((api) => api.pay(snapshot.data!.id, {
-                  'amount': snapshot.data!.amount,
-                  'payment_mode': _paymentMode,
-                  'reference_number': _reference.text,
-                  'paid_on': DateTime.now().toIso8601String().substring(0, 10),
-                  'remarks': _remarks.text,
-                })),
+            paidOn: _paidOn,
+            onPickPaidOn: _pickPaidOn,
+            onPay: () {
+              final needsReference = _paymentMode == 'upi' || _paymentMode == 'bank_transfer' || _paymentMode == 'cheque';
+              if (needsReference && _reference.text.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Enter the UTR or reference number.')),
+                );
+                return;
+              }
+              _act((api) => api.pay(widget.apiPrefix, snapshot.data!.id, {
+                    'amount': snapshot.data!.amount,
+                    'payment_mode': _paymentMode,
+                    'reference_number': _reference.text.trim(),
+                    'paid_on': _paidOn,
+                    'remarks': _remarks.text.trim(),
+                  }));
+            },
           );
         },
       ),
@@ -197,6 +221,12 @@ class _AttachmentRow {
   final String name;
   final Object? attachmentId;
   final bool pdf;
+}
+
+String _paymentDateLabel(String value) {
+  final parsed = DateTime.tryParse(value);
+  if (parsed == null) return value;
+  return DateFormat('dd MMM yyyy').format(parsed);
 }
 
 List<_AttachmentRow> _attachmentRows(ExpenseRecord claim) {
@@ -233,6 +263,8 @@ class ExpenseDetailView extends StatelessWidget {
     required this.paymentMode,
     this.confirmWallet = false,
     this.onConfirmWallet,
+    this.paidOn = '',
+    this.onPickPaidOn,
     required this.onPaymentMode,
     required this.onOpenReceipt,
     this.onOpenAttachment,
@@ -248,6 +280,8 @@ class ExpenseDetailView extends StatelessWidget {
   final TextEditingController remarks;
   final TextEditingController reference;
   final String paymentMode;
+  final String paidOn;
+  final VoidCallback? onPickPaidOn;
   final bool confirmWallet;
   final ValueChanged<bool>? onConfirmWallet;
   final ValueChanged<String> onPaymentMode;
@@ -448,7 +482,12 @@ class ExpenseDetailView extends StatelessWidget {
                   ],
                   onChanged: (value) => onPaymentMode(value ?? 'upi'),
                 ),
-                TextField(controller: reference, decoration: const InputDecoration(labelText: 'Reference number', isDense: true)),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: onPickPaidOn,
+                  child: Text(paidOn.isEmpty ? 'Payment date' : 'Payment date: ${_paymentDateLabel(paidOn)}'),
+                ),
+                TextField(controller: reference, decoration: const InputDecoration(labelText: 'UTR / reference number', isDense: true)),
                 TextField(controller: remarks, decoration: const InputDecoration(labelText: 'Remarks', isDense: true)),
                 const SizedBox(height: 10),
                 SizedBox(

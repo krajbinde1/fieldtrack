@@ -58,6 +58,14 @@ class RoutePermissions {
       return role.canAccessDirectorRoutes();
     }
 
+    if (path.startsWith('/finance')) {
+      return role.isFinanceTeam;
+    }
+
+    if (role.isFinanceTeam) {
+      return false;
+    }
+
     if (path == '/tasks' || path.startsWith('/tasks/')) {
       final assigning =
           path.startsWith('/tasks/assign') || path.startsWith('/tasks/assigned');

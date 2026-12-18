@@ -42,7 +42,9 @@ final class ExpensePushNotifier
         }
 
         $key = $type.':'.$claim->id.':'.$user->id;
-        $mobile = $user->isFinanceTeam() ? '' : NotificationRoutes::mobile($route);
+        $mobile = $user->isFinanceTeam()
+            ? '/finance/expenses/'.$claim->id
+            : NotificationRoutes::mobile($route);
         $data = [
             'type' => $type,
             'expense_claim_id' => (string) $claim->id,
@@ -64,7 +66,7 @@ final class ExpensePushNotifier
             ],
         );
 
-        if (! $notification->wasRecentlyCreated || $user->isFinanceTeam()) {
+        if (! $notification->wasRecentlyCreated) {
             return;
         }
 
