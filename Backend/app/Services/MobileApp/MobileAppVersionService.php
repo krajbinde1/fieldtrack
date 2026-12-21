@@ -50,26 +50,65 @@ class MobileAppVersionService
         return Storage::disk('public')->path(self::LATEST_APK_PUBLIC_PATH);
     }
 
+    /**
+     * Canonical release path only (storage/app/public). Never a stale alternate path.
+     */
     public function latestApkAbsolutePath(): string
     {
-        foreach ($this->candidateApkPaths() as $path) {
-            if ($this->isReadyApk($path)) {
-                return $path;
-            }
-        }
-
         return $this->storedApkAbsolutePath();
     }
 
     public function apkFileReady(): bool
     {
-        foreach ($this->candidateApkPaths() as $path) {
-            if ($this->isReadyApk($path)) {
-                return true;
+        return $this->isVerifiedReleaseApk($this->storedApkAbsolutePath());
+    }
+
+    /**
+     * Deterministic search order for a verified source file to publish onto storage.
+     *
+     * @return list<string>
+     */
+    public function releaseSourceSearchPaths(): array
+    {
+        return [
+            public_path(self::LATEST_APK_PUBLIC_PATH),
+            $this->storedApkAbsolutePath(),
+        ];
+    }
+
+    public function resolveVerifiedApkSourcePath(): ?string
+    {
+        foreach ($this->releaseSourceSearchPaths() as $path) {
+            if ($this->isVerifiedReleaseApk($path)) {
+                return $path;
             }
         }
 
-        return false;
+        return null;
+    }
+
+    public function isVerifiedReleaseApk(string $path): bool
+    {
+        if (! $this->isReadyApk($path)) {
+            return false;
+        }
+
+        $expectedSha = $this->expectedReleaseSha256();
+        if ($expectedSha === null) {
+            return true;
+        }
+
+        $actualSha = strtoupper(hash_file('sha256', $path) ?: '');
+        if ($actualSha !== $expectedSha) {
+            return false;
+        }
+
+        $expectedSize = $this->expectedReleaseSize();
+        if ($expectedSize !== null && (int) filesize($path) !== $expectedSize) {
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -88,6 +127,12 @@ class MobileAppVersionService
         if ($extension !== '' && $extension !== 'apk') {
             throw ValidationException::withMessages([
                 'apk_file' => 'Only .apk files can be uploaded.',
+            ]);
+        }
+
+        if ($this->expectedReleaseSha256() !== null && ! $this->isVerifiedReleaseApk($sourcePath)) {
+            throw ValidationException::withMessages([
+                'apk_file' => 'The APK does not match the expected release SHA-256 or size for this environment.',
             ]);
         }
 
@@ -135,9 +180,10 @@ class MobileAppVersionService
         @chmod($destination, 0644);
         clearstatcache(true, $destination);
 
-        if (! $this->isReadyApk($destination)) {
+        if (! $this->isVerifiedReleaseApk($destination)) {
+            @unlink($destination);
             throw ValidationException::withMessages([
-                'apk_file' => 'The APK was not saved to a publicly downloadable location.',
+                'apk_file' => 'The APK was saved but failed release verification.',
             ]);
         }
 
@@ -153,7 +199,7 @@ class MobileAppVersionService
      *     update_message?: ?string
      * }  $data
      */
-    public function save(array $data, User $actor, ?string $uploadedApkPath = null): MobileAppSetting
+    public function save(array $data, ?User $actor = null, ?string $uploadedApkPath = null): MobileAppSetting
     {
         $latestVersion = trim((string) ($data['latest_version'] ?? ''));
         $latestBuild = (int) ($data['latest_build'] ?? 0);
@@ -174,6 +220,7 @@ class MobileAppVersionService
         }
 
         return DB::transaction(function () use ($latestVersion, $latestBuild, $apkUrl, $forceUpdate, $updateMessage, $actor): MobileAppSetting {
+            $actorId = $actor?->id;
             $row = MobileAppSetting::query()->lockForUpdate()->orderBy('id')->first();
             $currentBuild = $row?->latest_build ?? $this->fromConfig()['latest_build'];
 
@@ -192,7 +239,7 @@ class MobileAppVersionService
             $row->force_update = $forceUpdate;
             $row->apk_url = $apkUrl;
             $row->update_message = $updateMessage !== '' ? $updateMessage : null;
-            $row->updated_by = $actor->id;
+            $row->updated_by = $actorId;
             $row->save();
 
             return $row->refresh()->load('updatedByUser');
@@ -297,15 +344,18 @@ class MobileAppVersionService
         }
     }
 
-    /**
-     * @return list<string>
-     */
-    private function candidateApkPaths(): array
+    private function expectedReleaseSha256(): ?string
     {
-        return array_values(array_unique([
-            $this->storedApkAbsolutePath(),
-            public_path(self::LATEST_APK_PUBLIC_PATH),
-        ]));
+        $value = strtoupper(trim((string) config('mobile_app.expected_apk_sha256', '')));
+
+        return $value !== '' ? $value : null;
+    }
+
+    private function expectedReleaseSize(): ?int
+    {
+        $size = (int) config('mobile_app.expected_apk_size', 0);
+
+        return $size > 0 ? $size : null;
     }
 
     private function isReadyApk(string $path): bool

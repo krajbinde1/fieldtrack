@@ -36,4 +36,13 @@ return [
         'A new version of SkillNexus is available. Please update to continue.',
     ),
 
+    /*
+    | When set, GET /apk/paramfieldtrack-latest.apk only serves the canonical file
+    | at storage/app/public/apk/paramfieldtrack-latest.apk if its SHA-256 matches.
+    | Leave empty in local/testing to allow small fixture APKs.
+    */
+    'expected_apk_sha256' => env('MOBILE_APP_EXPECTED_APK_SHA256', ''),
+
+    'expected_apk_size' => (int) env('MOBILE_APP_EXPECTED_APK_SIZE', 0),
+
 ];

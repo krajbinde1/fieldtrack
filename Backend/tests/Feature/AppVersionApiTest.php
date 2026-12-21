@@ -10,6 +10,10 @@ use Livewire\Livewire;
 
 afterEach(function () {
     forgetLatestApkFixture();
+    config([
+        'mobile_app.expected_apk_sha256' => '',
+        'mobile_app.expected_apk_size' => 0,
+    ]);
 });
 
 function seedLatestApkFixture(?string $contents = null): string
@@ -251,6 +255,72 @@ it('returns 404 for the apk download when no file has been uploaded', function (
     forgetLatestApkFixture();
 
     $this->get('/apk/paramfieldtrack-latest.apk')->assertNotFound();
+});
+
+it('does not serve a stale canonical apk when release sha is pinned', function () {
+    forgetLatestApkFixture();
+
+    $service = app(MobileAppVersionService::class);
+    $storage = $service->storedApkAbsolutePath();
+    $public = public_path(MobileAppVersionService::LATEST_APK_PUBLIC_PATH);
+    $good = str_repeat('N', 4096);
+
+    foreach ([dirname($storage), dirname($public)] as $directory) {
+        if (! is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+    }
+
+    file_put_contents($storage, str_repeat('O', 4096));
+    file_put_contents($public, $good);
+
+    config([
+        'mobile_app.expected_apk_sha256' => strtoupper(hash('sha256', $good)),
+        'mobile_app.expected_apk_size' => 4096,
+    ]);
+
+    expect($service->resolveVerifiedApkSourcePath())->toBe($public);
+    $this->get('/apk/paramfieldtrack-latest.apk')->assertNotFound();
+
+    $service->storeLatestApk($public);
+
+    expect($service->isVerifiedReleaseApk($storage))->toBeTrue();
+    $this->get('/apk/paramfieldtrack-latest.apk')->assertOk();
+});
+
+it('publishes the release via artisan with force_update disabled', function () {
+    forgetLatestApkFixture();
+
+    $admin = User::factory()->create([
+        'role' => UserRole::Admin->value,
+    ]);
+
+    $source = sys_get_temp_dir().DIRECTORY_SEPARATOR.'paramfieldtrack-cli-'.uniqid().'.apk';
+    file_put_contents($source, str_repeat('P', 4096));
+
+    try {
+        $this->artisan('mobile-app:publish-release', [
+            '--release-version' => '1.0.13',
+            '--build' => '22',
+            '--source' => $source,
+            '--force-update' => '0',
+        ])->assertSuccessful();
+
+        $destination = app(MobileAppVersionService::class)->storedApkAbsolutePath();
+        expect(filesize($destination))->toBe(4096)
+            ->and(MobileAppSetting::query()->first()?->latest_version)->toBe('1.0.13')
+            ->and(MobileAppSetting::query()->first()?->latest_build)->toBe(22)
+            ->and(MobileAppSetting::query()->first()?->force_update)->toBeFalse()
+            ->and(MobileAppSetting::query()->first()?->updated_by)->toBe($admin->id);
+
+        $this->getJson('/api/app-version')
+            ->assertJsonPath('latest_version', '1.0.13')
+            ->assertJsonPath('latest_build', 22)
+            ->assertJsonPath('force_update', false);
+    } finally {
+        @unlink($source);
+        forgetLatestApkFixture();
+    }
 });
 
 it('allows only admin users to open app update settings', function () {
