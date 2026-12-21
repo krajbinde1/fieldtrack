@@ -10,6 +10,7 @@ import '../../../core/design/app_colors.dart';
 import '../../auth/providers/auth_controller.dart';
 import '../api/wallet_api.dart';
 import '../wallet_money.dart';
+import '../widgets/wallet_dashboard_widgets.dart';
 
 class WalletListScreen extends StatefulWidget {
   const WalletListScreen({super.key, required this.auth});
@@ -25,6 +26,7 @@ class _WalletListScreenState extends State<WalletListScreen> {
   final _search = TextEditingController();
   String? _from;
   String? _to;
+  bool _autoOpenedSingleWallet = false;
 
   @override
   void initState() {
@@ -74,10 +76,12 @@ class _WalletListScreenState extends State<WalletListScreen> {
   @override
   Widget build(BuildContext context) {
     final admin = widget.auth.userRole.isAdmin;
+    final manager = widget.auth.userRole.isCenterManager;
+    final title = manager ? 'My Wallet' : 'Center Wallets';
     return Scaffold(
       backgroundColor: const Color(0xFFF5F7FA),
       appBar: AppBar(
-        title: const Text('Center Wallets'),
+        title: Text(title),
         actions: [
           if (admin)
             IconButton(
@@ -117,6 +121,21 @@ class _WalletListScreenState extends State<WalletListScreen> {
             final haystack = '${row['project_name'] ?? ''} ${row['center_name'] ?? ''} ${row['center_manager_name'] ?? ''}'.toLowerCase();
             return haystack.contains(query);
           }).toList();
+          if (manager &&
+              !_autoOpenedSingleWallet &&
+              wallets.length == 1 &&
+              query.isEmpty &&
+              _from == null &&
+              _to == null) {
+            final centerId = int.tryParse('${wallets.first['center_id'] ?? ''}') ?? 0;
+            if (centerId > 0) {
+              _autoOpenedSingleWallet = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _open(centerId);
+              });
+              return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+            }
+          }
           return RefreshIndicator(
             onRefresh: _reload,
             child: ListView(
@@ -171,17 +190,20 @@ class _WalletListScreenState extends State<WalletListScreen> {
   }
 
   Widget _totals(Map<String, dynamic> summary) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        _stat('Funds transferred', summary['total_funds_received']),
-        _stat('Approved expenses', summary['total_approved_expenses']),
-        _stat('Funds returned', summary['total_funds_returned']),
-        _stat('Wallet balance', summary['current_balance']),
-        _stat('Pending expenses', summary['pending_expenses']),
-        _stat('Low balance centers', summary['low_balance_centers'], money: false),
-      ],
+  return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = (constraints.maxWidth - 12) / 2;
+        return Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            SizedBox(width: width, child: WalletMetricCard(label: 'Funds Received', value: formatInr(summary['total_funds_received']), icon: Icons.south_west_rounded, color: const Color(0xFF059669))),
+            SizedBox(width: width, child: WalletMetricCard(label: 'Approved Expenses', value: formatInr(summary['total_approved_expenses']), icon: Icons.receipt_long_rounded, color: AppColors.primary)),
+            SizedBox(width: width, child: WalletMetricCard(label: 'Pending Expenses', value: formatInr(summary['pending_expenses']), icon: Icons.hourglass_top_rounded, color: const Color(0xFFD97706))),
+            SizedBox(width: width, child: WalletMetricCard(label: 'Funds Returned', value: formatInr(summary['total_funds_returned']), icon: Icons.undo_rounded, color: AppColors.textSecondary)),
+          ],
+        );
+      },
     );
   }
 
@@ -190,12 +212,14 @@ class _WalletListScreenState extends State<WalletListScreen> {
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: AppColors.border)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: AppColors.border.withValues(alpha: 0.6))),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text(formatInr(row['current_balance']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Color(0xFF059669))),
+            const SizedBox(height: 4),
             Text('${row['center_name'] ?? 'Center'}', style: const TextStyle(fontWeight: FontWeight.w800)),
             Text('${row['project_name'] ?? '—'} · ${row['center_manager_name'] ?? 'No manager'}', style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
             const SizedBox(height: 8),
@@ -218,19 +242,4 @@ class _WalletListScreenState extends State<WalletListScreen> {
     );
   }
 
-  Widget _stat(String label, Object? value, {bool money = true}) {
-    return Container(
-      width: 160,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.border)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-          const SizedBox(height: 4),
-          Text(money ? formatInr(value) : '${value ?? 0}', style: const TextStyle(fontWeight: FontWeight.w800)),
-        ],
-      ),
-    );
-  }
 }

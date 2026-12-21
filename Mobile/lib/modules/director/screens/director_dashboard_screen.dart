@@ -13,6 +13,7 @@ import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_welcome_card.dart';
 import '../../auth/providers/auth_controller.dart';
 import '../../dashboard/screens/dashboard_module_group_screen.dart';
+import '../../../core/widgets/dashboard/dashboard_module_card.dart';
 class DirectorDashboardScreen extends StatefulWidget {
   const DirectorDashboardScreen({super.key, required this.auth});
 
@@ -467,113 +468,16 @@ class _DirectorSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppDesignTokens.dashboardCardRadius),
-        child: Ink(
-          decoration: BoxDecoration(
-            color: tile.background,
-            borderRadius: BorderRadius.circular(AppDesignTokens.dashboardCardRadius),
-            boxShadow: AppDesignTokens.cardShadow(tile.color),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: AppDesignTokens.dashboardIconSize,
-                      height: AppDesignTokens.dashboardIconSize,
-                      decoration: BoxDecoration(
-                        color: tile.color,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: IconTheme(
-                        data: const IconThemeData(
-                          color: Colors.white,
-                          size: AppDesignTokens.dashboardIconGlyphSize,
-                        ),
-                        child: Center(child: tile.icon),
-                      ),
-                    ),
-                    const Spacer(),
-                    Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 14,
-                      color: tile.color.withValues(alpha: 0.7),
-                    ),
-                  ],
-                ),
-                const Spacer(),
-                _DirectorCardText(
-                  text: tile.value,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        height: 1.1,
-                        color: AppColors.textPrimary,
-                      ),
-                  maxLines: 2,
-                  prominent: true,
-                ),
-                const SizedBox(height: 4),
-                _DirectorCardText(
-                  text: tile.label,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: AppColors.textSecondary,
-                        fontWeight: FontWeight.w600,
-                        height: 1.2,
-                      ),
-                  maxLines: 2,
-                ),
-              ],
-            ),
-          ),
-        ),
+    return DashboardModuleCard(
+      metric: tile.value,
+      data: DashboardModuleCardData(
+        icon: tile.icon,
+        title: tile.label,
+        subtitle: tile.children.isEmpty ? '' : '${tile.children.length} modules',
+        accent: tile.color,
+        background: tile.background,
       ),
-    );
-  }
-}
-
-class _DirectorCardText extends StatelessWidget {
-  const _DirectorCardText({
-    required this.text,
-    required this.style,
-    this.maxLines = 2,
-    this.prominent = false,
-  });
-
-  final String text;
-  final TextStyle? style;
-  final int maxLines;
-  final bool prominent;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SizedBox(
-          width: constraints.maxWidth,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              text,
-              maxLines: maxLines,
-              softWrap: true,
-              overflow: TextOverflow.visible,
-              style: style?.copyWith(
-                fontSize: prominent
-                    ? (style?.fontSize ?? 16) * 1.05
-                    : style?.fontSize,
-              ),
-            ),
-          ),
-        );
-      },
+      onTap: onTap,
     );
   }
 }

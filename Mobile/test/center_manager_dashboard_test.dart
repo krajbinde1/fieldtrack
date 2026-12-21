@@ -496,6 +496,11 @@ void main() {
   testWidgets('Center Manager group keeps the selected center on each module', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(800, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     DashboardModuleGroupArgs? opened;
     await tester.pumpWidget(
       MaterialApp(
@@ -504,7 +509,13 @@ void main() {
             name: 'Anita Sharma',
             role: UserRole.centerManager,
             centerId: 4,
-            data: const {'employees': 1},
+            data: const {
+              'employees': 2,
+              'punched_in_today': 1,
+              'punched_out_today': 0,
+              'pending_expenses': 0,
+              'my_pending_expenses': 0,
+            },
             onOpen: (_) {},
             onOpenGroup: (group) => opened = group,
           ),
@@ -512,12 +523,16 @@ void main() {
       ),
     );
 
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    final teamCard = find.byKey(const ValueKey('dashboard-module-My Team'));
     await tester.scrollUntilVisible(
-      find.text('My Team'),
-      240,
+      teamCard,
+      500,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.text('My Team'));
+    await tester.tap(teamCard);
     await tester.pump();
 
     expect(

@@ -56,7 +56,9 @@ void main() {
     expect(find.text('Add and view field work'), findsOneWidget);
     expect(find.text('View targets & performance'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.expand_more_rounded));
+    final periodPicker = find.byIcon(Icons.expand_more_rounded);
+    await tester.ensureVisible(periodPicker);
+    await tester.tap(periodPicker);
     await tester.pumpAndSettle();
     expect(find.text('Last Week'), findsOneWidget);
     expect(find.text('This Month'), findsOneWidget);
@@ -181,4 +183,5 @@ Future<void> _pumpDashboard(
       ),
     ),
   );
+  await tester.pumpAndSettle();
 }

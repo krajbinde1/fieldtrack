@@ -341,7 +341,7 @@ class ExpenseDetailView extends StatelessWidget {
             ],
           ),
         ),
-        if (claim.items.length > 1) ...[
+        if (claim.items.isNotEmpty) ...[
           const SizedBox(height: 10),
           _panel(
             surface,
@@ -461,7 +461,7 @@ class ExpenseDetailView extends StatelessWidget {
         if (canDecide && !canPay && pending && claim.status == 'pending_director' && claim.paymentType == 'wallet') ...[
           const SizedBox(height: 12),
           Text(
-            'Approving this expense will deduct the approved amount from the Center Wallet. No additional Finance payment will be required.',
+            'After director approval, Finance will mark this wallet expense as paid and the center wallet will be debited once.',
             style: TextStyle(color: title, fontWeight: FontWeight.w700),
           ),
         ],

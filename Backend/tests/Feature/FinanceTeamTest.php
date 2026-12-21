@@ -171,6 +171,8 @@ it('lets admin and director manage finance users and keeps them on assigned cent
         'Assigned Centers',
         'Expenses',
         'Payment Reports',
+        'Expense Financial Reports',
+        'Vendors',
         'Payroll',
         'Payroll Reports',
     ]);

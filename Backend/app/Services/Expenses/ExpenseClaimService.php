@@ -221,31 +221,6 @@ final class ExpenseClaimService
                 }
             }
 
-            if ($level >= 3 && $claim->usesCenterWallet()) {
-                $transaction = $this->wallets->settleExpense($user, $claim);
-                $claim->update([
-                    'status' => ExpenseClaimStatus::Approved,
-                    'payment_status' => ExpensePaymentStatus::SettledViaWallet,
-                    'current_level' => $level,
-                    'blocked_level' => null,
-                    'designated_approver_id' => null,
-                    'final_approved_at' => now(),
-                    'wallet_transaction_id' => $transaction->id,
-                    'wallet_settlement_status' => 'settled',
-                    'wallet_settled_at' => now(),
-                ]);
-                $fresh = $claim->fresh();
-                $this->tellMobilizer(
-                    $fresh,
-                    'wallet_expense_settled',
-                    'Expense settled via wallet',
-                    'Your expense '.$fresh->claimNumber().' of '.Money::inr($fresh->total_amount).' was deducted from the center wallet. No further Finance payment is required.',
-                );
-                $this->wallets->notifyExpenseSettled($fresh, $transaction);
-
-                return $claim->fresh($this->relations());
-            }
-
             if ($level >= 3) {
                 $claim->update([
                     'status' => ExpenseClaimStatus::Approved,
@@ -327,9 +302,9 @@ final class ExpenseClaimService
             if (! $this->centerIsVisible($user, (int) $claim->center_id)) {
                 abort(403, 'This expense is outside your assigned centers.');
             }
-            if ($claim->usesCenterWallet() || $claim->payment_status === ExpensePaymentStatus::SettledViaWallet) {
+            if ($claim->payment_status === ExpensePaymentStatus::SettledViaWallet || $claim->wallet_transaction_id !== null) {
                 throw ValidationException::withMessages([
-                    'payment' => 'This expense was paid from the center wallet. Finance must not record a second payment.',
+                    'payment' => 'This expense has already been settled from the center wallet.',
                 ]);
             }
             $directorApproved = $claim->approvals()->where('level', 3)->where('action', 'approved')->exists();
@@ -344,6 +319,29 @@ final class ExpenseClaimService
                 throw ValidationException::withMessages([
                     'payment' => 'Only a director-approved, unpaid claim can be marked paid.',
                 ]);
+            }
+
+            if ($claim->usesCenterWallet()) {
+                $amount = round((float) $claim->total_amount, 2);
+                $transaction = $this->wallets->settleExpense($user, $claim);
+                $claim->update([
+                    'status' => ExpenseClaimStatus::Approved,
+                    'payment_status' => ExpensePaymentStatus::SettledViaWallet,
+                    'final_approved_at' => $claim->final_approved_at ?? now(),
+                    'wallet_transaction_id' => $transaction->id,
+                    'wallet_settlement_status' => 'settled',
+                    'wallet_settled_at' => now(),
+                ]);
+                $fresh = $claim->fresh();
+                $this->tellMobilizer(
+                    $fresh,
+                    'wallet_expense_settled',
+                    'Expense settled via wallet',
+                    'Your expense '.$fresh->claimNumber().' of '.Money::inr($fresh->total_amount).' was deducted from the center wallet.',
+                );
+                $this->wallets->notifyExpenseSettled($fresh, $transaction);
+
+                return $claim->fresh($this->relations());
             }
 
             $amount = round((float) $payload['amount'], 2);
@@ -414,7 +412,10 @@ final class ExpenseClaimService
             return false;
         }
 
-        if ($claim->usesCenterWallet() || $claim->payment_status !== ExpensePaymentStatus::Unpaid || $claim->payment()->exists()) {
+        if ($claim->payment_status !== ExpensePaymentStatus::Unpaid || $claim->payment()->exists()) {
+            return false;
+        }
+        if ($claim->usesCenterWallet() && $claim->wallet_transaction_id !== null) {
             return false;
         }
 

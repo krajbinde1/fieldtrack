@@ -6,6 +6,8 @@ import '../../../core/api/api_client.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_spacing.dart';
 import '../../../core/storage/session_store.dart';
+import '../../../core/design/app_design_tokens.dart';
+import '../../../core/widgets/dashboard/dashboard_module_card.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_welcome_card.dart';
 import '../../auth/providers/auth_controller.dart';
@@ -113,11 +115,41 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
                 const SizedBox(height: 8),
                 Text('Pending ${_money(data['pending_amount'])} · Paid ${_money(data['paid_amount'])}', style: const TextStyle(color: AppColors.textSecondary)),
                 const SizedBox(height: 16),
-                Row(
+                Text(
+                  'Modules',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                GridView.count(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: AppDesignTokens.dashboardGridAspectRatio,
                   children: [
-                    Expanded(child: FilledButton(onPressed: () => _open('/finance/expenses'), child: const Text('Payments'))),
-                    const SizedBox(width: 10),
-                    Expanded(child: OutlinedButton(onPressed: () => _open('/finance/wallets'), child: const Text('Wallets'))),
+                    DashboardModuleCard(
+                      data: const DashboardModuleCardData(
+                        icon: Icon(Icons.payments_outlined),
+                        title: 'Payments',
+                        subtitle: 'Mark expenses paid',
+                        accent: AppColors.primary,
+                        background: Color(0xFFE8F1FF),
+                      ),
+                      metric: '${data['pending_count'] ?? 0}',
+                      onTap: () => _open('/finance/expenses'),
+                    ),
+                    DashboardModuleCard(
+                      data: const DashboardModuleCardData(
+                        icon: Icon(Icons.account_balance_wallet_outlined),
+                        title: 'Wallets',
+                        subtitle: 'Assigned center wallets',
+                        accent: Color(0xFF059669),
+                        background: Color(0xFFD1FAE5),
+                      ),
+                      metric: _money(data['wallet_balance']),
+                      onTap: () => _open('/finance/wallets'),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 20),

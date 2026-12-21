@@ -55,6 +55,7 @@ class ExpenseClaimInfolist
                 TextEntry::make('payment_type')
                     ->label('Payment Type')
                     ->formatStateUsing(fn ($state): string => $state instanceof ExpensePaymentType ? $state->label() : 'Reimbursement'),
+                TextEntry::make('vendor.name')->label('Vendor')->placeholder('—'),
                 TextEntry::make('wallet_balance')
                     ->label('Center Wallet')
                     ->visible(fn (ExpenseClaim $record): bool => $record->usesCenterWallet())

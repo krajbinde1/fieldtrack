@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/design/app_colors.dart';
+import '../../../core/design/app_design_tokens.dart';
 import '../../../core/design/app_spacing.dart';
+import '../../../core/widgets/dashboard/dashboard_module_card.dart';
 import '../../../core/widgets/design/pg_card.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_welcome_card.dart';
@@ -874,172 +876,31 @@ class _EmployeeModuleGrid extends StatelessWidget {
   final List<_EmployeeModule> modules;
   final ValueChanged<String> onOpen;
 
-  static const _gap = 12.0;
-
   @override
   Widget build(BuildContext context) {
-    final rows = <List<_EmployeeModule>>[];
-    for (var i = 0; i < modules.length; i += 2) {
-      rows.add(
-        modules.sublist(i, i + 2 > modules.length ? modules.length : i + 2),
-      );
-    }
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final scale = (constraints.maxWidth / 360).clamp(0.86, 1.08);
-        final cardHeight = (100.0 * scale).clamp(90.0, 112.0);
-        final iconSize = (46.0 * scale).clamp(40.0, 52.0);
-        final cardWidth = (constraints.maxWidth - _gap) / 2;
-
-        return Column(
-          children: [
-            for (var i = 0; i < rows.length; i++) ...[
-              if (i > 0) const SizedBox(height: _gap),
-              SizedBox(
-                height: cardHeight,
-                child: rows[i].length == 2
-                    ? Row(
-                        children: [
-                          Expanded(
-                            child: _EmployeeModuleCard(
-                              module: rows[i][0],
-                              iconSize: iconSize,
-                              onTap: () => onOpen(rows[i][0].path),
-                            ),
-                          ),
-                          const SizedBox(width: _gap),
-                          Expanded(
-                            child: _EmployeeModuleCard(
-                              module: rows[i][1],
-                              iconSize: iconSize,
-                              onTap: () => onOpen(rows[i][1].path),
-                            ),
-                          ),
-                        ],
-                      )
-                    : Align(
-                        alignment: Alignment.centerLeft,
-                        child: SizedBox(
-                          width: cardWidth,
-                          child: _EmployeeModuleCard(
-                            module: rows[i][0],
-                            iconSize: iconSize,
-                            onTap: () => onOpen(rows[i][0].path),
-                          ),
-                        ),
-                      ),
-              ),
-            ],
-          ],
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: modules.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: AppDesignTokens.dashboardGridAspectRatio,
+      ),
+      itemBuilder: (context, index) {
+        final module = modules[index];
+        return DashboardModuleCard(
+          data: DashboardModuleCardData(
+            icon: module.icon,
+            title: module.label,
+            subtitle: module.subtitle,
+            accent: module.color,
+            background: Color.alphaBlend(module.color.withValues(alpha: 0.12), Colors.white),
+          ),
+          onTap: () => onOpen(module.path),
         );
       },
-    );
-  }
-}
-
-class _EmployeeModuleCard extends StatelessWidget {
-  const _EmployeeModuleCard({
-    required this.module,
-    required this.iconSize,
-    required this.onTap,
-  });
-
-  final _EmployeeModule module;
-  final double iconSize;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tint = Color.alphaBlend(
-      module.color.withValues(alpha: 0.12),
-      Colors.white,
-    );
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Ink(
-          decoration: BoxDecoration(
-            color: tint,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: module.color.withValues(alpha: 0.08)),
-            boxShadow: [
-              BoxShadow(
-                color: module.color.withValues(alpha: 0.10),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 10, 6, 10),
-            child: Row(
-              children: [
-                Container(
-                  width: iconSize,
-                  height: iconSize,
-                  decoration: BoxDecoration(
-                    color: module.color,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: module.color.withValues(alpha: 0.28),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: IconTheme(
-                    data: IconThemeData(
-                      color: Colors.white,
-                      size: iconSize * 0.5,
-                    ),
-                    child: Center(child: module.icon),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        module.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              height: 1.1,
-                            ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        module.subtitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              fontSize: 11,
-                              height: 1.2,
-                              color: AppColors.textSecondary,
-                            ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconTheme(
-                  data: const IconThemeData(
-                    color: AppColors.textMuted,
-                    size: 18,
-                  ),
-                  child: const Icon(Icons.chevron_right_rounded),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

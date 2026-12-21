@@ -1224,40 +1224,20 @@ class _ModuleGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rows = <List<_DashboardTile>>[];
-    for (var i = 0; i < tiles.length; i += 2) {
-      rows.add(tiles.sublist(i, i + 2 > tiles.length ? tiles.length : i + 2));
-    }
-
-    return Column(
-      children: [
-        for (var i = 0; i < rows.length; i++) ...[
-          if (i > 0) const SizedBox(height: 12),
-          SizedBox(
-            height: 108,
-            child: Row(
-              children: [
-                Expanded(
-                  child: _ModuleCard(
-                    tile: rows[i][0],
-                    onTap: () => onOpen(rows[i][0]),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                if (rows[i].length > 1)
-                  Expanded(
-                    child: _ModuleCard(
-                      tile: rows[i][1],
-                      onTap: () => onOpen(rows[i][1]),
-                    ),
-                  )
-                else
-                  const Expanded(child: SizedBox.shrink()),
-              ],
-            ),
-          ),
-        ],
-      ],
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: tiles.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: AppDesignTokens.dashboardGridAspectRatio,
+      ),
+      itemBuilder: (context, index) {
+        final tile = tiles[index];
+        return _ModuleCard(tile: tile, onTap: () => onOpen(tile));
+      },
     );
   }
 }
@@ -1270,83 +1250,18 @@ class _ModuleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tint = tile.background ??
+    final background = tile.background ??
         Color.alphaBlend(tile.color.withValues(alpha: 0.12), Colors.white);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
-        child: Ink(
-          decoration: BoxDecoration(
-            color: tint,
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: [
-              BoxShadow(
-                color: tile.color.withValues(alpha: 0.08),
-                blurRadius: 14,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: tile.color,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: IconTheme(
-                    data: const IconThemeData(color: Colors.white, size: 22),
-                    child: Center(child: tile.icon),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tile.label,
-                        maxLines: 2,
-                        softWrap: true,
-                        overflow: TextOverflow.fade,
-                        style: const TextStyle(
-                          fontSize: DashboardModuleCard.titleSize,
-                          fontWeight: FontWeight.w700,
-                          height: 1.2,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      if (tile.subtitle != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          tile.subtitle!,
-                          maxLines: 2,
-                          softWrap: true,
-                          overflow: TextOverflow.fade,
-                          style: const TextStyle(
-                            fontSize: DashboardModuleCard.subtitleSize,
-                            fontWeight: FontWeight.w500,
-                            height: 1.25,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted, size: 18),
-              ],
-            ),
-          ),
-        ),
+    return DashboardModuleCard(
+      key: ValueKey('dashboard-module-${tile.label}'),
+      data: DashboardModuleCardData(
+        icon: tile.icon,
+        title: tile.label,
+        subtitle: tile.subtitle ?? '',
+        accent: tile.color,
+        background: background,
       ),
+      onTap: onTap,
     );
   }
 }

@@ -91,6 +91,62 @@ class VendorService
         });
     }
 
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function update(User $user, Vendor $vendor, array $payload): Vendor
+    {
+        $before = $vendor->only([
+            'name', 'contact_person', 'mobile', 'email', 'address', 'gstin', 'pan',
+            'bank_account_holder', 'bank_name', 'bank_account_number', 'bank_ifsc', 'is_active',
+        ]);
+        $centerIds = isset($payload['centers']) && is_array($payload['centers'])
+            ? array_values(array_filter(array_map('intval', $payload['centers'])))
+            : $vendor->centers()->pluck('centers.id')->all();
+
+        $previousCenterIds = $vendor->centers()->pluck('centers.id')->map(fn ($id): int => (int) $id)->sort()->values()->all();
+        sort($centerIds);
+
+        return DB::transaction(function () use ($user, $vendor, $payload, $before, $centerIds, $previousCenterIds): Vendor {
+            $vendor->update([
+                'name' => trim((string) ($payload['name'] ?? $vendor->name)),
+                'contact_person' => $this->nullable($payload['contact_person'] ?? $vendor->contact_person),
+                'mobile' => $this->nullable($payload['mobile'] ?? $vendor->mobile),
+                'email' => $this->nullable($payload['email'] ?? $vendor->email),
+                'address' => $this->nullable($payload['address'] ?? $vendor->address),
+                'gstin' => $this->nullable($payload['gstin'] ?? $vendor->gstin),
+                'pan' => $this->nullable($payload['pan'] ?? $vendor->pan),
+                'bank_account_holder' => $this->nullable($payload['bank_account_holder'] ?? $vendor->bank_account_holder),
+                'bank_name' => $this->nullable($payload['bank_name'] ?? $vendor->bank_name),
+                'bank_account_number' => $this->nullable($payload['bank_account_number'] ?? $vendor->bank_account_number),
+                'bank_ifsc' => $this->nullable($payload['bank_ifsc'] ?? $vendor->bank_ifsc),
+                'is_active' => (bool) ($payload['is_active'] ?? $vendor->is_active),
+                'updated_by_user_id' => $user->id,
+            ]);
+            $vendor->centers()->sync($centerIds);
+            $after = $vendor->fresh()->only(array_keys($before));
+            $changes = [];
+            foreach ($before as $key => $value) {
+                if ((string) $value !== (string) ($after[$key] ?? '')) {
+                    $changes[$key] = ['from' => $value, 'to' => $after[$key] ?? null];
+                }
+            }
+            if ($previousCenterIds !== $centerIds) {
+                $changes['center_ids'] = ['from' => $previousCenterIds, 'to' => $centerIds];
+            }
+            if ($changes !== []) {
+                VendorAuditLog::query()->create([
+                    'vendor_id' => $vendor->id,
+                    'user_id' => $user->id,
+                    'action' => isset($changes['is_active']) ? 'status_changed' : 'updated',
+                    'changes' => $changes,
+                ]);
+            }
+
+            return $vendor->fresh(['centers']);
+        });
+    }
+
     public function assertSelectableForCenter(User $user, int $vendorId, int $centerId): Vendor
     {
         $vendor = Vendor::query()

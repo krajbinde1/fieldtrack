@@ -105,8 +105,16 @@ it('runs the center wallet acceptance scenario and keeps the ledger in balance',
 
     $this->actingAs($coordinator, 'sanctum')->postJson('/api/director/expenses/'.$first.'/approve', ['remarks' => 'Coordinator approved'])->assertOk();
     $this->actingAs($org['director'], 'sanctum')->postJson('/api/director/expenses/'.$first.'/approve', ['remarks' => 'Director approved'])->assertOk()
-        ->assertJsonPath('data.payment_status', 'settled_via_wallet')
-        ->assertJsonPath('data.status_label', 'Settled via Wallet');
+        ->assertJsonPath('data.payment_status', 'unpaid')
+        ->assertJsonPath('data.status_label', 'Approved – Pending Payment');
+
+    expect(walletBalance($centerId))->toBe('50000.00');
+    $this->actingAs(financePayer($first), 'sanctum')->postJson('/api/director/expenses/'.$first.'/pay', [
+        'amount' => '8000.00',
+        'payment_mode' => 'cash',
+        'paid_on' => '2026-12-11',
+    ])->assertOk()
+        ->assertJsonPath('data.payment_status', 'settled_via_wallet');
 
     expect(walletBalance($centerId))->toBe('42000.00');
     $this->actingAs($org['admin'], 'sanctum')->getJson('/api/director/expenses?status=pending_payment')->assertOk()
@@ -115,6 +123,11 @@ it('runs the center wallet acceptance scenario and keeps the ledger in balance',
     $second = walletClaim($manager, $centerId, '6000.00', 'wallet', 'office_expenses');
     $this->actingAs($coordinator, 'sanctum')->postJson('/api/director/expenses/'.$second.'/approve')->assertOk();
     $this->actingAs($org['director'], 'sanctum')->postJson('/api/director/expenses/'.$second.'/approve')->assertOk();
+    $this->actingAs(financePayer($second), 'sanctum')->postJson('/api/director/expenses/'.$second.'/pay', [
+        'amount' => '6000.00',
+        'payment_mode' => 'cash',
+        'paid_on' => '2026-12-11',
+    ])->assertOk();
     expect(walletBalance($centerId))->toBe('36000.00');
 
     $rejected = walletClaim($manager, $centerId, '3000.00', 'wallet', 'office_expenses');
@@ -218,9 +231,9 @@ it('blocks wallet allocation, unauthorized centers, and a second finance payment
     $this->actingAs($org['admin'], 'sanctum')->postJson('/api/wallets/adjustments/'.$adjustment.'/execute')->assertOk();
 
     $this->actingAs($org['director'], 'sanctum')->postJson('/api/director/expenses/'.$claim.'/approve')
-        ->assertStatus(422);
+        ->assertOk();
     $stored = ExpenseClaim::query()->findOrFail($claim);
-    expect($stored->status->value)->toBe('pending_director')
+    expect($stored->status->value)->toBe('approved')
         ->and($stored->wallet_transaction_id)->toBeNull()
         ->and(CenterWalletTransaction::query()->where('expense_id', $claim)->count())->toBe(0);
 

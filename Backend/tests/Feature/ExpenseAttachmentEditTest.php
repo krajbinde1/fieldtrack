@@ -25,12 +25,13 @@ it('stores independent attachments on each expense and keeps a legacy receipt vi
     $created = $this->actingAs($org['centerManager'], 'sanctum')
         ->post('/api/expenses', [
             'action' => 'draft',
-            'payment_type' => 'reimbursement',
+            'payment_type' => 'wallet',
             'center_id' => $org['centerA']->id,
             'items' => json_encode([
                 [
                     'expense_date' => '2026-11-20',
                     'type' => 'building_rent',
+                    'expense_classification' => 'operating',
                     'amount' => 1000,
                     'description' => 'Rent',
                     'attachment_tokens' => [$first, $second],
@@ -38,6 +39,7 @@ it('stores independent attachments on each expense and keeps a legacy receipt vi
                 [
                     'expense_date' => '2026-11-21',
                     'type' => 'electricity_utilities',
+                    'expense_classification' => 'operating',
                     'amount' => 400,
                     'description' => 'Power',
                     'attachment_tokens' => [$third],
@@ -119,6 +121,13 @@ it('stores independent attachments on each expense and keeps a legacy receipt vi
 
 it('lets the owner edit until the first approval and then locks the expense', function () {
     $org = seedOrg();
+    $this->actingAs($org['admin'], 'sanctum')->postJson('/api/wallets/fund-transfers', [
+        'center_id' => $org['centerA']->id,
+        'amount' => '5000.00',
+        'payment_date' => '2026-11-20',
+        'payment_mode' => 'cash',
+        'idempotency_key' => 'attachment-edit-fund',
+    ])->assertCreated();
     $coordinator = User::query()->create([
         'name' => 'Expense Coordinator',
         'email' => 'expense-coord@test.local',
@@ -132,11 +141,12 @@ it('lets the owner edit until the first approval and then locks the expense', fu
     $created = $this->actingAs($org['centerManager'], 'sanctum')
         ->post('/api/expenses', [
             'action' => 'submit',
-            'payment_type' => 'reimbursement',
+            'payment_type' => 'wallet',
             'center_id' => $org['centerA']->id,
             'items' => json_encode([[
                 'expense_date' => '2026-11-20',
                 'type' => 'office_expenses',
+                'expense_classification' => 'operating',
                 'amount' => 80,
                 'description' => 'Stationery',
                 'attachment_tokens' => [$token],
@@ -167,11 +177,12 @@ it('lets the owner edit until the first approval and then locks the expense', fu
     $edited = $this->actingAs($org['centerManager'], 'sanctum')
         ->patch('/api/expenses/'.$id, [
             'action' => 'submit',
-            'payment_type' => 'reimbursement',
+            'payment_type' => 'wallet',
             'items' => json_encode([[
                 'id' => $itemId,
                 'expense_date' => '2026-11-20',
                 'type' => 'office_expenses',
+                'expense_classification' => 'operating',
                 'amount' => 95,
                 'description' => 'Stationery updated',
                 'keep_attachment_ids' => [$attachmentId],

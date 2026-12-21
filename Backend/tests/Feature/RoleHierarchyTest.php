@@ -125,7 +125,7 @@ it('scopes a center coordinator to assigned centers and keeps them read-only', f
     }
 });
 
-it('lets one manager cover several centers and rejects a second active manager', function () {
+it('lets managers cover several centers and share a center without duplicate pairs', function () {
     $org = seedOrg();
     $org['centerManager']->managedCenters()->attach($org['centerB']->id);
 
@@ -141,6 +141,8 @@ it('lets one manager cover several centers and rejects a second active manager',
         'is_active' => true,
     ]);
 
+    $second->managedCenters()->attach($org['centerA']->id);
+  expect($org['centerA']->fresh()->centerManagers()->where('users.is_active', true)->count())->toBe(2);
     expect(fn () => $second->managedCenters()->attach($org['centerA']->id))
         ->toThrow(QueryException::class);
 });

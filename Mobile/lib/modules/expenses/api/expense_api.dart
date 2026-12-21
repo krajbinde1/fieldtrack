@@ -181,7 +181,7 @@ class ExpenseApi {
   Future<List<Map<String, dynamic>>> vendors({int? centerId, String? search}) {
     return _call(() async {
       final response = await _dio.get('/vendors', queryParameters: {
-        if (centerId != null) 'center_id': centerId,
+        'center_id': ?centerId,
         if (search != null && search.isNotEmpty) 'search': search,
       });
       final envelope = response.data is Map ? (response.data as Map)['data'] : null;

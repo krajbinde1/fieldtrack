@@ -117,7 +117,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Approve'), findsOneWidget);
+    final approve = find.text('Approve');
+    await tester.scrollUntilVisible(
+      approve,
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(approve, findsOneWidget);
     expect(find.text('Reject'), findsOneWidget);
     expect(find.text('EXP-2026-0012'), findsOneWidget);
     expect(tester.takeException(), isNull);

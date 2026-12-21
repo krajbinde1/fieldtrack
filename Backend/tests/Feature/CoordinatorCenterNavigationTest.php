@@ -102,11 +102,21 @@ function mainSidebarLabels(): array
     ];
 }
 
+function financeReportSidebarLabels(): array
+{
+    return [
+        'Payment Reports',
+        'Expense Financial Reports',
+        'Vendors',
+        'Expense Categories',
+    ];
+}
+
 function adminMainSidebarLabels(): array
 {
     return [
         ...mainSidebarLabels(),
-        'Payment Reports',
+        ...financeReportSidebarLabels(),
         'App Update Settings',
         'Device Management',
         'Account Deletion Requests',
@@ -117,7 +127,7 @@ function adminCenterSidebarLabels(): array
 {
     return [
         ...centerSidebarLabels(),
-        'Payment Reports',
+        ...financeReportSidebarLabels(),
         'App Update Settings',
         'Device Management',
         'Account Deletion Requests',
@@ -286,7 +296,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
     $this->flushSession();
     $this->actingAs($org['director'])->get('/admin')->assertOk();
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), 'Payment Reports', ...taskSidebarLabels()])
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), ...financeReportSidebarLabels(), ...taskSidebarLabels()])
         ->and(array_values(array_intersect($removed, coordinatorSidebarLabels())))->toBe([])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard')
         ->and(CenterDashboard::canAccess())->toBeTrue()
@@ -308,7 +318,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         ->assertSee('Back to All Centers', false)
         ->assertDontSee('ft-coord-modules', false);
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), 'Payment Reports', ...taskSidebarLabels()]);
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...financeReportSidebarLabels(), ...taskSidebarLabels()]);
 
     expect(fn () => app(AdminCenterContext::class)->select($org['director'], 999999))
         ->toThrow(ValidationException::class);
