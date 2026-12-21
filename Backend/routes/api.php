@@ -28,7 +28,9 @@ use App\Http\Controllers\Api\PayrollController;
 use App\Http\Controllers\Api\SupervisorAdmissionController;
 use App\Http\Controllers\Api\SupervisorFieldActivityController;
 use App\Http\Controllers\Api\SupervisorLeaveController;
+use App\Http\Controllers\Api\ExpenseCatalogController;
 use App\Http\Controllers\Api\TaskController;
+use App\Http\Controllers\Api\VendorController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('app-version', AppVersionController::class);
@@ -294,6 +296,23 @@ Route::middleware(['auth:sanctum', 'role:employee'])->prefix('field-activities')
     Route::post('/', [EmployeeFieldActivityController::class, 'store']);
     Route::get('{fieldActivity}', [EmployeeFieldActivityController::class, 'show'])
         ->whereNumber('fieldActivity');
+});
+
+Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
+    Route::get('expense-meta', [ExpenseCatalogController::class, 'meta']);
+    Route::get('expense-categories', [ExpenseCatalogController::class, 'categories']);
+});
+
+Route::middleware(['auth:sanctum', 'mobile.session'])->prefix('vendors')->group(function () {
+    Route::get('outstanding', [VendorController::class, 'outstanding'])
+        ->middleware('role:finance_team,admin,director,center_manager,center_coordinator');
+    Route::middleware('role:center_manager,admin')->group(function () {
+        Route::get('/', [VendorController::class, 'index']);
+        Route::post('/', [VendorController::class, 'store']);
+    });
+    Route::get('{vendor}', [VendorController::class, 'show'])
+        ->whereNumber('vendor')
+        ->middleware('role:finance_team,admin,director,center_manager,center_coordinator');
 });
 
 Route::middleware(['auth:sanctum', 'role:employee,center_manager'])->prefix('expenses')->group(function () {

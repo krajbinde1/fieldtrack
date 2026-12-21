@@ -168,6 +168,38 @@ class ExpenseApi {
     });
   }
 
+  Future<List<Map<String, dynamic>>> expenseCategories(String classification) {
+    return _call(() async {
+      final response = await _dio.get('/expense-categories', queryParameters: {'classification': classification});
+      final envelope = response.data is Map ? (response.data as Map)['data'] : null;
+      final rows = envelope is Map ? envelope['categories'] : null;
+      if (rows is! List) return const [];
+      return rows.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> vendors({int? centerId, String? search}) {
+    return _call(() async {
+      final response = await _dio.get('/vendors', queryParameters: {
+        if (centerId != null) 'center_id': centerId,
+        if (search != null && search.isNotEmpty) 'search': search,
+      });
+      final envelope = response.data is Map ? (response.data as Map)['data'] : null;
+      final rows = envelope is Map ? envelope['vendors'] : null;
+      if (rows is! List) return const [];
+      return rows.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+    });
+  }
+
+  Future<Map<String, dynamic>> createVendor(Map<String, dynamic> payload) {
+    return _call(() async {
+      final response = await _dio.post('/vendors', data: payload);
+      final data = response.data is Map ? (response.data as Map)['data'] : null;
+      if (data is Map) return Map<String, dynamic>.from(data);
+      return const {};
+    });
+  }
+
   Future<List<Map<String, dynamic>>> managedCenters() {
     return _call(() async {
       final response = await _dio.get('/manager/centers');
@@ -184,6 +216,8 @@ class ExpenseApi {
     int? id,
     int? centerId,
     String? paymentType,
+    String? expenseClassification,
+    int? vendorId,
   }) {
     return _call(() async {
       final form = FormData();
@@ -191,6 +225,12 @@ class ExpenseApi {
       form.fields.add(MapEntry('items', jsonEncode(items)));
       if (paymentType != null && paymentType.isNotEmpty) {
         form.fields.add(MapEntry('payment_type', paymentType));
+      }
+      if (expenseClassification != null && expenseClassification.isNotEmpty) {
+        form.fields.add(MapEntry('expense_classification', expenseClassification));
+      }
+      if (vendorId != null) {
+        form.fields.add(MapEntry('vendor_id', '$vendorId'));
       }
       if (centerId != null) {
         form.fields.add(MapEntry('center_id', '$centerId'));

@@ -11,6 +11,7 @@ import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_design_tokens.dart';
 import '../../../core/design/app_spacing.dart';
 import '../../../core/storage/session_store.dart';
+import '../../../core/widgets/dashboard/dashboard_module_card.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_welcome_card.dart';
 import '../../../core/routing/center_scope.dart';
@@ -317,7 +318,7 @@ class SupervisorDashboardView extends StatelessWidget {
       return _DashboardTile(
         icon: icon,
         label: label,
-        subtitle: grouped.map((tile) => tile.label).join(' · '),
+        subtitle: '${grouped.length} modules',
         path: '',
         color: color,
         background: background,
@@ -449,14 +450,14 @@ class SupervisorDashboardView extends StatelessWidget {
           background: const Color(0xFFE0F2FE),
         ),
       ..._groupTiles(
-        label: 'Team Management',
+        label: 'My Team',
         icon: const Icon(Icons.groups_rounded),
-        color: const Color(0xFF2563EB),
+        color: AppColors.primary,
         background: const Color(0xFFE8F1FF),
         members: team,
       ),
       ..._groupTiles(
-        label: 'Admissions Management',
+        label: 'Admissions',
         icon: const Icon(Icons.how_to_reg_rounded),
         color: const Color(0xFF0EA5E9),
         background: const Color(0xFFE0F4FF),
@@ -465,23 +466,23 @@ class SupervisorDashboardView extends StatelessWidget {
       if (role.isCenterManager)
         _DashboardTile(
           icon: const Icon(Icons.account_balance_wallet_outlined),
-          label: 'Center Wallet',
-          subtitle: 'Petty cash for assigned centers',
+          label: 'My Wallet',
+          subtitle: 'Center wallets',
           path: _path('/manager/wallet'),
           color: const Color(0xFF064E3B),
           background: const Color(0xFFD1FAE5),
         ),
       ..._groupTiles(
-        label: 'Task Management',
+        label: 'Tasks',
         icon: const Icon(Icons.checklist_rounded),
-        color: const Color(0xFF0F766E),
-        background: const Color(0xFFE6F7F1),
+        color: AppColors.primary,
+        background: const Color(0xFFE8F1FF),
         members: tasks,
       ),
       _DashboardTile(
         icon: const Icon(Icons.payments_outlined),
-        label: 'Payroll Management',
-        subtitle: 'Salary, corrections and settlement',
+        label: 'Payroll',
+        subtitle: 'Salary & approvals',
         path: '/payroll',
         color: const Color(0xFF0F766E),
         background: const Color(0xFFE6F7F1),
@@ -490,8 +491,8 @@ class SupervisorDashboardView extends StatelessWidget {
         icon: const Icon(Icons.receipt_long_rounded),
         label: 'Expenses',
         subtitle: role.isCenterManager
-            ? 'My pending: ${_count('my_pending_expenses')} · Team: ${_count('pending_expenses')}'
-            : 'Pending: ${_count('pending_expenses')}',
+            ? 'Mine ${_count('my_pending_expenses')} · Team ${_count('pending_expenses')}'
+            : 'Pending ${_count('pending_expenses')}',
         path: _path('$_prefix/expenses'),
         color: const Color(0xFFB45309),
         background: const Color(0xFFFFF7ED),
@@ -1313,23 +1314,28 @@ class _ModuleCard extends StatelessWidget {
                       Text(
                         tile.label,
                         maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              height: 1.1,
-                            ),
+                        softWrap: true,
+                        overflow: TextOverflow.fade,
+                        style: const TextStyle(
+                          fontSize: DashboardModuleCard.titleSize,
+                          fontWeight: FontWeight.w700,
+                          height: 1.2,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                       if (tile.subtitle != null) ...[
                         const SizedBox(height: 2),
                         Text(
                           tile.subtitle!,
                           maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                fontSize: 11,
-                                height: 1.2,
-                                color: AppColors.textSecondary,
-                              ),
+                          softWrap: true,
+                          overflow: TextOverflow.fade,
+                          style: const TextStyle(
+                            fontSize: DashboardModuleCard.subtitleSize,
+                            fontWeight: FontWeight.w500,
+                            height: 1.25,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                       ],
                     ],

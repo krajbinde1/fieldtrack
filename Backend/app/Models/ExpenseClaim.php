@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ExpenseClassification;
 use App\Enums\ExpenseClaimStatus;
 use App\Enums\ExpensePaymentStatus;
 use App\Enums\ExpensePaymentType;
@@ -21,6 +22,8 @@ class ExpenseClaim extends Model
         'status',
         'payment_status',
         'payment_type',
+        'expense_classification',
+        'vendor_id',
         'wallet_transaction_id',
         'wallet_settlement_status',
         'wallet_settled_at',
@@ -43,6 +46,7 @@ class ExpenseClaim extends Model
             'status' => ExpenseClaimStatus::class,
             'payment_status' => ExpensePaymentStatus::class,
             'payment_type' => ExpensePaymentType::class,
+            'expense_classification' => ExpenseClassification::class,
             'wallet_settled_at' => 'datetime',
             'wallet_confirmed_at' => 'datetime',
             'current_level' => 'integer',
@@ -107,7 +111,17 @@ class ExpenseClaim extends Model
 
     public function usesCenterWallet(): bool
     {
-        return $this->payment_type === ExpensePaymentType::Wallet;
+        return $this->payment_type?->usesCenterWallet() === true;
+    }
+
+    public function usesVendorPayment(): bool
+    {
+        return $this->payment_type === ExpensePaymentType::VendorPayment;
+    }
+
+    public function vendor(): BelongsTo
+    {
+        return $this->belongsTo(Vendor::class);
     }
 
     public function walletTransaction(): BelongsTo

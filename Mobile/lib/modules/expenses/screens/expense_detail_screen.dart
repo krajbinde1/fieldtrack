@@ -327,8 +327,12 @@ class ExpenseDetailView extends StatelessWidget {
               _line('Category', category, title, muted),
               _line('Expense date', expenseDate, title, muted),
               _line('Amount', amount, title, muted, emphasize: true),
+              if (claim.json['expense_classification_label'] != null)
+                _line('Expense type', '${claim.json['expense_classification_label']}', title, muted),
               if (claim.json.containsKey('payment_type') || claim.json.containsKey('payment_type_label'))
                 _line('Payment type', claim.paymentTypeLabel.isEmpty ? 'Reimbursement' : claim.paymentTypeLabel, title, muted),
+              if (claim.json['vendor_name'] != null && '${claim.json['vendor_name']}'.trim().isNotEmpty)
+                _line('Vendor', '${claim.json['vendor_name']}', title, muted),
               if (claim.wallet != null) ...[
                 _line('Wallet balance', formatInr(claim.wallet!['current_balance']), title, muted),
                 _line('After approval', formatInr(claim.wallet!['expected_balance_after_approval']), title, muted),

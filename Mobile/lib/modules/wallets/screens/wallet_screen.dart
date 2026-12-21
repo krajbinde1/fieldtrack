@@ -8,10 +8,10 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../../core/auth/user_role.dart';
 import '../../../core/design/app_colors.dart';
-import '../../../core/routing/center_scope.dart';
 import '../../auth/providers/auth_controller.dart';
 import '../api/wallet_api.dart';
 import '../wallet_money.dart';
+import '../widgets/wallet_dashboard_widgets.dart';
 
 class WalletScreen extends StatefulWidget {
   const WalletScreen({
@@ -181,7 +181,7 @@ class _WalletScreenState extends State<WalletScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF5F7FA),
       appBar: AppBar(
-        title: const Text('Center Wallet'),
+        title: Text(role.isCenterManager ? 'My Wallet' : 'Center Wallet'),
         actions: [
           IconButton(tooltip: 'PDF', onPressed: wallet == null ? null : () => _download('pdf'), icon: const Icon(Icons.picture_as_pdf_outlined)),
           IconButton(tooltip: 'Excel', onPressed: wallet == null ? null : () => _download('xlsx'), icon: const Icon(Icons.table_chart_outlined)),
@@ -230,56 +230,73 @@ class _WalletScreenState extends State<WalletScreen> {
   }
 
   Widget _header(Map<String, dynamic> wallet, UserRole role) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF064E3B), Color(0xFF0F766E)]),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('${wallet['center_name'] ?? 'Center'}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
-          if ('${wallet['center_code'] ?? ''}'.isNotEmpty)
-            Text('${wallet['center_code']}', style: const TextStyle(color: Color(0xFFD1FAE5), fontSize: 12)),
-          const SizedBox(height: 8),
-          const Text('Current wallet balance', style: TextStyle(color: Color(0xFFD1FAE5), fontSize: 12)),
-          Text(formatInr(wallet['current_balance']), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 30)),
-          const SizedBox(height: 8),
-          Text('Credit ${formatInr(wallet['total_credit'])}    Debit ${formatInr(wallet['total_debit'])}', style: const TextStyle(color: Colors.white)),
-          const SizedBox(height: 4),
-          Text(
-            'Last fund received: ${wallet['last_fund_received_date'] ?? '—'}',
-            style: const TextStyle(color: Color(0xFFD1FAE5), fontSize: 12),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (role.isCenterManager)
-                _link('Add Expense', () => context.push(withCenterId('/expenses/new', widget.centerId))),
-              if (role.isCenterManager)
-                _link('Return Funds', () => context.push('/manager/wallet/return?center_id=${widget.centerId}')),
-              if (role.isAdmin)
-                _link('Add Funds', () => context.push('/director/wallets/add-funds?center_id=${widget.centerId}')),
-            ],
-          ),
-        ],
-      ),
+    final available = parseMoney(wallet['available_balance'] ?? wallet['current_balance']);
+    final pending = parseMoney(wallet['pending_expenses']);
+    final total = parseMoney(wallet['current_balance']);
+    return WalletBalanceHeroCard(
+      centerName: '${wallet['center_name'] ?? 'Center'}',
+      available: available,
+      total: total,
+      pending: pending,
+      warnLow: available < 0,
     );
   }
 
   Widget _summary(Map<String, dynamic> wallet) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _stat('Pending approval', wallet['pending_expenses']),
-        _stat('After pending', wallet['available_balance']),
-        _stat('Funds received', wallet['total_funds_received']),
-        _stat('Approved expenses', wallet['total_approved_expenses']),
+        const Text('Financial summary', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 110,
+          child: Row(
+            children: [
+              Expanded(
+                child: WalletMetricCard(
+                  label: 'Funds Received',
+                  value: formatInr(wallet['total_funds_received']),
+                  icon: Icons.south_west_rounded,
+                  color: AppColors.success,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: WalletMetricCard(
+                  label: 'Approved Expenses',
+                  value: formatInr(wallet['total_approved_expenses']),
+                  icon: Icons.fact_check_outlined,
+                  color: AppColors.info,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 110,
+          child: Row(
+            children: [
+              Expanded(
+                child: WalletMetricCard(
+                  label: 'Pending Expenses',
+                  value: formatInr(wallet['pending_expenses']),
+                  icon: Icons.schedule_rounded,
+                  color: AppColors.warning,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: WalletMetricCard(
+                  label: 'Funds Returned',
+                  value: formatInr(wallet['total_funds_returned'] ?? 0),
+                  icon: Icons.reply_rounded,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -339,30 +356,6 @@ class _WalletScreenState extends State<WalletScreen> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _stat(String label, Object? value) {
-    return Container(
-      width: 160,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.border)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-          const SizedBox(height: 4),
-          Text(formatInr(value), style: const TextStyle(fontWeight: FontWeight.w800)),
-        ],
-      ),
-    );
-  }
-
-  Widget _link(String label, VoidCallback onTap) {
-    return TextButton(
-      onPressed: onTap,
-      style: TextButton.styleFrom(foregroundColor: Colors.white, backgroundColor: Colors.white.withValues(alpha: 0.16)),
-      child: Text(label),
     );
   }
 

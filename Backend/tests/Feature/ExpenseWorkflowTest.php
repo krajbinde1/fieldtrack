@@ -31,9 +31,9 @@ function expenseCoordinator(array $org, string $login, string $name = 'Coordinat
     return $coordinator;
 }
 
-function expensePayload(bool $submit = true): array
+function expensePayload(bool $submit = true, bool $centerManager = false): array
 {
-    return [
+    $payload = [
         'action' => $submit ? 'submit' : 'draft',
         'items' => json_encode([[
             'expense_date' => '2026-11-20',
@@ -48,6 +48,13 @@ function expensePayload(bool $submit = true): array
             UploadedFile::fake()->image('receipt.jpg'),
         ],
     ];
+
+    if ($centerManager) {
+        $payload['expense_classification'] = 'operating';
+        $payload['payment_type'] = 'wallet';
+    }
+
+    return $payload;
 }
 
 it('walks an expense from the mobilizer through payment without skipping a level', function () {
@@ -413,8 +420,14 @@ it('routes a center manager expense to the coordinator and never lets them appro
     $other->coordinatedCenters()->detach();
     $other->coordinatedCenters()->attach($org['centerB']->id);
 
+    $vendor = \App\Models\Vendor::query()->create(['name' => 'Workflow Vendor', 'is_active' => true]);
+    $vendor->centers()->sync([(int) $org['centerA']->id]);
+    $managerExpense = expensePayload(centerManager: true);
+    $managerExpense['payment_type'] = 'vendor_payment';
+    $managerExpense['vendor_id'] = $vendor->id;
+
     $created = $this->actingAs($org['centerManager'], 'sanctum')
-        ->post('/api/expenses', expensePayload())
+        ->post('/api/expenses', $managerExpense)
         ->assertCreated()
         ->assertJsonPath('data.status', 'pending_center_coordinator')
         ->assertJsonPath('data.employee_name', $org['centerManager']->name);

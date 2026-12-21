@@ -110,10 +110,15 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   String? _centerError;
   List<Map<String, dynamic>> _centers = const [];
   int? _selectedCenterId;
-  String _paymentType = 'reimbursement';
+  String _paymentType = 'wallet';
+  String? _expenseClassification;
+  int? _selectedVendorId;
+  List<Map<String, dynamic>> _catalogCategories = const [];
+  List<Map<String, dynamic>> _vendors = const [];
   String? _existingStatus;
   Map<String, dynamic>? _walletBalance;
   String? _walletError;
+  bool _legacyReimbursement = false;
 
   @override
   void initState() {
@@ -158,7 +163,10 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       }).toList();
       setState(() {
         _existingStatus = record.status;
-        _paymentType = record.paymentType.isEmpty ? 'reimbursement' : record.paymentType;
+        _paymentType = record.paymentType.isEmpty ? 'wallet' : record.paymentType;
+        _legacyReimbursement = record.paymentType == 'reimbursement';
+        _expenseClassification = record.json['expense_classification']?.toString();
+        _selectedVendorId = int.tryParse('${record.json['vendor_id'] ?? ''}');
         _selectedCenterId = int.tryParse('${record.json['center_id']}') ?? widget.centerId;
         if (lines.isNotEmpty) {
           _lines
@@ -198,6 +206,88 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         _loadingCenters = false;
         _centerError = '$error';
       });
+    }
+  }
+
+  Future<void> _loadCatalog(String classification) async {
+    try {
+      final rows = await (await ExpenseApi.create()).expenseCategories(classification);
+      if (!mounted) return;
+      setState(() => _catalogCategories = rows);
+    } catch (_) {}
+  }
+
+  Future<void> _loadVendors() async {
+    final centerId = _selectedCenterId ?? widget.centerId;
+    if (centerId == null) return;
+    try {
+      final rows = await (await ExpenseApi.create()).vendors(centerId: centerId);
+      if (!mounted) return;
+      setState(() => _vendors = rows);
+    } catch (_) {}
+  }
+
+  Future<void> _addNewVendor() async {
+    final centerId = _selectedCenterId ?? widget.centerId;
+    if (centerId == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Select a center before adding a vendor.')),
+      );
+      return;
+    }
+    final name = TextEditingController();
+    final contact = TextEditingController();
+    final mobile = TextEditingController();
+    final gstin = TextEditingController();
+    final created = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(ctx).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Add New Vendor', style: Theme.of(ctx).textTheme.titleMedium),
+            const SizedBox(height: 12),
+            TextField(controller: name, decoration: const InputDecoration(labelText: 'Vendor / Company Name *')),
+            TextField(controller: contact, decoration: const InputDecoration(labelText: 'Contact Person')),
+            TextField(controller: mobile, decoration: const InputDecoration(labelText: 'Mobile Number'), keyboardType: TextInputType.phone),
+            TextField(controller: gstin, decoration: const InputDecoration(labelText: 'GSTIN')),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: () {
+                if (name.text.trim().isEmpty) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Vendor name is required.')));
+                  return;
+                }
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('Save Vendor'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (created != true || !mounted) return;
+    try {
+      final api = await ExpenseApi.create();
+      final response = await api.createVendor({
+        'name': name.text.trim(),
+        'contact_person': contact.text.trim(),
+        'mobile': mobile.text.trim(),
+        'gstin': gstin.text.trim(),
+        'center_id': centerId,
+      });
+      final vendor = response['vendor'] as Map<String, dynamic>? ?? response;
+      await _loadVendors();
+      if (!mounted) return;
+      setState(() => _selectedVendorId = int.tryParse('${vendor['id']}'));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     }
   }
 
@@ -633,6 +723,8 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         id: widget.claimId,
         centerId: widget.centerManager ? _selectedCenterId : widget.centerId,
         paymentType: _paymentType,
+        expenseClassification: _expenseClassification,
+        vendorId: _paymentType == 'vendor_payment' ? _selectedVendorId : null,
       );
       if (mounted) context.pop();
     } catch (error) {
@@ -710,22 +802,72 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                 ),
               ),
           ],
+          if (widget.centerManager) ...[
+            _field(
+              DropdownButtonFormField<String>(
+                initialValue: _expenseClassification,
+                isExpanded: true,
+                decoration: _decoration('Expense Type'),
+                items: const [
+                  DropdownMenuItem(value: 'asset', child: Text('Asset / Capital Expense')),
+                  DropdownMenuItem(value: 'operating', child: Text('Revenue / Operating Expense')),
+                ],
+                onChanged: (value) async {
+                  setState(() {
+                    _expenseClassification = value;
+                    _catalogCategories = const [];
+                  });
+                  if (value != null) await _loadCatalog(value);
+                },
+              ),
+            ),
+          ],
           _field(
             DropdownButtonFormField<String>(
               key: ValueKey(_paymentType),
               initialValue: _paymentType,
               isExpanded: true,
               decoration: _decoration('Payment Type'),
-              items: const [
-                DropdownMenuItem(value: 'wallet', child: Text('Center Wallet / Petty Cash')),
-                DropdownMenuItem(value: 'reimbursement', child: Text('Reimbursement')),
+              items: [
+                const DropdownMenuItem(value: 'wallet', child: Text('Center Wallet / Petty Cash')),
+                const DropdownMenuItem(value: 'vendor_payment', child: Text('Vendor Payment')),
+                if (_legacyReimbursement)
+                  const DropdownMenuItem(value: 'reimbursement', child: Text('Reimbursement (historical)')),
               ],
               onChanged: (value) {
-                setState(() => _paymentType = value ?? 'reimbursement');
+                setState(() => _paymentType = value ?? 'wallet');
+                if (_paymentType == 'vendor_payment') {
+                  unawaited(_loadVendors());
+                }
                 _loadWalletBalance();
               },
             ),
           ),
+          if (_paymentType == 'vendor_payment' && widget.centerManager) ...[
+            _field(
+              DropdownButtonFormField<int>(
+                initialValue: _selectedVendorId,
+                isExpanded: true,
+                decoration: _decoration('Vendor'),
+                items: [
+                  for (final vendor in _vendors)
+                    DropdownMenuItem(
+                      value: int.tryParse('${vendor['id']}'),
+                      child: Text('${vendor['name']}'),
+                    ),
+                ],
+                onChanged: (value) => setState(() => _selectedVendorId = value),
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _addNewVendor,
+                icon: const Icon(Icons.add_business_outlined, size: 18),
+                label: const Text('Add New Vendor'),
+              ),
+            ),
+          ],
           if (_paymentType == 'wallet')
             _field(
               InputDecorator(
@@ -750,8 +892,15 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                 decoration: _decoration(widget.centerManager ? 'Expense Category' : 'Type'),
                 items: [
                   if (widget.centerManager)
-                    for (final category in _centerCategories)
-                      DropdownMenuItem(value: category.$1, child: Text(category.$2))
+                    if (_catalogCategories.isNotEmpty)
+                      for (final category in _catalogCategories)
+                        DropdownMenuItem(
+                          value: '${category['code']}',
+                          child: Text('${category['label']}'),
+                        )
+                    else
+                      for (final category in _centerCategories)
+                        DropdownMenuItem(value: category.$1, child: Text(category.$2))
                   else ...const [
                     DropdownMenuItem(value: 'travelling', child: Text('Travelling')),
                     DropdownMenuItem(value: 'hotel', child: Text('Hotel')),

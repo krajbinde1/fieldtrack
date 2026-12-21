@@ -3,7 +3,9 @@
 namespace App\Filament\Resources\ExpenseClaims\Tables;
 
 use App\Enums\ExpenseClaimStatus;
+use App\Enums\ExpenseClassification;
 use App\Enums\ExpensePaymentStatus;
+use App\Enums\ExpensePaymentType;
 use App\Enums\ExpenseType;
 use App\Filament\Support\EmployeeSelect;
 use App\Models\ExpenseClaim;
@@ -47,6 +49,15 @@ class ExpenseClaimsTable
                 TextColumn::make('pending_with')
                     ->label('Pending With')
                     ->state(fn (ExpenseClaim $record): string => app(ExpenseClaimService::class)->pendingWithText($record) ?? '—'),
+                TextColumn::make('expense_classification')
+                    ->label('Expense Type')
+                    ->formatStateUsing(fn ($state): string => $state instanceof ExpenseClassification ? $state->label() : (string) ($state ?? '—'))
+                    ->toggleable(),
+                TextColumn::make('payment_type')
+                    ->label('Payment Type')
+                    ->formatStateUsing(fn ($state): string => $state instanceof ExpensePaymentType ? $state->label() : (string) ($state ?? '—'))
+                    ->toggleable(),
+                TextColumn::make('vendor.name')->label('Vendor')->toggleable(),
                 TextColumn::make('payment_status')
                     ->label('Payment')
                     ->formatStateUsing(fn ($state): string => $state instanceof ExpensePaymentStatus ? $state->label() : (string) $state),
@@ -76,6 +87,17 @@ class ExpenseClaimsTable
                     ->preload(),
                 SelectFilter::make('status')->options(collect(ExpenseClaimStatus::cases())->mapWithKeys(fn (ExpenseClaimStatus $status) => [$status->value => $status->label()])->all()),
                 SelectFilter::make('payment_status')->options(collect(ExpensePaymentStatus::cases())->mapWithKeys(fn (ExpensePaymentStatus $status) => [$status->value => $status->label()])->all()),
+                SelectFilter::make('expense_classification')
+                    ->label('Expense Type')
+                    ->options(collect(ExpenseClassification::cases())->mapWithKeys(fn (ExpenseClassification $c) => [$c->value => $c->label()])->all()),
+                SelectFilter::make('payment_type')
+                    ->label('Payment Type')
+                    ->options(collect(ExpensePaymentType::cases())->mapWithKeys(fn (ExpensePaymentType $t) => [$t->value => $t->label()])->all()),
+                SelectFilter::make('vendor_id')
+                    ->label('Vendor')
+                    ->relationship('vendor', 'name')
+                    ->searchable()
+                    ->preload(),
                 SelectFilter::make('type')
                     ->label('Type')
                     ->options(ExpenseType::options())

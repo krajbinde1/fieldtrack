@@ -5,8 +5,10 @@ namespace App\Services\Expenses;
 use App\Enums\CenterExpenseCategory;
 use App\Enums\CenterStaffRole;
 use App\Enums\ExpenseClaimStatus;
+use App\Enums\ExpenseClassification;
 use App\Enums\ExpensePaymentStatus;
 use App\Enums\ExpensePaymentType;
+use App\Services\Vendors\VendorService;
 use App\Enums\ExpenseType;
 use App\Enums\UserRole;
 use App\Models\Center;
@@ -64,6 +66,7 @@ final class ExpenseClaimService
             'edits.user',
             'approvals.user',
             'payment.paidBy',
+            'vendor',
         ];
     }
 
@@ -71,8 +74,17 @@ final class ExpenseClaimService
      * @param  list<array<string, mixed>>  $items
      * @param  array<int, UploadedFile|null>  $receipts
      */
-    public function save(User $user, array $items, array $receipts, bool $submit, ?ExpenseClaim $claim = null, ?int $centerId = null, ?string $paymentType = null): ExpenseClaim
-    {
+    public function save(
+        User $user,
+        array $items,
+        array $receipts,
+        bool $submit,
+        ?ExpenseClaim $claim = null,
+        ?int $centerId = null,
+        ?string $paymentType = null,
+        ?string $expenseClassification = null,
+        ?int $vendorId = null,
+    ): ExpenseClaim {
         abort_unless(
             $user->isEmployeeUser() || $user->isCenterManager(),
             403,
@@ -96,7 +108,7 @@ final class ExpenseClaimService
         $this->retiredFiles = [];
 
         try {
-            $saved = DB::transaction(function () use ($user, $employeeId, $center, $items, $receipts, $submit, $claim, $paymentType, $editing): ExpenseClaim {
+            $saved = DB::transaction(function () use ($user, $employeeId, $center, $items, $receipts, $submit, $claim, $paymentType, $expenseClassification, $vendorId, $editing): ExpenseClaim {
             if ($editing) {
                 $claim = ExpenseClaim::query()->whereKey($claim->id)->lockForUpdate()->firstOrFail();
                 $this->assertOwner($user, $claim);
@@ -122,7 +134,20 @@ final class ExpenseClaimService
             $claim->update([
                 'total_amount' => $claim->items()->sum('amount'),
             ]);
+            if ($user->isCenterManager() && $paymentType === ExpensePaymentType::Reimbursement->value) {
+                throw ValidationException::withMessages([
+                    'payment_type' => 'Use Center Wallet / Petty Cash or Vendor Payment for new center expenses.',
+                ]);
+            }
             $this->applyPaymentType($claim, $paymentType);
+            $this->applyClassificationAndVendor(
+                $user,
+                $claim,
+                $center,
+                $expenseClassification,
+                $vendorId,
+                $editing,
+            );
             if ($editing) {
                 $claim->increment('content_revision');
                 ExpenseClaimEdit::query()->create([
@@ -800,7 +825,12 @@ final class ExpenseClaimService
             'payment_status_label' => $claim->payment_status->label(),
             'payment_type' => $claim->payment_type?->value,
             'payment_type_label' => $claim->payment_type?->label() ?? 'Reimbursement',
-            'legacy_reimbursement' => $claim->payment_type === null,
+            'legacy_reimbursement' => $claim->payment_type === null
+                || $claim->payment_type === ExpensePaymentType::Reimbursement,
+            'expense_classification' => $claim->expense_classification?->value,
+            'expense_classification_label' => $claim->expense_classification?->label(),
+            'vendor_id' => $claim->vendor_id,
+            'vendor_name' => $claim->vendor?->name,
             'wallet_settlement_status' => $claim->wallet_settlement_status,
             'wallet_settled_at' => $claim->wallet_settled_at?->toDateTimeString(),
             'wallet_confirmation_required' => $claim->usesCenterWallet() && $claim->pendingApprovalLevel() === 1 && $claim->wallet_confirmed_at === null,
@@ -1042,6 +1072,48 @@ final class ExpenseClaimService
         );
     }
 
+    private function applyClassificationAndVendor(
+        User $user,
+        ExpenseClaim $claim,
+        Center $center,
+        ?string $expenseClassification,
+        ?int $vendorId,
+        bool $editing,
+    ): void {
+        $classification = null;
+        if ($expenseClassification !== null && trim($expenseClassification) !== '') {
+            $classification = ExpenseClassification::tryFrom($expenseClassification);
+            if (! $classification instanceof ExpenseClassification) {
+                throw ValidationException::withMessages([
+                    'expense_classification' => 'Choose Asset / Capital or Revenue / Operating expense.',
+                ]);
+            }
+        }
+
+        if ($user->isCenterManager() && $classification === null && $claim->expense_classification === null) {
+            throw ValidationException::withMessages([
+                'expense_classification' => 'Expense type is required.',
+            ]);
+        }
+
+        if ($classification !== null) {
+            $claim->update(['expense_classification' => $classification]);
+        }
+
+        $paymentType = $claim->fresh()->payment_type;
+        if ($paymentType === ExpensePaymentType::VendorPayment) {
+            if ($vendorId === null || $vendorId < 1) {
+                throw ValidationException::withMessages([
+                    'vendor_id' => 'Select a vendor for vendor payment expenses.',
+                ]);
+            }
+            $vendor = app(VendorService::class)->assertSelectableForCenter($user, $vendorId, (int) $center->id);
+            $claim->update(['vendor_id' => $vendor->id]);
+        } elseif ($claim->usesVendorPayment() === false) {
+            $claim->update(['vendor_id' => null]);
+        }
+    }
+
     private function applyPaymentType(ExpenseClaim $claim, ?string $paymentType): void
     {
         if ($paymentType === null || trim($paymentType) === '') {
@@ -1058,13 +1130,13 @@ final class ExpenseClaimService
         $type = ExpensePaymentType::tryFrom($paymentType);
         if (! $type instanceof ExpensePaymentType) {
             throw ValidationException::withMessages([
-                'payment_type' => 'Choose Center Wallet / Petty Cash or Reimbursement.',
+                'payment_type' => 'Choose Center Wallet / Petty Cash or Vendor Payment.',
             ]);
         }
 
         $claim->update([
             'payment_type' => $type,
-            'wallet_settlement_status' => $type === ExpensePaymentType::Wallet ? 'pending' : 'not_applicable',
+            'wallet_settlement_status' => $type->usesCenterWallet() ? 'pending' : 'not_applicable',
             'wallet_confirmed_by' => null,
             'wallet_confirmed_at' => null,
         ]);

@@ -162,10 +162,10 @@ void main() {
 
     for (final label in [
       'My Centers',
-      'Team Management',
-      'Admissions Management',
-      'Center Wallet',
-      'Task Management',
+      'My Team',
+      'Admissions',
+      'My Wallet',
+      'Tasks',
       'Expenses',
       'Field Activities',
       'Reports',
@@ -181,7 +181,6 @@ void main() {
     expect(find.text('Attendance'), findsNothing);
     expect(find.text('Employee Routes'), findsNothing);
     expect(find.text('Leave Requests'), findsNothing);
-    expect(find.text('Admissions'), findsNothing);
     expect(find.text('Admission Targets'), findsNothing);
     expect(find.text('My Tasks'), findsNothing);
     expect(find.text('Assign Task'), findsNothing);
@@ -304,10 +303,10 @@ void main() {
     );
     expect(find.text('Field Activities Today'), findsOneWidget);
     expect(find.text('My Tasks'), findsOneWidget);
-    expect(find.text('Task Management'), findsNothing);
+    expect(find.text('Tasks'), findsNothing);
     expect(find.text('Assign Task'), findsNothing);
     expect(find.text('Assigned Tasks'), findsNothing);
-    expect(find.text('Team Management'), findsNothing);
+    expect(find.text('My Team'), findsNothing);
     expect(find.text('Admissions Management'), findsNothing);
     expect(find.text('Attendance Status'), findsNothing);
     expect(find.text('View Details'), findsNothing);
@@ -362,8 +361,8 @@ void main() {
     expect(find.text('Total: 9'), findsOneWidget);
     expect(find.text('Field Activities Today'), findsOneWidget);
     expect(find.text('My Tasks'), findsOneWidget);
-    expect(find.text('Task Management'), findsNothing);
-    expect(find.text('Team Management'), findsNothing);
+    expect(find.text('Tasks'), findsNothing);
+    expect(find.text('My Team'), findsNothing);
     expect(find.text('Admissions Management'), findsNothing);
     expect(find.text('Attendance Status'), findsNothing);
     expect(find.text('Targets'), findsNothing);
@@ -409,7 +408,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Attendance Status'), findsOneWidget);
     expect(find.text('Active Routes'), findsOneWidget);
-    for (final label in ['Team Management', 'Center Wallet']) {
+    for (final label in ['My Team', 'My Wallet']) {
       await tester.scrollUntilVisible(
         find.text(label),
         240,
@@ -452,7 +451,7 @@ void main() {
 
     expect(find.text('Project Manager Leave'), findsNothing);
     expect(find.text('Pending coordinator: 2'), findsOneWidget);
-    expect(find.text('Team Management'), findsNothing);
+    expect(find.text('My Team'), findsNothing);
     expect(find.text('Admissions Management'), findsNothing);
     final taskGroup = find.text('My Tasks');
     await tester.ensureVisible(taskGroup);
@@ -489,9 +488,9 @@ void main() {
 
     expect(find.text('Project Manager Leave'), findsOneWidget);
     expect(find.text('Pending payment: 3'), findsOneWidget);
-    expect(find.text('Task Management'), findsNothing);
+    expect(find.text('Tasks'), findsNothing);
     expect(find.text('My Tasks'), findsNothing);
-    expect(find.text('Team Management'), findsNothing);
+    expect(find.text('My Team'), findsNothing);
   });
 
   testWidgets('Center Manager group keeps the selected center on each module', (
@@ -514,11 +513,11 @@ void main() {
     );
 
     await tester.scrollUntilVisible(
-      find.text('Team Management'),
+      find.text('My Team'),
       240,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.text('Team Management'));
+    await tester.tap(find.text('My Team'));
     await tester.pump();
 
     expect(

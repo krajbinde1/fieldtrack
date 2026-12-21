@@ -111,6 +111,8 @@ class EmployeeExpenseController extends Controller
             null,
             $request->filled('center_id') ? $request->integer('center_id') : null,
             $request->input('payment_type'),
+            $request->input('expense_classification'),
+            $request->filled('vendor_id') ? $request->integer('vendor_id') : null,
         );
 
         return $this->ok($submit ? 'Expense submitted.' : 'Draft saved.', $this->expenses->present($claim), 201);
@@ -127,6 +129,8 @@ class EmployeeExpenseController extends Controller
             $expenseClaim,
             $request->filled('center_id') ? $request->integer('center_id') : null,
             $request->input('payment_type'),
+            $request->input('expense_classification'),
+            $request->filled('vendor_id') ? $request->integer('vendor_id') : null,
         );
 
         return $this->ok($submit ? 'Expense submitted.' : 'Draft saved.', $this->expenses->present($claim));

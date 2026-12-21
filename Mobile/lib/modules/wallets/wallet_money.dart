@@ -12,6 +12,11 @@ String formatInr(Object? raw) {
   return '${negative ? '-' : ''}₹${_groupIndian(whole)}.$fraction';
 }
 
+double parseMoney(Object? raw) {
+  final text = '${raw ?? '0'}'.replaceAll(',', '');
+  return double.tryParse(text) ?? 0;
+}
+
 String _groupIndian(String digits) {
   if (digits.length <= 3) return digits;
   final tail = digits.substring(digits.length - 3);
