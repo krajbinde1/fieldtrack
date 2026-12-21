@@ -12,6 +12,8 @@ class MobileAppSetting extends Model
         'latest_build',
         'force_update',
         'apk_url',
+        'published_apk_sha256',
+        'published_apk_size',
         'update_message',
         'updated_by',
     ];

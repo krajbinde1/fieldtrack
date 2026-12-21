@@ -5,6 +5,7 @@ use App\Filament\Pages\AppUpdateSettings;
 use App\Models\MobileAppSetting;
 use App\Models\User;
 use App\Services\MobileApp\MobileAppVersionService;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -188,10 +189,13 @@ it('stores the uploaded apk on the public disk, replaces the previous file, and 
             'update_message' => 'Please update.',
         ], $admin, $first);
 
+        $publicPath = public_path(MobileAppVersionService::LATEST_APK_PUBLIC_PATH);
+
         expect($saved->apk_url)->toBe(MobileAppVersionService::DEFAULT_APK_URL)
             ->and(is_file($destination))->toBeTrue()
             ->and(filesize($destination))->toBe(2048)
-            ->and(is_file(public_path(MobileAppVersionService::LATEST_APK_PUBLIC_PATH)))->toBeFalse();
+            ->and(is_file($publicPath))->toBeTrue()
+            ->and(file_get_contents($publicPath))->toBe(str_repeat('A', 2048));
 
         $this->get('/apk/paramfieldtrack-latest.apk')
             ->assertOk()
@@ -319,6 +323,106 @@ it('publishes the release via artisan with force_update disabled', function () {
             ->assertJsonPath('force_update', false);
     } finally {
         @unlink($source);
+        forgetLatestApkFixture();
+    }
+});
+
+it('publishes a new apk through filament even when an older release sha is pinned in config', function () {
+    forgetLatestApkFixture();
+
+    $admin = User::factory()->create([
+        'role' => UserRole::Admin->value,
+    ]);
+
+    $oldApk = str_repeat('O', 4096);
+    $newApk = str_repeat('N', 8192);
+    seedLatestApkFixture($oldApk);
+
+    config([
+        'mobile_app.expected_apk_sha256' => strtoupper(hash('sha256', $oldApk)),
+        'mobile_app.expected_apk_size' => 4096,
+    ]);
+
+    MobileAppSetting::query()->create([
+        'latest_version' => '1.0.13',
+        'latest_build' => 22,
+        'force_update' => false,
+        'apk_url' => MobileAppVersionService::DEFAULT_APK_URL,
+        'published_apk_sha256' => strtoupper(hash('sha256', $oldApk)),
+        'published_apk_size' => 4096,
+        'update_message' => 'Please update.',
+        'updated_by' => $admin->id,
+    ]);
+
+    Storage::disk('public')->makeDirectory('apk-uploads');
+    Storage::disk('public')->put('apk-uploads/paramfieldtrack-1.0.14.apk', $newApk);
+
+    Livewire::actingAs($admin)
+        ->test(AppUpdateSettings::class)
+        ->set('data.latest_version', '1.0.14')
+        ->set('data.latest_build', 23)
+        ->set('data.force_update', true)
+        ->set('data.update_message', 'Mandatory route tracking fix.')
+        ->set('data.apk_file', ['apk-uploads/paramfieldtrack-1.0.14.apk'])
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $destination = app(MobileAppVersionService::class)->storedApkAbsolutePath();
+    $newSha = strtoupper(hash('sha256', $newApk));
+
+    expect(file_get_contents($destination))->toBe($newApk)
+        ->and(MobileAppSetting::query()->first()?->latest_version)->toBe('1.0.14')
+        ->and(MobileAppSetting::query()->first()?->latest_build)->toBe(23)
+        ->and(MobileAppSetting::query()->first()?->force_update)->toBeTrue()
+        ->and(MobileAppSetting::query()->first()?->published_apk_sha256)->toBe($newSha)
+        ->and(MobileAppSetting::query()->first()?->published_apk_size)->toBe(8192);
+
+    $this->getJson('/api/app-version')
+        ->assertJsonPath('latest_version', '1.0.14')
+        ->assertJsonPath('latest_build', 23)
+        ->assertJsonPath('force_update', true);
+});
+
+it('restores the previous apk when database save fails after upload', function () {
+    forgetLatestApkFixture();
+
+    $admin = User::factory()->create([
+        'role' => UserRole::Admin->value,
+    ]);
+
+    $oldApk = str_repeat('O', 4096);
+    $newApk = str_repeat('N', 8192);
+    seedLatestApkFixture($oldApk);
+
+    MobileAppSetting::query()->create([
+        'latest_version' => '1.0.13',
+        'latest_build' => 22,
+        'force_update' => false,
+        'apk_url' => MobileAppVersionService::DEFAULT_APK_URL,
+        'published_apk_sha256' => strtoupper(hash('sha256', $oldApk)),
+        'published_apk_size' => 4096,
+        'update_message' => 'Please update.',
+        'updated_by' => $admin->id,
+    ]);
+
+    $upload = sys_get_temp_dir().DIRECTORY_SEPARATOR.'paramfieldtrack-rollback-'.uniqid().'.apk';
+    file_put_contents($upload, $newApk);
+
+    $destination = app(MobileAppVersionService::class)->storedApkAbsolutePath();
+
+    try {
+        expect(fn () => app(MobileAppVersionService::class)->save([
+            'latest_version' => '1.0.12',
+            'latest_build' => 21,
+            'force_update' => true,
+            'update_message' => 'Invalid rollback.',
+        ], $admin, $upload))->toThrow(ValidationException::class);
+
+        expect(file_get_contents($destination))->toBe($oldApk)
+            ->and(MobileAppSetting::query()->first()?->latest_build)->toBe(22)
+            ->and(MobileAppSetting::query()->first()?->force_update)->toBeFalse();
+    } finally {
+        @unlink($upload);
         forgetLatestApkFixture();
     }
 });

@@ -149,15 +149,37 @@ class AppUpdateSettings extends Page implements HasForms
     {
         abort_unless(static::canAccess(), 403);
 
+        $saved = null;
+
         try {
+            $this->form->validate();
             $state = $this->form->getState();
             $uploadedPath = $this->resolveUploadedApkPath($this->data['apk_file'] ?? null);
+
+            if ($uploadedPath === null && filled($this->data['apk_file'] ?? null)) {
+                throw ValidationException::withMessages([
+                    'apk_file' => 'The uploaded APK could not be found on the server. Try uploading again or check storage permissions.',
+                ]);
+            }
+
             unset($state['apk_file'], $state['apk_url']);
 
-            app(MobileAppVersionService::class)->save($state, auth()->user(), $uploadedPath);
+            $saved = app(MobileAppVersionService::class)->save($state, auth()->user(), $uploadedPath);
             $this->forgetStagedApkUpload($this->data['apk_file'] ?? null);
-        } catch (ValidationException $e) {
-            throw $e;
+        } catch (ValidationException $exception) {
+            $this->notifySaveFailed($exception);
+
+            throw $exception;
+        } catch (\Throwable $exception) {
+            report($exception);
+            Notification::make()
+                ->title('App update settings were not saved')
+                ->body($exception->getMessage())
+                ->danger()
+                ->persistent()
+                ->send();
+
+            throw $exception;
         }
 
         $this->refreshCurrentSettings();
@@ -170,10 +192,32 @@ class AppUpdateSettings extends Page implements HasForms
             'apk_file' => null,
         ]);
 
+        $sha = (string) ($saved->published_apk_sha256 ?? '');
+        $shaHint = $sha !== '' ? ' SHA-256 '.substr($sha, 0, 12).'…' : '';
+
         Notification::make()
             ->title('App update settings saved')
-            ->body('GET /api/app-version now returns these values. The APK is at /apk/paramfieldtrack-latest.apk.')
+            ->body(
+                'Version '.$saved->latest_version.' (build '.$saved->latest_build.'), force update '
+                .($saved->force_update ? 'ON' : 'OFF').'.'
+                .$shaHint.' GET /api/app-version now serves these values.'
+            )
             ->success()
+            ->send();
+    }
+
+    private function notifySaveFailed(ValidationException $exception): void
+    {
+        $messages = collect($exception->errors())->flatten()->filter()->values()->all();
+        $body = $messages !== []
+            ? implode(' ', $messages)
+            : 'Validation failed. Nothing was saved.';
+
+        Notification::make()
+            ->title('App update settings were not saved')
+            ->body($body)
+            ->danger()
+            ->persistent()
             ->send();
     }
 
@@ -225,6 +269,18 @@ class AppUpdateSettings extends Page implements HasForms
             $fromDisk = Storage::disk($disk)->path($uploaded);
             if (is_file($fromDisk)) {
                 return $fromDisk;
+            }
+        }
+
+        $normalized = str_replace('\\', '/', $uploaded);
+        foreach ([
+            storage_path('app/public/'.$normalized),
+            storage_path('app/private/'.$normalized),
+            storage_path('app/livewire-tmp/'.$normalized),
+            storage_path('app/livewire-tmp/'.$uploaded),
+        ] as $absolute) {
+            if (is_file($absolute)) {
+                return $absolute;
             }
         }
 

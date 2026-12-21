@@ -64,6 +64,24 @@ class MobileAppVersionService
     }
 
     /**
+     * @return array{sha256: string, size: int}
+     */
+    public function canonicalApkFingerprint(): array
+    {
+        $path = $this->storedApkAbsolutePath();
+        if (! $this->isReadyApk($path)) {
+            throw ValidationException::withMessages([
+                'apk_file' => 'The canonical APK is missing on the server.',
+            ]);
+        }
+
+        return [
+            'sha256' => strtoupper(hash_file('sha256', $path) ?: ''),
+            'size' => (int) filesize($path),
+        ];
+    }
+
+    /**
      * Deterministic search order for a verified source file to publish onto storage.
      *
      * @return list<string>
@@ -93,29 +111,34 @@ class MobileAppVersionService
             return false;
         }
 
+        $row = $this->activeRecord();
+        if ($row !== null && filled($row->published_apk_sha256)) {
+            return $this->fileMatchesFingerprint(
+                $path,
+                strtoupper((string) $row->published_apk_sha256),
+                $row->published_apk_size !== null ? (int) $row->published_apk_size : null,
+            );
+        }
+
         $expectedSha = $this->expectedReleaseSha256();
         if ($expectedSha === null) {
             return true;
         }
 
-        $actualSha = strtoupper(hash_file('sha256', $path) ?: '');
-        if ($actualSha !== $expectedSha) {
-            return false;
-        }
-
-        $expectedSize = $this->expectedReleaseSize();
-        if ($expectedSize !== null && (int) filesize($path) !== $expectedSize) {
-            return false;
-        }
-
-        return true;
+        return $this->fileMatchesFingerprint(
+            $path,
+            $expectedSha,
+            $this->expectedReleaseSize(),
+        );
     }
 
     /**
      * Copy an uploaded APK onto the public disk and return the download URL.
      * Hostinger cannot rely on storage:link or static .apk files in public/.
+     *
+     * @return array{sha256: string, size: int}
      */
-    public function storeLatestApk(string $sourcePath): string
+    public function storeLatestApk(string $sourcePath, bool $enforceEnvironmentPin = false): array
     {
         if (! is_file($sourcePath) || ! is_readable($sourcePath)) {
             throw ValidationException::withMessages([
@@ -130,10 +153,22 @@ class MobileAppVersionService
             ]);
         }
 
-        if ($this->expectedReleaseSha256() !== null && ! $this->isVerifiedReleaseApk($sourcePath)) {
+        clearstatcache(true, $sourcePath);
+        if (filesize($sourcePath) <= 1024) {
             throw ValidationException::withMessages([
-                'apk_file' => 'The APK does not match the expected release SHA-256 or size for this environment.',
+                'apk_file' => 'The uploaded APK is missing or too small to publish.',
             ]);
+        }
+
+        $sourceSha = strtoupper(hash_file('sha256', $sourcePath) ?: '');
+        $sourceSize = (int) filesize($sourcePath);
+
+        if ($enforceEnvironmentPin && $this->expectedReleaseSha256() !== null) {
+            if (! $this->fileMatchesFingerprint($sourcePath, $this->expectedReleaseSha256(), $this->expectedReleaseSize())) {
+                throw ValidationException::withMessages([
+                    'apk_file' => 'The APK does not match the expected release SHA-256 or size for this environment.',
+                ]);
+            }
         }
 
         $destination = $this->storedApkAbsolutePath();
@@ -153,10 +188,11 @@ class MobileAppVersionService
         }
 
         clearstatcache(true, $temporary);
-        if (! is_file($temporary) || filesize($temporary) <= 1024) {
+        $temporarySha = strtoupper(hash_file('sha256', $temporary) ?: '');
+        if ($temporarySha !== $sourceSha || (int) filesize($temporary) !== $sourceSize) {
             @unlink($temporary);
             throw ValidationException::withMessages([
-                'apk_file' => 'The uploaded APK is missing or too small to publish.',
+                'apk_file' => 'The APK could not be copied intact onto the server.',
             ]);
         }
 
@@ -180,14 +216,19 @@ class MobileAppVersionService
         @chmod($destination, 0644);
         clearstatcache(true, $destination);
 
-        if (! $this->isVerifiedReleaseApk($destination)) {
+        if (! $this->fileMatchesFingerprint($destination, $sourceSha, $sourceSize)) {
             @unlink($destination);
             throw ValidationException::withMessages([
-                'apk_file' => 'The APK was saved but failed release verification.',
+                'apk_file' => 'The APK was saved but failed integrity verification.',
             ]);
         }
 
-        return $this->defaultApkUrl();
+        $this->mirrorCanonicalToPublicPath();
+
+        return [
+            'sha256' => $sourceSha,
+            'size' => $sourceSize,
+        ];
     }
 
     /**
@@ -206,44 +247,72 @@ class MobileAppVersionService
         $forceUpdate = (bool) ($data['force_update'] ?? false);
         $updateMessage = trim((string) ($data['update_message'] ?? ''));
 
-        if ($uploadedApkPath !== null && $uploadedApkPath !== '') {
-            $this->storeLatestApk($uploadedApkPath);
-        }
-
         $apkUrl = $this->defaultApkUrl();
         $this->assertValidPayload($latestVersion, $latestBuild, $apkUrl);
 
-        if (! $this->apkFileReady()) {
-            throw ValidationException::withMessages([
-                'apk_file' => 'Upload a valid APK before saving. The file is not available at /apk/paramfieldtrack-latest.apk.',
-            ]);
-        }
+        $publishedFingerprint = null;
+        $backupPath = null;
 
-        return DB::transaction(function () use ($latestVersion, $latestBuild, $apkUrl, $forceUpdate, $updateMessage, $actor): MobileAppSetting {
-            $actorId = $actor?->id;
-            $row = MobileAppSetting::query()->lockForUpdate()->orderBy('id')->first();
-            $currentBuild = $row?->latest_build ?? $this->fromConfig()['latest_build'];
-
-            if ($latestBuild < $currentBuild) {
+        try {
+            if ($uploadedApkPath !== null && $uploadedApkPath !== '') {
+                $backupPath = $this->backupCanonicalApk();
+                $publishedFingerprint = $this->storeLatestApk($uploadedApkPath, false);
+            } elseif (! $this->apkFileReady()) {
                 throw ValidationException::withMessages([
-                    'latest_build' => "Latest Build cannot be lower than the currently published build ({$currentBuild}). Lowering it can skip required updates.",
+                    'apk_file' => 'Upload a valid APK before saving. The file is not available at /apk/paramfieldtrack-latest.apk.',
                 ]);
             }
 
-            if ($row === null) {
-                $row = new MobileAppSetting;
+            if ($publishedFingerprint === null) {
+                $publishedFingerprint = $this->canonicalApkFingerprint();
             }
 
-            $row->latest_version = $latestVersion;
-            $row->latest_build = $latestBuild;
-            $row->force_update = $forceUpdate;
-            $row->apk_url = $apkUrl;
-            $row->update_message = $updateMessage !== '' ? $updateMessage : null;
-            $row->updated_by = $actorId;
-            $row->save();
+            return DB::transaction(function () use (
+                $latestVersion,
+                $latestBuild,
+                $apkUrl,
+                $forceUpdate,
+                $updateMessage,
+                $actor,
+                $publishedFingerprint,
+            ): MobileAppSetting {
+                $actorId = $actor?->id;
+                $row = MobileAppSetting::query()->lockForUpdate()->orderBy('id')->first();
+                $currentBuild = $row?->latest_build ?? $this->fromConfig()['latest_build'];
 
-            return $row->refresh()->load('updatedByUser');
-        });
+                if ($latestBuild < $currentBuild) {
+                    throw ValidationException::withMessages([
+                        'latest_build' => "Latest Build cannot be lower than the currently published build ({$currentBuild}). Lowering it can skip required updates.",
+                    ]);
+                }
+
+                if ($row === null) {
+                    $row = new MobileAppSetting;
+                }
+
+                $row->latest_version = $latestVersion;
+                $row->latest_build = $latestBuild;
+                $row->force_update = $forceUpdate;
+                $row->apk_url = $apkUrl;
+                $row->published_apk_sha256 = $publishedFingerprint['sha256'];
+                $row->published_apk_size = $publishedFingerprint['size'];
+                $row->update_message = $updateMessage !== '' ? $updateMessage : null;
+                $row->updated_by = $actorId;
+                $row->save();
+
+                return $row->refresh()->load('updatedByUser');
+            });
+        } catch (\Throwable $exception) {
+            if ($backupPath !== null) {
+                $this->restoreCanonicalApkFromBackup($backupPath);
+            }
+
+            throw $exception;
+        } finally {
+            if ($backupPath !== null && is_file($backupPath)) {
+                @unlink($backupPath);
+            }
+        }
     }
 
     public function activeRecord(): ?MobileAppSetting
@@ -367,5 +436,93 @@ class MobileAppVersionService
         clearstatcache(true, $path);
 
         return filesize($path) > 1024;
+    }
+
+    private function fileMatchesFingerprint(string $path, string $expectedSha, ?int $expectedSize): bool
+    {
+        if (! $this->isReadyApk($path)) {
+            return false;
+        }
+
+        $actualSha = strtoupper(hash_file('sha256', $path) ?: '');
+        if ($actualSha !== strtoupper($expectedSha)) {
+            return false;
+        }
+
+        if ($expectedSize !== null && (int) filesize($path) !== $expectedSize) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private function backupCanonicalApk(): ?string
+    {
+        $destination = $this->storedApkAbsolutePath();
+        if (! is_file($destination)) {
+            return null;
+        }
+
+        $backup = $destination.'.backup';
+        if (is_file($backup)) {
+            @unlink($backup);
+        }
+
+        if (! copy($destination, $backup)) {
+            throw ValidationException::withMessages([
+                'apk_file' => 'Unable to back up the previous APK before replacing it.',
+            ]);
+        }
+
+        return $backup;
+    }
+
+    private function restoreCanonicalApkFromBackup(?string $backupPath): void
+    {
+        if ($backupPath === null || ! is_file($backupPath)) {
+            return;
+        }
+
+        $destination = $this->storedApkAbsolutePath();
+        $directory = dirname($destination);
+        if (! is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+
+        copy($backupPath, $destination);
+        @chmod($destination, 0644);
+        $this->mirrorCanonicalToPublicPath();
+    }
+
+    private function mirrorCanonicalToPublicPath(): void
+    {
+        $canonical = $this->storedApkAbsolutePath();
+        if (! is_file($canonical)) {
+            return;
+        }
+
+        $public = public_path(self::LATEST_APK_PUBLIC_PATH);
+        $directory = dirname($public);
+        if (! is_dir($directory) && ! mkdir($directory, 0755, true) && ! is_dir($directory)) {
+            return;
+        }
+
+        $temporary = $public.'.uploading';
+        if (! copy($canonical, $temporary)) {
+            @unlink($temporary);
+
+            return;
+        }
+
+        if (is_file($public)) {
+            @unlink($public);
+        }
+
+        if (! @rename($temporary, $public)) {
+            copy($temporary, $public);
+            @unlink($temporary);
+        }
+
+        @chmod($public, 0644);
     }
 }
