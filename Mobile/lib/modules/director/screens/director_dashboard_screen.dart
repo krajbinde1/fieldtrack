@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/auth/user_role.dart';
 import '../../../core/design/app_colors.dart';
+import '../../../core/design/app_design_tokens.dart';
 import '../../../core/design/app_spacing.dart';
 import '../../../core/routing/center_scope.dart';
 import '../../../core/storage/session_store.dart';
@@ -12,8 +13,6 @@ import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_welcome_card.dart';
 import '../../auth/providers/auth_controller.dart';
 import '../../dashboard/screens/dashboard_module_group_screen.dart';
-import '../../wallets/widgets/center_wallet_card.dart';
-
 class DirectorDashboardScreen extends StatefulWidget {
   const DirectorDashboardScreen({super.key, required this.auth});
 
@@ -162,11 +161,11 @@ class DirectorDashboardView extends StatelessWidget {
     return groupedDashboardModules(tasks, (grouped) {
       return _DirectorTile(
         icon: const Icon(Icons.checklist_rounded),
-        label: 'Task Management',
-        value: grouped.map((tile) => tile.label).join(' · '),
+        label: 'My Tasks',
+        value: 'Assign & track',
         path: '',
-        color: const Color(0xFF0F766E),
-        background: const Color(0xFFE6F7F1),
+        color: AppColors.primary,
+        background: const Color(0xFFE8F1FF),
         children: [
           for (final tile in grouped)
             DashboardModuleLink(
@@ -258,11 +257,11 @@ class DirectorDashboardView extends StatelessWidget {
       ..._taskTiles(),
       _DirectorTile(
         icon: const Icon(Icons.payments_outlined),
-        label: 'Payroll Management',
-        value: 'Salary and approvals',
+        label: 'Payroll',
+        value: 'Salary & approvals',
         path: '/payroll',
-        color: const Color(0xFF0F766E),
-        background: const Color(0xFFE6F7F1),
+        color: AppColors.primary,
+        background: const Color(0xFFE8F1FF),
       ),
       _DirectorTile(
         icon: const Icon(Icons.receipt_long_rounded),
@@ -328,13 +327,6 @@ class DirectorDashboardView extends StatelessWidget {
               avatarRadius: 36,
             ),
           const SizedBox(height: 12),
-          if (data['wallet'] is Map) ...[
-            WalletSummaryStrip(
-              wallet: Map<String, dynamic>.from(data['wallet'] as Map),
-              onOpen: () => onOpen(_centerScoped ? '/director/wallets/$centerId' : '/director/wallets'),
-            ),
-            const SizedBox(height: 12),
-          ],
           _DirectorSummaryGrid(
             tiles: _tiles,
             onOpen: _openTile,
@@ -364,19 +356,9 @@ class _DirectorCenterHeader extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF0F766E), Color(0xFF14B8A6)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        gradient: AppDesignTokens.brandHeaderGradient,
         borderRadius: BorderRadius.circular(22),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x140F766E),
-            blurRadius: 18,
-            offset: Offset(0, 8),
-          ),
-        ],
+        boxShadow: AppDesignTokens.headerShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -467,7 +449,7 @@ class _DirectorSummaryGrid extends StatelessWidget {
         crossAxisCount: 2,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
-        childAspectRatio: 1.22,
+        childAspectRatio: AppDesignTokens.dashboardGridAspectRatio,
       ),
       itemBuilder: (context, index) {
         final tile = tiles[index];
@@ -489,18 +471,12 @@ class _DirectorSummaryCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(AppDesignTokens.dashboardCardRadius),
         child: Ink(
           decoration: BoxDecoration(
             color: tile.background,
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: [
-              BoxShadow(
-                color: tile.color.withValues(alpha: 0.08),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
+            borderRadius: BorderRadius.circular(AppDesignTokens.dashboardCardRadius),
+            boxShadow: AppDesignTokens.cardShadow(tile.color),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
@@ -510,14 +486,17 @@ class _DirectorSummaryCard extends StatelessWidget {
                 Row(
                   children: [
                     Container(
-                      width: 38,
-                      height: 38,
+                      width: AppDesignTokens.dashboardIconSize,
+                      height: AppDesignTokens.dashboardIconSize,
                       decoration: BoxDecoration(
                         color: tile.color,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: IconTheme(
-                        data: const IconThemeData(color: Colors.white, size: 20),
+                        data: const IconThemeData(
+                          color: Colors.white,
+                          size: AppDesignTokens.dashboardIconGlyphSize,
+                        ),
                         child: Center(child: tile.icon),
                       ),
                     ),
@@ -530,50 +509,71 @@ class _DirectorSummaryCard extends StatelessWidget {
                   ],
                 ),
                 const Spacer(),
-                tile.value.startsWith('Payment Approval')
-                    ? SizedBox(
-                        width: double.infinity,
-                        height: 22,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            tile.value,
-                            maxLines: 1,
-                            softWrap: false,
-                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  height: 1.1,
-                                  color: AppColors.textPrimary,
-                                ),
-                          ),
-                        ),
-                      )
-                    : Text(
-                        tile.value,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              height: 1.1,
-                              color: AppColors.textPrimary,
-                            ),
+                _DirectorCardText(
+                  text: tile.value,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        height: 1.1,
+                        color: AppColors.textPrimary,
                       ),
-                const SizedBox(height: 4),
-                Text(
-                  tile.label,
                   maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  prominent: true,
+                ),
+                const SizedBox(height: 4),
+                _DirectorCardText(
+                  text: tile.label,
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
                         color: AppColors.textSecondary,
                         fontWeight: FontWeight.w600,
+                        height: 1.2,
                       ),
+                  maxLines: 2,
                 ),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _DirectorCardText extends StatelessWidget {
+  const _DirectorCardText({
+    required this.text,
+    required this.style,
+    this.maxLines = 2,
+    this.prominent = false,
+  });
+
+  final String text;
+  final TextStyle? style;
+  final int maxLines;
+  final bool prominent;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SizedBox(
+          width: constraints.maxWidth,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              text,
+              maxLines: maxLines,
+              softWrap: true,
+              overflow: TextOverflow.visible,
+              style: style?.copyWith(
+                fontSize: prominent
+                    ? (style?.fontSize ?? 16) * 1.05
+                    : style?.fontSize,
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

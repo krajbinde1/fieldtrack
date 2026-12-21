@@ -139,7 +139,7 @@ class DashboardMetricCard extends StatelessWidget {
     required this.label,
     required this.value,
     this.icon = const Icon(Icons.analytics_outlined),
-    this.gradient = AppColors.tealGradient,
+    this.gradient = AppColors.blueGradient,
     this.onTap,
   });
 

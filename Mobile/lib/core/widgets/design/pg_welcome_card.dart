@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../design/app_design_tokens.dart';
 import '../../design/app_spacing.dart';
 import 'pg_card.dart';
 
@@ -24,11 +26,7 @@ class PgWelcomeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PgCard(
-    gradient: const LinearGradient(
-      colors: [Color(0xFF0F766E), Color(0xFF14B8A6)],
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-    ),
+    gradient: AppDesignTokens.brandHeaderGradient,
     padding: padding,
     child: Row(
       children: [

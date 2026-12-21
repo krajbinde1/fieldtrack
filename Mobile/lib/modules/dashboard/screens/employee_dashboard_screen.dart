@@ -807,7 +807,11 @@ class _ThickProgressBar extends StatelessWidget {
               widthFactor: value,
               child: Container(
                 decoration: const BoxDecoration(
-                  gradient: LinearGradient(colors: AppColors.tealGradient),
+                  gradient: LinearGradient(
+                    colors: AppColors.blueGradient,
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
                 ),
               ),
             ),

@@ -303,8 +303,8 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Field Activities Today'), findsOneWidget);
-    expect(find.text('Task Management'), findsOneWidget);
-    expect(find.text('My Tasks'), findsNothing);
+    expect(find.text('My Tasks'), findsOneWidget);
+    expect(find.text('Task Management'), findsNothing);
     expect(find.text('Assign Task'), findsNothing);
     expect(find.text('Assigned Tasks'), findsNothing);
     expect(find.text('Team Management'), findsNothing);
@@ -361,8 +361,8 @@ void main() {
     expect(find.text('Confirmed Admissions'), findsOneWidget);
     expect(find.text('Total: 9'), findsOneWidget);
     expect(find.text('Field Activities Today'), findsOneWidget);
-    expect(find.text('Task Management'), findsOneWidget);
-    expect(find.text('My Tasks'), findsNothing);
+    expect(find.text('My Tasks'), findsOneWidget);
+    expect(find.text('Task Management'), findsNothing);
     expect(find.text('Team Management'), findsNothing);
     expect(find.text('Admissions Management'), findsNothing);
     expect(find.text('Attendance Status'), findsNothing);
@@ -454,13 +454,12 @@ void main() {
     expect(find.text('Pending coordinator: 2'), findsOneWidget);
     expect(find.text('Team Management'), findsNothing);
     expect(find.text('Admissions Management'), findsNothing);
-    final taskGroup = find.text('Task Management');
+    final taskGroup = find.text('My Tasks');
     await tester.ensureVisible(taskGroup);
     await tester.pumpAndSettle();
-    expect(find.text('My Tasks'), findsNothing);
     await tester.tap(taskGroup);
     await tester.pump();
-    expect(opened?.title, 'Task Management');
+    expect(opened?.title, 'My Tasks');
     expect(
       opened?.links.map((link) => link.label).toList(),
       ['My Tasks', 'Assign Task', 'Assigned Tasks'],
