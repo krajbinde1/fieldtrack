@@ -1,3 +1,5 @@
+import '../api/api_config.dart';
+
 class AppVersionInfo {
   const AppVersionInfo({
     required this.latestVersion,
@@ -14,12 +16,12 @@ class AppVersionInfo {
   final String message;
 
   static const permanentApkUrl =
-      'https://fieldtrack.paramsocialfoundation.org/apk/paramfieldtrack-latest.apk';
+      'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk';
 
   factory AppVersionInfo.fromJson(Map<String, dynamic> json) {
     final nested = json['data'];
     final root = nested is Map ? Map<String, dynamic>.from(nested) : json;
-    final url = root['apk_url']?.toString().trim();
+    final url = ApiConfig.migrateLegacyUrl(root['apk_url']?.toString().trim());
     final force = root['force_update'];
     return AppVersionInfo(
       latestVersion: root['latest_version']?.toString() ?? '',

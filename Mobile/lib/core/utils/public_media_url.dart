@@ -13,6 +13,9 @@ String? resolvePublicMediaUrl(String? raw) {
   if (value.startsWith('http://') || value.startsWith('https://')) {
     final uri = Uri.tryParse(value);
     if (uri == null || uri.host.isEmpty) return value;
+    if (legacyProductionHosts.contains(uri.host.toLowerCase())) {
+      return ApiConfig.migrateLegacyUrl(value);
+    }
     if (!_isLoopback(uri.host)) return value;
     return origin.replace(path: uri.path, query: uri.hasQuery ? uri.query : null).toString();
   }

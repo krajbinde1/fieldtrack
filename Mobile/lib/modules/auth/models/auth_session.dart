@@ -1,3 +1,5 @@
+import '../../../core/api/api_config.dart';
+
 class AuthUser {
   const AuthUser({
     required this.id,
@@ -102,7 +104,9 @@ class EmployeeProfile {
         reportingManager: _asNullableString(json['reporting_manager']),
         baseLocation: _asString(json['base_location']),
         joiningDate: _asNullableString(json['joining_date']),
-        profilePhotoUrl: _asNullableString(json['profile_photo_url']),
+        profilePhotoUrl: ApiConfig.migrateLegacyUrl(
+          _asNullableString(json['profile_photo_url']),
+        ),
         active: json['active'] == true,
       );
 

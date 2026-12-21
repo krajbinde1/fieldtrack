@@ -41,10 +41,10 @@ function forgetLatestApkFixture(): void
 
 it('returns the public mobile app version payload from config when no settings row exists', function () {
     config([
-        'app.url' => 'https://fieldtrack.paramsocialfoundation.org',
+        'app.url' => 'https://skillnexus.codevizor.com',
         'mobile_app.latest_version' => '1.0.4',
         'mobile_app.latest_build' => 5,
-        'mobile_app.apk_url' => 'https://fieldtrack.paramsocialfoundation.org/apk/paramfieldtrack-latest.apk',
+        'mobile_app.apk_url' => 'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk',
         'mobile_app.force_update' => false,
         'mobile_app.message' => 'A new version of SkillNexus is available. Please update to continue.',
     ]);
@@ -56,7 +56,7 @@ it('returns the public mobile app version payload from config when no settings r
         ->assertJsonPath('success', true)
         ->assertJsonPath('latest_version', '1.0.4')
         ->assertJsonPath('latest_build', 5)
-        ->assertJsonPath('apk_url', 'https://fieldtrack.paramsocialfoundation.org/apk/paramfieldtrack-latest.apk')
+        ->assertJsonPath('apk_url', 'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk')
         ->assertJsonPath('force_update', false)
         ->assertJsonPath('message', 'A new version of SkillNexus is available. Please update to continue.');
 });
@@ -69,7 +69,7 @@ it('prefers database settings over config once a row exists', function () {
     config([
         'mobile_app.latest_version' => '1.0.0',
         'mobile_app.latest_build' => 2,
-        'mobile_app.apk_url' => 'https://fieldtrack.paramsocialfoundation.org/apk/paramfieldtrack-latest.apk',
+        'mobile_app.apk_url' => 'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk',
         'mobile_app.force_update' => false,
         'mobile_app.message' => 'config fallback',
     ]);
@@ -78,7 +78,7 @@ it('prefers database settings over config once a row exists', function () {
         'latest_version' => '1.0.5',
         'latest_build' => 6,
         'force_update' => true,
-        'apk_url' => 'https://fieldtrack.paramsocialfoundation.org/apk/paramfieldtrack-latest.apk',
+        'apk_url' => 'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk',
         'update_message' => 'A new version of SkillNexus is available. Please update to continue.',
     ]);
 
@@ -86,7 +86,7 @@ it('prefers database settings over config once a row exists', function () {
         ->assertOk()
         ->assertJsonPath('latest_version', '1.0.5')
         ->assertJsonPath('latest_build', 6)
-        ->assertJsonPath('apk_url', 'https://fieldtrack.paramsocialfoundation.org/apk/paramfieldtrack-latest.apk')
+        ->assertJsonPath('apk_url', 'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk')
         ->assertJsonPath('force_update', true)
         ->assertJsonPath('message', 'A new version of SkillNexus is available. Please update to continue.');
 });
@@ -209,6 +209,41 @@ it('stores the uploaded apk on the public disk, replaces the previous file, and 
         @unlink($first);
         @unlink($second);
         forgetLatestApkFixture();
+    }
+});
+
+it('keeps update checks and the apk download open while every other request is in maintenance', function () {
+    seedLatestApkFixture();
+    MobileAppSetting::query()->create([
+        'latest_version' => '1.0.13',
+        'latest_build' => 22,
+        'force_update' => true,
+        'apk_url' => MobileAppVersionService::DEFAULT_APK_URL,
+        'update_message' => 'Please update.',
+    ]);
+
+    $this->artisan('down')->assertSuccessful();
+
+    try {
+        $this->getJson('/api/app-version')
+            ->assertOk()
+            ->assertJsonPath('latest_build', 22)
+            ->assertJsonPath('force_update', true)
+            ->assertJsonPath('apk_url', MobileAppVersionService::DEFAULT_APK_URL);
+
+        $this->get('/apk/paramfieldtrack-latest.apk')->assertOk();
+
+        $this->postJson('/api/login', [
+            'login_id' => 'anyone',
+            'password' => 'irrelevant',
+        ])->assertStatus(503);
+        $this->getJson('/api/dashboard')->assertStatus(503);
+        $this->postJson('/api/attendance/punch-in')->assertStatus(503);
+        $this->postJson('/api/employee/route-points/batch')->assertStatus(503);
+        $this->postJson('/api/expenses')->assertStatus(503);
+        $this->get('/admin')->assertStatus(503);
+    } finally {
+        $this->artisan('up');
     }
 });
 

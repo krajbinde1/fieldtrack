@@ -19,6 +19,12 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
+        // Installed apps must still find and download the update while the
+        // site is down. Both routes are read-only.
+        $middleware->preventRequestsDuringMaintenance(except: [
+            'api/app-version',
+            'apk/paramfieldtrack-latest.apk',
+        ]);
         $middleware->alias([
             'role' => EnsureUserRole::class,
             'mobile.session' => EnsureActiveMobileSession::class,

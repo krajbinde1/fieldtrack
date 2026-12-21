@@ -28,12 +28,16 @@ android {
     // installed Flutter SDK (currently 36) and does not lower it.
     flavorDimensions += "distribution"
     productFlavors {
+        // Installed private APKs are com.param.fieldtrack. Changing this ID or
+        // the debug signing key stops them from updating in place.
         create("private") {
             dimension = "distribution"
             isDefault = true
+            applicationId = "com.param.fieldtrack"
         }
         create("play") {
             dimension = "distribution"
+            applicationId = "com.codevizor.skillnexus"
         }
     }
 

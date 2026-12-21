@@ -12,7 +12,7 @@ class MobileAppVersionService
 {
     public const LATEST_APK_PUBLIC_PATH = 'apk/paramfieldtrack-latest.apk';
 
-    public const DEFAULT_APK_URL = 'https://fieldtrack.paramsocialfoundation.org/apk/paramfieldtrack-latest.apk';
+    public const DEFAULT_APK_URL = 'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk';
 
     public const DEFAULT_MESSAGE = 'A new version of SkillNexus is available. Please update to continue.';
 

@@ -133,7 +133,7 @@ class AppUpdateSettings extends Page implements HasForms
                             ->label('APK URL')
                             ->disabled()
                             ->dehydrated(false)
-                            ->helperText('Always https://fieldtrack.paramsocialfoundation.org/apk/paramfieldtrack-latest.apk'),
+                            ->helperText('Always '.MobileAppVersionService::DEFAULT_APK_URL),
                         Textarea::make('update_message')
                             ->label('Update Message')
                             ->rows(3)
