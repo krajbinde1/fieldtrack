@@ -54,6 +54,7 @@ class ExpenseFinancialReportController extends Controller
             'payment_type' => $request->query('payment_type'),
             'from' => $request->query('from'),
             'to' => $request->query('to'),
+            'category' => $request->query('category'),
         ]);
     }
 }

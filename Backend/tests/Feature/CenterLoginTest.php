@@ -133,7 +133,7 @@ it('does not create a center login when a center and its manager are saved', fun
         ->and($manager->fresh()->getRawOriginal('password'))->toBe($managerPassword);
 });
 
-it('rejects a second active manager on the same center', function () {
+it('allows two active managers on the same center and keeps primary in sync', function () {
     $org = seedOrg();
     $first = managerWithMobile('9123456701', 'First CM', 'firstcm@fieldtrack.local');
     $second = managerWithMobile('9123456702', 'Second CM', 'secondcm@fieldtrack.local');
@@ -158,9 +158,10 @@ it('rejects a second active manager on the same center', function () {
             'centerManagers' => [$first->id, $second->id],
         ])
         ->call('save')
-        ->assertHasErrors(['centerManagers' => 'A center can have only one active Center Manager.']);
+        ->assertHasNoFormErrors();
 
-    expect($center->fresh()->centerManagers)->toHaveCount(0)
+    expect($center->fresh()->centerManagers()->pluck('users.id')->all())
+        ->toEqualCanonicalizing([$first->id, $second->id])
         ->and($center->fresh()->login_user_id)->toBeNull()
         ->and($first->fresh()->getRawOriginal('password'))->toBe($firstPassword)
         ->and($second->fresh()->getRawOriginal('password'))->toBe($secondPassword);

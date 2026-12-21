@@ -99,7 +99,7 @@ it('lets an assigned coordinator set and replace only their center manager', fun
         ->and($replacement->fresh()->managedCenters()->pluck('centers.id')->all())->toBe([]);
 });
 
-it('lets one manager be assigned to a second center and rejects two active managers', function () {
+it('lets one manager be assigned to a second center and allows two managers on one center', function () {
     $org = seedOrg();
     $coordinator = managerAssignmentCoordinator('Multi Coord', '9123456821');
     $coordinator->coordinatedCenters()->attach([$org['centerA']->id, $org['centerB']->id]);
@@ -139,9 +139,10 @@ it('lets one manager be assigned to a second center and rejects two active manag
             'centerManagers' => [$manager->id, $org['centerManager']->id],
         ])
         ->call('save')
-        ->assertHasErrors(['centerManagers' => 'A center can have only one active Center Manager.']);
+        ->assertHasNoFormErrors();
 
-    expect($org['centerB']->fresh()->centerManagers()->pluck('users.id')->all())->toBe([$manager->id])
+    expect($org['centerB']->fresh()->centerManagers()->pluck('users.id')->all())
+        ->toEqualCanonicalizing([$manager->id, $org['centerManager']->id])
         ->and($org['centerA']->fresh()->centerManagers()->pluck('users.id')->all())->toBe([$manager->id]);
 });
 

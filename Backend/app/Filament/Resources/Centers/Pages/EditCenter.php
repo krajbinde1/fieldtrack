@@ -2,12 +2,9 @@
 
 namespace App\Filament\Resources\Centers\Pages;
 
-use App\Enums\UserRole;
 use App\Filament\Concerns\HoldsPendingCenterAccounts;
 use App\Filament\Resources\Centers\CenterResource;
-use App\Models\Center;
 use App\Models\User;
-use App\Services\CenterLoginService;
 use App\Services\IssuedManagerCredentials;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\EditRecord;
@@ -37,21 +34,7 @@ class EditCenter extends EditRecord
     {
         unset($data['code'], $data['login_id'], $data['login_user_id'], $data['centerManagers'], $data['coordinators']);
 
-        $record = $this->getRecord();
-        $ids = [];
-        if ($record instanceof Center) {
-            $record->unsetRelation('centerManagers');
-            $ids = $record->centerManagers()
-                ->where('users.role', UserRole::CenterManager->value)
-                ->where('users.is_center_login', false)
-                ->pluck('users.id')
-                ->map(fn ($id): int => (int) $id)
-                ->all();
-        }
-
-        return app(CenterLoginService::class)->applyManagerSelection($data, [
-            'centerManagers' => $ids,
-        ]);
+        return $data;
     }
 
     public function save(bool $shouldRedirect = true, bool $shouldSendSavedNotification = true): void

@@ -5,6 +5,7 @@ namespace App\Filament\Support;
 use App\Enums\UserRole;
 use App\Models\Center;
 use App\Models\User;
+use App\Services\CenterLoginService;
 use App\Services\IssuedManagerCredentials;
 use App\Services\OrganizationAccessService;
 use Closure;
@@ -55,7 +56,7 @@ final class CenterManagerSelect
             ->preload()
             ->searchable()
             ->optionsLimit(250)
-            ->helperText('Assign one active Center Manager. That manager can still be assigned to other centers.')
+            ->helperText('Assign one or more active Center Managers. Each manager can also be assigned to other centers.')
             ->createOptionModalHeading('Create New Center Manager')
             ->createOptionForm(self::createForm())
             ->createOptionUsing(function (array $data, Select $component): int|string {
@@ -271,15 +272,21 @@ final class CenterManagerSelect
                 ->map(fn ($id): int => (int) $id)
                 ->all();
 
-        if (count($valid) > 1) {
-            throw ValidationException::withMessages([
-                'centerManagers' => 'A center can have only one active Center Manager.',
-            ]);
+        $record->centerManagers()->sync($valid);
+
+        $livewire = $component->getLivewire();
+        $formPrimary = null;
+        if (is_object($livewire) && method_exists($livewire, 'getForm')) {
+            $formPrimary = $livewire->getForm()?->getState()['primary_center_manager_id'] ?? null;
         }
 
-        $record->centerManagers()->sync($valid);
+        $primary = app(CenterLoginService::class)->applyManagerSelection(
+            ['primary_center_manager_id' => $formPrimary],
+            ['centerManagers' => $valid],
+        )['primary_center_manager_id'];
+
         $record->forceFill([
-            'primary_center_manager_id' => $valid[0] ?? null,
+            'primary_center_manager_id' => $primary,
         ])->save();
     }
 }

@@ -33,6 +33,9 @@
                     <option value="operating">Operating</option>
                 </select>
             </label>
+            <label class="text-sm">Expense category code
+                <input type="text" wire:model.live="category" class="fi-input block w-full mt-1" placeholder="e.g. office_expenses" />
+            </label>
             <label class="text-sm">Payment status
                 <select wire:model.live="paymentStatus" class="fi-input block w-full mt-1">
                     <option value="">All</option>

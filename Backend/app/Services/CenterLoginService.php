@@ -21,26 +21,22 @@ class CenterLoginService
     {
         $eligible = $this->eligibleManagerIds($this->selectedIds($state));
 
-        if (count($eligible) > 1) {
-            throw ValidationException::withMessages([
-                'centerManagers' => 'A center can have only one active Center Manager.',
-            ]);
+        if ($eligible === []) {
+            $data['primary_center_manager_id'] = null;
+
+            return $data;
         }
 
-        if (count($eligible) <= 1) {
-            $data['primary_center_manager_id'] = $eligible[0] ?? null;
+        if (count($eligible) === 1) {
+            $data['primary_center_manager_id'] = $eligible[0];
 
             return $data;
         }
 
         $primary = (int) ($data['primary_center_manager_id'] ?? 0);
-        if (! in_array($primary, $eligible, true)) {
-            throw ValidationException::withMessages([
-                'primary_center_manager_id' => 'Select one active primary Center Manager. A center with multiple Center Managers needs a single active primary before the center login can be created or reset.',
-            ]);
-        }
-
-        $data['primary_center_manager_id'] = $primary;
+        $data['primary_center_manager_id'] = in_array($primary, $eligible, true)
+            ? $primary
+            : $eligible[0];
 
         return $data;
     }
@@ -83,25 +79,7 @@ class CenterLoginService
      */
     public function assertSoleActiveManager(User $manager, array $centerIds): void
     {
-        if ($manager->is_active !== true || $manager->is_center_login === true) {
-            return;
-        }
-
-        foreach ($centerIds as $centerId) {
-            $taken = User::query()
-                ->where('role', UserRole::CenterManager->value)
-                ->where('is_active', true)
-                ->where('is_center_login', false)
-                ->whereKeyNot($manager->id)
-                ->whereHas('managedCenters', fn ($query) => $query->where('centers.id', $centerId))
-                ->exists();
-
-            if ($taken) {
-                throw ValidationException::withMessages([
-                    'managedCenters' => 'A center can have only one active Center Manager.',
-                ]);
-            }
-        }
+        // Multiple active Center Managers may be assigned to the same center.
     }
 
     public function syncAccount(Center $center): ?User

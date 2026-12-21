@@ -181,6 +181,7 @@ class ExpenseFinancialReportService
                 }
             })
             ->when($filters['classification'] ?? null, fn (Builder $q, $c) => $q->where('expense_classification', $c))
+            ->when($filters['category'] ?? null, fn (Builder $q, $c) => $q->where('type', $c))
             ->when($filters['from'] ?? null, fn (Builder $q, $d) => $q->whereDate('expense_date', '>=', $d))
             ->when($filters['to'] ?? null, fn (Builder $q, $d) => $q->whereDate('expense_date', '<=', $d));
 

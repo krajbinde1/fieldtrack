@@ -121,6 +121,12 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   String? _walletError;
   bool _legacyReimbursement = false;
 
+  bool get _financialExpenseRequest =>
+      _paymentType == 'wallet' || _paymentType == 'vendor_payment';
+
+  bool _lineSupportsCatalog(_ExpenseLine line) =>
+      widget.centerManager || (line.type != 'travelling' && _financialExpenseRequest);
+
   @override
   void initState() {
     super.initState();
@@ -133,6 +139,12 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       _lines.first.expenseClassification = 'operating';
       unawaited(_loadLineCatalog(0));
       _loadCenters();
+    } else if (widget.centerId != null) {
+      _lines.first
+        ..type = 'office_expenses'
+        ..expenseClassification = 'operating';
+      unawaited(_loadLineCatalog(0));
+      unawaited(_loadWalletBalance());
     } else {
       WidgetsBinding.instance.addPostFrameCallback((_) => _loadQuote(0));
     }
@@ -180,12 +192,16 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       });
       if (widget.centerManager) {
         await _loadCenters();
+      }
+      if (widget.centerManager || _financialExpenseRequest) {
         for (var i = 0; i < _lines.length; i++) {
           final line = _lines[i];
           if (line.expenseClassification == null && _expenseClassification != null) {
             line.expenseClassification = _expenseClassification;
           }
-          await _loadLineCatalog(i);
+          if (_lineSupportsCatalog(line)) {
+            await _loadLineCatalog(i);
+          }
         }
       }
     } catch (error) {
@@ -718,10 +734,14 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       return;
     }
 
-    if (widget.centerManager && (_paymentType == 'wallet' || _paymentType == 'vendor_payment')) {
+    if (_financialExpenseRequest) {
       for (var i = 0; i < _lines.length; i++) {
         final line = _lines[i];
-        if (line.expenseClassification == null || line.expenseClassification!.isEmpty) {
+        if (!widget.centerManager && line.type == 'travelling') {
+          continue;
+        }
+        if (_lineSupportsCatalog(line) &&
+            (line.expenseClassification == null || line.expenseClassification!.isEmpty)) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Choose an expense type for expense ${i + 1}.')),
           );
@@ -754,7 +774,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           if (line.itemId != null) 'id': line.itemId,
           'expense_date': line.date.text.trim(),
           'type': line.type,
-          if (widget.centerManager && line.expenseClassification != null)
+          if (line.expenseClassification != null && line.expenseClassification!.isNotEmpty)
             'expense_classification': line.expenseClassification,
           if (line.type == 'travelling') 'travel_mode': line.travelMode,
           'amount': line.amount.text.trim(),
@@ -882,7 +902,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               },
             ),
           ),
-          if (_paymentType == 'vendor_payment' && widget.centerManager) ...[
+          if (_paymentType == 'vendor_payment' && (widget.centerManager || widget.centerId != null)) ...[
             _field(
               DropdownButtonFormField<int>(
                 initialValue: _selectedVendorId,
@@ -936,7 +956,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               ],
             ),
             const SizedBox(height: 8),
-            if (widget.centerManager) ...[
+            if (_lineSupportsCatalog(_lines[index])) ...[
               _field(
                 DropdownButtonFormField<String>(
                   initialValue: _lines[index].expenseClassification,
@@ -961,9 +981,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               DropdownButtonFormField<String>(
                 initialValue: _lines[index].type,
                 isExpanded: true,
-                decoration: _decoration(widget.centerManager ? 'Expense Category' : 'Type'),
+                decoration: _decoration(_lineSupportsCatalog(_lines[index]) ? 'Expense Category' : 'Type'),
                 items: [
-                  if (widget.centerManager)
+                  if (_lineSupportsCatalog(_lines[index]))
                     if (_lines[index].catalogCategories.isNotEmpty)
                       for (final category in _lines[index].catalogCategories)
                         DropdownMenuItem(
@@ -982,7 +1002,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                 ],
                 onChanged: (value) {
                   setState(() => _lines[index].type = value ?? 'other');
-                  _loadQuote(index);
+                  if (!_lineSupportsCatalog(_lines[index])) {
+                    _loadQuote(index);
+                  }
                 },
               ),
             ),
@@ -1115,14 +1137,14 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           TextButton.icon(
             onPressed: () {
               final line = _ExpenseLine()..date.text = _today();
-              if (widget.centerManager) {
+              if (widget.centerManager || _financialExpenseRequest) {
                 line
                   ..type = 'office_expenses'
                   ..expenseClassification = 'operating';
               }
               setState(() => _lines.add(line));
               final newIndex = _lines.length - 1;
-              if (widget.centerManager) {
+              if (widget.centerManager || _financialExpenseRequest) {
                 unawaited(_loadLineCatalog(newIndex));
               } else {
                 _loadQuote(newIndex);
@@ -1131,7 +1153,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
             icon: const Icon(Icons.add),
             label: const Text('Add Another Expense'),
           ),
-          if (widget.centerManager && (_paymentType == 'wallet' || _paymentType == 'vendor_payment')) ...[
+          if (_financialExpenseRequest) ...[
             const SizedBox(height: 16),
             Card(
               child: Padding(
@@ -1173,7 +1195,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
             const SizedBox(height: 8),
             FilledButton(
               onPressed: _saving ? null : () => _save('submit'),
-              child: Text(widget.centerManager && _lines.length > 1 ? 'Submit All Expenses' : 'Submit'),
+              child: Text(_lines.length > 1 ? 'Submit All Expenses' : 'Submit'),
             ),
           ],
         ],

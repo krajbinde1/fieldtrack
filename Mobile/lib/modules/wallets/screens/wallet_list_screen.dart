@@ -77,6 +77,7 @@ class _WalletListScreenState extends State<WalletListScreen> {
   Widget build(BuildContext context) {
     final admin = widget.auth.userRole.isAdmin;
     final manager = widget.auth.userRole.isCenterManager;
+    final finance = widget.auth.userRole.isFinanceTeam;
     final title = manager ? 'My Wallet' : 'Center Wallets';
     return Scaffold(
       backgroundColor: const Color(0xFFF5F7FA),
@@ -121,7 +122,7 @@ class _WalletListScreenState extends State<WalletListScreen> {
             final haystack = '${row['project_name'] ?? ''} ${row['center_name'] ?? ''} ${row['center_manager_name'] ?? ''}'.toLowerCase();
             return haystack.contains(query);
           }).toList();
-          if (manager &&
+          if ((manager || finance) &&
               !_autoOpenedSingleWallet &&
               wallets.length == 1 &&
               query.isEmpty &&
@@ -142,6 +143,8 @@ class _WalletListScreenState extends State<WalletListScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
               children: [
+                _consolidatedHero(wallets, manager),
+                const SizedBox(height: 12),
                 _totals(summary),
                 const SizedBox(height: 12),
                 TextField(
@@ -187,6 +190,30 @@ class _WalletListScreenState extends State<WalletListScreen> {
       }
       _future = _load();
     });
+  }
+
+  Widget _consolidatedHero(List<Map<String, dynamic>> wallets, bool manager) {
+    if (wallets.isEmpty) return const SizedBox.shrink();
+    final available = wallets.fold<double>(
+      0,
+      (sum, row) => sum + (double.tryParse('${row['current_balance'] ?? 0}') ?? 0),
+    );
+    final pending = wallets.fold<double>(
+      0,
+      (sum, row) => sum + (double.tryParse('${row['pending_expenses'] ?? 0}') ?? 0),
+    );
+    final label = wallets.length == 1
+        ? '${wallets.first['center_name'] ?? 'Center'}'
+        : manager
+            ? 'My assigned centers'
+            : 'Assigned center wallets';
+
+    return WalletBalanceHeroCard(
+      centerName: label,
+      available: available,
+      total: available + pending,
+      pending: pending,
+    );
   }
 
   Widget _totals(Map<String, dynamic> summary) {

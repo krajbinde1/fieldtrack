@@ -40,6 +40,8 @@ class ExpenseFinancialReports extends Page
 
     public string $classification = '';
 
+    public string $category = '';
+
     public function exportUrl(string $format): string
     {
         return route('admin.expense-financial.report.'.$format, array_filter([
@@ -50,6 +52,7 @@ class ExpenseFinancialReports extends Page
             'to' => $this->to !== '' ? $this->to : null,
             'payment_status' => $this->paymentStatus !== '' ? $this->paymentStatus : null,
             'classification' => $this->classification !== '' ? $this->classification : null,
+            'category' => $this->category !== '' ? $this->category : null,
         ]));
     }
 
@@ -107,6 +110,7 @@ class ExpenseFinancialReports extends Page
             'to' => $this->to !== '' ? $this->to : null,
             'payment_status' => $this->paymentStatus !== '' ? $this->paymentStatus : null,
             'classification' => $this->classification !== '' ? $this->classification : null,
+            'category' => $this->category !== '' ? $this->category : null,
         ]);
     }
 

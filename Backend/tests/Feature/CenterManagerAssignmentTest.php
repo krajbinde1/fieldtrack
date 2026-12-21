@@ -187,9 +187,10 @@ it('adds and removes center managers on edit without wiping other centers', func
             'centerManagers' => [$org['centerManager']->id, $other->id],
         ])
         ->call('save')
-        ->assertHasErrors(['centerManagers' => 'A center can have only one active Center Manager.']);
+        ->assertHasNoFormErrors();
 
-    expect($org['centerA']->fresh()->centerManagers->pluck('id')->all())->toBe([$org['centerManager']->id])
+    expect($org['centerA']->fresh()->centerManagers->pluck('id')->all())
+        ->toEqualCanonicalizing([$org['centerManager']->id, $other->id])
         ->and($org['centerB']->fresh()->centerManagers)->toHaveCount(0);
 
     Livewire::actingAs($org['admin'])
