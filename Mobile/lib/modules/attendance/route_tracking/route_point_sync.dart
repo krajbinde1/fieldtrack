@@ -19,11 +19,10 @@ typedef RouteBatchUploader = Future<RouteBatchUploadResult> Function({
 class RoutePointSync {
   RoutePointSync(
     this._store, {
-    RoutePointApi? api,
+    this._api,
     this.onInvalidAttendance,
-    RouteBatchUploader? debugUploader,
-  })  : _api = api,
-        _debugUploader = debugUploader;
+    this._debugUploader,
+  });
 
   static const batchSize = 50;
   static const invalidAttendanceMessage =
@@ -134,8 +133,9 @@ class RoutePointSync {
               .pendingFor(uploadAttendanceId)
               .map((event) => event.toApi())
               .toList();
-          final result = _debugUploader != null
-              ? await _debugUploader!(
+          final debugUploader = _debugUploader;
+          final result = debugUploader != null
+              ? await debugUploader(
                   attendanceId: uploadAttendanceId,
                   activeAttendanceId: activeAttendanceId,
                   points: batch,
