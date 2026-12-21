@@ -225,12 +225,14 @@ it('saves route points once for the same local uuid', function () {
     $this->actingAs($org['userA'], 'sanctum')
         ->postJson('/api/employee/route-points/batch', $payload)
         ->assertCreated()
-        ->assertJsonPath('inserted', 1);
+        ->assertJsonPath('inserted', 1)
+        ->assertJsonPath('accepted_local_uuids.0', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
 
     $this->actingAs($org['userA'], 'sanctum')
         ->postJson('/api/employee/route-points/batch', $payload)
         ->assertCreated()
-        ->assertJsonPath('skipped', 1);
+        ->assertJsonPath('skipped', 1)
+        ->assertJsonPath('accepted_local_uuids.0', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
 
     expect(EmployeeRoutePoint::query()->count())->toBe(1);
 });

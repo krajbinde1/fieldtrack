@@ -94,7 +94,7 @@ class RouteTrackingTaskHandler extends TaskHandler {
     await prefs.reload();
     _store = RoutePointStore(prefs);
     final api = await RoutePointApi.create();
-    _sync = RoutePointSync(_store!, api);
+    _sync = RoutePointSync(_store!, api: api);
   }
 
   Future<void> _startPositionStream() async {

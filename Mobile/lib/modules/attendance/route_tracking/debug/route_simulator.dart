@@ -69,7 +69,7 @@ class RouteSimulator {
   Future<void> _ensurePipeline() async {
     final prefs = await SharedPreferences.getInstance();
     _store ??= RoutePointStore(prefs);
-    _sync ??= RoutePointSync(_store!, await RoutePointApi.create());
+    _sync ??= RoutePointSync(_store!, api: await RoutePointApi.create());
   }
 
   Future<void> start({

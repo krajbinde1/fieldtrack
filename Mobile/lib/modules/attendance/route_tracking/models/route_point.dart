@@ -27,6 +27,24 @@ class RoutePoint {
   final String source;
   final String syncStatus;
 
+  static const syncPending = 'pending';
+  static const syncRejected = 'rejected';
+  static const syncFailed = 'failed';
+
+  RoutePoint copyWith({String? syncStatus}) => RoutePoint(
+        localUuid: localUuid,
+        attendanceId: attendanceId,
+        latitude: latitude,
+        longitude: longitude,
+        recordedAt: recordedAt,
+        employeeId: employeeId,
+        accuracy: accuracy,
+        speed: speed,
+        heading: heading,
+        source: source,
+        syncStatus: syncStatus ?? this.syncStatus,
+      );
+
   Map<String, dynamic> toJson() => {
     'local_uuid': localUuid,
     'attendance_id': attendanceId,

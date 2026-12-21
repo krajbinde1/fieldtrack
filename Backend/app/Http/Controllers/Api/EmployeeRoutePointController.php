@@ -100,6 +100,8 @@ class EmployeeRoutePointController extends Controller
         $inserted = 0;
         $skipped = 0;
         $rejected = 0;
+        $acceptedLocalUuids = [];
+        $rejectedLocalUuids = [];
 
         DB::transaction(function () use (
             $validated,
@@ -110,13 +112,17 @@ class EmployeeRoutePointController extends Controller
             &$inserted,
             &$skipped,
             &$rejected,
+            &$acceptedLocalUuids,
+            &$rejectedLocalUuids,
         ): void {
             foreach ($validated['points'] as $point) {
+                $localUuid = (string) $point['local_uuid'];
                 $latitude = (float) $point['latitude'];
                 $longitude = (float) $point['longitude'];
 
                 if (abs($latitude) < 0.000001 && abs($longitude) < 0.000001) {
                     $rejected++;
+                    $rejectedLocalUuids[] = $localUuid;
 
                     continue;
                 }
@@ -126,12 +132,13 @@ class EmployeeRoutePointController extends Controller
                 if (($sessionStart !== null && $recordedAt->lt($sessionStart))
                     || ($sessionEnd !== null && $recordedAt->gt($sessionEnd))) {
                     $rejected++;
+                    $rejectedLocalUuids[] = $localUuid;
 
                     continue;
                 }
 
                 $created = EmployeeRoutePoint::query()->firstOrCreate(
-                    ['local_uuid' => $point['local_uuid']],
+                    ['local_uuid' => $localUuid],
                     [
                         'attendance_id' => $attendance->id,
                         'employee_id' => $employee->id,
@@ -144,6 +151,8 @@ class EmployeeRoutePointController extends Controller
                         'source' => filled($point['source'] ?? null) ? $point['source'] : null,
                     ],
                 );
+
+                $acceptedLocalUuids[] = $localUuid;
 
                 if ($created->wasRecentlyCreated) {
                     $inserted++;
@@ -166,6 +175,8 @@ class EmployeeRoutePointController extends Controller
             'inserted' => $inserted,
             'skipped' => $skipped,
             'rejected' => $rejected,
+            'accepted_local_uuids' => array_values($acceptedLocalUuids),
+            'rejected_local_uuids' => array_values($rejectedLocalUuids),
             'total_route_distance_km' => $distanceKm,
         ], 201);
     }

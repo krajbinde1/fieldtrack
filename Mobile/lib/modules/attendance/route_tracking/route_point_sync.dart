@@ -1,6 +1,7 @@
 import 'models/route_point.dart';
 import 'presence_cycle.dart';
 import 'presence_event_store.dart';
+import 'route_batch_upload_result.dart';
 import 'route_point_api.dart';
 import 'route_point_store.dart';
 import 'route_tracking_log.dart';
@@ -8,16 +9,30 @@ import 'route_tracking_log.dart';
 typedef InvalidAttendanceHandler =
     Future<void> Function(int attendanceId, String message);
 
+typedef RouteBatchUploader = Future<RouteBatchUploadResult> Function({
+  required int attendanceId,
+  int? activeAttendanceId,
+  required List<RoutePoint> points,
+  List<Map<String, dynamic>> presenceEvents,
+});
+
 class RoutePointSync {
-  RoutePointSync(this._store, this._api, {this.onInvalidAttendance});
+  RoutePointSync(
+    this._store, {
+    RoutePointApi? api,
+    this.onInvalidAttendance,
+    RouteBatchUploader? debugUploader,
+  })  : _api = api,
+        _debugUploader = debugUploader;
 
   static const batchSize = 50;
   static const invalidAttendanceMessage =
       'Route points can only be submitted for an active punch-in session';
 
   final RoutePointStore _store;
-  final RoutePointApi _api;
+  final RoutePointApi? _api;
   final InvalidAttendanceHandler? onInvalidAttendance;
+  final RouteBatchUploader? _debugUploader;
   Future<void>? _inFlight;
 
   Future<void> syncPending({
@@ -45,6 +60,14 @@ class RoutePointSync {
         lower.contains('no punch-in');
   }
 
+  void _logQueueStats(String stage) {
+    final stats = _store.diagnostics();
+    routeTrackingLog(
+      '$stage queue: pending=${stats.pending} rejected=${stats.rejected} '
+      'failed=${stats.failed} byAttendance=${stats.pendingByAttendance}',
+    );
+  }
+
   Future<void> _syncPendingInternal({
     int? activeAttendanceId,
     bool allowClosedAttendance = false,
@@ -56,7 +79,7 @@ class RoutePointSync {
       routeTrackingLog('Presence tick failed (route sync continues): $error');
     }
 
-    var pending = _store.pendingPoints();
+    var pending = _store.pointsEligibleForUpload();
     if (pending.isEmpty) {
       routeTrackingLog('Sync skipped: no pending route points');
       return;
@@ -67,28 +90,7 @@ class RoutePointSync {
       'activeAttendanceId=$activeAttendanceId '
       'allowClosed=$allowClosedAttendance',
     );
-
-    if (activeAttendanceId != null &&
-        activeAttendanceId > 0 &&
-        !allowClosedAttendance) {
-      final stale = pending
-          .where((point) => point.attendanceId != activeAttendanceId)
-          .map((point) => point.attendanceId)
-          .toSet();
-      if (stale.isNotEmpty) {
-        routeTrackingLog(
-          'Removing pending points for stale attendance_id(s): $stale '
-          '(active=$activeAttendanceId)',
-        );
-        await _store.retainOnlyAttendance(activeAttendanceId);
-        pending = _store.pendingPoints();
-      }
-    }
-
-    if (pending.isEmpty) {
-      routeTrackingLog('Sync skipped: no points for active attendance');
-      return;
-    }
+    _logQueueStats('before');
 
     pending.sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
 
@@ -97,31 +99,32 @@ class RoutePointSync {
       grouped.putIfAbsent(point.attendanceId, () => []).add(point);
     }
 
-    for (final entry in grouped.entries) {
-      final uploadAttendanceId = entry.key;
-      routeTrackingLog(
-        'Preparing upload: uploadedAttendanceId=$uploadAttendanceId '
-        'activeAttendanceId=$activeAttendanceId',
-      );
+    final attendanceIds = grouped.keys.toList()..sort();
+
+    for (final uploadAttendanceId in attendanceIds) {
+      final points = grouped[uploadAttendanceId]!;
 
       if (!allowClosedAttendance &&
           activeAttendanceId != null &&
           activeAttendanceId > 0 &&
           uploadAttendanceId != activeAttendanceId) {
         routeTrackingLog(
-          'Skipping upload for mismatched attendance_id=$uploadAttendanceId',
+          'Deferring upload for attendance_id=$uploadAttendanceId '
+          '(active=$activeAttendanceId); points kept locally',
         );
-        await _store.clearPointsForAttendance(uploadAttendanceId);
         continue;
       }
 
-      final points = entry.value;
+      routeTrackingLog(
+        'Upload queue attendance_id=$uploadAttendanceId count=${points.length}',
+      );
+
       var offset = 0;
       while (offset < points.length) {
         final batch = points.skip(offset).take(batchSize).toList();
         routeTrackingLog(
-          'Uploading batch: uploadedAttendanceId=$uploadAttendanceId '
-          'activeAttendanceId=$activeAttendanceId count=${batch.length}',
+          'Uploading batch attendance_id=$uploadAttendanceId '
+          'count=${batch.length} offset=$offset',
         );
         try {
           final presenceStore = SharedPrefsPresenceEventStore(
@@ -131,18 +134,27 @@ class RoutePointSync {
               .pendingFor(uploadAttendanceId)
               .map((event) => event.toApi())
               .toList();
-          await _api.uploadBatch(
-            attendanceId: uploadAttendanceId,
-            activeAttendanceId: activeAttendanceId,
-            points: batch,
-            presenceEvents: presenceEvents,
-          );
-          await _store.markSynced(batch.map((point) => point.localUuid));
+          final result = _debugUploader != null
+              ? await _debugUploader!(
+                  attendanceId: uploadAttendanceId,
+                  activeAttendanceId: activeAttendanceId,
+                  points: batch,
+                  presenceEvents: presenceEvents,
+                )
+              : await (_api ?? (throw StateError('RoutePointApi missing')))
+                  .uploadBatch(
+                  attendanceId: uploadAttendanceId,
+                  activeAttendanceId: activeAttendanceId,
+                  points: batch,
+                  presenceEvents: presenceEvents,
+                );
+          await _applyUploadResult(batch, result);
           await presenceStore.markSynced(
             presenceEvents.map((event) => '${event['local_uuid']}'),
           );
           routeTrackingLog(
-            'Upload success: removed ${batch.length} synced point(s) from queue',
+            'Upload applied: inserted=${result.inserted} skipped=${result.skipped} '
+            'rejected=${result.rejected} removed=${result.acceptedLocalUuids.length}',
           );
         } on RoutePointApiException catch (error) {
           if (_isInvalidAttendanceError(error.message)) {
@@ -150,23 +162,55 @@ class RoutePointSync {
               'Invalid attendance upload rejected: attendanceId=$uploadAttendanceId '
               'message=${error.message}',
             );
-            await _store.clearPointsForAttendance(uploadAttendanceId);
+            await _store.markAttendanceRejected(uploadAttendanceId);
             await onInvalidAttendance?.call(uploadAttendanceId, error.message);
-            break;
+            _logQueueStats('after-invalid');
+            continue;
           }
-          // Keep points queued for auto-retry when offline / transient errors.
+          await _store.markFailed(batch.map((point) => point.localUuid));
           routeTrackingLog(
-            'Upload failed — keeping points queued: ${error.message}',
+            'Upload failed — marked failed for retry: ${error.message}',
           );
+          _logQueueStats('after-fail');
           break;
         } catch (error) {
-          routeTrackingLog(
-            'Upload failed — keeping points queued: $error',
-          );
+          await _store.markFailed(batch.map((point) => point.localUuid));
+          routeTrackingLog('Upload failed — marked failed for retry: $error');
+          _logQueueStats('after-fail');
           break;
         }
         offset += batch.length;
       }
+    }
+
+    _logQueueStats('after');
+  }
+
+  Future<void> _applyUploadResult(
+    List<RoutePoint> batch,
+    RouteBatchUploadResult result,
+  ) async {
+    final accepted = result.acceptedLocalUuids.toSet();
+    final rejected = result.rejectedLocalUuids.toSet();
+
+    if (accepted.isEmpty && rejected.isEmpty) {
+      await _store.markSynced(batch.map((point) => point.localUuid));
+      return;
+    }
+
+    if (accepted.isNotEmpty) {
+      await _store.markSynced(accepted);
+    }
+    if (rejected.isNotEmpty) {
+      await _store.markRejected(rejected);
+    }
+
+    final unresolved = batch
+        .map((point) => point.localUuid)
+        .where((uuid) => !accepted.contains(uuid) && !rejected.contains(uuid))
+        .toList();
+    if (unresolved.isNotEmpty) {
+      await _store.markSynced(unresolved);
     }
   }
 
@@ -182,7 +226,7 @@ class RoutePointSync {
     final presenceStore = SharedPrefsPresenceEventStore(_store.preferences);
     final cycle = PresenceCycle(
       store: presenceStore,
-      upload: _api.uploadHeartbeat,
+      upload: _api?.uploadHeartbeat ?? (_) async => false,
     );
     if (session != null && session.isActive && session.attendanceId > 0) {
       await cycle.tick(

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/api/api_dio.dart';
 import '../../../core/api/api_errors.dart';
 import 'models/route_point.dart';
+import 'route_batch_upload_result.dart';
 import 'route_tracking_log.dart';
 
 class RoutePointApiException implements Exception {
@@ -40,13 +41,21 @@ class RoutePointApi {
     return RoutePointApi(dio);
   }
 
-  Future<void> uploadBatch({
+  Future<RouteBatchUploadResult> uploadBatch({
     required int attendanceId,
     int? activeAttendanceId,
     required List<RoutePoint> points,
     List<Map<String, dynamic>> presenceEvents = const [],
   }) async {
-    if (points.isEmpty) return;
+    if (points.isEmpty) {
+      return const RouteBatchUploadResult(
+        inserted: 0,
+        skipped: 0,
+        rejected: 0,
+        acceptedLocalUuids: [],
+        rejectedLocalUuids: [],
+      );
+    }
     final payload = {
       'attendance_id': attendanceId,
       'points': points.map((point) => point.toApiPayload()).toList(),
@@ -57,16 +66,29 @@ class RoutePointApi {
       'Upload request POST /employee/route-points/batch '
       'activeAttendanceId=$activeAttendanceId '
       'uploadedAttendanceId=$attendanceId points=${points.length} '
-      'payload=$payload',
+      'presenceEvents=${presenceEvents.length}',
     );
     try {
       final response = await _dio.post(
         '/employee/route-points/batch',
         data: payload,
       );
+      final body = response.data;
+      final parsed = body is Map<String, dynamic>
+          ? RouteBatchUploadResult.fromJson(body)
+          : const RouteBatchUploadResult(
+              inserted: 0,
+              skipped: 0,
+              rejected: 0,
+              acceptedLocalUuids: [],
+              rejectedLocalUuids: [],
+            );
       routeTrackingLog(
-        'Upload response status=${response.statusCode} body=${response.data}',
+        'Upload response status=${response.statusCode} '
+        'inserted=${parsed.inserted} skipped=${parsed.skipped} '
+        'rejected=${parsed.rejected} accepted=${parsed.acceptedLocalUuids.length}',
       );
+      return parsed;
     } on DioException catch (error) {
       routeTrackingLog(
         'Upload failed status=${error.response?.statusCode} '
@@ -83,8 +105,7 @@ class RoutePointApi {
       return true;
     } on DioException catch (error) {
       routeTrackingLog(
-        'Presence heartbeat failed status=${error.response?.statusCode} '
-        'body=${error.response?.data}',
+        'Presence heartbeat failed status=${error.response?.statusCode} ',
       );
       return false;
     } catch (error) {

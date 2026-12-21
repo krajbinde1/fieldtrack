@@ -75,7 +75,7 @@ class RouteTrackingService {
     final api = await RoutePointApi.create().timeout(const Duration(seconds: 5));
     _sync = RoutePointSync(
       _store!,
-      api,
+      api: api,
       onInvalidAttendance: _handleInvalidAttendance,
     );
     final sessionActive = _store!.session?.isActive == true;
@@ -240,7 +240,7 @@ class RouteTrackingService {
     routeTrackingLog(
       'Handling invalid attendance: attendanceId=$attendanceId message=$message',
     );
-    await _store!.clearPointsForAttendance(attendanceId);
+    await _store!.markAttendanceRejected(attendanceId);
     await _cancelLocalStream();
     await RouteTrackingForeground.stop();
     await _store!.clearSession();
@@ -268,15 +268,16 @@ class RouteTrackingService {
     final session = _store!.session;
     if (session?.isActive == true && session!.attendanceId != backendId) {
       routeTrackingLog(
-        'Replacing stale active attendance_id=${session.attendanceId} '
-        'with backendAttendanceId=$backendId',
+        'Updating active session attendance_id=${session.attendanceId} '
+        'to backendAttendanceId=$backendId (queued points retained)',
       );
-      await _store!.clearPointsForAttendance(session.attendanceId);
       await _store!.saveSession(session.copyWith(attendanceId: backendId));
     }
 
-    await _store!.retainOnlyAttendance(backendId);
-    await _sync!.syncPending(activeAttendanceId: backendId);
+    await _sync!.syncPending(
+      activeAttendanceId: backendId,
+      allowClosedAttendance: true,
+    );
 
     final current = _store!.session;
     if (current != null) {
@@ -391,7 +392,10 @@ class RouteTrackingService {
 
       if (session?.attendanceId != null &&
           session!.attendanceId != attendanceId) {
-        await store.clearPointsForAttendance(session.attendanceId);
+        routeTrackingLog(
+          'Resume: session attendance changed ${session.attendanceId} -> $attendanceId '
+          '(queued points for prior sessions retained)',
+        );
       }
 
       await store.saveSession(
@@ -460,7 +464,10 @@ class RouteTrackingService {
           'Route tracking already active for attendance=$attendanceId',
         );
         await _startTrackingEngines();
-        await store.retainOnlyAttendance(attendanceId);
+        await _sync!.syncPending(
+          activeAttendanceId: attendanceId,
+          allowClosedAttendance: true,
+        );
         await _refreshUiStatus();
         return statusMessage;
       }
@@ -509,15 +516,6 @@ class RouteTrackingService {
         return permission.message;
       }
 
-      for (final staleId
-          in store
-              .allPoints()
-              .map((point) => point.attendanceId)
-              .where((id) => id != attendanceId)
-              .toSet()) {
-        await store.clearPointsForAttendance(staleId);
-      }
-
       await store.saveSession(
         RouteTrackingSession(
           attendanceId: attendanceId,
@@ -530,8 +528,6 @@ class RouteTrackingService {
           permissionStatus: permission.permissionStatus,
         ),
       );
-      await store.retainOnlyAttendance(attendanceId);
-
       // Persist API base for native/FGS isolate visibility (release = production).
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('route_tracking_api_base_url', ApiConfig.baseUrl);
@@ -864,7 +860,10 @@ class RouteTrackingService {
             'Recover replacing attendance_id=${session.attendanceId} '
             'with backendAttendanceId=${attendance.id}',
           );
-          await _store!.clearPointsForAttendance(session.attendanceId);
+          routeTrackingLog(
+            'Recover: session attendance ${session.attendanceId} -> ${attendance.id} '
+            '(queued points retained)',
+          );
         }
         await resumeActiveSession(
           attendance.id!,
