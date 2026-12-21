@@ -59,11 +59,11 @@ it('accepts vendor payment on a new center manager expense without wallet settle
             'action' => 'submit',
             'center_id' => $org['centerA']->id,
             'payment_type' => ExpensePaymentType::VendorPayment->value,
-            'expense_classification' => ExpenseClassification::Operating->value,
             'vendor_id' => $vendor->id,
             'items' => json_encode([[
                 'expense_date' => now()->toDateString(),
                 'type' => 'office_expenses',
+                'expense_classification' => ExpenseClassification::Operating->value,
                 'amount' => '150.00',
                 'description' => 'Vendor test expense',
             ]]),
@@ -71,7 +71,60 @@ it('accepts vendor payment on a new center manager expense without wallet settle
         ->assertCreated()
         ->assertJsonPath('data.payment_type', ExpensePaymentType::VendorPayment->value)
         ->assertJsonPath('data.vendor_id', $vendor->id)
-        ->assertJsonPath('data.expense_classification', ExpenseClassification::Operating->value);
+        ->assertJsonPath('data.expense_classification', ExpenseClassification::Operating->value)
+        ->assertJsonPath('data.items.0.expense_classification', ExpenseClassification::Operating->value);
+});
+
+it('stores mixed asset and operating items on one wallet expense request', function () {
+    $org = seedOrg();
+    $manager = $org['centerManager'];
+    $coordinator = User::create([
+        'name' => 'Coordinator',
+        'email' => 'coord2@test.local',
+        'login_id' => 'coord2',
+        'password' => Hash::make('Coordinator@123'),
+        'role' => UserRole::CenterCoordinator->value,
+        'is_active' => true,
+    ]);
+    $coordinator->coordinatedCenters()->attach($org['centerA']->id);
+    $centerId = (int) $org['centerA']->id;
+
+    $this->actingAs($org['admin'], 'sanctum')->postJson('/api/wallets/fund-transfers', [
+        'center_id' => $centerId,
+        'amount' => '1000.00',
+        'payment_date' => now()->toDateString(),
+        'payment_mode' => 'bank_transfer',
+        'payment_reference' => 'UTR-MULTI',
+        'remarks' => 'Test funds',
+    ])->assertCreated();
+
+    $response = $this->actingAs($manager, 'sanctum')
+        ->post('/api/expenses', [
+            'action' => 'submit',
+            'center_id' => $centerId,
+            'payment_type' => ExpensePaymentType::Wallet->value,
+            'items' => json_encode([
+                [
+                    'expense_date' => now()->toDateString(),
+                    'type' => 'equipment_furniture',
+                    'expense_classification' => ExpenseClassification::Asset->value,
+                    'amount' => '100.00',
+                    'description' => 'Bucket',
+                ],
+                [
+                    'expense_date' => now()->toDateString(),
+                    'type' => 'office_expenses',
+                    'expense_classification' => ExpenseClassification::Operating->value,
+                    'amount' => '200.00',
+                    'description' => 'Whiteboard',
+                ],
+            ]),
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.total_amount', '300.00')
+        ->assertJsonPath('data.expense_classification', null);
+
+    expect($response->json('data.items'))->toHaveCount(2);
 });
 
 it('blocks reimbursement payment type for new center manager expenses', function () {
@@ -83,10 +136,10 @@ it('blocks reimbursement payment type for new center manager expenses', function
             'action' => 'save',
             'center_id' => $org['centerA']->id,
             'payment_type' => ExpensePaymentType::Reimbursement->value,
-            'expense_classification' => ExpenseClassification::Operating->value,
             'items' => json_encode([[
                 'expense_date' => now()->toDateString(),
                 'type' => 'office_expenses',
+                'expense_classification' => ExpenseClassification::Operating->value,
                 'amount' => '50.00',
                 'description' => 'Should fail',
             ]]),

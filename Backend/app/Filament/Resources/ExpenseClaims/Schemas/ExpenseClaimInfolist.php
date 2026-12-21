@@ -114,8 +114,12 @@ class ExpenseClaimInfolist
                             ? ' · '.$item->recorded_km.' recorded km · ₹'.$item->km_rate.'/km'
                             : '';
 
+                        $classification = $item->expense_classification?->label();
+                        $classificationPrefix = $classification ? $classification.' · ' : '';
+
                         return sprintf(
-                            '%s · %s · ₹%s · %s%s%s',
+                            '%s%s · %s · ₹%s · %s%s%s',
+                            $classificationPrefix,
                             $item->expense_date?->format('d M Y'),
                             $type,
                             number_format((float) $item->amount, 2),

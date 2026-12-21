@@ -50,8 +50,13 @@ function expensePayload(bool $submit = true, bool $centerManager = false): array
     ];
 
     if ($centerManager) {
-        $payload['expense_classification'] = 'operating';
         $payload['payment_type'] = 'wallet';
+        $decoded = json_decode($payload['items'], true, 512, JSON_THROW_ON_ERROR);
+        foreach ($decoded as &$row) {
+            $row['type'] = 'office_expenses';
+            $row['expense_classification'] = 'operating';
+        }
+        $payload['items'] = json_encode($decoded, JSON_THROW_ON_ERROR);
     }
 
     return $payload;
@@ -425,6 +430,9 @@ it('routes a center manager expense to the coordinator and never lets them appro
     $managerExpense = expensePayload(centerManager: true);
     $managerExpense['payment_type'] = 'vendor_payment';
     $managerExpense['vendor_id'] = $vendor->id;
+    $decoded = json_decode($managerExpense['items'], true, 512, JSON_THROW_ON_ERROR);
+    $decoded[0]['expense_classification'] = 'operating';
+    $managerExpense['items'] = json_encode($decoded, JSON_THROW_ON_ERROR);
 
     $created = $this->actingAs($org['centerManager'], 'sanctum')
         ->post('/api/expenses', $managerExpense)

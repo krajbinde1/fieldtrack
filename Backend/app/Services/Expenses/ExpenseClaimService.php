@@ -130,7 +130,7 @@ final class ExpenseClaimService
                 ]);
             }
 
-            $this->replaceItems($claim, $user, $items, $receipts);
+            $this->replaceItems($claim, $user, $items, $receipts, $submit, $paymentType, $expenseClassification);
             $claim->update([
                 'total_amount' => $claim->items()->sum('amount'),
             ]);
@@ -863,6 +863,8 @@ final class ExpenseClaimService
                 'expense_date' => $item->expense_date?->toDateString(),
                 'type' => $item->type->value,
                 'type_label' => $item->type->label(),
+                'expense_classification' => $item->expense_classification?->value,
+                'expense_classification_label' => $item->expense_classification?->label(),
                 'amount' => number_format((float) $item->amount, 2, '.', ''),
                 'description' => $item->description,
                 'has_receipt' => $attachments !== [],
@@ -1090,14 +1092,32 @@ final class ExpenseClaimService
             }
         }
 
-        if ($user->isCenterManager() && $classification === null && $claim->expense_classification === null) {
+        $claim->loadMissing('items');
+        $itemClassifications = $claim->items
+            ->pluck('expense_classification')
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($user->isCenterManager()
+            && ($claim->usesCenterWallet() || $claim->usesVendorPayment())
+            && $itemClassifications->isEmpty()
+            && $classification === null
+            && $claim->expense_classification === null) {
             throw ValidationException::withMessages([
-                'expense_classification' => 'Expense type is required.',
+                'expense_classification' => 'Each expense item needs an expense type.',
             ]);
         }
 
         if ($classification !== null) {
             $claim->update(['expense_classification' => $classification]);
+            $claim->items()->whereNull('expense_classification')->update([
+                'expense_classification' => $classification,
+            ]);
+        } elseif ($itemClassifications->count() === 1) {
+            $claim->update(['expense_classification' => $itemClassifications->first()]);
+        } else {
+            $claim->update(['expense_classification' => null]);
         }
 
         $paymentType = $claim->fresh()->payment_type;
@@ -1475,13 +1495,25 @@ final class ExpenseClaimService
      * @param  list<array<string, mixed>>  $items
      * @param  array<int, UploadedFile|null>  $receipts
      */
-    private function replaceItems(ExpenseClaim $claim, User $user, array $items, array $receipts): void
-    {
+    private function replaceItems(
+        ExpenseClaim $claim,
+        User $user,
+        array $items,
+        array $receipts,
+        bool $submit = false,
+        ?string $paymentType = null,
+        ?string $headerClassification = null,
+    ): void {
         if ($items === []) {
             throw ValidationException::withMessages([
                 'items' => 'Add at least one expense.',
             ]);
         }
+
+        $payment = ExpensePaymentType::tryFrom((string) ($paymentType ?? $claim->payment_type?->value ?? ''));
+        $managerWalletFlow = $user->isCenterManager()
+            && $payment !== null
+            && in_array($payment, [ExpensePaymentType::Wallet, ExpensePaymentType::VendorPayment], true);
 
         $previous = $claim->items()->orderBy('sort_order')->orderBy('id')->get()->values();
         $used = [];
@@ -1528,7 +1560,32 @@ final class ExpenseClaimService
                 'travel_from_source' => $this->locationSource($item['travel_from_source'] ?? null),
                 'travel_to_source' => $this->locationSource($item['travel_to_source'] ?? null),
                 'sort_order' => $index,
+                'expense_classification' => null,
             ];
+
+            if ($centerCategory !== null) {
+                $rawClassification = (string) ($item['expense_classification'] ?? $headerClassification ?? '');
+                $itemClassification = $rawClassification !== ''
+                    ? ExpenseClassification::tryFrom($rawClassification)
+                    : null;
+                if ($managerWalletFlow && $submit && $itemClassification === null) {
+                    throw ValidationException::withMessages([
+                        'items' => 'Each expense item needs an expense type (Asset / Capital or Revenue / Operating).',
+                    ]);
+                }
+                if ($itemClassification !== null) {
+                    $catalog = \App\Models\ExpenseCategoryCatalog::query()
+                        ->where('code', $rawType)
+                        ->where('is_active', true)
+                        ->first();
+                    if ($catalog === null || $catalog->classification !== $itemClassification) {
+                        throw ValidationException::withMessages([
+                            'items' => 'Expense category does not match the selected expense type.',
+                        ]);
+                    }
+                    $stored['expense_classification'] = $itemClassification;
+                }
+            }
 
             if ($isTravel && $mode === 'self') {
                 if (isset($selfDates[$date])) {

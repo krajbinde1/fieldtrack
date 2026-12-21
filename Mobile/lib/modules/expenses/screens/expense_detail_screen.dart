@@ -341,6 +341,41 @@ class ExpenseDetailView extends StatelessWidget {
             ],
           ),
         ),
+        if (claim.items.length > 1) ...[
+          const SizedBox(height: 10),
+          _panel(
+            surface,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Expense items (${claim.items.length})', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
+                const SizedBox(height: 8),
+                for (var i = 0; i < claim.items.length; i++) ...[
+                  if (i > 0) const Divider(height: 20),
+                  Builder(builder: (context) {
+                    final item = claim.items[i];
+                    final itemAmount = double.tryParse('${item['amount'] ?? ''}') ?? 0;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Item ${i + 1}', style: TextStyle(fontWeight: FontWeight.w700, color: title)),
+                        if (item['expense_classification_label'] != null)
+                          _line('Expense type', '${item['expense_classification_label']}', title, muted),
+                        _line('Category', '${item['type_label'] ?? '—'}', title, muted),
+                        _line('Date', '${item['expense_date'] ?? '—'}', title, muted),
+                        _line('Amount', _inr.format(itemAmount), title, muted),
+                        if ('${item['description'] ?? ''}'.trim().isNotEmpty)
+                          _line('Description', '${item['description']}', title, muted),
+                      ],
+                    );
+                  }),
+                ],
+                const Divider(height: 20),
+                _line('Total', amount, title, muted, emphasize: true),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 10),
         _panel(
           surface,

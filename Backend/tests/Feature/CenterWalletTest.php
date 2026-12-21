@@ -51,6 +51,9 @@ function walletClaim(User $user, int $centerId, string $amount, string $paymentT
             'type' => $roleType,
             'amount' => $amount,
             'description' => 'Wallet scenario '.$amount,
+            ...(! in_array($roleType, ['food', 'hotel', 'travelling', 'other'], true)
+                ? ['expense_classification' => 'operating']
+                : []),
         ]],
     ])->assertCreated();
 

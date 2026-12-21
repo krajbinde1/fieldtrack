@@ -80,6 +80,8 @@ class _RouteSuggestion {
 
 class _ExpenseLine {
   String type = 'travelling';
+  String? expenseClassification;
+  List<Map<String, dynamic>> catalogCategories = const [];
   String travelMode = 'self';
   final date = TextEditingController();
   final amount = TextEditingController();
@@ -113,7 +115,6 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
   String _paymentType = 'wallet';
   String? _expenseClassification;
   int? _selectedVendorId;
-  List<Map<String, dynamic>> _catalogCategories = const [];
   List<Map<String, dynamic>> _vendors = const [];
   String? _existingStatus;
   Map<String, dynamic>? _walletBalance;
@@ -129,6 +130,8 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       _loadExisting();
     } else if (widget.centerManager) {
       _lines.first.type = 'office_expenses';
+      _lines.first.expenseClassification = 'operating';
+      unawaited(_loadLineCatalog(0));
       _loadCenters();
     } else {
       WidgetsBinding.instance.addPostFrameCallback((_) => _loadQuote(0));
@@ -143,6 +146,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         final line = _ExpenseLine()
           ..itemId = int.tryParse('${item['id']}')
           ..type = '${item['type'] ?? 'office_expenses'}'
+          ..expenseClassification = item['expense_classification']?.toString()
           ..travelMode = '${item['travel_mode'] ?? 'self'}'
           ..date.text = '${item['expense_date'] ?? ''}'
           ..amount.text = '${item['amount'] ?? ''}'
@@ -176,6 +180,13 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       });
       if (widget.centerManager) {
         await _loadCenters();
+        for (var i = 0; i < _lines.length; i++) {
+          final line = _lines[i];
+          if (line.expenseClassification == null && _expenseClassification != null) {
+            line.expenseClassification = _expenseClassification;
+          }
+          await _loadLineCatalog(i);
+        }
       }
     } catch (error) {
       if (!mounted) return;
@@ -209,12 +220,31 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     }
   }
 
-  Future<void> _loadCatalog(String classification) async {
+  Future<void> _loadLineCatalog(int index) async {
+    if (index < 0 || index >= _lines.length) return;
+    final classification = _lines[index].expenseClassification;
+    if (classification == null || classification.isEmpty) return;
     try {
       final rows = await (await ExpenseApi.create()).expenseCategories(classification);
       if (!mounted) return;
-      setState(() => _catalogCategories = rows);
+      setState(() => _lines[index].catalogCategories = rows);
     } catch (_) {}
+  }
+
+  double _lineAmount(_ExpenseLine line) {
+    if (line.type == 'travelling' && line.travelMode == 'self') {
+      return double.tryParse('${line.quote?['amount'] ?? ''}') ?? 0;
+    }
+    return double.tryParse(line.amount.text.trim()) ?? 0;
+  }
+
+  double get _requestTotal => _lines.fold(0.0, (sum, line) => sum + _lineAmount(line));
+
+  double? get _availableAfterSubmit {
+    final balance = _walletBalance;
+    if (balance == null || _paymentType != 'wallet') return null;
+    final available = parseMoney(balance['available_balance']);
+    return available - _requestTotal;
   }
 
   Future<void> _loadVendors() async {
@@ -688,6 +718,34 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       return;
     }
 
+    if (widget.centerManager && (_paymentType == 'wallet' || _paymentType == 'vendor_payment')) {
+      for (var i = 0; i < _lines.length; i++) {
+        final line = _lines[i];
+        if (line.expenseClassification == null || line.expenseClassification!.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Choose an expense type for expense ${i + 1}.')),
+          );
+          return;
+        }
+        if (line.description.text.trim().isEmpty || (_lineAmount(line) <= 0 && line.type != 'travelling')) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Complete date, amount and description for expense ${i + 1}.')),
+          );
+          return;
+        }
+      }
+      if (_paymentType == 'vendor_payment' && _selectedVendorId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Select a vendor for vendor payment.')));
+        return;
+      }
+      if (action == 'submit' && _paymentType == 'wallet' && _availableAfterSubmit != null && _availableAfterSubmit! < -0.009) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Total ${_requestTotal.toStringAsFixed(2)} exceeds available wallet balance after pending expenses.')),
+        );
+        return;
+      }
+    }
+
     setState(() => _saving = true);
     try {
       final items = _lines.map((line) {
@@ -696,6 +754,8 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           if (line.itemId != null) 'id': line.itemId,
           'expense_date': line.date.text.trim(),
           'type': line.type,
+          if (widget.centerManager && line.expenseClassification != null)
+            'expense_classification': line.expenseClassification,
           if (line.type == 'travelling') 'travel_mode': line.travelMode,
           'amount': line.amount.text.trim(),
           'description': line.description.text.trim(),
@@ -723,7 +783,6 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         id: widget.claimId,
         centerId: widget.centerManager ? _selectedCenterId : widget.centerId,
         paymentType: _paymentType,
-        expenseClassification: _expenseClassification,
         vendorId: _paymentType == 'vendor_payment' ? _selectedVendorId : null,
       );
       if (mounted) context.pop();
@@ -802,26 +861,6 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                 ),
               ),
           ],
-          if (widget.centerManager) ...[
-            _field(
-              DropdownButtonFormField<String>(
-                initialValue: _expenseClassification,
-                isExpanded: true,
-                decoration: _decoration('Expense Type'),
-                items: const [
-                  DropdownMenuItem(value: 'asset', child: Text('Asset / Capital Expense')),
-                  DropdownMenuItem(value: 'operating', child: Text('Revenue / Operating Expense')),
-                ],
-                onChanged: (value) async {
-                  setState(() {
-                    _expenseClassification = value;
-                    _catalogCategories = const [];
-                  });
-                  if (value != null) await _loadCatalog(value);
-                },
-              ),
-            ),
-          ],
           _field(
             DropdownButtonFormField<String>(
               key: ValueKey(_paymentType),
@@ -881,10 +920,43 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               ),
             ),
           for (var index = 0; index < _lines.length; index++) ...[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text('Expense ${index + 1}', style: Theme.of(context).textTheme.titleSmall),
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Expense ${index + 1}', style: Theme.of(context).textTheme.titleSmall),
+                ),
+                if (_lines.length > 1)
+                  TextButton.icon(
+                    onPressed: () {
+                      setState(() => _lines.removeAt(index));
+                    },
+                    icon: const Icon(Icons.remove_circle_outline, size: 18),
+                    label: const Text('Remove'),
+                  ),
+              ],
             ),
+            const SizedBox(height: 8),
+            if (widget.centerManager) ...[
+              _field(
+                DropdownButtonFormField<String>(
+                  initialValue: _lines[index].expenseClassification,
+                  isExpanded: true,
+                  decoration: _decoration('Expense Type'),
+                  items: const [
+                    DropdownMenuItem(value: 'asset', child: Text('Asset / Capital Expense')),
+                    DropdownMenuItem(value: 'operating', child: Text('Revenue / Operating Expense')),
+                  ],
+                  onChanged: (value) async {
+                    setState(() {
+                      _lines[index].expenseClassification = value;
+                      _lines[index].catalogCategories = const [];
+                      _lines[index].type = 'office_expenses';
+                    });
+                    if (value != null) await _loadLineCatalog(index);
+                  },
+                ),
+              ),
+            ],
             _field(
               DropdownButtonFormField<String>(
                 initialValue: _lines[index].type,
@@ -892,8 +964,8 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                 decoration: _decoration(widget.centerManager ? 'Expense Category' : 'Type'),
                 items: [
                   if (widget.centerManager)
-                    if (_catalogCategories.isNotEmpty)
-                      for (final category in _catalogCategories)
+                    if (_lines[index].catalogCategories.isNotEmpty)
+                      for (final category in _lines[index].catalogCategories)
                         DropdownMenuItem(
                           value: '${category['code']}',
                           child: Text('${category['label']}'),
@@ -1008,6 +1080,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                   controller: _lines[index].amount,
                   keyboardType: TextInputType.number,
                   decoration: _decoration('Amount'),
+                  onChanged: (_) => setState(() {}),
                 ),
               ),
             _field(
@@ -1042,12 +1115,50 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           TextButton.icon(
             onPressed: () {
               final line = _ExpenseLine()..date.text = _today();
+              if (widget.centerManager) {
+                line
+                  ..type = 'office_expenses'
+                  ..expenseClassification = 'operating';
+              }
               setState(() => _lines.add(line));
-              _loadQuote(_lines.length - 1);
+              final newIndex = _lines.length - 1;
+              if (widget.centerManager) {
+                unawaited(_loadLineCatalog(newIndex));
+              } else {
+                _loadQuote(newIndex);
+              }
             },
             icon: const Icon(Icons.add),
-            label: const Text('Add another expense'),
+            label: const Text('Add Another Expense'),
           ),
+          if (widget.centerManager && (_paymentType == 'wallet' || _paymentType == 'vendor_payment')) ...[
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Request summary', style: Theme.of(context).textTheme.titleSmall),
+                    const SizedBox(height: 8),
+                    Text('Expense items: ${_lines.length}'),
+                    Text('Total amount: ${formatInr(_requestTotal)}'),
+                    if (_paymentType == 'wallet' && _walletBalance != null) ...[
+                      const SizedBox(height: 4),
+                      Text('Available after pending: ${formatInr(_walletBalance!['available_balance'])}'),
+                      Text(
+                        'Projected after submission: ${formatInr(_availableAfterSubmit)}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: (_availableAfterSubmit ?? 0) < 0 ? Theme.of(context).colorScheme.error : null,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           if (widget.claimId != null && _existingStatus != null && _existingStatus != 'draft')
             FilledButton(
@@ -1062,7 +1173,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
             const SizedBox(height: 8),
             FilledButton(
               onPressed: _saving ? null : () => _save('submit'),
-              child: const Text('Submit'),
+              child: Text(widget.centerManager && _lines.length > 1 ? 'Submit All Expenses' : 'Submit'),
             ),
           ],
         ],

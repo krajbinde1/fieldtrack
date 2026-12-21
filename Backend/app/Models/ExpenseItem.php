@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\ExpenseItemTypeCast;
+use App\Enums\ExpenseClassification;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,6 +15,7 @@ class ExpenseItem extends Model
         'expense_claim_id',
         'expense_date',
         'type',
+        'expense_classification',
         'travel_mode',
         'amount',
         'description',
@@ -45,6 +47,7 @@ class ExpenseItem extends Model
         return [
             'expense_date' => 'date',
             'type' => ExpenseItemTypeCast::class,
+            'expense_classification' => ExpenseClassification::class,
             'amount' => 'decimal:2',
             'travel_km' => 'decimal:2',
             'recorded_km' => 'decimal:2',
