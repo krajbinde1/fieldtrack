@@ -349,7 +349,7 @@ class DirectorDashboardView extends StatelessWidget {
               refreshSignal: financialRefreshSignal,
               apiPrefix: financialApiPrefix,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
           ],
           _DirectorSummaryGrid(
             tiles: _tiles,

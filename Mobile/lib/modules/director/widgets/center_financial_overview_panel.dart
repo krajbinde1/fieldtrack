@@ -80,6 +80,12 @@ class _CenterFinancialOverviewPanelState
   String _money(dynamic value) =>
       _inr.format(double.tryParse('$value') ?? 0);
 
+  String _signedMoney(double net) {
+    if (net > 0) return '+${_inr.format(net)}';
+    if (net < 0) return '-${_inr.format(net.abs())}';
+    return _inr.format(0);
+  }
+
   Future<void> _pickCustomRange() async {
     final now = DateTime.now();
     final picked = await showDateRangePicker(
@@ -114,10 +120,6 @@ class _CenterFinancialOverviewPanelState
       builder: (context, snapshot) {
         final data = snapshot.data ?? const <String, dynamic>{};
         final net = double.tryParse('${data['net_profit_loss'] ?? 0}') ?? 0;
-        final breakEven = data['is_break_even'] == true;
-        final profit = !breakEven && net > 0;
-        final loss = !breakEven && net < 0;
-        final margin = data['profit_loss_margin'];
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -127,21 +129,37 @@ class _CenterFinancialOverviewPanelState
                 Expanded(
                   child: Text(
                     'Financial overview',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w800,
                         ),
                   ),
                 ),
                 TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
                   onPressed: () => context.push(
                     '/${widget.apiPrefix}/centers/${widget.centerId}/incomes',
                   ),
-                  icon: const Icon(Icons.add_circle_outline, size: 18),
-                  label: const Text('Income'),
+                  icon: const Icon(Icons.add_circle_outline, size: 16),
+                  label: const Text('Income', style: TextStyle(fontSize: 13)),
+                ),
+                IconButton(
+                  tooltip: 'Refresh finances',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                  onPressed: _reload,
+                  icon: const Icon(Icons.refresh_rounded, size: 20),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
@@ -153,9 +171,15 @@ class _CenterFinancialOverviewPanelState
                     ('all_time', 'All time'),
                   ])
                     Padding(
-                      padding: const EdgeInsets.only(right: 8),
+                      padding: const EdgeInsets.only(right: 6),
                       child: ChoiceChip(
-                        label: Text(entry.$2),
+                        label: Text(
+                          entry.$2,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        labelPadding: const EdgeInsets.symmetric(horizontal: 6),
                         selected: _period == entry.$1,
                         onSelected: (_) {
                           setState(() {
@@ -168,7 +192,10 @@ class _CenterFinancialOverviewPanelState
                       ),
                     ),
                   ChoiceChip(
-                    label: const Text('Custom'),
+                    label: const Text('Custom', style: TextStyle(fontSize: 12)),
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 6),
                     selected: _period == 'custom',
                     onSelected: (_) => _pickCustomRange(),
                   ),
@@ -176,87 +203,101 @@ class _CenterFinancialOverviewPanelState
               ),
             ),
             if (data['from'] != null && data['to'] != null) ...[
-              const SizedBox(height: 4),
+              const SizedBox(height: 2),
               Text(
                 '${data['from']} – ${data['to']}',
-                style: Theme.of(context).textTheme.bodySmall,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontSize: 11,
+                    ),
               ),
             ],
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             if (snapshot.connectionState == ConnectionState.waiting &&
                 data.isEmpty)
-              const Center(child: Padding(
-                padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(),
-              ))
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              )
             else ...[
-              _MetricCard(
-                title: 'Total Income',
-                amount: _money(data['total_income']),
-                colors: const [Color(0xFF064E3B), Color(0xFF10B981)],
-                onTap: () => _openTransactions('income', 'Income'),
-              ),
-              const SizedBox(height: 10),
-              _MetricCard(
-                title: 'Total Expenses',
-                amount: _money(data['total_expenses']),
-                colors: const [Color(0xFF7F1D1D), Color(0xFFEF4444)],
-                onTap: () => _openTransactions('operating', 'Expenses'),
-              ),
-              const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
-                    child: _SmallCard(
-                      title: 'Asset expenses',
-                      amount: _money(data['asset_expenses']),
-                      onTap: () => _openTransactions('asset', 'Asset expenses'),
+                    child: _CompactAmountCard(
+                      title: 'Total Income',
+                      amount: _money(data['total_income']),
+                      backgroundColor: const Color(0xFFECFDF5),
+                      labelColor: const Color(0xFF047857),
+                      amountColor: const Color(0xFF065F46),
+                      onTap: () => _openTransactions('income', 'Income'),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
-                    child: _SmallCard(
-                      title: 'Operating',
-                      amount: _money(data['operating_expenses']),
+                    child: _CompactAmountCard(
+                      title: 'Total Expenses',
+                      amount: _money(data['total_expenses']),
+                      backgroundColor: const Color(0xFFFEF2F2),
+                      labelColor: const Color(0xFFB91C1C),
+                      amountColor: const Color(0xFF991B1B),
                       onTap: () =>
-                          _openTransactions('operating', 'Operating expenses'),
+                          _openTransactions('operating', 'Expenses'),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              _NetCard(
-                profit: profit,
-                loss: loss,
-                breakEven: breakEven,
-                amount: _money(net.abs()),
-                marginLabel: margin == null
-                    ? '—'
-                    : '${double.tryParse('$margin')?.toStringAsFixed(2) ?? margin}%',
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: _CompactAmountCard(
+                      title: 'Asset expenses',
+                      amount: _money(data['asset_expenses']),
+                      backgroundColor: const Color(0xFFF8FAFC),
+                      labelColor: const Color(0xFF475569),
+                      amountColor: const Color(0xFF0F172A),
+                      onTap: () =>
+                          _openTransactions('asset', 'Asset expenses'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _CompactAmountCard(
+                      title: 'Operating expenses',
+                      amount: _money(data['operating_expenses']),
+                      backgroundColor: const Color(0xFFF8FAFC),
+                      labelColor: const Color(0xFF475569),
+                      amountColor: const Color(0xFF0F172A),
+                      onTap: () => _openTransactions(
+                        'operating',
+                        'Operating expenses',
+                      ),
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 8),
+              _ProfitLossCard(amount: _signedMoney(net), net: net),
               if ((double.tryParse(
                       '${data['outstanding_payments'] ?? 0}') ??
                   0) >
                   0) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 6),
                 Text(
                   'Outstanding payments: ${_money(data['outstanding_payments'])}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontSize: 11,
                         color: const Color(0xFFB45309),
                         fontWeight: FontWeight.w600,
                       ),
                 ),
               ],
             ],
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: IconButton(
-                tooltip: 'Refresh finances',
-                onPressed: _reload,
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-            ),
           ],
         );
       },
@@ -264,58 +305,70 @@ class _CenterFinancialOverviewPanelState
   }
 }
 
-class _MetricCard extends StatelessWidget {
-  const _MetricCard({
+class _CompactAmountCard extends StatelessWidget {
+  const _CompactAmountCard({
     required this.title,
     required this.amount,
-    required this.colors,
+    required this.backgroundColor,
+    required this.labelColor,
+    required this.amountColor,
     this.onTap,
   });
 
   final String title;
   final String amount;
-  final List<Color> colors;
+  final Color backgroundColor;
+  final Color labelColor;
+  final Color amountColor;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.transparent,
+      color: backgroundColor,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Ink(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            gradient: LinearGradient(colors: colors),
-          ),
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 9, 8, 9),
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
-                        color: Colors.white70,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
+                        color: labelColor,
+                        height: 1.2,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      amount,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
+                    const SizedBox(height: 3),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        amount,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: amountColor,
+                          height: 1.1,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, color: Colors.white70),
+              Icon(Icons.chevron_right_rounded, size: 18, color: labelColor),
             ],
           ),
         ),
@@ -324,104 +377,61 @@ class _MetricCard extends StatelessWidget {
   }
 }
 
-class _SmallCard extends StatelessWidget {
-  const _SmallCard({
-    required this.title,
-    required this.amount,
-    this.onTap,
-  });
+class _ProfitLossCard extends StatelessWidget {
+  const _ProfitLossCard({required this.amount, required this.net});
 
-  final String title;
   final String amount;
-  final VoidCallback? onTap;
+  final double net;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                amount,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NetCard extends StatelessWidget {
-  const _NetCard({
-    required this.profit,
-    required this.loss,
-    required this.breakEven,
-    required this.amount,
-    required this.marginLabel,
-  });
-
-  final bool profit;
-  final bool loss;
-  final bool breakEven;
-  final String amount;
-  final String marginLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final Color bg;
-    final String label;
-    if (profit) {
-      bg = const Color(0xFFD1FAE5);
-      label = 'Net profit';
-    } else if (loss) {
-      bg = const Color(0xFFFECACA);
-      label = 'Net loss';
+    final Color amountColor;
+    final Color backgroundColor;
+    if (net > 0) {
+      amountColor = const Color(0xFF047857);
+      backgroundColor = const Color(0xFFF0FDF4);
+    } else if (net < 0) {
+      amountColor = const Color(0xFFB91C1C);
+      backgroundColor = const Color(0xFFFEF2F2);
     } else {
-      bg = const Color(0xFFE2E8F0);
-      label = 'Break-even';
+      amountColor = const Color(0xFF475569);
+      backgroundColor = const Color(0xFFF1F5F9);
     }
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(18),
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            label,
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
+            'Profit / Loss',
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF334155),
                 ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            amount,
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w900,
-                ),
+          const SizedBox(height: 3),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              amount,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: amountColor,
+                height: 1.1,
+              ),
+            ),
           ),
-          Text('Margin: $marginLabel'),
         ],
       ),
     );
