@@ -315,3 +315,34 @@ it('calculates a ledger opening balance from transactions before the selected da
         ->and($ledger['total_credit'])->toBe('250.00')
         ->and($ledger['closing_balance'])->toBe('1750.00');
 });
+
+it('lists authorized center wallet balances for a director', function () {
+    $org = seedOrg();
+    $org['director']->directedCenters()->syncWithoutDetaching([$org['centerA']->id, $org['centerB']->id]);
+
+    $this->actingAs($org['admin'], 'sanctum')->postJson('/api/wallets/fund-transfers', [
+        'center_id' => $org['centerA']->id,
+        'amount' => '1000',
+        'payment_date' => '2026-12-01',
+        'payment_mode' => 'bank_transfer',
+        'idempotency_key' => 'director-list-a',
+    ])->assertCreated();
+
+    $response = $this->actingAs($org['director'], 'sanctum')
+        ->getJson('/api/wallets')
+        ->assertOk()
+        ->assertJsonPath('success', true);
+
+    $wallets = collect($response->json('data.wallets'));
+    expect($wallets)->toHaveCount(2);
+    $centerA = $wallets->firstWhere('center_id', $org['centerA']->id);
+    expect($centerA)->not->toBeNull()
+        ->and($centerA['current_balance'])->toBe('1000.00');
+    $centerB = $wallets->firstWhere('center_id', $org['centerB']->id);
+    expect($centerB)->not->toBeNull()
+        ->and($centerB['current_balance'])->toBe('0.00');
+
+    $this->actingAs($org['director'], 'sanctum')
+        ->getJson('/api/wallets/'.$org['centerB']->id)
+        ->assertOk();
+});

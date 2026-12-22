@@ -634,9 +634,24 @@ final class WalletService
      */
     public function dashboard(User $user, ?int $centerId = null): array
     {
-        $query = $this->visibleQuery($user);
         if ($centerId !== null) {
             $this->assertCenter($user, $centerId);
+            $this->ensureForCenter($centerId);
+        } else {
+            $visibleIds = $this->access->visibleCenterIds($user);
+            if ($visibleIds !== null) {
+                $activeIds = Center::query()
+                    ->whereIn('id', $visibleIds === [] ? [-1] : $visibleIds)
+                    ->where('is_active', true)
+                    ->pluck('id');
+                foreach ($activeIds as $id) {
+                    $this->ensureForCenter((int) $id);
+                }
+            }
+        }
+
+        $query = $this->visibleQuery($user);
+        if ($centerId !== null) {
             $query->where('center_id', $centerId);
         }
 
@@ -654,6 +669,11 @@ final class WalletService
         $rows = [];
         $low = 0;
         foreach ($wallets as $wallet) {
+            $center = $wallet->center;
+            if ($center instanceof Center && ! $center->is_active) {
+                continue;
+            }
+
             $summary = $this->summary($wallet);
             foreach (array_keys($totals) as $key) {
                 $totals[$key] = Money::add($totals[$key], $summary[$key]);

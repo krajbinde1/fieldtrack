@@ -143,9 +143,10 @@ class WalletMetricCard extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, color: color, size: 22),
-          const Spacer(),
+          const SizedBox(height: 10),
           Text(
             value,
             maxLines: 1,

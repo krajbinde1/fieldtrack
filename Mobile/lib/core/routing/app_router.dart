@@ -63,6 +63,7 @@ import '../../modules/updates/screens/force_update_screen.dart';
 import '../../modules/wallets/screens/add_funds_screen.dart';
 import '../../modules/wallets/screens/fund_return_screen.dart';
 import '../../modules/wallets/screens/fund_returns_screen.dart';
+import '../../modules/wallets/screens/director_wallet_list_screen.dart';
 import '../../modules/wallets/screens/wallet_list_screen.dart';
 import '../../modules/wallets/screens/wallet_screen.dart';
 import '../../modules/wallets/screens/wallet_transaction_screen.dart';
@@ -549,14 +550,24 @@ GoRouter createRouter(
         ),
         GoRoute(
           path: '/director/wallets/:centerId',
-          builder: (_, state) => WalletScreen(
-            auth: auth,
-            centerId: int.parse(state.pathParameters['centerId']!),
-          ),
+          builder: (_, state) {
+            if (auth.userRole.isDirector) {
+              return DirectorWalletListScreen(auth: auth);
+            }
+            return WalletScreen(
+              auth: auth,
+              centerId: int.parse(state.pathParameters['centerId']!),
+            );
+          },
         ),
         GoRoute(
           path: '/director/wallets',
-          builder: (_, _) => WalletListScreen(auth: auth),
+          builder: (_, _) {
+            if (auth.userRole.isDirector) {
+              return DirectorWalletListScreen(auth: auth);
+            }
+            return WalletListScreen(auth: auth);
+          },
         ),
         GoRoute(
           path: '/director/expenses',

@@ -262,7 +262,7 @@ class DirectorDashboardView extends StatelessWidget {
         icon: const Icon(Icons.account_balance_wallet_outlined),
         label: 'Center Wallets',
         subtitle: 'View balances',
-        path: _centerScoped ? '/director/wallets/$centerId' : '/director/wallets',
+        path: '/director/wallets',
         color: const Color(0xFF064E3B),
         background: const Color(0xFFD1FAE5),
       ),
