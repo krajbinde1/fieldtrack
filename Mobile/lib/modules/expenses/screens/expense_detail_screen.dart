@@ -156,10 +156,11 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
               ),
             );
           }
+          final claim = snapshot.data!;
           return ExpenseDetailView(
-            claim: snapshot.data!,
-            canDecide: widget.canDecide,
-            canPay: widget.canPay,
+            claim: claim,
+            canDecide: claim.canDecide || widget.canDecide,
+            canPay: claim.canPay || widget.canPay,
             remarks: _remarks,
             reference: _reference,
             paymentMode: _paymentMode,

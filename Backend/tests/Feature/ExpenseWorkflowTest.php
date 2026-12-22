@@ -900,7 +900,7 @@ it('closes each stage after one approval and keeps pending-with on that stage', 
         ->assertOk()
         ->assertJsonPath('data.status', 'pending_director')
         ->assertJsonPath('data.pending_with', 'Director — waiting on Director')
-        ->assertJsonPath('data.timeline.pending_text', 'Director Approval — waiting on Director');
+        ->assertJsonPath('data.timeline.pending_text', 'Director Approval — 0/1 — waiting on Director');
 
     expect($service->queueQuery($second)->whereKey($id)->exists())->toBeFalse()
         ->and($service->queueQuery($first)->whereKey($id)->exists())->toBeFalse()

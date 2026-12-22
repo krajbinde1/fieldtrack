@@ -32,6 +32,7 @@ class ExpenseClaim extends Model
         'current_level',
         'blocked_level',
         'designated_approver_id',
+        'required_director_user_ids',
         'total_amount',
         'content_revision',
         'submitted_at',
@@ -51,6 +52,7 @@ class ExpenseClaim extends Model
             'wallet_confirmed_at' => 'datetime',
             'current_level' => 'integer',
             'blocked_level' => 'integer',
+            'required_director_user_ids' => 'array',
             'total_amount' => 'decimal:2',
             'content_revision' => 'integer',
             'submitted_at' => 'datetime',
@@ -144,6 +146,13 @@ class ExpenseClaim extends Model
         }
 
         $level = $this->pendingApprovalLevel();
+        if ($this->status === ExpenseClaimStatus::PendingDirector) {
+            $directors = app(\App\Services\Expenses\ExpenseDirectorApprovals::class);
+            if ($directors->approvedCount($this) > 0 && ! $directors->allApproved($this)) {
+                return 'Partially Approved – Pending Director';
+            }
+        }
+
         if ($level !== null && $this->status !== ExpenseClaimStatus::NeedsResolution) {
             return match ($level) {
                 1 => 'Pending at Center Manager',
@@ -182,7 +191,17 @@ class ExpenseClaim extends Model
             }
         }
 
+        $directors = app(\App\Services\Expenses\ExpenseDirectorApprovals::class);
+
         for ($level = $start; $level <= 4; $level++) {
+            if ($level === 3) {
+                if ($directors->stageOpen($this)) {
+                    return 3;
+                }
+
+                continue;
+            }
+
             if (! isset($approved[$level])) {
                 return $level;
             }

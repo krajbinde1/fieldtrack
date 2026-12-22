@@ -18,6 +18,7 @@ use App\Models\ExpenseClaimEdit;
 use App\Models\ExpenseItem;
 use App\Models\ExpenseItemAttachment;
 use App\Models\ExpensePayment;
+use App\Models\AppNotification;
 use App\Models\ExpenseReceiptUpload;
 use App\Models\User;
 use App\Services\AdminCenterContext;
@@ -48,6 +49,7 @@ final class ExpenseClaimService
         private readonly AdminCenterContext $centers,
         private readonly SelfTravelService $selfTravel,
         private readonly ExpenseApprovalTimeline $timeline,
+        private readonly ExpenseDirectorApprovals $directorApprovals,
         private readonly WalletService $wallets,
     ) {}
 
@@ -221,7 +223,17 @@ final class ExpenseClaimService
                 }
             }
 
-            if ($level >= 3) {
+            if ($level === 3) {
+                $this->directorApprovals->ensureSnapshot($claim);
+                $this->dismissDirectorPendingNotification($user, $claim);
+                if (! $this->directorApprovals->allApproved($claim)) {
+                    return $claim->fresh($this->relations());
+                }
+
+                return $this->completeAfterDirectors($claim);
+            }
+
+            if ($level >= 4) {
                 $claim->update([
                     'status' => ExpenseClaimStatus::Approved,
                     'payment_status' => ExpensePaymentStatus::Unpaid,
@@ -261,6 +273,9 @@ final class ExpenseClaimService
             $claim = ExpenseClaim::query()->whereKey($claim->id)->lockForUpdate()->firstOrFail();
             $level = $this->assertCanDecide($user, $claim);
             $this->recordDecision($claim, $user, $level, 'rejected', $remarks);
+            if ($level === 3) {
+                $this->dismissAllDirectorPendingNotifications($claim);
+            }
             $claim->update([
                 'status' => ExpenseClaimStatus::Rejected,
                 'blocked_level' => null,
@@ -307,7 +322,7 @@ final class ExpenseClaimService
                     'payment' => 'This expense has already been settled from the center wallet.',
                 ]);
             }
-            $directorApproved = $claim->approvals()->where('level', 3)->where('action', 'approved')->exists();
+            $directorApproved = $this->directorApprovals->paymentReady($claim);
             $payable = $directorApproved
                 && $claim->payment_status === ExpensePaymentStatus::Unpaid
                 && ! $claim->payment()->exists()
@@ -419,7 +434,7 @@ final class ExpenseClaimService
             return false;
         }
 
-        $directorApproved = $claim->approvals()->where('level', 3)->where('action', 'approved')->exists();
+        $directorApproved = $this->directorApprovals->paymentReady($claim);
 
         return $directorApproved && (
             $claim->status === ExpenseClaimStatus::Approved
@@ -489,8 +504,10 @@ final class ExpenseClaimService
         }
 
         if ($user->isDirector()) {
-            return $this->whereWaitingAt($query, 3)
-                ->where('created_by_user_id', '!=', $user->id);
+            return $this->wherePriorStagesApproved(
+                $this->directorApprovals->applyDirectorPendingScope($query, $user),
+                3,
+            );
         }
 
         if ($user->isCenterCoordinator()) {
@@ -890,9 +907,13 @@ final class ExpenseClaimService
                 'gps_to_address' => $item->gps_to_address,
                 ];
             })->values()->all(),
+            'can_decide' => ($actor = request()->user()) instanceof User ? $this->canDecide($actor, $claim) : false,
+            'can_pay' => ($actor = request()->user()) instanceof User ? $this->canRecordPayment($actor, $claim) : false,
+            'director_approval_progress' => $this->directorApprovals->progressLabel($claim),
             'approvals' => $claim->approvals->map(fn (ExpenseApproval $approval): array => [
                 'level' => $approval->level,
                 'action' => $approval->action,
+                'user_id' => $approval->user_id,
                 'approver_name' => $approval->approver_name,
                 'role' => $approval->role,
                 'remarks' => $approval->remarks,
@@ -1005,10 +1026,14 @@ final class ExpenseClaimService
         $pool = match ($level) {
             1 => $center === null ? collect() : $this->approvers->managers($center, $claimantId),
             2 => $center === null ? collect() : $this->approvers->coordinators($center, $claimantId),
-            3 => $center === null ? collect() : $this->approvers->directors($center, $claimantId),
+            3 => $this->directorApprovals->pendingDirectorNames($claim),
             4 => $this->approvers->admins($claimantId),
-            default => collect(),
+            default => [],
         };
+
+        if ($level === 3) {
+            return $pool;
+        }
 
         return $pool->map(fn (User $user): string => $user->name)->values()->all();
     }
@@ -1244,7 +1269,13 @@ final class ExpenseClaimService
                 'blocked_level' => null,
                 'designated_approver_id' => null,
             ]);
+            $claim = $claim->fresh();
+            $this->directorApprovals->ensureSnapshot($claim);
             $fresh = $claim->fresh();
+            $pool = collect($this->directorApprovals->pendingDirectors($fresh));
+            if ($pool->isEmpty()) {
+                $pool = $center === null ? collect() : $this->approvers->directors($center, $claimantId);
+            }
             $this->notifier->notifyUsers(
                 $pool,
                 $fresh,
@@ -1391,12 +1422,18 @@ final class ExpenseClaimService
             abort(403, 'This expense is not waiting for your approval.');
         }
 
-        if (in_array($level, [1, 2, 3], true) && ! $this->userCanActAtLevel($user, $claim, $level)) {
-            abort(403, 'This expense is outside your center assignment.');
-        }
+        if ($level === 3) {
+            if (! $this->directorApprovals->userCanDecide($user, $claim)) {
+                abort(403, 'This expense is not waiting for your approval.');
+            }
+        } else {
+            if (in_array($level, [1, 2], true) && ! $this->userCanActAtLevel($user, $claim, $level)) {
+                abort(403, 'This expense is outside your center assignment.');
+            }
 
-        if ($claim->approvals()->where('level', $level)->exists()) {
-            abort(403, 'This approval level has already been decided.');
+            if ($claim->approvals()->where('level', $level)->exists()) {
+                abort(403, 'This approval level has already been decided.');
+            }
         }
 
         if ($this->firstMissingApprovalLevel($claim, $level) !== null) {
@@ -1423,7 +1460,7 @@ final class ExpenseClaimService
                 return $claim->fresh($this->relations());
             }
 
-            $directorApproved = $claim->approvals()->where('level', 3)->where('action', 'approved')->exists();
+            $directorApproved = $this->directorApprovals->allApproved($claim);
             $stored = match ($claim->status) {
                 ExpenseClaimStatus::PendingCenterManager => 1,
                 ExpenseClaimStatus::PendingCenterCoordinator => 2,
@@ -1473,7 +1510,11 @@ final class ExpenseClaimService
 
     private function recordDecision(ExpenseClaim $claim, User $user, int $level, string $action, ?string $remarks): void
     {
-        if ($claim->approvals()->where('level', $level)->exists()) {
+        if ($level === 3) {
+            if ($claim->approvals()->where('level', 3)->where('user_id', $user->id)->exists()) {
+                abort(403, 'You have already decided on this expense.');
+            }
+        } elseif ($claim->approvals()->where('level', $level)->exists()) {
             abort(403, 'This approval level has already been decided.');
         }
 
@@ -2029,6 +2070,45 @@ final class ExpenseClaimService
                 ExpensePaymentStatus::SettledViaWallet->value,
             ]);
         });
+    }
+
+    private function completeAfterDirectors(ExpenseClaim $claim): ExpenseClaim
+    {
+        $claim->update([
+            'status' => ExpenseClaimStatus::Approved,
+            'payment_status' => ExpensePaymentStatus::Unpaid,
+            'current_level' => 3,
+            'blocked_level' => null,
+            'designated_approver_id' => null,
+            'final_approved_at' => now(),
+        ]);
+        $fresh = $claim->fresh();
+        $this->dismissAllDirectorPendingNotifications($fresh);
+        $this->notifyPaymentTeam($fresh);
+        $this->tellMobilizer(
+            $fresh,
+            'expense_approved',
+            'Expense approved',
+            'Your expense '.$fresh->claimNumber().' is approved and pending payment.',
+        );
+
+        return $claim->fresh($this->relations());
+    }
+
+    private function dismissDirectorPendingNotification(User $user, ExpenseClaim $claim): void
+    {
+        AppNotification::query()
+            ->where('user_id', $user->id)
+            ->where('dedupe_key', 'expense_pending_level_3:'.$claim->id.':'.$user->id)
+            ->update(['read_at' => now()]);
+    }
+
+    private function dismissAllDirectorPendingNotifications(ExpenseClaim $claim): void
+    {
+        AppNotification::query()
+            ->where('type', 'expense_pending_level_3')
+            ->where('dedupe_key', 'like', 'expense_pending_level_3:'.$claim->id.':%')
+            ->update(['read_at' => now()]);
     }
 
     private function notifyPaymentTeam(ExpenseClaim $claim): void

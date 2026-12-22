@@ -60,6 +60,10 @@ class ExpenseRecord {
   String get submittedAt => '${json['submitted_at'] ?? ''}';
   String get rejection => '${json['rejection_remarks'] ?? ''}';
   String get pendingWith => '${json['pending_with'] ?? ''}'.trim();
+  bool get canDecide => json['can_decide'] == true;
+  bool get canPay => json['can_pay'] == true;
+  String get directorApprovalProgress =>
+      '${json['director_approval_progress'] ?? ''}'.trim();
   bool get editable => json['editable'] == true;
   bool get editLocked => json['edit_locked'] == true;
   String get editLockMessage => '${json['edit_lock_message'] ?? ''}'.trim();

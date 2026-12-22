@@ -17,6 +17,7 @@ final class ExpenseApprovalTimeline
 {
     public function __construct(
         private readonly ExpenseApproverResolver $approvers,
+        private readonly ExpenseDirectorApprovals $directorApprovals,
     ) {}
 
     /**
@@ -76,15 +77,7 @@ final class ExpenseApprovalTimeline
                 null,
             );
         } else {
-            $stages[] = $this->approvalStage(
-                $claim,
-                3,
-                'director',
-                'Director Approval',
-                'Director',
-                $decisions[3] ?? null,
-                $pendingLevel,
-            );
+            $stages[] = $this->directorStage($claim, $pendingLevel);
             if (isset($decisions[4]) || $claim->status === ExpenseClaimStatus::PendingFinal) {
                 $stages[] = $this->approvalStage(
                     $claim,
@@ -346,6 +339,119 @@ final class ExpenseApprovalTimeline
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    private function directorStage(ExpenseClaim $claim, ?int $pendingLevel): array
+    {
+        $participants = array_map(
+            fn (array $row): array => [
+                'user_id' => $row['user_id'],
+                'name' => $row['name'],
+                'status' => $row['status'],
+                'status_label' => $row['status_label'],
+                'color' => $row['color'],
+                'acted_at' => $row['acted_at'],
+                'date' => $row['date'],
+                'time' => $row['time'],
+                'remarks' => $row['remarks'],
+            ],
+            $this->directorApprovals->directorParticipants($claim),
+        );
+
+        $progress = $this->directorApprovals->progressLabel($claim);
+        $rejection = $this->directorApprovals->rejection($claim);
+        $title = 'Director Approval — '.$progress;
+        $pendingNames = $this->directorApprovals->pendingDirectorNames($claim);
+        $remaining = count($pendingNames);
+
+        if ($rejection instanceof ExpenseApproval) {
+            $stamp = $this->stamp($rejection->created_at);
+
+            return $this->node(
+                'director',
+                $title,
+                $rejection->approver_name,
+                $rejection->role,
+                $stamp['date'],
+                $stamp['time'],
+                $stamp['acted_at'],
+                'rejected',
+                'Rejected',
+                'red',
+                filled($rejection->remarks) ? $rejection->remarks : null,
+                $pendingNames,
+                $remaining > 0 ? $remaining.' director approval(s) were not required after rejection.' : null,
+                $participants,
+            );
+        }
+
+        if ($this->directorApprovals->allApproved($claim)) {
+            $last = $claim->approvals
+                ->filter(fn (ExpenseApproval $row): bool => (int) $row->level === 3 && $row->action === 'approved')
+                ->sortByDesc('id')
+                ->first();
+            $stamp = $this->stamp($last?->created_at);
+
+            return $this->node(
+                'director',
+                $title,
+                null,
+                'Director',
+                $stamp['date'],
+                $stamp['time'],
+                $stamp['acted_at'],
+                'completed',
+                'Approved',
+                'green',
+                null,
+                [],
+                'All required directors approved.',
+                $participants,
+            );
+        }
+
+        if ($pendingLevel === 3 || $claim->status === ExpenseClaimStatus::PendingDirector) {
+            $detail = $remaining > 0
+                ? 'Waiting for '.$remaining.' more director approval'.($remaining === 1 ? '' : 's').'.'
+                : null;
+
+            return $this->node(
+                'director',
+                $title,
+                $pendingNames === [] ? null : implode(', ', $pendingNames),
+                'Director',
+                null,
+                null,
+                null,
+                'pending',
+                $this->directorApprovals->approvedCount($claim) > 0 ? 'Partially Approved' : 'Pending',
+                'orange',
+                null,
+                $pendingNames,
+                $detail,
+                $participants,
+            );
+        }
+
+        return $this->node(
+            'director',
+            $title,
+            null,
+            'Director',
+            null,
+            null,
+            null,
+            'not_started',
+            'Not Started',
+            'grey',
+            null,
+            [],
+            null,
+            $participants,
+        );
+    }
+
+    /**
      * @return list<string>
      */
     private function pendingNames(ExpenseClaim $claim, int $level): array
@@ -401,6 +507,7 @@ final class ExpenseApprovalTimeline
         ?string $remarks,
         array $pendingNames,
         ?string $detail,
+        array $participants = [],
     ): array {
         return [
             'key' => $key,
@@ -416,6 +523,7 @@ final class ExpenseApprovalTimeline
             'remarks' => $remarks,
             'pending_names' => $pendingNames,
             'detail' => $detail,
+            'participants' => $participants,
         ];
     }
 }

@@ -58,6 +58,27 @@
                 @if (filled($stage['remarks'] ?? null))
                     <div class="expense-timeline-remarks">{{ $stage['remarks'] }}</div>
                 @endif
+                @foreach (($stage['participants'] ?? []) as $participant)
+                    @php
+                        $pColor = in_array($participant['color'] ?? '', ['green', 'orange', 'red'], true)
+                            ? $participant['color']
+                            : 'grey';
+                    @endphp
+                    <div class="expense-timeline-participant">
+                        <div>
+                            <div class="expense-timeline-person">{{ $participant['name'] ?? '' }}</div>
+                            @if (filled($participant['date'] ?? null) || filled($participant['time'] ?? null))
+                                <div class="expense-timeline-when">
+                                    {{ $participant['date'] ?? '' }}@if (filled($participant['date'] ?? null) && filled($participant['time'] ?? null)) · @endif{{ $participant['time'] ?? '' }}
+                                </div>
+                            @endif
+                            @if (filled($participant['remarks'] ?? null))
+                                <div class="expense-timeline-remarks">{{ $participant['remarks'] }}</div>
+                            @endif
+                        </div>
+                        <span class="expense-timeline-badge expense-timeline-badge-{{ $pColor }}">{{ $participant['status_label'] ?? '' }}</span>
+                    </div>
+                @endforeach
             </div>
         </div>
     @endforeach
@@ -105,4 +126,11 @@
     .expense-timeline-badge-orange { background: #fff7ed; color: #c2410c; }
     .expense-timeline-badge-red { background: #fef2f2; color: #b91c1c; }
     .expense-timeline-badge-grey { background: #f3f4f6; color: #6b7280; }
+    .expense-timeline-participant {
+        margin-top: 8px;
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        align-items: flex-start;
+    }
 </style>

@@ -16,6 +16,7 @@ class ExpenseTimelineStage {
     this.remarks,
     this.detail,
     this.pendingNames = const [],
+    this.participants = const [],
   });
 
   final String keyName;
@@ -30,6 +31,7 @@ class ExpenseTimelineStage {
   final String? remarks;
   final String? detail;
   final List<String> pendingNames;
+  final List<ExpenseTimelineParticipant> participants;
 
   Color get tone => switch (color) {
     'green' => AppColors.success,
@@ -69,12 +71,52 @@ class ExpenseTimelineStage {
           .map((name) => '$name'.trim())
           .where((name) => name.isNotEmpty)
           .toList(),
+      participants: (json['participants'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => ExpenseTimelineParticipant.fromJson(Map<String, dynamic>.from(row)))
+          .toList(),
     );
   }
 
   static String? _text(dynamic value) {
     final text = value?.toString().trim() ?? '';
     return text.isEmpty ? null : text;
+  }
+}
+
+class ExpenseTimelineParticipant {
+  const ExpenseTimelineParticipant({
+    required this.name,
+    required this.statusLabel,
+    required this.color,
+    this.remarks,
+    this.date,
+    this.time,
+  });
+
+  final String name;
+  final String statusLabel;
+  final String color;
+  final String? remarks;
+  final String? date;
+  final String? time;
+
+  Color get tone => switch (color) {
+    'green' => AppColors.success,
+    'orange' => AppColors.warning,
+    'red' => AppColors.error,
+    _ => const Color(0xFF9CA3AF),
+  };
+
+  factory ExpenseTimelineParticipant.fromJson(Map<String, dynamic> json) {
+    return ExpenseTimelineParticipant(
+      name: '${json['name'] ?? ''}',
+      statusLabel: '${json['status_label'] ?? ''}',
+      color: '${json['color'] ?? 'grey'}',
+      remarks: ExpenseTimelineStage._text(json['remarks']),
+      date: ExpenseTimelineStage._text(json['date']),
+      time: ExpenseTimelineStage._text(json['time']),
+    );
   }
 }
 
@@ -254,6 +296,60 @@ class _TimelineRow extends StatelessWidget {
                           fontSize: 13,
                         ),
                       ),
+                    if (stage.participants.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      for (final person in stage.participants)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      person.name,
+                                      style: const TextStyle(fontWeight: FontWeight.w600),
+                                    ),
+                                    if (person.date != null || person.time != null)
+                                      Text(
+                                        [person.date, person.time].whereType<String>().join(' · '),
+                                        style: const TextStyle(
+                                          color: AppColors.textSecondary,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    if (person.remarks != null)
+                                      Text(
+                                        person.remarks!,
+                                        style: const TextStyle(
+                                          color: AppColors.textSecondary,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: person.tone.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  person.statusLabel,
+                                  style: TextStyle(
+                                    color: person.tone,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
                   ],
                 ),
               ),

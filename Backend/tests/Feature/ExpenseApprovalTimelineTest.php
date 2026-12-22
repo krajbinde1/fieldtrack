@@ -253,9 +253,9 @@ it('shows the same approval timeline to every role and follows each stage', func
         ->assertOk();
     $afterDirector = expenseTimelineFrom($this, $org['admin'], '/api/director/expenses/'.$id);
     $directorRow = ExpenseApproval::query()->where('expense_claim_id', $id)->where('level', 3)->firstOrFail();
-    expect(expenseTimelineStage($afterDirector, 'director')['person_name'])->toBe($directorRow->approver_name)
-        ->and(expenseTimelineStage($afterDirector, 'director')['role'])->toBe('Director')
-        ->and(expenseTimelineStage($afterDirector, 'director')['color'])->toBe('green')
+    $directorStage = expenseTimelineStage($afterDirector, 'director');
+    expect($directorStage['color'])->toBe('green')
+        ->and(collect($directorStage['participants'] ?? [])->firstWhere('user_id', $directorRow->user_id)['status_label'] ?? null)->toBe('Approved')
         ->and(expenseTimelineStage($afterDirector, 'payment')['color'])->toBe('orange')
         ->and(expenseTimelineStage($afterDirector, 'payment')['status_label'])->toBe('Pending')
         ->and(expenseTimelineStage($afterDirector, 'payment')['title'])->toBe('Finance Payment')
