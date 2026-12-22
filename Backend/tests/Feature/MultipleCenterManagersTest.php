@@ -38,10 +38,13 @@ it('persists multiple managers from the center edit form', function () {
         'is_active' => true,
     ]);
 
+    $org['centerA']->centerManagers()->sync([$org['centerManager']->id]);
+
     Livewire::actingAs($org['admin'])
         ->test(EditCenter::class, ['record' => $org['centerA']->getKey()])
-        ->fillForm([
-            'centerManagers' => [$org['centerManager']->id, $second->id],
+        ->set('data.centerManagers', [
+            (string) $org['centerManager']->id,
+            (string) $second->id,
         ])
         ->call('save')
         ->assertHasNoFormErrors();

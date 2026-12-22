@@ -25,10 +25,11 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Payment Approval: 12'), findsOneWidget);
     expect(find.text('Expenses'), findsOneWidget);
+    expect(find.text('Payment approvals'), findsOneWidget);
+    expect(find.text('12'), findsOneWidget);
     expect(find.textContaining('Pending final'), findsNothing);
-    final paragraph = tester.renderObject<RenderParagraph>(find.text('Payment Approval: 12'));
+    final paragraph = tester.renderObject<RenderParagraph>(find.text('Payment approvals'));
     expect(paragraph.didExceedMaxLines, isFalse);
     expect(tester.takeException(), isNull);
   });
