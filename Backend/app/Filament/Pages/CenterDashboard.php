@@ -2,8 +2,11 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Widgets\CenterFinancialOverviewWidget;
 use App\Models\User;
 use App\Services\AdminCenterContext;
+use Filament\Widgets\Widget;
+use Filament\Widgets\WidgetConfiguration;
 use BackedEnum;
 use Filament\Navigation\NavigationItem;
 use Filament\Support\Icons\Heroicon;
@@ -71,5 +74,19 @@ class CenterDashboard extends Dashboard
     protected function showsOrganizationWideDashboard(): bool
     {
         return false;
+    }
+
+    /**
+     * @return array<class-string<Widget> | WidgetConfiguration>
+     */
+    public function getWidgets(): array
+    {
+        $widgets = parent::getWidgets();
+        $user = auth()->user();
+        if ($user instanceof User && CenterFinancialOverviewWidget::canView()) {
+            array_unshift($widgets, CenterFinancialOverviewWidget::class);
+        }
+
+        return $widgets;
     }
 }

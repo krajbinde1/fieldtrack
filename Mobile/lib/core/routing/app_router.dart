@@ -22,6 +22,8 @@ import '../../modules/profile/screens/account_deletion_screen.dart';
 import '../../modules/auth/screens/splash_screen.dart';
 import '../../modules/dashboard/screens/dashboard_module_group_screen.dart';
 import '../../modules/dashboard/screens/role_dashboard_screen.dart';
+import '../../modules/director/screens/center_financial_transactions_screen.dart';
+import '../../modules/director/screens/center_income_screen.dart';
 import '../../modules/director/screens/director_center_dashboard_screen.dart';
 import '../../modules/director/screens/director_centers_screen.dart';
 import '../../modules/director/screens/director_confirmed_admissions_screen.dart';
@@ -627,6 +629,31 @@ GoRouter createRouter(
                   : null,
             );
           },
+          routes: [
+            GoRoute(
+              path: 'financial/:type',
+              builder: (_, state) {
+                final qp = state.uri.queryParameters;
+                final extra = state.extra;
+                return CenterFinancialTransactionsScreen(
+                  auth: auth,
+                  centerId: int.parse(state.pathParameters['id']!),
+                  type: state.pathParameters['type'] ?? 'income',
+                  period: qp['period'] ?? 'financial_year',
+                  from: qp['from'],
+                  to: qp['to'],
+                  title: extra is String ? extra : null,
+                );
+              },
+            ),
+            GoRoute(
+              path: 'incomes',
+              builder: (_, state) => CenterIncomeScreen(
+                auth: auth,
+                centerId: int.parse(state.pathParameters['id']!),
+              ),
+            ),
+          ],
         ),
         GoRoute(
           path: '/director/employees',

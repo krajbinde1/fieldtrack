@@ -73,6 +73,8 @@ Route::middleware(FilamentAuthenticate::class)->group(function () {
     Route::get('/admin/payroll/reports/export.xlsx', [\App\Http\Controllers\PayrollReportController::class, 'excel'])->name('admin.payroll.report.xlsx');
     Route::get('/admin/expense-financial-reports/export.pdf', [\App\Http\Controllers\ExpenseFinancialReportController::class, 'pdf'])->name('admin.expense-financial.report.pdf');
     Route::get('/admin/expense-financial-reports/export.xlsx', [\App\Http\Controllers\ExpenseFinancialReportController::class, 'excel'])->name('admin.expense-financial.report.xlsx');
+    Route::get('/admin/center-financial-overview/export.pdf', [\App\Http\Controllers\CenterFinancialReportController::class, 'pdf'])->name('admin.center-financial.report.pdf');
+    Route::get('/admin/center-financial-overview/export.xlsx', [\App\Http\Controllers\CenterFinancialReportController::class, 'excel'])->name('admin.center-financial.report.xlsx');
     Route::get('/admin/payroll/settings/{setting}/logo', [\App\Http\Controllers\PayrollReportController::class, 'logo'])->whereNumber('setting')->name('admin.payroll.logo');
     Route::get('/admin/expense-claims/{expenseClaim}/items/{item}/receipt/download', [ExpenseReceiptController::class, 'download'])
         ->whereNumber('expenseClaim')

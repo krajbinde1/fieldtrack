@@ -28,6 +28,7 @@ class DirectorCenterDashboardScreen extends StatefulWidget {
 class _DirectorCenterDashboardScreenState
     extends State<DirectorCenterDashboardScreen> {
   late Future<Map<String, dynamic>> _future;
+  int _financialRefresh = 0;
 
   @override
   void initState() {
@@ -55,7 +56,10 @@ class _DirectorCenterDashboardScreenState
 
   Future<void> _refresh() async {
     final next = _load();
-    setState(() => _future = next);
+    setState(() {
+      _future = next;
+      _financialRefresh++;
+    });
     await next;
   }
 
@@ -103,6 +107,8 @@ class _DirectorCenterDashboardScreenState
               schemeName:
                   '${center['scheme_name'] ?? center['project_name'] ?? ''}',
               centerManagerName: '${center['center_manager_name'] ?? ''}',
+              auth: widget.auth,
+              financialRefreshSignal: _financialRefresh,
               onOpen: _open,
               onOpenGroup: _openGroup,
             ),

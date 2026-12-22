@@ -15,6 +15,7 @@ import '../../auth/providers/auth_controller.dart';
 import '../../dashboard/screens/dashboard_module_group_screen.dart';
 import '../../../core/widgets/dashboard/dashboard_layout.dart';
 import '../../../core/widgets/dashboard/dashboard_module_card.dart';
+import '../widgets/center_financial_overview_panel.dart';
 class DirectorDashboardScreen extends StatefulWidget {
   const DirectorDashboardScreen({super.key, required this.auth});
 
@@ -106,6 +107,8 @@ class DirectorDashboardView extends StatelessWidget {
     this.centerName,
     this.centerManagerName,
     this.schemeName,
+    this.auth,
+    this.financialRefreshSignal = 0,
   });
 
   final String name;
@@ -115,6 +118,8 @@ class DirectorDashboardView extends StatelessWidget {
   final String? centerName;
   final String? centerManagerName;
   final String? schemeName;
+  final AuthController? auth;
+  final int financialRefreshSignal;
   final ValueChanged<String> onOpen;
   final ValueChanged<DashboardModuleGroupArgs>? onOpenGroup;
 
@@ -335,6 +340,16 @@ class DirectorDashboardView extends StatelessWidget {
               avatarRadius: 36,
             ),
           const SizedBox(height: 12),
+          if (_centerScoped &&
+              auth != null &&
+              (role.isDirector || role.isCenterCoordinator)) ...[
+            CenterFinancialOverviewPanel(
+              auth: auth!,
+              centerId: centerId!,
+              refreshSignal: financialRefreshSignal,
+            ),
+            const SizedBox(height: 16),
+          ],
           _DirectorSummaryGrid(
             tiles: _tiles,
             onOpen: _openTile,

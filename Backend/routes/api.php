@@ -9,6 +9,8 @@ use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\CenterWalletController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DeviceTokenController;
+use App\Http\Controllers\Api\Director\CenterFinancialController;
+use App\Http\Controllers\Api\Director\CenterIncomeController;
 use App\Http\Controllers\Api\Director\DirectorCenterController;
 use App\Http\Controllers\Api\Director\DirectorRouteTrackingController;
 use App\Http\Controllers\Api\EmployeeAdmissionController;
@@ -126,6 +128,16 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
         Route::get('centers', [DirectorCenterController::class, 'index']);
         Route::get('centers/{center}', [DirectorCenterController::class, 'show'])
             ->whereNumber('center');
+        Route::get('centers/{center}/financial-overview', [CenterFinancialController::class, 'overview'])
+            ->whereNumber('center');
+        Route::get('centers/{center}/financial-transactions', [CenterFinancialController::class, 'transactions'])
+            ->whereNumber('center');
+        Route::get('centers/{center}/incomes', [CenterIncomeController::class, 'index'])
+            ->whereNumber('center');
+        Route::post('centers/{center}/incomes', [CenterIncomeController::class, 'store'])
+            ->whereNumber('center');
+        Route::post('centers/{center}/incomes/{income}/cancel', [CenterIncomeController::class, 'cancel'])
+            ->whereNumber(['center', 'income']);
         Route::get('employees', [ManagerEmployeeController::class, 'index']);
         Route::get('admission-targets', [ManagerAdmissionTargetController::class, 'index']);
         Route::get('admission-targets/{admissionTarget}', [ManagerAdmissionTargetController::class, 'show'])
