@@ -1,3 +1,5 @@
+import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -48,6 +50,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            versionNameSuffix = "-dev"
+        }
         release {
             signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
@@ -73,4 +78,20 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// USB / F5 private debug only: side-by-side dev package. Play + release IDs stay unchanged.
+extensions.configure<ApplicationAndroidComponentsExtension>("androidComponents") {
+    onVariants(selector().withBuildType("debug").withFlavor("distribution" to "private")) { variant ->
+        variant.applicationId.set("com.param.fieldtrack.dev")
+    }
+}
+
+// Dev package is not registered in Firebase yet; skip Google Services for that variant only.
+gradle.projectsEvaluated {
+    tasks.matching { task ->
+        task.name.equals("processPrivateDebugGoogleServices", ignoreCase = true)
+    }.configureEach {
+        enabled = false
+    }
 }

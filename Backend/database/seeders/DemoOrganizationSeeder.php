@@ -88,6 +88,32 @@ class DemoOrganizationSeeder extends Seeder
         );
         $centerManager->managedCenters()->syncWithoutDetaching([$center->id]);
 
+        $coordinator = User::query()->updateOrCreate(
+            ['login_id' => 'centercoord'],
+            [
+                'name' => 'Center Coordinator',
+                'email' => 'centercoord@fieldtrack.local',
+                'password' => Hash::make('Coordinator@123'),
+                'role' => UserRole::CenterCoordinator->value,
+                'is_active' => true,
+                'must_change_password' => false,
+            ],
+        );
+        $coordinator->coordinatedCenters()->syncWithoutDetaching([$center->id]);
+
+        $finance = User::query()->updateOrCreate(
+            ['login_id' => 'finance'],
+            [
+                'name' => 'Finance Team',
+                'email' => 'finance@fieldtrack.local',
+                'password' => Hash::make('Finance@123'),
+                'role' => UserRole::FinanceTeam->value,
+                'is_active' => true,
+                'must_change_password' => false,
+            ],
+        );
+        $finance->financeCenters()->syncWithoutDetaching([$center->id]);
+
         $otherManager = User::query()->updateOrCreate(
             ['login_id' => 'othermgr'],
             [

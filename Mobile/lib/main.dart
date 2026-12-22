@@ -51,6 +51,11 @@ void main() {
 
 Future<void> _startFirebase() async {
   if (kIsWeb || !Platform.isAndroid) return;
+  if (kDebugMode &&
+      (ApiConfig.usesDevelopmentApi || ApiConfig.isUsbDebugBuild)) {
+    debugPrint('Skipping Firebase for USB / local development builds.');
+    return;
+  }
   try {
     await Firebase.initializeApp();
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);

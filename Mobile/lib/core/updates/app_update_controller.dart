@@ -58,6 +58,10 @@ class AppUpdateController extends ChangeNotifier {
 
   bool get shouldShowUpdate => required || optional;
 
+  /// Production may flag force-update; USB debug builds must remain usable.
+  bool _enforceForceUpdate(AppVersionInfo remote) =>
+      remote.forceUpdate && !kDebugMode;
+
   String get latestVersion => latest?.latestVersion ?? '';
   String get message =>
       latest?.message ??
@@ -149,7 +153,7 @@ class AppUpdateController extends ChangeNotifier {
       if (persisted != null && installedBuild >= persisted.latestBuild) {
         await _store.clearConfirmed();
       } else if (persisted != null &&
-          persisted.forceUpdate &&
+          _enforceForceUpdate(persisted) &&
           installedBuild < persisted.latestBuild) {
         latest = persisted;
         required = true;
@@ -194,7 +198,7 @@ class AppUpdateController extends ChangeNotifier {
       final remote = await _api.fetch();
       latest = remote;
       if (installedBuild < remote.latestBuild) {
-        if (remote.forceUpdate) {
+        if (_enforceForceUpdate(remote)) {
           required = true;
           optional = false;
           await _store.saveConfirmed(remote);
@@ -222,7 +226,7 @@ class AppUpdateController extends ChangeNotifier {
   Future<void> _applyPersistedIfStillOutdated() async {
     final persisted = await _store.readConfirmed();
     if (persisted != null &&
-        persisted.forceUpdate &&
+        _enforceForceUpdate(persisted) &&
         installedBuild < persisted.latestBuild) {
       latest = persisted;
       required = true;

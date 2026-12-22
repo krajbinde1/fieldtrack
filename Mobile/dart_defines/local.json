@@ -1,0 +1,6 @@
+{
+  "SKILLNEXUS_DISTRIBUTION": "private",
+  "SKILLNEXUS_API_BASE_URL": "http://127.0.0.1:8000/api",
+  "SKILLNEXUS_USB_DEBUG": "true",
+  "APP_DEBUG": "true"
+}
