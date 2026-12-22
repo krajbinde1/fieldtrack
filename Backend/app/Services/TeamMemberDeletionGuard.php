@@ -255,6 +255,7 @@ class TeamMemberDeletionGuard
         }
 
         $counts = [];
+        $seenReferences = [];
 
         foreach ($tables as $table) {
             if (! is_string($table) || $this->tableIsSkippable($table)) {
@@ -299,7 +300,13 @@ class TeamMemberDeletionGuard
                         continue;
                     }
 
-                    $count = $this->countRows($table, $column, $referencedId, $employeeId);
+                    $referenceKey = $table.'.'.$column;
+                    if (isset($seenReferences[$referenceKey])) {
+                        continue;
+                    }
+                    $seenReferences[$referenceKey] = true;
+
+                    $count = $this->countRows($table, $column, $referencedId, $employeeId, $foreignTable);
                     if ($count < 1) {
                         continue;
                     }
@@ -319,12 +326,20 @@ class TeamMemberDeletionGuard
             || in_array($table, self::MEMBERSHIP_TABLES, true);
     }
 
-    private function countRows(string $table, string $column, int $referencedId, int $employeeId): int
+    private function countRows(string $table, string $column, int $referencedId, int $employeeId, string $foreignTable): int
     {
         $query = DB::table($table)->where($column, $referencedId);
 
         if ($table === 'employees' && $employeeId > 0) {
             $query->where('id', '!=', $employeeId);
+        }
+
+        // Rows already attributed via employees.* FK (expense_claims.employee_id, etc.) must not be
+        // counted again when the same row also references the linked login user.
+        if ($foreignTable === 'users' && $employeeId > 0 && Schema::hasColumn($table, 'employee_id')) {
+            $query->where(function ($inner) use ($employeeId): void {
+                $inner->whereNull('employee_id')->orWhere('employee_id', '!=', $employeeId);
+            });
         }
 
         return (int) $query->count();
