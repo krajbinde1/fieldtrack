@@ -19,11 +19,9 @@ it('assigns center managers from the user form and reflects them on the center l
         ->test(CreateCenter::class)
         ->assertFormFieldHidden('centerManagers')
         ->assertFormFieldVisible('coordinators')
-        ->fillForm([
-            'scheme_id' => $org['projectA']->id,
-            'name' => 'Unassigned Center',
-            'is_active' => true,
-        ])
+        ->set('data.scheme_id', $org['projectA']->id)
+        ->set('data.name', 'Unassigned Center')
+        ->set('data.is_active', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -32,16 +30,14 @@ it('assigns center managers from the user form and reflects them on the center l
 
     Livewire::actingAs($org['admin'])
         ->test(CreateOrgUser::class)
-        ->fillForm([
-            'role' => UserRole::CenterManager->value,
-            'name' => 'Assigned CM',
-            'login_id' => 'assignedcm',
-            'email' => 'assignedcm@fieldtrack.local',
-            'password' => 'CenterMgr@123',
-            'managedCenters' => [$center->id],
-            'is_active' => true,
-            'must_change_password' => true,
-        ])
+        ->set('data.role', UserRole::CenterManager->value)
+        ->set('data.name', 'Assigned CM')
+        ->set('data.login_id', 'assignedcm')
+        ->set('data.email', 'assignedcm@fieldtrack.local')
+        ->set('data.password', 'CenterMgr@123')
+        ->set('data.managedCenters', [(string) $center->id])
+        ->set('data.is_active', true)
+        ->set('data.must_change_password', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -80,12 +76,10 @@ it('assigns selected center managers from the center form and reflects them on u
 
     Livewire::actingAs($org['admin'])
         ->test(CreateCenter::class)
-        ->fillForm([
-            'scheme_id' => $org['projectA']->id,
-            'name' => 'Managed From Center',
-            'address' => '1 Center Road',
-            'is_active' => true,
-        ])
+        ->set('data.scheme_id', $org['projectA']->id)
+        ->set('data.name', 'Managed From Center')
+        ->set('data.address', '1 Center Road')
+        ->set('data.is_active', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -94,9 +88,7 @@ it('assigns selected center managers from the center form and reflects them on u
 
     Livewire::actingAs($org['admin'])
         ->test(EditCenter::class, ['record' => $center->getKey()])
-        ->fillForm([
-            'centerManagers' => [$secondManager->id],
-        ])
+        ->set('data.centerManagers', [(string) $secondManager->id])
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -111,9 +103,7 @@ it('assigns selected center managers from the center form and reflects them on u
 
     Livewire::actingAs($org['admin'])
         ->test(EditOrgUser::class, ['record' => $org['centerManager']->getKey()])
-        ->fillForm([
-            'managedCenters' => [$org['centerA']->id, $org['centerB']->id],
-        ])
+        ->set('data.managedCenters', [(string) $org['centerA']->id, (string) $org['centerB']->id])
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -127,26 +117,25 @@ it('creates a center manager from the center form modal, auto-selects them, and 
 
     Livewire::actingAs($org['admin'])
         ->test(CreateCenter::class)
-        ->fillForm([
-            'scheme_id' => $org['projectA']->id,
-            'name' => 'Modal Assigned Center',
-            'is_active' => true,
-        ])
+        ->set('data.scheme_id', $org['projectA']->id)
+        ->set('data.name', 'Modal Assigned Center')
+        ->set('data.is_active', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
     $center = Center::query()->where('name', 'Modal Assigned Center')->firstOrFail();
     expect($center->centerManagers)->toHaveCount(0);
 
-    Livewire::actingAs($org['admin'])
-        ->test(EditCenter::class, ['record' => $center->getKey()])
-        ->callAction(TestAction::make('createOption')->schemaComponent('centerManagers'), [
-            'name' => 'Modal CM',
-            'mobile' => '9123456790',
-            'email' => null,
-        ])
-        ->assertHasNoFormErrors()
-        ->call('save')
+    $edit = Livewire::actingAs($org['admin'])
+        ->test(EditCenter::class, ['record' => $center->getKey()]);
+
+    submitFilamentCreateOption($edit, 'centerManagers', [
+        'name' => 'Modal CM',
+        'mobile' => '9123456790',
+        'email' => null,
+    ]);
+
+    $edit->call('save')
         ->assertHasNoFormErrors()
         ->assertNotified('Center Manager created. Login ID: 9123456790. Temporary password: 6790.');
 
@@ -183,9 +172,7 @@ it('adds and removes center managers on edit without wiping other centers', func
 
     Livewire::actingAs($org['admin'])
         ->test(EditCenter::class, ['record' => $org['centerA']->getKey()])
-        ->fillForm([
-            'centerManagers' => [$org['centerManager']->id, $other->id],
-        ])
+        ->set('data.centerManagers', [(string) $org['centerManager']->id, (string) $other->id])
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -195,9 +182,7 @@ it('adds and removes center managers on edit without wiping other centers', func
 
     Livewire::actingAs($org['admin'])
         ->test(EditCenter::class, ['record' => $org['centerA']->getKey()])
-        ->fillForm([
-            'centerManagers' => [$other->id],
-        ])
+        ->set('data.centerManagers', [(string) $other->id])
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -218,16 +203,14 @@ it('rejects a duplicate mobile number when creating a center manager from the ce
         'is_center_login' => false,
     ]);
 
-    Livewire::actingAs($org['admin'])
+    $edit = Livewire::actingAs($org['admin'])
         ->test(EditCenter::class, ['record' => $org['centerA']->getKey()])
-        ->fillForm([
-            'address' => 'Kept Address',
-        ])
-        ->callAction(TestAction::make('createOption')->schemaComponent('centerManagers'), [
-            'name' => 'Duplicate CM',
-            'mobile' => '9123456799',
-            'email' => null,
-        ])
+        ->set('data.address', 'Kept Address')
+        ->mountAction(TestAction::make('createOption')->schemaComponent('centerManagers'))
+        ->set('mountedActions.0.data.name', 'Duplicate CM')
+        ->set('mountedActions.0.data.mobile', '9123456799')
+        ->set('mountedActions.0.data.email', null)
+        ->callMountedAction()
         ->assertHasActionErrors(['mobile'])
         ->assertSet('data.address', 'Kept Address');
 

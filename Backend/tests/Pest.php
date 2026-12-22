@@ -1,14 +1,18 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Filament\Resources\Centers\Pages\ListCenters;
 use App\Models\Center;
 use App\Models\Employee;
 use App\Models\ExpenseClaim;
 use App\Models\Scheme;
 use App\Models\User;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 /*
@@ -195,4 +199,40 @@ function financePayer(int $claimId): User
     $user->financeCenters()->attach($claim->center_id);
 
     return $user;
+}
+
+/**
+ * @param  Testable<covariant \Livewire\Component>  $test
+ * @param  array<string, mixed>  $fields
+ * @return Testable<covariant \Livewire\Component>
+ */
+function submitFilamentCreateOption(Testable $test, string $schemaComponent, array $fields, int $mountedIndex = 0): Testable
+{
+    $test->mountAction(TestAction::make('createOption')->schemaComponent($schemaComponent));
+
+    if ($mountedIndex === 0) {
+        $mountedIndex = max(0, count($test->instance()->mountedActions) - 1);
+    }
+
+    foreach ($fields as $key => $value) {
+        $test->set("mountedActions.{$mountedIndex}.data.{$key}", $value);
+    }
+
+    return $test->callMountedAction()->assertHasNoActionErrors();
+}
+
+/**
+ * @param  list<int|string>  $managerIds
+ */
+function assignManagersViaListModal(User $actor, Center $center, array $managerIds): Testable
+{
+    return Livewire::actingAs($actor)
+        ->test(ListCenters::class)
+        ->mountAction(TestAction::make('assignManager')->table($center))
+        ->set(
+            'mountedActions.0.data.centerManagers',
+            array_map(strval(...), $managerIds),
+        )
+        ->callMountedAction()
+        ->assertHasNoFormErrors();
 }

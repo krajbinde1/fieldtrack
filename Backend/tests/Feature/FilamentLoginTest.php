@@ -23,20 +23,16 @@ it('lets the existing top-level login sign in as admin', function () {
     expect($user->role)->toBe(UserRole::Admin->value);
 
     Livewire::test(Login::class)
-        ->fillForm([
-            'login_id' => 'director',
-            'password' => 'Director@123',
-        ])
+        ->set('data.login_id', 'director')
+        ->set('data.password', 'Director@123')
         ->call('authenticate')
         ->assertHasFormErrors(['login_id']);
 
     $this->assertGuest();
 
     Livewire::test(Login::class)
-        ->fillForm([
-            'login_id' => 'admin',
-            'password' => 'Director@123',
-        ])
+        ->set('data.login_id', 'admin')
+        ->set('data.password', 'Director@123')
         ->call('authenticate')
         ->assertHasNoFormErrors()
         ->assertRedirect('/admin');
@@ -156,7 +152,8 @@ it('blocks a project manager from the web application', function () {
         'login_id' => 'projecthead',
         'password' => 'ProjectHead@123',
         'device_id' => 'device-retired-pm',
-    ])->assertStatus(422);
+    ])->assertForbidden()
+        ->assertJsonPath('message', 'This account is inactive.');
 });
 
 it('lets an admin open a full employee route map', function () {

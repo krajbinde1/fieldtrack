@@ -36,29 +36,25 @@ it('reuses one account when the same person is assigned to another center', func
 
     Livewire::actingAs($coordinator)
         ->test(CreateEmployee::class)
-        ->fillForm([
-            'center_id' => $org['centerA']->id,
-            'full_name' => 'Shared Person',
-            'mobile' => '9123456709',
-            'staff_role' => CenterStaffRole::Mobilizer->value,
-            'travel_km_rate' => 5,
-            'monthly_km_limit' => 300,
-            'status' => true,
-        ])
+        ->set('data.center_id', $org['centerA']->id)
+        ->set('data.full_name', 'Shared Person')
+        ->set('data.mobile', '9123456709')
+        ->set('data.staff_role', CenterStaffRole::Mobilizer->value)
+        ->set('data.travel_km_rate', 5)
+        ->set('data.monthly_km_limit', 300)
+        ->set('data.status', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
     Livewire::actingAs($coordinator)
         ->test(CreateEmployee::class)
-        ->fillForm([
-            'center_id' => $org['centerB']->id,
-            'full_name' => '  shared   person ',
-            'mobile' => '9123456709',
-            'staff_role' => CenterStaffRole::Mobilizer->value,
-            'travel_km_rate' => 5,
-            'monthly_km_limit' => 300,
-            'status' => true,
-        ])
+        ->set('data.center_id', $org['centerB']->id)
+        ->set('data.full_name', '  shared   person ')
+        ->set('data.mobile', '9123456709')
+        ->set('data.staff_role', CenterStaffRole::Mobilizer->value)
+        ->set('data.travel_km_rate', 5)
+        ->set('data.monthly_km_limit', 300)
+        ->set('data.status', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -96,29 +92,25 @@ it('rejects a second account with the same mobile or the same name and mobile', 
 
     Livewire::actingAs($coordinator)
         ->test(CreateEmployee::class)
-        ->fillForm([
-            'center_id' => $org['centerA']->id,
-            'full_name' => 'First Person',
-            'mobile' => '9123456710',
-            'staff_role' => CenterStaffRole::Mobilizer->value,
-            'travel_km_rate' => 5,
-            'monthly_km_limit' => 300,
-            'status' => true,
-        ])
+        ->set('data.center_id', $org['centerA']->id)
+        ->set('data.full_name', 'First Person')
+        ->set('data.mobile', '9123456710')
+        ->set('data.staff_role', CenterStaffRole::Mobilizer->value)
+        ->set('data.travel_km_rate', 5)
+        ->set('data.monthly_km_limit', 300)
+        ->set('data.status', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
     Livewire::actingAs($coordinator)
         ->test(CreateEmployee::class)
-        ->fillForm([
-            'center_id' => $org['centerB']->id,
-            'full_name' => 'Someone Else',
-            'mobile' => '9123456710',
-            'staff_role' => CenterStaffRole::Mobilizer->value,
-            'travel_km_rate' => 5,
-            'monthly_km_limit' => 300,
-            'status' => true,
-        ])
+        ->set('data.center_id', $org['centerB']->id)
+        ->set('data.full_name', 'Someone Else')
+        ->set('data.mobile', '9123456710')
+        ->set('data.staff_role', CenterStaffRole::Mobilizer->value)
+        ->set('data.travel_km_rate', 5)
+        ->set('data.monthly_km_limit', 300)
+        ->set('data.status', true)
         ->call('create')
         ->assertHasFormErrors(['mobile']);
 
@@ -127,10 +119,8 @@ it('rejects a second account with the same mobile or the same name and mobile', 
     $employee = Employee::query()->where('mobile', '9123456710')->firstOrFail();
     Livewire::actingAs($coordinator)
         ->test(EditEmployee::class, ['record' => $org['empA']->getKey()])
-        ->fillForm([
-            'full_name' => 'First Person',
-            'mobile' => '9123456710',
-        ])
+        ->set('data.full_name', 'First Person')
+        ->set('data.mobile', '9123456710')
         ->call('save')
         ->assertHasFormErrors(['mobile']);
 

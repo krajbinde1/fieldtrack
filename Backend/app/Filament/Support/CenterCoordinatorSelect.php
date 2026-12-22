@@ -126,7 +126,11 @@ final class CenterCoordinatorSelect
             ->before(function (Center $record): void {
                 abort_unless(self::canAssign($record), 403);
             })
-            ->action(function (): void {
+            ->action(function (array $data, Center $record, Action $action): void {
+                abort_unless(self::canAssign($record), 403);
+                $state = $data['coordinators'] ?? data_get($action->getLivewire(), 'mountedActions.0.data.coordinators', []);
+                self::syncState($record, $state, $action->getLivewire());
+
                 Notification::make()
                     ->title('Coordinators updated.')
                     ->success()
@@ -177,19 +181,25 @@ final class CenterCoordinatorSelect
 
     private static function sync(Select $component, Center $record, mixed $state): void
     {
+        self::syncState($record, $state, $component->getLivewire());
+    }
+
+    private static function syncState(Center $record, mixed $state, ?object $livewire = null): void
+    {
         $selected = array_values(array_filter(
             is_array($state) ? $state : [],
             fn ($id): bool => filled($id),
         ));
 
-        DB::transaction(function () use ($component, $record, $selected): void {
+        DB::transaction(function () use ($livewire, $record, $selected): void {
             $ids = [];
 
             foreach ($selected as $value) {
                 if (PendingCenterAccount::isPending($value)) {
                     abort_unless(self::canCreateCoordinator(), 403);
+                    abort_unless($livewire !== null, 403);
                     $ids[] = PendingCenterAccount::materialize(
-                        $component->getLivewire(),
+                        $livewire,
                         PendingCenterAccount::COORDINATORS,
                         (string) $value,
                         UserRole::CenterCoordinator,

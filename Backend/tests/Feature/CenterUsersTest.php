@@ -26,16 +26,14 @@ it('lets a center manager create a user with login id and password from mobile',
         ->test(CreateEmployee::class)
         ->assertFormFieldDoesNotExist('login_id')
         ->assertFormFieldDoesNotExist('login_password')
-        ->fillForm([
-            'center_id' => $centerId,
-            'full_name' => 'New Mobilizer',
-            'mobile' => '9123456780',
-            'email' => 'mobilizer@fieldtrack.local',
-            'staff_role' => CenterStaffRole::Mobilizer->value,
-            'travel_km_rate' => 5,
-            'monthly_km_limit' => 300,
-            'status' => true,
-        ])
+        ->set('data.center_id', $centerId)
+        ->set('data.full_name', 'New Mobilizer')
+        ->set('data.mobile', '9123456780')
+        ->set('data.email', 'mobilizer@fieldtrack.local')
+        ->set('data.staff_role', CenterStaffRole::Mobilizer->value)
+        ->set('data.travel_km_rate', 5)
+        ->set('data.monthly_km_limit', 300)
+        ->set('data.status', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -65,14 +63,12 @@ it('ignores a submitted custom login id and password when creating a center user
 
     Livewire::actingAs($manager)
         ->test(CreateEmployee::class)
-        ->fillForm([
-            'center_id' => $centerId,
-            'full_name' => 'Housekeeper One',
-            'mobile' => '9123456781',
-            'email' => null,
-            'staff_role' => CenterStaffRole::Housekeeper->value,
-            'status' => true,
-        ])
+        ->set('data.center_id', $centerId)
+        ->set('data.full_name', 'Housekeeper One')
+        ->set('data.mobile', '9123456781')
+        ->set('data.email', null)
+        ->set('data.staff_role', CenterStaffRole::Housekeeper->value)
+        ->set('data.status', true)
         ->set('data.login_id', 'field.mob-1')
         ->set('data.login_password', 'House@1234')
         ->call('create')
@@ -167,9 +163,7 @@ it('does not change the password when a center manager updates the mobile number
         ->test(EditEmployee::class, ['record' => $employee->getKey()])
         ->assertFormFieldDoesNotExist('login_password')
         ->assertActionExists('resetPassword')
-        ->fillForm([
-            'mobile' => '9123456790',
-        ])
+        ->set('data.mobile', '9123456790')
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -256,15 +250,13 @@ it('lets admin create a director from the people users module', function () {
 
     Livewire::actingAs($admin)
         ->test(CreateOrgUser::class)
-        ->fillForm([
-            'role' => UserRole::Director->value,
-            'name' => 'Second Director',
-            'login_id' => 'director2',
-            'email' => 'director2@fieldtrack.local',
-            'password' => 'Director@123',
-            'is_active' => true,
-            'must_change_password' => true,
-        ])
+        ->set('data.role', UserRole::Director->value)
+        ->set('data.name', 'Second Director')
+        ->set('data.login_id', 'director2')
+        ->set('data.email', 'director2@fieldtrack.local')
+        ->set('data.password', 'Director@123')
+        ->set('data.is_active', true)
+        ->set('data.must_change_password', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -284,16 +276,14 @@ it('does not let admin create a project manager login', function () {
     try {
         Livewire::actingAs($admin)
             ->test(CreateOrgUser::class)
-            ->fillForm([
-                'role' => UserRole::ProjectHead->value,
-                'name' => 'PH Across Centers',
-                'login_id' => 'phcenters',
-                'email' => 'phcenters@fieldtrack.local',
-                'password' => 'ProjectHead@123',
-                'managedCenters' => [$demoCenter->id, $otherCenter->id],
-                'is_active' => true,
-                'must_change_password' => true,
-            ])
+            ->set('data.role', UserRole::ProjectHead->value)
+            ->set('data.name', 'PH Across Centers')
+            ->set('data.login_id', 'phcenters')
+            ->set('data.email', 'phcenters@fieldtrack.local')
+            ->set('data.password', 'ProjectHead@123')
+            ->set('data.managedCenters', [(string) $demoCenter->id, (string) $otherCenter->id])
+            ->set('data.is_active', true)
+            ->set('data.must_change_password', true)
             ->call('create');
     } catch (Throwable $exception) {
         expect($exception)->toBeInstanceOf(Throwable::class);
@@ -307,15 +297,13 @@ it('uses email as login id when admin leaves login id blank for a director', fun
 
     Livewire::actingAs($admin)
         ->test(CreateOrgUser::class)
-        ->fillForm([
-            'role' => UserRole::Director->value,
-            'name' => 'Email Director',
-            'login_id' => null,
-            'email' => 'emaildir@fieldtrack.local',
-            'password' => 'Director@123',
-            'is_active' => true,
-            'must_change_password' => true,
-        ])
+        ->set('data.role', UserRole::Director->value)
+        ->set('data.name', 'Email Director')
+        ->set('data.login_id', null)
+        ->set('data.email', 'emaildir@fieldtrack.local')
+        ->set('data.password', 'Director@123')
+        ->set('data.is_active', true)
+        ->set('data.must_change_password', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -335,10 +323,8 @@ it('does not overwrite a custom org user login id when email changes', function 
 
     $component = Livewire::actingAs($admin)
         ->test(CreateOrgUser::class)
-        ->fillForm([
-            'role' => UserRole::Director->value,
-            'name' => 'Custom Login Director',
-        ]);
+        ->set('data.role', UserRole::Director->value)
+        ->set('data.name', 'Custom Login Director');
 
     $component->set('data.email', 'syncme@fieldtrack.local')
         ->assertSet('data.login_id', 'syncme@fieldtrack.local');
@@ -353,15 +339,13 @@ it('rejects a duplicate login id on the people users module', function () {
 
     Livewire::actingAs($admin)
         ->test(CreateOrgUser::class)
-        ->fillForm([
-            'role' => UserRole::Director->value,
-            'name' => 'Duplicate Director',
-            'login_id' => 'fielddirector',
-            'email' => 'duplicate-dir@fieldtrack.local',
-            'password' => 'Director@123',
-            'is_active' => true,
-            'must_change_password' => true,
-        ])
+        ->set('data.role', UserRole::Director->value)
+        ->set('data.name', 'Duplicate Director')
+        ->set('data.login_id', 'fielddirector')
+        ->set('data.email', 'duplicate-dir@fieldtrack.local')
+        ->set('data.password', 'Director@123')
+        ->set('data.is_active', true)
+        ->set('data.must_change_password', true)
         ->call('create')
         ->assertHasFormErrors(['login_id']);
 });

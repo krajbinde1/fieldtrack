@@ -135,7 +135,14 @@ final class CenterManagerSelect
             ->before(function (Center $record): void {
                 abort_unless(self::canAssign($record), 403);
             })
-            ->action(function (): void {
+            ->action(function (array $data, Center $record, Action $action): void {
+                abort_unless(self::canAssign($record), 403);
+
+                $livewire = $action->getLivewire();
+                $state = $data['centerManagers'] ?? data_get($livewire, 'mountedActions.0.data.centerManagers', []);
+                $state = self::stateWithPendingManagers($state, $livewire);
+                self::syncAssignState($record, $state, $livewire);
+
                 if (app(IssuedManagerCredentials::class)->notify()) {
                     return;
                 }
@@ -218,16 +225,39 @@ final class CenterManagerSelect
         return $record instanceof Center ? $record : null;
     }
 
-    private static function sync(Select $component, Center $record, mixed $state): void
+    /**
+     * @param  mixed  $state
+     * @return list<mixed>
+     */
+    private static function stateWithPendingManagers(mixed $state, ?object $livewire): array
     {
         $selected = array_values(array_filter(
             is_array($state) ? $state : [],
             fn ($id): bool => filled($id),
         ));
 
-        DB::transaction(function () use ($component, $record, $selected): void {
+        if ($livewire !== null && isset($livewire->{PendingCenterAccount::MANAGERS})
+            && is_array($livewire->{PendingCenterAccount::MANAGERS})) {
+            foreach (array_keys($livewire->{PendingCenterAccount::MANAGERS}) as $pendingKey) {
+                if (! in_array($pendingKey, $selected, true)) {
+                    $selected[] = $pendingKey;
+                }
+            }
+        }
+
+        return $selected;
+    }
+
+    public static function syncAssignState(Center $record, mixed $state, ?object $livewire): void
+    {
+        $selected = array_values(array_filter(
+            is_array($state) ? $state : [],
+            fn ($id): bool => filled($id),
+        ));
+
+        DB::transaction(function () use ($livewire, $record, $selected): void {
             try {
-                self::syncSelected($component, $record, $selected);
+                self::syncSelectedManagers($record, $selected, $livewire);
             } catch (Throwable $exception) {
                 app(IssuedManagerCredentials::class)->clear();
 
@@ -236,18 +266,24 @@ final class CenterManagerSelect
         });
     }
 
+    private static function sync(Select $component, Center $record, mixed $state): void
+    {
+        self::syncAssignState($record, $state, $component->getLivewire());
+    }
+
     /**
      * @param  list<mixed>  $selected
      */
-    private static function syncSelected(Select $component, Center $record, array $selected): void
+    private static function syncSelectedManagers(Center $record, array $selected, ?object $livewire): void
     {
         $ids = [];
 
         foreach ($selected as $value) {
             if (PendingCenterAccount::isPending($value)) {
                 abort_unless(self::canCreate($record), 403);
+                abort_unless($livewire !== null, 403);
                 $ids[] = PendingCenterAccount::materialize(
-                    $component->getLivewire(),
+                    $livewire,
                     PendingCenterAccount::MANAGERS,
                     (string) $value,
                     UserRole::CenterManager,
@@ -274,7 +310,6 @@ final class CenterManagerSelect
 
         $record->centerManagers()->sync($valid);
 
-        $livewire = $component->getLivewire();
         $formPrimary = null;
         if (is_object($livewire) && method_exists($livewire, 'getForm')) {
             $formPrimary = $livewire->getForm()?->getState()['primary_center_manager_id'] ?? null;

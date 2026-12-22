@@ -631,7 +631,7 @@ final class OrganizationAccessService
 
     public function canManageProjectHeads(User $user, mixed $scope = null): bool
     {
-        return $user->isAdmin() || $user->isDirector();
+        return $user->isAdmin() || $user->isDirector() || $user->isCenterCoordinator();
     }
 
     public function canManageCenters(User $user, Scheme|Center|null $scope = null): bool

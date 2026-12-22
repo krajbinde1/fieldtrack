@@ -91,16 +91,14 @@ it('lets admin and director manage finance users and keeps them on assigned cent
 
     Livewire::actingAs($org['admin'])
         ->test(CreateOrgUser::class)
-        ->fillForm([
-            'role' => UserRole::FinanceTeam->value,
-            'name' => 'Finance Admin Made',
-            'login_id' => 'financeadmin',
-            'email' => 'financeadmin@fieldtrack.local',
-            'password' => 'Finance@123',
-            'financeCenters' => [$org['centerA']->id, $org['centerB']->id],
-            'is_active' => true,
-            'must_change_password' => false,
-        ])
+        ->set('data.role', UserRole::FinanceTeam->value)
+        ->set('data.name', 'Finance Admin Made')
+        ->set('data.login_id', 'financeadmin')
+        ->set('data.email', 'financeadmin@fieldtrack.local')
+        ->set('data.password', 'Finance@123')
+        ->set('data.financeCenters', [(string) $org['centerA']->id, (string) $org['centerB']->id])
+        ->set('data.is_active', true)
+        ->set('data.must_change_password', false)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -140,10 +138,8 @@ it('lets admin and director manage finance users and keeps them on assigned cent
 
     Livewire::actingAs($org['director'])
         ->test(EditOrgUser::class, ['record' => $finance->id])
-        ->fillForm([
-            'financeCenters' => [$org['centerA']->id],
-            'is_active' => false,
-        ])
+        ->set('data.financeCenters', [(string) $org['centerA']->id])
+        ->set('data.is_active', false)
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -154,10 +150,8 @@ it('lets admin and director manage finance users and keeps them on assigned cent
 
     Livewire::actingAs($org['admin'])
         ->test(EditOrgUser::class, ['record' => $finance->id])
-        ->fillForm([
-            'financeCenters' => [$org['centerA']->id, $org['centerB']->id],
-            'is_active' => true,
-        ])
+        ->set('data.financeCenters', [(string) $org['centerA']->id, (string) $org['centerB']->id])
+        ->set('data.is_active', true)
         ->call('save')
         ->assertHasNoFormErrors();
 

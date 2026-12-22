@@ -108,14 +108,12 @@ it('creates a center manager from the new user form for an assigned center', fun
 
     Livewire::actingAs($coordinator)
         ->test(CreateEmployee::class)
-        ->fillForm([
-            'center_id' => $org['centerA']->id,
-            'full_name' => 'Created Manager',
-            'mobile' => '9123456901',
-            'email' => null,
-            'staff_role' => UserRole::CenterManager->value,
-            'status' => true,
-        ])
+        ->set('data.center_id', $org['centerA']->id)
+        ->set('data.full_name', 'Created Manager')
+        ->set('data.mobile', '9123456901')
+        ->set('data.email', null)
+        ->set('data.staff_role', UserRole::CenterManager->value)
+        ->set('data.status', true)
         ->call('create')
         ->assertHasNoFormErrors()
         ->assertNotified('Center Manager created. Login ID: 9123456901. Temporary password: 6901.');
@@ -167,13 +165,11 @@ it('rejects a second center manager and keeps the existing replacement workflow'
 
     Livewire::actingAs($coordinator)
         ->test(CreateEmployee::class)
-        ->fillForm([
-            'center_id' => $org['centerA']->id,
-            'full_name' => 'Duplicate Manager',
-            'mobile' => '9123456921',
-            'staff_role' => UserRole::CenterManager->value,
-            'status' => true,
-        ])
+        ->set('data.center_id', $org['centerA']->id)
+        ->set('data.full_name', 'Duplicate Manager')
+        ->set('data.mobile', '9123456921')
+        ->set('data.staff_role', UserRole::CenterManager->value)
+        ->set('data.status', true)
         ->call('create')
         ->assertHasFormErrors(['center_id' => CenterManagerAccountService::DUPLICATE_CENTER_MANAGER]);
 
@@ -234,13 +230,11 @@ it('blocks a coordinator from another center and from privileged login roles', f
 
     Livewire::actingAs($coordinator)
         ->test(CreateEmployee::class)
-        ->fillForm([
-            'center_id' => $org['centerB']->id,
-            'full_name' => 'Should Not Exist',
-            'mobile' => '9123456933',
-            'staff_role' => UserRole::CenterManager->value,
-            'status' => true,
-        ])
+        ->set('data.center_id', $org['centerB']->id)
+        ->set('data.full_name', 'Should Not Exist')
+        ->set('data.mobile', '9123456933')
+        ->set('data.staff_role', UserRole::CenterManager->value)
+        ->set('data.status', true)
         ->call('create')
         ->assertHasFormErrors(['center_id']);
 
@@ -261,13 +255,11 @@ it('blocks a coordinator from another center and from privileged login roles', f
 
         Livewire::actingAs($coordinator)
             ->test(CreateEmployee::class)
-            ->fillForm([
-                'center_id' => $org['centerA']->id,
-                'full_name' => 'Privileged '.$role,
-                'mobile' => '9123456934',
-                'staff_role' => $role,
-                'status' => true,
-            ])
+            ->set('data.center_id', $org['centerA']->id)
+            ->set('data.full_name', 'Privileged '.$role)
+            ->set('data.mobile', '9123456934')
+            ->set('data.staff_role', $role)
+            ->set('data.status', true)
             ->call('create');
 
         expect(User::query()->where('name', 'Privileged '.$role)->exists())->toBeFalse()
@@ -313,16 +305,14 @@ it('lets admin and director keep their existing center manager creation paths', 
 
     Livewire::actingAs($org['admin'])
         ->test(CreateOrgUser::class)
-        ->fillForm([
-            'role' => UserRole::CenterManager->value,
-            'name' => 'Admin Created Manager',
-            'login_id' => 'admincm01',
-            'email' => 'admincm01@fieldtrack.local',
-            'password' => 'CenterMgr@123',
-            'managedCenters' => [$org['centerB']->id],
-            'is_active' => true,
-            'must_change_password' => true,
-        ])
+        ->set('data.role', UserRole::CenterManager->value)
+        ->set('data.name', 'Admin Created Manager')
+        ->set('data.login_id', 'admincm01')
+        ->set('data.email', 'admincm01@fieldtrack.local')
+        ->set('data.password', 'CenterMgr@123')
+        ->set('data.managedCenters', [(string) $org['centerB']->id])
+        ->set('data.is_active', true)
+        ->set('data.must_change_password', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -341,16 +331,14 @@ it('lets admin and director keep their existing center manager creation paths', 
 
     Livewire::actingAs($org['director'])
         ->test(CreateOrgUser::class)
-        ->fillForm([
-            'role' => UserRole::CenterManager->value,
-            'name' => 'Director Created Manager',
-            'login_id' => 'dircm01',
-            'email' => 'dircm01@fieldtrack.local',
-            'password' => 'CenterMgr@123',
-            'managedCenters' => [$centerC->id],
-            'is_active' => true,
-            'must_change_password' => true,
-        ])
+        ->set('data.role', UserRole::CenterManager->value)
+        ->set('data.name', 'Director Created Manager')
+        ->set('data.login_id', 'dircm01')
+        ->set('data.email', 'dircm01@fieldtrack.local')
+        ->set('data.password', 'CenterMgr@123')
+        ->set('data.managedCenters', [(string) $centerC->id])
+        ->set('data.is_active', true)
+        ->set('data.must_change_password', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -387,10 +375,8 @@ it('still lets a coordinator edit an in-scope manager without the removed button
 
     Livewire::actingAs($coordinator)
         ->test(EditOrgUser::class, ['record' => $org['centerManager']->getKey()])
-        ->fillForm([
-            'name' => 'CM Renamed',
-            'managedCenters' => [$org['centerB']->id],
-        ])
+        ->set('data.name', 'CM Renamed')
+        ->set('data.managedCenters', [(string) $org['centerB']->id])
         ->call('save')
         ->assertHasNoFormErrors();
 

@@ -38,12 +38,10 @@ it('requires the current password before saving account settings', function () {
 
     Livewire::actingAs($admin)
         ->test(AccountSettings::class)
-        ->fillForm([
-            'login_id' => 'newadmin',
-            'currentPassword' => 'WrongPassword@1',
-            'password' => 'NewAdmin@123',
-            'passwordConfirmation' => 'NewAdmin@123',
-        ])
+        ->set('data.login_id', 'newadmin')
+        ->set('data.currentPassword', 'WrongPassword@1')
+        ->set('data.password', 'NewAdmin@123')
+        ->set('data.passwordConfirmation', 'NewAdmin@123')
         ->call('save')
         ->assertHasFormErrors(['currentPassword']);
 
@@ -55,10 +53,8 @@ it('rejects a login id that is already taken', function () {
 
     Livewire::actingAs($admin)
         ->test(AccountSettings::class)
-        ->fillForm([
-            'login_id' => 'fielddirector',
-            'currentPassword' => 'Director@123',
-        ])
+        ->set('data.login_id', 'fielddirector')
+        ->set('data.currentPassword', 'Director@123')
         ->call('save')
         ->assertHasFormErrors(['login_id']);
 
@@ -74,12 +70,10 @@ it('updates the existing admin account then logs out so the new credentials work
 
     Livewire::actingAs($admin)
         ->test(AccountSettings::class)
-        ->fillForm([
-            'login_id' => 'fieldadmin',
-            'currentPassword' => 'Director@123',
-            'password' => 'NewAdmin@123',
-            'passwordConfirmation' => 'NewAdmin@123',
-        ])
+        ->set('data.login_id', 'fieldadmin')
+        ->set('data.currentPassword', 'Director@123')
+        ->set('data.password', 'NewAdmin@123')
+        ->set('data.passwordConfirmation', 'NewAdmin@123')
         ->call('save')
         ->assertRedirect('/admin/login');
 
@@ -95,10 +89,8 @@ it('updates the existing admin account then logs out so the new credentials work
         ->and(Hash::check('Director@123', $updated->password))->toBeFalse();
 
     Livewire::test(Login::class)
-        ->fillForm([
-            'login_id' => 'fieldadmin',
-            'password' => 'NewAdmin@123',
-        ])
+        ->set('data.login_id', 'fieldadmin')
+        ->set('data.password', 'NewAdmin@123')
         ->call('authenticate')
         ->assertHasNoFormErrors()
         ->assertRedirect();
@@ -113,10 +105,8 @@ it('lets a director change only the login id on their existing account', functio
 
     Livewire::actingAs($director)
         ->test(AccountSettings::class)
-        ->fillForm([
-            'login_id' => 'opsdirector',
-            'currentPassword' => 'Director@123',
-        ])
+        ->set('data.login_id', 'opsdirector')
+        ->set('data.currentPassword', 'Director@123')
         ->call('save')
         ->assertRedirect('/admin/login');
 
@@ -130,10 +120,8 @@ it('lets a director change only the login id on their existing account', functio
         ->and(Hash::check('Director@123', $updated->password))->toBeTrue();
 
     Livewire::test(Login::class)
-        ->fillForm([
-            'login_id' => 'opsdirector',
-            'password' => 'Director@123',
-        ])
+        ->set('data.login_id', 'opsdirector')
+        ->set('data.password', 'Director@123')
         ->call('authenticate')
         ->assertHasNoFormErrors()
         ->assertRedirect();

@@ -280,13 +280,11 @@ it('keeps employee travel fields off the center expense form', function () {
     Livewire::actingAs($org['centerManager'])
         ->test(CreateExpenseClaim::class)
         ->assertDontSee('Travel from')
-        ->fillForm([
-            'items' => [[
-                'expense_date' => '2026-11-20',
-                'type' => 'travel_conveyance',
-                'description' => 'Village visit',
-            ]],
-        ])
+        ->set('data.items', [[
+            'expense_date' => '2026-11-20',
+            'type' => 'travel_conveyance',
+            'description' => 'Village visit',
+        ]])
         ->assertDontSee('Self Travelling')
         ->assertDontSee('Public Transport')
         ->assertDontSee('Travel from')

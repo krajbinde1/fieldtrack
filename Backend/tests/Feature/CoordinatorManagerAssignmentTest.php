@@ -60,10 +60,7 @@ it('lets an assigned coordinator set and replace only their center manager', fun
         )
         ->unmountAction();
 
-    $list->callAction(TestAction::make('assignManager')->table($org['centerA']), [
-        'centerManagers' => [(string) $replacement->id],
-    ])
-        ->assertHasNoActionErrors();
+    assignManagersViaListModal($coordinator, $org['centerA'], [$replacement->id]);
 
     expect($org['centerA']->fresh()->centerManagers()->pluck('users.id')->all())->toBe([$replacement->id])
         ->and($org['centerA']->fresh()->primary_center_manager_id)->toBe($replacement->id)
@@ -72,12 +69,7 @@ it('lets an assigned coordinator set and replace only their center manager', fun
         ->and($replacement->fresh()->managedCenters()->pluck('centers.id')->all())->toBe([$org['centerA']->id])
         ->and($org['centerManager']->fresh()->managedCenters()->pluck('centers.id')->all())->not->toContain($org['centerA']->id);
 
-    Livewire::actingAs($coordinator)
-        ->test(ListCenters::class)
-        ->callAction(TestAction::make('assignManager')->table($org['centerA']), [
-            'centerManagers' => [(string) $org['centerManager']->id],
-        ])
-        ->assertHasNoActionErrors();
+    assignManagersViaListModal($coordinator, $org['centerA'], [$org['centerManager']->id]);
 
     expect($org['centerA']->fresh()->centerManagers()->pluck('users.id')->all())->toBe($originalManagers)
         ->and($org['centerA']->fresh()->coordinators()->pluck('users.id')->all())->toBe($coordinatorIds)
@@ -85,11 +77,7 @@ it('lets an assigned coordinator set and replace only their center manager', fun
 
     $blocked = false;
     try {
-        Livewire::actingAs($coordinator)
-            ->test(ListCenters::class)
-            ->callAction(TestAction::make('assignManager')->table($org['centerB']), [
-                'centerManagers' => [(string) $replacement->id],
-            ]);
+        assignManagersViaListModal($coordinator, $org['centerB'], [$replacement->id]);
     } catch (Throwable) {
         $blocked = true;
     }
@@ -113,19 +101,8 @@ it('lets one manager be assigned to a second center and allows two managers on o
         'is_center_login' => false,
     ]);
 
-    Livewire::actingAs($coordinator)
-        ->test(ListCenters::class)
-        ->callAction(TestAction::make('assignManager')->table($org['centerA']), [
-            'centerManagers' => [(string) $manager->id],
-        ])
-        ->assertHasNoActionErrors();
-
-    Livewire::actingAs($coordinator)
-        ->test(ListCenters::class)
-        ->callAction(TestAction::make('assignManager')->table($org['centerB']), [
-            'centerManagers' => [(string) $manager->id],
-        ])
-        ->assertHasNoActionErrors();
+    assignManagersViaListModal($coordinator, $org['centerA'], [$manager->id]);
+    assignManagersViaListModal($coordinator, $org['centerB'], [$manager->id]);
 
     expect($org['centerA']->fresh()->centerManagers()->pluck('users.id')->all())->toBe([$manager->id])
         ->and($org['centerB']->fresh()->centerManagers()->pluck('users.id')->all())->toBe([$manager->id])
@@ -135,9 +112,7 @@ it('lets one manager be assigned to a second center and allows two managers on o
 
     Livewire::actingAs($org['admin'])
         ->test(EditCenter::class, ['record' => $org['centerB']->getKey()])
-        ->fillForm([
-            'centerManagers' => [$manager->id, $org['centerManager']->id],
-        ])
+        ->set('data.centerManagers', [(string) $manager->id, (string) $org['centerManager']->id])
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -162,19 +137,17 @@ it('reuses an existing center manager from the modal and rejects another role', 
     ]);
     $password = $existing->getRawOriginal('password');
 
-    Livewire::actingAs($coordinator)
+    $list = Livewire::actingAs($coordinator)
         ->test(ListCenters::class)
-        ->mountAction(TestAction::make('assignManager')->table($org['centerB']))
-        ->callAction(
-            TestAction::make('createOption')->schemaComponent('centerManagers'),
-            [
-                'name' => 'Should Not Duplicate',
-                'mobile' => '9123456832',
-                'email' => null,
-            ],
-        )
-        ->assertHasNoActionErrors()
-        ->callMountedAction()
+        ->mountAction(TestAction::make('assignManager')->table($org['centerB']));
+
+    submitFilamentCreateOption($list, 'centerManagers', [
+        'name' => 'Should Not Duplicate',
+        'mobile' => '9123456832',
+        'email' => null,
+    ], 1);
+
+    $list->callMountedAction()
         ->assertHasNoActionErrors();
 
     expect(User::query()->where('login_id', '9123456832')->count())->toBe(1)
@@ -196,12 +169,12 @@ it('reuses an existing center manager from the modal and rejects another role', 
 
     Livewire::actingAs($org['director'])
         ->test(EditCenter::class, ['record' => $org['centerB']->getKey()])
-        ->fillForm(['address' => 'Director Kept'])
-        ->callAction(TestAction::make('createOption')->schemaComponent('centerManagers'), [
-            'name' => 'Rejected Manager',
-            'mobile' => '9123456833',
-            'email' => null,
-        ])
+        ->set('data.address', 'Director Kept')
+        ->mountAction(TestAction::make('createOption')->schemaComponent('centerManagers'))
+        ->set('mountedActions.0.data.name', 'Rejected Manager')
+        ->set('mountedActions.0.data.mobile', '9123456833')
+        ->set('mountedActions.0.data.email', null)
+        ->callMountedAction()
         ->assertHasActionErrors(['mobile'])
         ->assertSet('data.address', 'Director Kept');
 
@@ -220,16 +193,13 @@ it('lets an assigned coordinator create a center manager account for that center
 
     $list = Livewire::actingAs($coordinator)
         ->test(ListCenters::class)
-        ->mountAction(TestAction::make('assignManager')->table($org['centerA']))
-        ->callAction(
-            TestAction::make('createOption')->schemaComponent('centerManagers'),
-            [
-                'name' => 'Created By Coord',
-                'mobile' => '9123456842',
-                'email' => null,
-            ],
-        )
-        ->assertHasNoActionErrors();
+        ->mountAction(TestAction::make('assignManager')->table($org['centerA']));
+
+    submitFilamentCreateOption($list, 'centerManagers', [
+        'name' => 'Created By Coord',
+        'mobile' => '9123456842',
+        'email' => null,
+    ], 1);
 
     expect(User::query()->where('login_id', '9123456842')->exists())->toBeFalse()
         ->and(json_encode($list->instance()->pendingManagers))->not->toContain('"password"');
@@ -252,11 +222,7 @@ it('lets an assigned coordinator create a center manager account for that center
 
     $blocked = false;
     try {
-        Livewire::actingAs($coordinator)
-            ->test(ListCenters::class)
-            ->callAction(TestAction::make('assignManager')->table($org['centerB']), [
-                'centerManagers' => [(string) $manager->id],
-            ]);
+        assignManagersViaListModal($coordinator, $org['centerB'], [$manager->id]);
     } catch (Throwable) {
         $blocked = true;
     }

@@ -83,6 +83,7 @@ it('opens the main admin dashboard across all authorized centers', function () {
             'Main Dashboard',
             'Center Dashboard',
             'Team Management',
+            'Project Managers',
             'Expenses',
             'Payment Reports',
             'Expense Financial Reports',
@@ -234,7 +235,7 @@ it('persists the selected center and scopes lists, filters, and direct urls', fu
 
     Livewire::actingAs($org['admin'])
         ->test(SelectCenter::class)
-        ->fillForm(['center_id' => $org['centerA']->id])
+        ->set('data.center_id', $org['centerA']->id)
         ->call('save')
         ->assertHasNoFormErrors()
         ->assertRedirect('/admin/center-dashboard');
@@ -275,6 +276,7 @@ it('persists the selected center and scopes lists, filters, and direct urls', fu
         'Payroll',
         'Payroll Reports',
         'Center Wallet',
+        'Project Managers',
         'App Update Settings',
         'Device Management',
         'Account Deletion Requests',
@@ -368,7 +370,7 @@ it('rejects a center the admin is not authorized to use', function () {
 
     Livewire::actingAs($org['admin'])
         ->test(SelectCenter::class)
-        ->fillForm(['center_id' => 999999])
+        ->set('data.center_id', 999999)
         ->call('save')
         ->assertHasFormErrors(['center_id']);
 
@@ -614,7 +616,7 @@ it('does not force center selection on a director', function () {
 
     $this->actingAs($org['director'])->get('/admin/center-dashboard')->assertRedirect('/admin/centers');
     expect(CenterDashboard::canAccess())->toBeTrue()
-        ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Center Dashboard', 'Team Management', 'Expenses', 'Payment Reports', 'Expense Financial Reports', 'Vendors', 'Expense Categories', 'Payroll', 'Payroll Reports', 'Center Wallet', 'My Tasks', 'Assign Task', 'Assigned Tasks'])
+        ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Center Dashboard', 'Team Management', 'Project Managers', 'Expenses', 'Payment Reports', 'Expense Financial Reports', 'Vendors', 'Expense Categories', 'Payroll', 'Payroll Reports', 'Center Wallet', 'My Tasks', 'Assign Task', 'Assigned Tasks'])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard');
 
     expect(OrgUserResource::shouldRegisterNavigation())->toBeTrue();
@@ -637,17 +639,59 @@ it('does not force center selection on a director', function () {
 
 it('does not show center switching to a project head', function () {
     $org = seedOrg();
+    $today = AttendanceCalendar::today()->toDateString();
+
+    $attendanceA = Attendance::create([
+        'employee_id' => $org['empA']->id,
+        'attendance_date' => $today,
+        'punch_in_time' => '09:00:00',
+        'attendance_status' => 'Punched In',
+        'approval_status' => 'Pending',
+    ]);
+    $attendanceB = Attendance::create([
+        'employee_id' => $org['empB']->id,
+        'attendance_date' => $today,
+        'punch_in_time' => '09:30:00',
+        'attendance_status' => 'Punched In',
+        'approval_status' => 'Pending',
+    ]);
 
     $this->actingAs($org['projectHead'])
         ->get('/admin')
+        ->assertOk()
+        ->assertSee('Main Dashboard')
+        ->assertDontSee('Change Center')
+        ->assertDontSee('App Update Settings')
+        ->assertDontSee('Device Management')
+        ->assertDontSee('Centers');
+
+    $this->actingAs($org['projectHead'])->get('/admin/select-center')->assertOk();
+    $this->actingAs($org['projectHead'])->get('/admin/center-dashboard')->assertRedirect('/admin/centers');
+    $this->actingAs($org['projectHead'])->get('/admin/attendances')->assertRedirect('/admin/centers');
+    $this->actingAs($org['projectHead'])->get('/admin/centers')->assertForbidden();
+
+    expect(SelectCenter::canAccess())->toBeTrue()
+        ->and(CenterDashboard::shouldRegisterNavigation())->toBeTrue()
+        ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard')
+        ->and(AppUpdateSettings::canAccess())->toBeFalse()
+        ->and(DeviceManagement::canAccess())->toBeFalse()
+        ->and(CenterResource::canAccess())->toBeFalse();
+
+    Livewire::actingAs($org['projectHead'])
+        ->test(ListCenters::class)
         ->assertForbidden();
 
-    $this->actingAs($org['projectHead'])->get('/admin/center-dashboard')->assertForbidden();
-    $this->actingAs($org['projectHead'])->get('/admin/attendances')->assertForbidden();
+    $this->withSession(rememberAdminCenter($org['centerA']->id));
 
-    expect(SelectCenter::canAccess())->toBeFalse()
-        ->and(CenterDashboard::shouldRegisterNavigation())->toBeFalse()
-        ->and(Dashboard::getNavigationLabel())->toBe('Dashboard');
+    $this->actingAs($org['projectHead'])
+        ->get('/admin/center-dashboard')
+        ->assertOk()
+        ->assertSee($org['centerA']->name.' Dashboard');
+
+    Livewire::actingAs($org['projectHead'])
+        ->test(ListAttendances::class)
+        ->assertCanSeeTableRecords([$attendanceA])
+        ->assertCanNotSeeTableRecords([$attendanceB]);
 });
 
 it('rejects a center the center manager is not assigned to', function () {
@@ -662,7 +706,7 @@ it('rejects a center the center manager is not assigned to', function () {
 
     Livewire::actingAs($org['centerManager'])
         ->test(SelectCenter::class)
-        ->fillForm(['center_id' => $org['centerB']->id])
+        ->set('data.center_id', $org['centerB']->id)
         ->call('save')
         ->assertHasFormErrors(['center_id']);
 });

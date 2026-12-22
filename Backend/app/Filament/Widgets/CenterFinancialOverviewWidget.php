@@ -60,7 +60,7 @@ class CenterFinancialOverviewWidget extends Widget
                 'from' => $this->from,
                 'to' => $this->to,
             ]),
-            'excel_url' => route('admin.center-financial.report.excel', [
+            'excel_url' => route('admin.center-financial.report.xlsx', [
                 'center_id' => $center->id,
                 'period' => $this->period,
                 'from' => $this->from,

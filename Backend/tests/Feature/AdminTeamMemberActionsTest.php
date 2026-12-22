@@ -107,15 +107,13 @@ it('lets admin edit an employee in any center without creating another account',
     Livewire::withQueryParams(['teamSearch' => 'Emp'])
         ->actingAs($org['admin'])
         ->test(EditEmployee::class, ['record' => $employee->id])
-        ->fillForm([
-            'center_id' => $org['centerA']->id,
-            'full_name' => 'Emp B Updated',
-            'mobile' => '9000000099',
-            'email' => 'empb-new@test.local',
-            'login_id' => 'empb-login',
-            'staff_role' => CenterStaffRole::Trainer->value,
-            'status' => false,
-        ])
+        ->set('data.center_id', $org['centerA']->id)
+        ->set('data.full_name', 'Emp B Updated')
+        ->set('data.mobile', '9000000099')
+        ->set('data.email', 'empb-new@test.local')
+        ->set('data.login_id', 'empb-login')
+        ->set('data.staff_role', CenterStaffRole::Trainer->value)
+        ->set('data.status', false)
         ->call('save')
         ->assertHasNoFormErrors()
         ->assertRedirect(OrgUserResource::getUrl('index').'?'.http_build_query([
@@ -143,7 +141,7 @@ it('lets admin edit an employee in any center without creating another account',
 
     Livewire::actingAs($org['admin'])
         ->test(EditEmployee::class, ['record' => $employee->id])
-        ->fillForm(['login_id' => '9000000001'])
+        ->set('data.login_id', '9000000001')
         ->call('save')
         ->assertHasFormErrors(['login_id']);
 
@@ -155,7 +153,7 @@ it('rejects an admin role from the employee form', function () {
 
     Livewire::actingAs($org['admin'])
         ->test(EditEmployee::class, ['record' => $org['empA']->id])
-        ->fillForm(['staff_role' => UserRole::Admin->value])
+        ->set('data.staff_role', UserRole::Admin->value)
         ->call('save')
         ->assertHasFormErrors(['staff_role']);
 

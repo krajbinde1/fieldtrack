@@ -10,6 +10,19 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 
+function assignCoordinatorsViaListModal(User $actor, $center, array $coordinatorIds)
+{
+    return Livewire::actingAs($actor)
+        ->test(ListCenters::class)
+        ->mountAction(TestAction::make('assignCoordinators')->table($center))
+        ->set(
+            'mountedActions.0.data.coordinators',
+            array_map(strval(...), $coordinatorIds),
+        )
+        ->callMountedAction()
+        ->assertHasNoFormErrors();
+}
+
 function assignmentTestCoordinator(string $name, string $loginId): User
 {
     return User::query()->create([
@@ -58,9 +71,7 @@ it('assigns coordinators from the list modal and the edit form without changing 
         ->all();
     expect($preselected)->toBe([]);
 
-    $list->fillForm([
-        'coordinators' => [$first->id, $second->id],
-    ])
+    $list->set('mountedActions.0.data.coordinators', [(string) $first->id, (string) $second->id])
         ->callMountedAction()
         ->assertHasNoFormErrors();
 
@@ -76,23 +87,13 @@ it('assigns coordinators from the list modal and the edit form without changing 
         ->assertSee('Coord One')
         ->assertSee('Coord Two');
 
-    Livewire::actingAs($org['admin'])
-        ->test(ListCenters::class)
-        ->callAction(TestAction::make('assignCoordinators')->table($org['centerA']), [
-            'coordinators' => [$first->id],
-        ])
-        ->assertHasNoFormErrors();
+    assignCoordinatorsViaListModal($org['admin'], $org['centerA'], [$first->id]);
 
     expect($first->fresh()->coordinatedCenters()->pluck('centers.id')->all())
         ->toContain($org['centerA']->id, $org['centerB']->id)
         ->and($org['centerA']->fresh()->centerManagers()->pluck('users.id')->all())->toBe($managerIds);
 
-    Livewire::actingAs($org['admin'])
-        ->test(ListCenters::class)
-        ->callAction(TestAction::make('assignCoordinators')->table($org['centerB']), [
-            'coordinators' => [],
-        ])
-        ->assertHasNoFormErrors();
+    assignCoordinatorsViaListModal($org['admin'], $org['centerB'], []);
 
     expect($org['centerB']->fresh()->coordinators()->pluck('users.id')->all())->toBe([])
         ->and($org['centerA']->fresh()->coordinators()->pluck('users.id')->all())->toBe([$first->id])
@@ -114,10 +115,8 @@ it('assigns coordinators from the list modal and the edit form without changing 
     $editIds = collect($edit->get('data.coordinators'))->map(fn ($id): int => (int) $id)->all();
     expect($editIds)->toEqualCanonicalizing([$first->id]);
 
-    $edit->fillForm([
-        'coordinators' => [$first->id, $second->id],
-        'centerManagers' => $managerIds,
-    ])
+    $edit->set('data.coordinators', [(string) $first->id, (string) $second->id])
+        ->set('data.centerManagers', array_map(strval(...), $managerIds))
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -170,20 +169,18 @@ it('lets a director assign coordinators and rejects everyone else', function () 
         ->test(ListCenters::class)
         ->assertForbidden();
 
-    expect(fn () => Livewire::actingAs($org['projectHead'])
-        ->test(EditCenter::class, ['record' => $org['centerA']->getKey()]))
-        ->toThrow(ModelNotFoundException::class);
+    Livewire::actingAs($org['projectHead'])
+        ->test(EditCenter::class, ['record' => $org['centerA']->getKey()])
+        ->assertForbidden();
 
     expect($org['centerA']->fresh()->coordinators()->pluck('users.id')->all())->toBe([$coordinator->id])
         ->and($org['centerA']->fresh()->centerManagers()->pluck('users.id')->all())->toBe($managerIds);
 
     Livewire::actingAs($org['director'])
         ->test(ListCenters::class)
-        ->assertActionVisible(TestAction::make('assignCoordinators')->table($org['centerB']))
-        ->callAction(TestAction::make('assignCoordinators')->table($org['centerB']), [
-            'coordinators' => [$coordinator->id, $other->id],
-        ])
-        ->assertHasNoFormErrors();
+        ->assertActionVisible(TestAction::make('assignCoordinators')->table($org['centerB']));
+
+    assignCoordinatorsViaListModal($org['director'], $org['centerB'], [$coordinator->id, $other->id]);
 
     expect($org['centerB']->fresh()->coordinators()->pluck('users.id')->all())
         ->toEqualCanonicalizing([$coordinator->id, $other->id])
@@ -203,12 +200,7 @@ it('updates a coordinator center list as soon as the assignment changes', functi
         ->test(ListCenters::class)
         ->assertDontSee('Center B');
 
-    Livewire::actingAs($org['admin'])
-        ->test(ListCenters::class)
-        ->callAction(TestAction::make('assignCoordinators')->table($org['centerB']), [
-            'coordinators' => [$coordinator->id],
-        ])
-        ->assertHasNoFormErrors();
+    assignCoordinatorsViaListModal($org['admin'], $org['centerB'], [$coordinator->id]);
 
     expect($access->visibleCenterIds($coordinator->fresh()))->toBe([$org['centerB']->id]);
 
@@ -217,12 +209,7 @@ it('updates a coordinator center list as soon as the assignment changes', functi
         ->assertSee('Center B')
         ->assertDontSee('Center A');
 
-    Livewire::actingAs($org['admin'])
-        ->test(ListCenters::class)
-        ->callAction(TestAction::make('assignCoordinators')->table($org['centerB']), [
-            'coordinators' => [],
-        ])
-        ->assertHasNoFormErrors();
+    assignCoordinatorsViaListModal($org['admin'], $org['centerB'], []);
 
     expect($access->visibleCenterIds($coordinator->fresh()))->toBe([]);
 

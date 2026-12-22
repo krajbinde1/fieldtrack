@@ -48,11 +48,9 @@ it('hides center code on create/edit and shows it on the center list', function 
     Livewire::actingAs($org['admin'])
         ->test(CreateCenter::class)
         ->assertFormFieldDoesNotExist('code')
-        ->fillForm([
-            'scheme_id' => $org['projectA']->id,
-            'name' => 'Filament Auto Center',
-            'is_active' => true,
-        ])
+        ->set('data.scheme_id', $org['projectA']->id)
+        ->set('data.name', 'Filament Auto Center')
+        ->set('data.is_active', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -63,10 +61,8 @@ it('hides center code on create/edit and shows it on the center list', function 
     Livewire::actingAs($org['admin'])
         ->test(EditCenter::class, ['record' => $created->getKey()])
         ->assertFormFieldDoesNotExist('code')
-        ->fillForm([
-            'name' => 'Filament Auto Center Renamed',
-            'code' => 'MANUAL',
-        ])
+        ->set('data.name', 'Filament Auto Center Renamed')
+        ->set('data.code', 'MANUAL')
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -101,18 +97,18 @@ it('creates a scheme from the center form and selects it without clearing entere
             TestAction::make('createOption')->schemaComponent('scheme_id'),
             '+ Create New Scheme',
         )
-        ->fillForm([
-            'name' => 'Center With New Scheme',
-            'address' => '12 Field Road',
-            'is_active' => true,
-        ])
-        ->callAction(TestAction::make('createOption')->schemaComponent('scheme_id'), [
-            'name' => 'Inline Scheme',
-            'code' => 'INS',
-            'description' => 'Created from center',
-            'is_active' => true,
-        ])
-        ->assertHasNoActionErrors()
+        ->set('data.name', 'Center With New Scheme')
+        ->set('data.address', '12 Field Road')
+        ->set('data.is_active', true);
+
+    submitFilamentCreateOption($component, 'scheme_id', [
+        'name' => 'Inline Scheme',
+        'code' => 'INS',
+        'description' => 'Created from center',
+        'is_active' => true,
+    ]);
+
+    $component
         ->assertSet('data.name', 'Center With New Scheme')
         ->assertSet('data.address', '12 Field Road');
 
@@ -137,20 +133,20 @@ it('creates a scheme from the center form and selects it without clearing entere
         ->test(CreateCenter::class)
         ->assertForbidden();
 
-    Livewire::actingAs($org['admin'])
+    $edit = Livewire::actingAs($org['admin'])
         ->test(EditCenter::class, ['record' => $org['centerA']->getKey()])
-        ->fillForm([
-            'name' => 'Center A Kept',
-            'address' => 'Kept Address',
-            'centerManagers' => [$org['centerManager']->id],
-        ])
-        ->callAction(TestAction::make('createOption')->schemaComponent('scheme_id'), [
-            'name' => 'Edit Inline Scheme',
-            'code' => 'EIS',
-            'description' => null,
-            'is_active' => true,
-        ])
-        ->assertHasNoActionErrors()
+        ->set('data.name', 'Center A Kept')
+        ->set('data.address', 'Kept Address')
+        ->set('data.centerManagers', [(string) $org['centerManager']->id]);
+
+    submitFilamentCreateOption($edit, 'scheme_id', [
+        'name' => 'Edit Inline Scheme',
+        'code' => 'EIS',
+        'description' => null,
+        'is_active' => true,
+    ]);
+
+    $edit
         ->assertSet('data.name', 'Center A Kept')
         ->assertSet('data.address', 'Kept Address')
         ->call('save')

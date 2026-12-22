@@ -72,6 +72,7 @@ function centerSidebarLabels(): array
         'Admissions',
         'Admission Targets',
         'Leave Requests',
+        'Project Managers',
         'Reports',
         'Expenses',
         'Payroll',
@@ -94,6 +95,7 @@ function mainSidebarLabels(): array
     return [
         'Main Dashboard',
         'Center Dashboard',
+        'Project Managers',
         'Team Management',
         'Expenses',
         'Payroll',
@@ -240,7 +242,15 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
     expect($centerPage->getContent())->toMatch('/<li[^>]*fi-active[^>]*>[\s\S]*?href="[^"]*\/admin\/attendances"/');
     expect(session(AdminCenterContext::SESSION_KEY))->toBe($org['centerA']->id);
     expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels()])
-        ->and(array_values(array_intersect(mainSidebarLabels(), coordinatorSidebarLabels())))->toBe(['Main Dashboard', 'Center Dashboard', 'Expenses', 'Payroll', 'Payroll Reports', 'Center Wallet']);
+        ->and(array_values(array_intersect(mainSidebarLabels(), coordinatorSidebarLabels())))->toBe([
+            'Main Dashboard',
+            'Center Dashboard',
+            'Project Managers',
+            'Expenses',
+            'Payroll',
+            'Payroll Reports',
+            'Center Wallet',
+        ]);
 
     $this->actingAs($coordinator)
         ->post(route('admin.clear-center'))
@@ -358,7 +368,12 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         ->assertSee('Back to All Centers', false)
         ->assertSee($org['centerA']->name, false);
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels()])
+    $centerManagerSidebar = array_values(array_filter(
+        centerSidebarLabels(),
+        fn (string $label): bool => $label !== 'Project Managers',
+    ));
+
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...$centerManagerSidebar, ...taskSidebarLabels()])
         ->and(coordinatorSidebarLabels())->not->toContain('Users', 'Team Management');
 
     $this->actingAs($org['centerManager'])
@@ -508,7 +523,7 @@ it('scopes coordinator modules to the selected center and can switch assigned ce
 
     Livewire::actingAs($coordinator)
         ->test(SelectCenter::class)
-        ->fillForm(['center_id' => $org['centerB']->id])
+        ->set('data.center_id', $org['centerB']->id)
         ->call('save')
         ->assertHasNoFormErrors()
         ->assertRedirect('/admin/center-dashboard');

@@ -1,4 +1,6 @@
-@php($data = $this->overview())
+@php
+    $data = $this->overview();
+@endphp
 <div class="fi-wi-widget space-y-2.5">
     <div class="flex flex-wrap items-end gap-2">
         <label class="text-xs font-medium text-gray-700 dark:text-gray-200">

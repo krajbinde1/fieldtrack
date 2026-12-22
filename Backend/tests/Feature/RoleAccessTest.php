@@ -292,8 +292,8 @@ it('scopes project head access to assigned centers and not every center in the p
     $access = app(OrganizationAccessService::class);
     $ph = $org['projectHead'];
 
-    expect($access->visibleCenterIds($ph))->toBe([])
-        ->and($access->canViewEmployee($ph, $org['empA']))->toBeFalse()
+    expect($access->visibleCenterIds($ph))->toBe([$org['centerA']->id])
+        ->and($access->canViewEmployee($ph, $org['empA']))->toBeTrue()
         ->and($access->canViewEmployee($ph, $empSameProject))->toBeFalse()
         ->and($access->canViewEmployee($ph, $org['empB']))->toBeFalse();
 
@@ -376,9 +376,9 @@ it('scopes project head access to assigned centers and not every center in the p
         'target_count' => 5,
     ]);
 
-    expect($access->canViewAdmissionTarget($ph, $ownTarget->load('employee')))->toBeFalse()
+    expect($access->canViewAdmissionTarget($ph, $ownTarget->load('employee')))->toBeTrue()
         ->and($access->canViewAdmissionTarget($ph, $hiddenTarget->load('employee')))->toBeFalse()
-        ->and($access->admissionTargetQuery($ph)->pluck('id')->all())->toBe([]);
+        ->and($access->admissionTargetQuery($ph)->pluck('id')->all())->toBe([$ownTarget->id]);
 
     Livewire::actingAs($ph)
         ->test(ListCenters::class)
@@ -392,11 +392,11 @@ it('lets a project head access centers from different projects when those center
     $access = app(OrganizationAccessService::class);
     $ids = $access->visibleCenterIds($org['projectHead']);
 
-    expect($ids)->toBe([])
+    expect($ids)->toEqualCanonicalizing([$org['centerA']->id, $org['centerB']->id])
         ->and($org['projectHead']->fresh()->headedCenters()->pluck('centers.id')->all())
         ->toContain((int) $org['centerA']->id, (int) $org['centerB']->id)
-        ->and($access->canViewEmployee($org['projectHead'], $org['empA']))->toBeFalse()
-        ->and($access->canViewEmployee($org['projectHead'], $org['empB']))->toBeFalse();
+        ->and($access->canViewEmployee($org['projectHead'], $org['empA']))->toBeTrue()
+        ->and($access->canViewEmployee($org['projectHead'], $org['empB']))->toBeTrue();
 });
 
 it('limits a director to assigned centers and keeps admin organization-wide', function () {

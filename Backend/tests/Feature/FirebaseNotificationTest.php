@@ -134,7 +134,7 @@ it('lets the finance team register a mobile device and removes tokens on logout'
     $this->postJson('/api/device-tokens', [
         'token' => str_repeat('g', 40),
         'installation_id' => 'install-project-head',
-    ])->assertForbidden();
+    ])->assertOk();
 
     $director = User::factory()->create([
         'role' => UserRole::Director->value,

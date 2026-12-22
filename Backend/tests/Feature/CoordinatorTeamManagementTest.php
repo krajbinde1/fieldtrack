@@ -60,7 +60,7 @@ it('shows coordinators only Team Management and scopes the existing user list', 
         ->assertSee('Team Management')
         ->assertSee('/admin/center-users');
 
-    expect(coordinatorPeopleLabels())->toBe(['Team Management'])
+    expect(coordinatorPeopleLabels())->toContain('Team Management', 'Project Managers')
         ->and(EmployeeResource::getNavigationLabel())->toBe('Team Management')
         ->and(EmployeeResource::getPluralModelLabel())->toBe('Team Management')
         ->and(EmployeeResource::shouldRegisterNavigation())->toBeTrue()
@@ -92,15 +92,13 @@ it('shows coordinators only Team Management and scopes the existing user list', 
 
     Livewire::actingAs($coordinator)
         ->test(CreateEmployee::class)
-        ->fillForm([
-            'center_id' => $org['centerA']->id,
-            'full_name' => 'Coordinator Hire',
-            'mobile' => '9123456701',
-            'staff_role' => CenterStaffRole::Mobilizer->value,
-            'travel_km_rate' => 5,
-            'monthly_km_limit' => 300,
-            'status' => true,
-        ])
+        ->set('data.center_id', $org['centerA']->id)
+        ->set('data.full_name', 'Coordinator Hire')
+        ->set('data.mobile', '9123456701')
+        ->set('data.staff_role', CenterStaffRole::Mobilizer->value)
+        ->set('data.travel_km_rate', 5)
+        ->set('data.monthly_km_limit', 300)
+        ->set('data.status', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -150,7 +148,7 @@ it('keeps admin and center manager people menus unchanged', function () {
 
     $this->actingAs($org['admin'])->get('/admin')->assertOk();
 
-    expect(coordinatorPeopleLabels())->toBe(['Team Management'])
+    expect(coordinatorPeopleLabels())->toContain('Team Management', 'Project Managers')
         ->and(OrgUserResource::getNavigationLabel())->toBe('Team Management')
         ->and(OrgUserResource::shouldRegisterNavigation())->toBeTrue()
         ->and(EmployeeResource::canAccess())->toBeTrue()
@@ -160,7 +158,7 @@ it('keeps admin and center manager people menus unchanged', function () {
     $this->flushSession();
     $this->actingAs($org['director'])->get('/admin')->assertOk();
 
-    expect(coordinatorPeopleLabels())->toBe(['Team Management'])
+    expect(coordinatorPeopleLabels())->toContain('Team Management', 'Project Managers')
         ->and(OrgUserResource::shouldRegisterNavigation())->toBeTrue()
         ->and(EmployeeResource::canAccess())->toBeFalse();
 

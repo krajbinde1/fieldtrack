@@ -114,13 +114,11 @@ it('lets a coordinator create each additional role only inside an assigned cente
     foreach (additionalEmployeeRoles() as $role => $mobile) {
         Livewire::actingAs($coordinator)
             ->test(CreateEmployee::class)
-            ->fillForm([
-                'full_name' => CenterStaffRole::from($role)->label().' Member',
-                'mobile' => $mobile,
-                'center_id' => $org['centerA']->id,
-                'staff_role' => $role,
-                'status' => true,
-            ])
+            ->set('data.full_name', CenterStaffRole::from($role)->label().' Member')
+            ->set('data.mobile', $mobile)
+            ->set('data.center_id', $org['centerA']->id)
+            ->set('data.staff_role', $role)
+            ->set('data.status', true)
             ->call('create')
             ->assertHasNoFormErrors();
 
@@ -183,10 +181,8 @@ it('lets admin assign every additional role from any center', function () {
     foreach (additionalEmployeeRoles() as $role => $mobile) {
         Livewire::actingAs($org['admin'])
             ->test(EditEmployee::class, ['record' => $employee->id])
-            ->fillForm([
-                'login_id' => '9000000002',
-                'staff_role' => $role,
-            ])
+            ->set('data.login_id', '9000000002')
+        ->set('data.staff_role', $role)
             ->call('save')
             ->assertHasNoFormErrors();
 

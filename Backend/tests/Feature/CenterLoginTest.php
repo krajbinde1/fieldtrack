@@ -81,11 +81,9 @@ it('does not create a center login when a center and its manager are saved', fun
 
     Livewire::actingAs($org['admin'])
         ->test(CreateCenter::class)
-        ->fillForm([
-            'scheme_id' => $org['projectA']->id,
-            'name' => 'Khultabad 4.0',
-            'is_active' => true,
-        ])
+        ->set('data.scheme_id', $org['projectA']->id)
+        ->set('data.name', 'Khultabad 4.0')
+        ->set('data.is_active', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -103,9 +101,7 @@ it('does not create a center login when a center and its manager are saved', fun
         ->assertDontSee('Center Login ID')
         ->assertDontSee('Reset Password')
         ->assertDontSee('Default password')
-        ->fillForm([
-            'centerManagers' => [$manager->id],
-        ])
+        ->set('data.centerManagers', [(string) $manager->id])
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -123,7 +119,7 @@ it('does not create a center login when a center and its manager are saved', fun
         ->test(EditCenter::class, ['record' => $center->getKey()])
         ->assertDontSee('Center Login ID')
         ->assertDontSee('Default password')
-        ->fillForm(['name' => 'Khultabad Renamed'])
+        ->set('data.name', 'Khultabad Renamed')
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -142,11 +138,9 @@ it('allows two active managers on the same center and keeps primary in sync', fu
 
     Livewire::actingAs($org['admin'])
         ->test(CreateCenter::class)
-        ->fillForm([
-            'scheme_id' => $org['projectA']->id,
-            'name' => 'Two Manager Center',
-            'is_active' => true,
-        ])
+        ->set('data.scheme_id', $org['projectA']->id)
+        ->set('data.name', 'Two Manager Center')
+        ->set('data.is_active', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -154,9 +148,7 @@ it('allows two active managers on the same center and keeps primary in sync', fu
 
     Livewire::actingAs($org['admin'])
         ->test(EditCenter::class, ['record' => $center->getKey()])
-        ->fillForm([
-            'centerManagers' => [$first->id, $second->id],
-        ])
+        ->set('data.centerManagers', [(string) $first->id, (string) $second->id])
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -168,9 +160,7 @@ it('allows two active managers on the same center and keeps primary in sync', fu
 
     Livewire::actingAs($org['admin'])
         ->test(EditCenter::class, ['record' => $center->getKey()])
-        ->fillForm([
-            'centerManagers' => [$second->id],
-        ])
+        ->set('data.centerManagers', [(string) $second->id])
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -194,9 +184,9 @@ it('does not delete or overwrite an existing center login when the center is sav
 
     $org['projectHead']->headedCenters()->attach($center->id);
 
-    expect(fn () => Livewire::actingAs($org['projectHead'])
-        ->test(EditCenter::class, ['record' => $center->getKey()]))
-        ->toThrow(ModelNotFoundException::class);
+    Livewire::actingAs($org['projectHead'])
+        ->test(EditCenter::class, ['record' => $center->getKey()])
+        ->assertForbidden();
 
     expect($account->fresh()->getRawOriginal('password'))->toBe($hash)
         ->and($manager->fresh()->getRawOriginal('password'))->toBe($managerPassword);
@@ -210,7 +200,7 @@ it('does not delete or overwrite an existing center login when the center is sav
         ->assertDontSee('Reset Password')
         ->assertDontSee('Center Login ID')
         ->assertDontSee('Default password')
-        ->fillForm(['name' => 'Reset Center Renamed'])
+        ->set('data.name', 'Reset Center Renamed')
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -230,11 +220,9 @@ it('blocks center login creation and reset without a usable primary mobile', fun
 
     Livewire::actingAs($org['admin'])
         ->test(CreateCenter::class)
-        ->fillForm([
-            'scheme_id' => $org['projectA']->id,
-            'name' => 'No Mobile Center',
-            'is_active' => true,
-        ])
+        ->set('data.scheme_id', $org['projectA']->id)
+        ->set('data.name', 'No Mobile Center')
+        ->set('data.is_active', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -245,9 +233,7 @@ it('blocks center login creation and reset without a usable primary mobile', fun
 
     Livewire::actingAs($org['admin'])
         ->test(EditCenter::class, ['record' => $center->getKey()])
-        ->fillForm([
-            'centerManagers' => [$org['centerManager']->id],
-        ])
+        ->set('data.centerManagers', [(string) $org['centerManager']->id])
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -293,10 +279,8 @@ it('signs in with the center login id through the existing login and only sees t
     $account = $center->loginUser;
 
     Livewire::test(Login::class)
-        ->fillForm([
-            'login_id' => 'khultabad_4_0',
-            'password' => '6701',
-        ])
+        ->set('data.login_id', 'khultabad_4_0')
+        ->set('data.password', '6701')
         ->call('authenticate')
         ->assertHasNoFormErrors()
         ->assertRedirect();

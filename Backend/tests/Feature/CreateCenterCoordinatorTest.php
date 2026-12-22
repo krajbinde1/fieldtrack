@@ -42,12 +42,10 @@ it('assigns multiple coordinators on create and leaves center managers for edit'
             TestAction::make('createOption')->schemaComponent('coordinators'),
             '+ Create New Coordinator',
         )
-        ->fillForm([
-            'scheme_id' => $org['projectA']->id,
-            'name' => 'Coordinator Center',
-            'is_active' => true,
-            'coordinators' => [$first->id, $second->id],
-        ])
+        ->set('data.scheme_id', $org['projectA']->id)
+        ->set('data.name', 'Coordinator Center')
+        ->set('data.is_active', true)
+        ->set('data.coordinators', [(string) $first->id, (string) $second->id])
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -80,9 +78,7 @@ it('assigns multiple coordinators on create and leaves center managers for edit'
         ->assertFormFieldVisible('coordinators')
         ->assertDontSee('Center Login ID')
         ->assertDontSee('Reset Password')
-        ->fillForm([
-            'centerManagers' => [$manager->id],
-        ])
+        ->set('data.centerManagers', [(string) $manager->id])
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -102,20 +98,19 @@ it('creates a coordinator from the center form and assigns them without a center
         ->test(CreateCenter::class)
         ->assertForbidden();
 
-    Livewire::actingAs($org['admin'])
+    $create = Livewire::actingAs($org['admin'])
         ->test(CreateCenter::class)
-        ->fillForm([
-            'scheme_id' => $org['projectA']->id,
-            'name' => 'New Coordinator Center',
-            'is_active' => true,
-        ])
-        ->callAction(TestAction::make('createOption')->schemaComponent('coordinators'), [
-            'name' => 'Modal Coordinator',
-            'mobile' => '9123456788',
-            'email' => null,
-        ])
-        ->assertHasNoFormErrors()
-        ->call('create')
+        ->set('data.scheme_id', $org['projectA']->id)
+        ->set('data.name', 'New Coordinator Center')
+        ->set('data.is_active', true);
+
+    submitFilamentCreateOption($create, 'coordinators', [
+        'name' => 'Modal Coordinator',
+        'mobile' => '9123456788',
+        'email' => null,
+    ]);
+
+    $create->call('create')
         ->assertHasNoFormErrors();
 
     $coordinator = User::query()->where('login_id', '9123456788')->firstOrFail();
@@ -139,24 +134,21 @@ it('creates a center and two new coordinators in one transaction', function () {
 
     $form = Livewire::actingAs($org['admin'])
         ->test(CreateCenter::class)
-        ->fillForm([
-            'scheme_id' => $org['projectA']->id,
-            'name' => 'Atomic Center',
-            'address' => '12 Atomic Road',
-            'is_active' => true,
-        ])
-        ->callAction(TestAction::make('createOption')->schemaComponent('coordinators'), [
-            'name' => 'Atomic One',
-            'mobile' => '9123456711',
-            'email' => null,
-        ])
-        ->assertHasNoFormErrors()
-        ->callAction(TestAction::make('createOption')->schemaComponent('coordinators'), [
-            'name' => 'Atomic Two',
-            'mobile' => '9123456722',
-            'email' => null,
-        ])
-        ->assertHasNoFormErrors();
+        ->set('data.scheme_id', $org['projectA']->id)
+        ->set('data.name', 'Atomic Center')
+        ->set('data.address', '12 Atomic Road')
+        ->set('data.is_active', true);
+
+    $form = submitFilamentCreateOption($form, 'coordinators', [
+        'name' => 'Atomic One',
+        'mobile' => '9123456711',
+        'email' => null,
+    ]);
+    $form = submitFilamentCreateOption($form, 'coordinators', [
+        'name' => 'Atomic Two',
+        'mobile' => '9123456722',
+        'email' => null,
+    ]);
 
     expect(User::query()->count())->toBe($before)
         ->and(Center::query()->where('name', 'Atomic Center')->exists())->toBeFalse()
@@ -205,17 +197,15 @@ it('keeps the center form and creates nothing when the coordinator mobile is alr
             TestAction::make('createOption')->schemaComponent('coordinators'),
             '+ Create New Coordinator',
         )
-        ->fillForm([
-            'scheme_id' => $org['projectA']->id,
-            'name' => 'Duplicate Mobile Center',
-            'address' => 'Kept Address',
-            'is_active' => true,
-        ])
-        ->callAction(TestAction::make('createOption')->schemaComponent('coordinators'), [
-            'name' => 'Should Not Exist',
-            'mobile' => '9123456733',
-            'email' => null,
-        ])
+        ->set('data.scheme_id', $org['projectA']->id)
+        ->set('data.name', 'Duplicate Mobile Center')
+        ->set('data.address', 'Kept Address')
+        ->set('data.is_active', true)
+        ->mountAction(TestAction::make('createOption')->schemaComponent('coordinators'))
+        ->set('mountedActions.0.data.name', 'Should Not Exist')
+        ->set('mountedActions.0.data.mobile', '9123456733')
+        ->set('mountedActions.0.data.email', null)
+        ->callMountedAction()
         ->assertHasActionErrors(['mobile'])
         ->assertSet('data.name', 'Duplicate Mobile Center')
         ->assertSet('data.address', 'Kept Address');
@@ -230,22 +220,21 @@ it('rolls back the center and the new coordinators when a mobile is taken before
 
     $form = Livewire::actingAs($org['admin'])
         ->test(CreateCenter::class)
-        ->fillForm([
-            'scheme_id' => $org['projectA']->id,
-            'name' => 'Rollback Center',
-            'address' => 'Still Here',
-            'is_active' => true,
-        ])
-        ->callAction(TestAction::make('createOption')->schemaComponent('coordinators'), [
-            'name' => 'Rollback One',
-            'mobile' => '9123456744',
-            'email' => null,
-        ])
-        ->callAction(TestAction::make('createOption')->schemaComponent('coordinators'), [
-            'name' => 'Rollback Two',
-            'mobile' => '9123456755',
-            'email' => null,
-        ]);
+        ->set('data.scheme_id', $org['projectA']->id)
+        ->set('data.name', 'Rollback Center')
+        ->set('data.address', 'Still Here')
+        ->set('data.is_active', true);
+
+    $form = submitFilamentCreateOption($form, 'coordinators', [
+        'name' => 'Rollback One',
+        'mobile' => '9123456744',
+        'email' => null,
+    ]);
+    $form = submitFilamentCreateOption($form, 'coordinators', [
+        'name' => 'Rollback Two',
+        'mobile' => '9123456755',
+        'email' => null,
+    ]);
 
     User::query()->create([
         'name' => 'Race Winner',
@@ -285,13 +274,13 @@ it('adds and removes coordinators on edit without changing the manager', functio
         ->test(EditCenter::class, ['record' => $org['centerA']->getKey()])
         ->assertFormFieldVisible('coordinators')
         ->assertDontSee('Center Login ID')
-        ->assertDontSee('Reset Password')
-        ->callAction(TestAction::make('createOption')->schemaComponent('coordinators'), [
-            'name' => 'Added Coord',
-            'mobile' => '9123456777',
-            'email' => null,
-        ])
-        ->assertHasNoFormErrors();
+        ->assertDontSee('Reset Password');
+
+    submitFilamentCreateOption($edit, 'coordinators', [
+        'name' => 'Added Coord',
+        'mobile' => '9123456777',
+        'email' => null,
+    ]);
 
     expect(User::query()->where('login_id', '9123456777')->exists())->toBeFalse();
 
@@ -307,10 +296,8 @@ it('adds and removes coordinators on edit without changing the manager', functio
 
     Livewire::actingAs($org['admin'])
         ->test(EditCenter::class, ['record' => $org['centerA']->getKey()])
-        ->fillForm([
-            'coordinators' => [$added->id],
-            'centerManagers' => $managerIds,
-        ])
+        ->set('data.coordinators', [(string) $added->id])
+        ->set('data.centerManagers', array_map(strval(...), $managerIds))
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -321,19 +308,19 @@ it('adds and removes coordinators on edit without changing the manager', functio
 it('requires a new coordinator to change the temporary password on the web login', function () {
     $org = seedOrg();
 
-    Livewire::actingAs($org['admin'])
+    $passwordCenter = Livewire::actingAs($org['admin'])
         ->test(CreateCenter::class)
-        ->fillForm([
-            'scheme_id' => $org['projectA']->id,
-            'name' => 'Password Center',
-            'is_active' => true,
-        ])
-        ->callAction(TestAction::make('createOption')->schemaComponent('coordinators'), [
-            'name' => 'Must Change',
-            'mobile' => '9123456781',
-            'email' => null,
-        ])
-        ->call('create')
+        ->set('data.scheme_id', $org['projectA']->id)
+        ->set('data.name', 'Password Center')
+        ->set('data.is_active', true);
+
+    submitFilamentCreateOption($passwordCenter, 'coordinators', [
+        'name' => 'Must Change',
+        'mobile' => '9123456781',
+        'email' => null,
+    ]);
+
+    $passwordCenter->call('create')
         ->assertHasNoFormErrors();
 
     $coordinator = User::query()->where('login_id', '9123456781')->firstOrFail();
@@ -342,10 +329,8 @@ it('requires a new coordinator to change the temporary password on the web login
     auth()->logout();
 
     Livewire::test(Login::class)
-        ->fillForm([
-            'login_id' => '9123456781',
-            'password' => '6781',
-        ])
+        ->set('data.login_id', '9123456781')
+        ->set('data.password', '6781')
         ->call('authenticate')
         ->assertHasNoFormErrors()
         ->assertRedirect(ChangePassword::getUrl());
@@ -362,11 +347,9 @@ it('requires a new coordinator to change the temporary password on the web login
 
     Livewire::actingAs($coordinator->fresh())
         ->test(ChangePassword::class)
-        ->fillForm([
-            'currentPassword' => '6781',
-            'password' => 'Coord@1234',
-            'passwordConfirmation' => 'Coord@1234',
-        ])
+        ->set('data.currentPassword', '6781')
+        ->set('data.password', 'Coord@1234')
+        ->set('data.passwordConfirmation', 'Coord@1234')
         ->call('save')
         ->assertHasNoFormErrors();
 

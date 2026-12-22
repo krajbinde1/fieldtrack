@@ -47,6 +47,11 @@ final class PendingCenterAccount
         self::assertHolder($livewire);
         $stored = $livewire->{$bucket}[$key] ?? null;
         if (! is_array($stored)) {
+            $alreadyCreated = self::materializedUserId($key, $role);
+            if ($alreadyCreated !== null) {
+                return $alreadyCreated;
+            }
+
             throw ValidationException::withMessages([
                 $errorKey => 'Enter the new account again. It was not saved.',
             ]);
@@ -280,5 +285,32 @@ final class PendingCenterAccount
     {
         return $user->role === UserRole::CenterManager->value
             && $user->is_center_login !== true;
+    }
+
+    private static function materializedUserId(string $key, UserRole $role): ?int
+    {
+        if ($role === UserRole::CenterManager && str_starts_with($key, 'pending-manager-')) {
+            $mobile = substr($key, strlen('pending-manager-'));
+
+            $user = User::query()
+                ->where('login_id', $mobile)
+                ->where('role', UserRole::CenterManager->value)
+                ->first();
+
+            return $user instanceof User ? (int) $user->id : null;
+        }
+
+        if ($role === UserRole::CenterCoordinator && str_starts_with($key, 'pending-coordinator-')) {
+            $mobile = substr($key, strlen('pending-coordinator-'));
+
+            $user = User::query()
+                ->where('login_id', $mobile)
+                ->where('role', UserRole::CenterCoordinator->value)
+                ->first();
+
+            return $user instanceof User ? (int) $user->id : null;
+        }
+
+        return null;
     }
 }

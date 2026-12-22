@@ -33,18 +33,18 @@ it('lets an admin delete an unused scheme from the center form and keeps other f
             'Delete Scheme',
         )
         ->assertActionVisible(TestAction::make('createOption')->schemaComponent('scheme_id'))
-        ->fillForm([
-            'name' => 'Center With Throwaway Scheme',
-            'address' => '12 Field Road',
-            'is_active' => false,
-        ])
-        ->callAction(TestAction::make('createOption')->schemaComponent('scheme_id'), [
-            'name' => 'Throwaway Scheme',
-            'code' => 'THS',
-            'description' => 'Unused',
-            'is_active' => true,
-        ])
-        ->assertHasNoActionErrors()
+        ->set('data.name', 'Center With Throwaway Scheme')
+        ->set('data.address', '12 Field Road')
+        ->set('data.is_active', false);
+
+    submitFilamentCreateOption($component, 'scheme_id', [
+        'name' => 'Throwaway Scheme',
+        'code' => 'THS',
+        'description' => 'Unused',
+        'is_active' => true,
+    ]);
+
+    $component
         ->assertSet('data.name', 'Center With Throwaway Scheme')
         ->assertSet('data.address', '12 Field Road');
 
@@ -128,10 +128,8 @@ it('rejects deletion when the scheme is used and leaves related rows in place', 
 
     Livewire::actingAs($org['admin'])
         ->test(EditCenter::class, ['record' => $org['centerA']->getKey()])
-        ->fillForm([
-            'name' => 'Center A Kept',
-            'address' => 'Kept Address',
-        ])
+        ->set('data.name', 'Center A Kept')
+        ->set('data.address', 'Kept Address')
         ->callAction(TestAction::make('deleteScheme')->schemaComponent('scheme_id'))
         ->assertNotified(Scheme::DELETE_BLOCKED_MESSAGE)
         ->assertSet('data.name', 'Center A Kept')
@@ -165,11 +163,9 @@ it('rejects deletion when the scheme is used and leaves related rows in place', 
 
     Livewire::actingAs($org['admin'])
         ->test(CreateCenter::class)
-        ->fillForm([
-            'scheme_id' => $activityScheme->id,
-            'name' => 'Name Stays',
-            'address' => 'Address Stays',
-        ])
+        ->set('data.scheme_id', $activityScheme->id)
+        ->set('data.name', 'Name Stays')
+        ->set('data.address', 'Address Stays')
         ->callAction(TestAction::make('deleteScheme')->schemaComponent('scheme_id'))
         ->assertNotified(Scheme::DELETE_BLOCKED_MESSAGE)
         ->assertSet('data.name', 'Name Stays')

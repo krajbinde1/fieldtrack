@@ -24,12 +24,10 @@ it('lets a center manager create a weekly target for an assigned-center employee
 
     Livewire::actingAs($org['centerManager'])
         ->test(CreateAdmissionTarget::class)
-        ->fillForm([
-            'employee_id' => $org['empA']->id,
-            'target_type' => AdmissionTargetType::Weekly->value,
-            'target_count' => 8,
-            'period' => $start->toDateString(),
-        ])
+        ->set('data.employee_id', $org['empA']->id)
+        ->set('data.target_type', AdmissionTargetType::Weekly->value)
+        ->set('data.target_count', 8)
+        ->set('data.period', $start->toDateString())
         ->call('create')
         ->assertHasNoFormErrors();
 

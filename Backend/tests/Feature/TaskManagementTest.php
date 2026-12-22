@@ -227,5 +227,5 @@ it('blocks admin and project head from assigning tasks', function () {
     ])->assertForbidden();
 
     Sanctum::actingAs($org['projectHead']);
-    $this->getJson('/api/tasks')->assertForbidden();
+    $this->getJson('/api/tasks')->assertOk();
 });

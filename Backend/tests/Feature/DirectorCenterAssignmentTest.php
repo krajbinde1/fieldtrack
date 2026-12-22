@@ -61,25 +61,23 @@ it('shows assign centers only for a director and saves one many and all centers'
 
     Livewire::actingAs($org['admin'])
         ->test(CreateOrgUser::class)
-        ->fillForm(['role' => UserRole::CenterManager->value])
+        ->set('data.role', UserRole::CenterManager->value)
         ->assertFormFieldHidden('directedCenters')
-        ->fillForm(['role' => UserRole::CenterCoordinator->value])
+        ->set('data.role', UserRole::CenterCoordinator->value)
         ->assertFormFieldHidden('directedCenters')
-        ->fillForm(['role' => UserRole::Director->value])
+        ->set('data.role', UserRole::Director->value)
         ->assertFormFieldVisible('directedCenters');
 
     Livewire::actingAs($org['admin'])
         ->test(CreateOrgUser::class)
-        ->fillForm([
-            'role' => UserRole::Director->value,
-            'name' => 'One Center Director',
-            'email' => 'one-dir@test.local',
-            'login_id' => 'onedir',
-            'password' => 'Director@123',
-            'directedCenters' => [$org['centerA']->id],
-            'is_active' => true,
-            'must_change_password' => true,
-        ])
+        ->set('data.role', UserRole::Director->value)
+        ->set('data.name', 'One Center Director')
+        ->set('data.email', 'one-dir@test.local')
+        ->set('data.login_id', 'onedir')
+        ->set('data.password', 'Director@123')
+        ->set('data.directedCenters', [(string) $org['centerA']->id])
+        ->set('data.is_active', true)
+        ->set('data.must_change_password', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -94,9 +92,7 @@ it('shows assign centers only for a director and saves one many and all centers'
     expect(collect($editor->get('data.directedCenters'))->map(fn ($id): int => (int) $id)->all())
         ->toEqualCanonicalizing([$org['centerA']->id]);
 
-    $editor->fillForm([
-        'directedCenters' => [$org['centerA']->id, $org['centerB']->id],
-    ])
+    $editor->set('data.directedCenters', [(string) $org['centerA']->id, (string) $org['centerB']->id])
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -105,7 +101,7 @@ it('shows assign centers only for a director and saves one many and all centers'
 
     Livewire::actingAs($org['admin'])
         ->test(EditOrgUser::class, ['record' => $one->getKey()])
-        ->fillForm(['directedCenters' => $allIds])
+        ->set('data.directedCenters', array_map(strval(...), $allIds))
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -114,7 +110,7 @@ it('shows assign centers only for a director and saves one many and all centers'
 
     Livewire::actingAs($org['admin'])
         ->test(EditOrgUser::class, ['record' => $one->getKey()])
-        ->fillForm(['directedCenters' => [$third->id]])
+        ->set('data.directedCenters', [(string) $third->id])
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -137,16 +133,14 @@ it('does not require assign centers for other roles or change their assignments'
 
     Livewire::actingAs($org['admin'])
         ->test(CreateOrgUser::class)
-        ->fillForm([
-            'role' => UserRole::CenterCoordinator->value,
-            'name' => 'Kept Coordinator',
-            'email' => 'kept-coord@test.local',
-            'login_id' => 'keptcoord',
-            'password' => 'Coordinator@123',
-            'coordinatedCenters' => [$org['centerB']->id],
-            'is_active' => true,
-            'must_change_password' => true,
-        ])
+        ->set('data.role', UserRole::CenterCoordinator->value)
+        ->set('data.name', 'Kept Coordinator')
+        ->set('data.email', 'kept-coord@test.local')
+        ->set('data.login_id', 'keptcoord')
+        ->set('data.password', 'Coordinator@123')
+        ->set('data.coordinatedCenters', [(string) $org['centerB']->id])
+        ->set('data.is_active', true)
+        ->set('data.must_change_password', true)
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -158,7 +152,7 @@ it('does not require assign centers for other roles or change their assignments'
     Livewire::actingAs($org['admin'])
         ->test(EditOrgUser::class, ['record' => $coordinator->getKey()])
         ->assertFormFieldHidden('directedCenters')
-        ->fillForm(['name' => 'Kept Coordinator Renamed'])
+        ->set('data.name', 'Kept Coordinator Renamed')
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -169,7 +163,7 @@ it('does not require assign centers for other roles or change their assignments'
     Livewire::actingAs($org['admin'])
         ->test(EditOrgUser::class, ['record' => $org['centerManager']->getKey()])
         ->assertFormFieldHidden('directedCenters')
-        ->fillForm(['name' => 'CM Renamed'])
+        ->set('data.name', 'CM Renamed')
         ->call('save')
         ->assertHasNoFormErrors();
 
