@@ -2,9 +2,13 @@
 
 use App\Http\Controllers\Api\CenterWalletController;
 use App\Http\Controllers\Api\PayrollController;
+use App\Http\Controllers\CenterFinancialReportController;
+use App\Http\Controllers\CenterIncomeDocumentController;
 use App\Http\Controllers\EmployeeRouteLiveController;
+use App\Http\Controllers\ExpenseFinancialReportController;
 use App\Http\Controllers\ExpenseReceiptController;
 use App\Http\Controllers\LatestApkController;
+use App\Http\Controllers\PayrollReportController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\PublicStorageController;
 use App\Models\User;
@@ -69,13 +73,13 @@ Route::middleware(FilamentAuthenticate::class)->group(function () {
     Route::get('/admin/payroll/runs/{run}/sheet.xlsx', [PayrollController::class, 'sheetExcel'])->whereNumber('run')->name('admin.payroll.sheet.xlsx');
     Route::get('/admin/payroll/runs/{run}/bank.xlsx', [PayrollController::class, 'bankExcel'])->whereNumber('run')->name('admin.payroll.bank.xlsx');
     Route::get('/admin/payroll/slips/{line}/pdf', [PayrollController::class, 'slipPdf'])->whereNumber('line')->name('admin.payroll.slip.pdf');
-    Route::get('/admin/payroll/reports/export.pdf', [\App\Http\Controllers\PayrollReportController::class, 'pdf'])->name('admin.payroll.report.pdf');
-    Route::get('/admin/payroll/reports/export.xlsx', [\App\Http\Controllers\PayrollReportController::class, 'excel'])->name('admin.payroll.report.xlsx');
-    Route::get('/admin/expense-financial-reports/export.pdf', [\App\Http\Controllers\ExpenseFinancialReportController::class, 'pdf'])->name('admin.expense-financial.report.pdf');
-    Route::get('/admin/expense-financial-reports/export.xlsx', [\App\Http\Controllers\ExpenseFinancialReportController::class, 'excel'])->name('admin.expense-financial.report.xlsx');
-    Route::get('/admin/center-financial-overview/export.pdf', [\App\Http\Controllers\CenterFinancialReportController::class, 'pdf'])->name('admin.center-financial.report.pdf');
-    Route::get('/admin/center-financial-overview/export.xlsx', [\App\Http\Controllers\CenterFinancialReportController::class, 'excel'])->name('admin.center-financial.report.xlsx');
-    Route::get('/admin/payroll/settings/{setting}/logo', [\App\Http\Controllers\PayrollReportController::class, 'logo'])->whereNumber('setting')->name('admin.payroll.logo');
+    Route::get('/admin/payroll/reports/export.pdf', [PayrollReportController::class, 'pdf'])->name('admin.payroll.report.pdf');
+    Route::get('/admin/payroll/reports/export.xlsx', [PayrollReportController::class, 'excel'])->name('admin.payroll.report.xlsx');
+    Route::get('/admin/expense-financial-reports/export.pdf', [ExpenseFinancialReportController::class, 'pdf'])->name('admin.expense-financial.report.pdf');
+    Route::get('/admin/expense-financial-reports/export.xlsx', [ExpenseFinancialReportController::class, 'excel'])->name('admin.expense-financial.report.xlsx');
+    Route::get('/admin/center-financial-overview/export.pdf', [CenterFinancialReportController::class, 'pdf'])->name('admin.center-financial.report.pdf');
+    Route::get('/admin/center-financial-overview/export.xlsx', [CenterFinancialReportController::class, 'excel'])->name('admin.center-financial.report.xlsx');
+    Route::get('/admin/payroll/settings/{setting}/logo', [PayrollReportController::class, 'logo'])->whereNumber('setting')->name('admin.payroll.logo');
     Route::get('/admin/expense-claims/{expenseClaim}/items/{item}/receipt/download', [ExpenseReceiptController::class, 'download'])
         ->whereNumber('expenseClaim')
         ->whereNumber('item')
@@ -90,4 +94,12 @@ Route::middleware(FilamentAuthenticate::class)->group(function () {
         ->whereNumber('item')
         ->whereNumber('attachment')
         ->name('admin.expense-attachments.download');
+    Route::get('/admin/center-incomes/{income}/documents/{document}', [CenterIncomeDocumentController::class, 'preview'])
+        ->whereNumber('income')
+        ->where('document', '[0-9a-fA-F-]{36}')
+        ->name('admin.center-income-documents.preview');
+    Route::get('/admin/center-incomes/{income}/documents/{document}/download', [CenterIncomeDocumentController::class, 'download'])
+        ->whereNumber('income')
+        ->where('document', '[0-9a-fA-F-]{36}')
+        ->name('admin.center-income-documents.download');
 });

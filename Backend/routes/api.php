@@ -1,7 +1,7 @@
 <?php
 
-use App\Http\Controllers\Api\AdminEmployeeRouteController;
 use App\Http\Controllers\Api\AccountDeletionRequestController;
+use App\Http\Controllers\Api\AdminEmployeeRouteController;
 use App\Http\Controllers\Api\AdmissionLookupController;
 use App\Http\Controllers\Api\AppNotificationController;
 use App\Http\Controllers\Api\AppVersionController;
@@ -12,8 +12,6 @@ use App\Http\Controllers\Api\DeviceTokenController;
 use App\Http\Controllers\Api\Director\CenterFinancialController;
 use App\Http\Controllers\Api\Director\CenterIncomeController;
 use App\Http\Controllers\Api\Director\DirectorCenterController;
-use App\Http\Controllers\Api\ProjectManager\ProjectFinancialController;
-use App\Http\Controllers\Api\ProjectManager\ProjectManagerProjectController;
 use App\Http\Controllers\Api\Director\DirectorRouteTrackingController;
 use App\Http\Controllers\Api\EmployeeAdmissionController;
 use App\Http\Controllers\Api\EmployeeAdmissionTargetController;
@@ -23,16 +21,18 @@ use App\Http\Controllers\Api\EmployeeFieldActivityController;
 use App\Http\Controllers\Api\EmployeeLeaveController;
 use App\Http\Controllers\Api\EmployeeRoutePointController;
 use App\Http\Controllers\Api\ExpenseApprovalController;
+use App\Http\Controllers\Api\ExpenseCatalogController;
 use App\Http\Controllers\Api\FinanceMobileController;
 use App\Http\Controllers\Api\Manager\ManagerAdmissionTargetController;
 use App\Http\Controllers\Api\Manager\ManagerEmployeeController;
 use App\Http\Controllers\Api\Manager\ManagerRouteTrackingController;
 use App\Http\Controllers\Api\Manager\ManagerTeamAttendanceController;
 use App\Http\Controllers\Api\PayrollController;
+use App\Http\Controllers\Api\ProjectManager\ProjectFinancialController;
+use App\Http\Controllers\Api\ProjectManager\ProjectManagerProjectController;
 use App\Http\Controllers\Api\SupervisorAdmissionController;
 use App\Http\Controllers\Api\SupervisorFieldActivityController;
 use App\Http\Controllers\Api\SupervisorLeaveController;
-use App\Http\Controllers\Api\ExpenseCatalogController;
 use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\VendorController;
 use Illuminate\Support\Facades\Route;
@@ -141,6 +141,9 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
             ->whereNumber('center');
         Route::post('centers/{center}/incomes/{income}/cancel', [CenterIncomeController::class, 'cancel'])
             ->whereNumber(['center', 'income']);
+        Route::get('centers/{center}/incomes/{income}/documents/{document}', [CenterIncomeController::class, 'download'])
+            ->whereNumber(['center', 'income'])
+            ->where('document', '[0-9a-fA-F-]{36}');
         Route::get('employees', [ManagerEmployeeController::class, 'index']);
         Route::get('admission-targets', [ManagerAdmissionTargetController::class, 'index']);
         Route::get('admission-targets/{admissionTarget}', [ManagerAdmissionTargetController::class, 'show'])

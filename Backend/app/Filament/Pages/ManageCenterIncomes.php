@@ -6,8 +6,10 @@ use App\Enums\CenterIncomeStatus;
 use App\Models\CenterIncome;
 use App\Models\User;
 use App\Services\AdminCenterContext;
+use App\Services\Finance\CenterIncomeAttachmentService;
 use BackedEnum;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -17,7 +19,11 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ManageCenterIncomes extends Page implements HasForms
 {
@@ -66,13 +72,24 @@ class ManageCenterIncomes extends Page implements HasForms
                         CenterIncomeStatus::Verified->value => CenterIncomeStatus::Verified->label(),
                     ])
                     ->required(),
+                FileUpload::make('documents')
+                    ->label('Supporting documents')
+                    ->helperText('PDF, JPG, JPEG, or PNG. Remove files before saving if they should not be attached.')
+                    ->multiple()
+                    ->acceptedFileTypes(['image/jpeg', 'image/png', 'application/pdf'])
+                    ->maxSize(CenterIncomeAttachmentService::MAX_KILOBYTES)
+                    ->maxFiles(CenterIncomeAttachmentService::MAX_COUNT)
+                    ->storeFiles(false)
+                    ->downloadable()
+                    ->openable()
+                    ->columnSpanFull(),
             ])
             ->statePath('incomeData');
     }
 
-  /**
-   * @return \Illuminate\Support\Collection<int, CenterIncome>
-   */
+    /**
+     * @return Collection<int, CenterIncome>
+     */
     public function incomes()
     {
         $user = Auth::user();
@@ -100,20 +117,40 @@ class ManageCenterIncomes extends Page implements HasForms
         abort_if($center === null, 422, 'Select a center first.');
 
         $data = $this->form->getState();
-        CenterIncome::query()->create([
-            'center_id' => $center->id,
-            'amount' => $data['amount'],
-            'income_date' => $data['income_date'],
-            'category' => $data['category'],
-            'reference' => $data['reference'] ?? null,
-            'description' => $data['description'] ?? null,
-            'status' => $data['status'],
-            'created_by_user_id' => $user->id,
-        ]);
+        $files = $this->uploadedDocuments($data['documents'] ?? null);
+
+        try {
+            DB::transaction(function () use ($center, $data, $user, $files): void {
+                $income = CenterIncome::query()->create([
+                    'center_id' => $center->id,
+                    'amount' => $data['amount'],
+                    'income_date' => $data['income_date'],
+                    'category' => $data['category'],
+                    'reference' => $data['reference'] ?? null,
+                    'description' => $data['description'] ?? null,
+                    'documents' => null,
+                    'status' => $data['status'],
+                    'created_by_user_id' => $user->id,
+                ]);
+
+                $stored = app(CenterIncomeAttachmentService::class)->storeMany($income, $files);
+                if ($stored !== []) {
+                    $income->update(['documents' => $stored]);
+                }
+            });
+        } catch (ValidationException $exception) {
+            Notification::make()
+                ->title(collect($exception->errors())->flatten()->first() ?: 'Could not save income.')
+                ->danger()
+                ->send();
+
+            return;
+        }
 
         $this->form->fill([
             'income_date' => now()->toDateString(),
             'status' => CenterIncomeStatus::Verified->value,
+            'documents' => [],
         ]);
 
         Notification::make()->title('Income recorded')->success()->send();
@@ -129,5 +166,24 @@ class ManageCenterIncomes extends Page implements HasForms
         $income = CenterIncome::query()->whereKey($incomeId)->where('center_id', $center->id)->firstOrFail();
         $income->update(['status' => CenterIncomeStatus::Cancelled]);
         Notification::make()->title('Income cancelled')->success()->send();
+    }
+
+    /**
+     * @return list<UploadedFile>
+     */
+    private function uploadedDocuments(mixed $documents): array
+    {
+        if ($documents instanceof UploadedFile) {
+            return [$documents];
+        }
+
+        if (! is_array($documents)) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            $documents,
+            fn ($file): bool => $file instanceof UploadedFile,
+        ));
     }
 }
