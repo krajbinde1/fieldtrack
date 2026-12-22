@@ -17,10 +17,13 @@ class DirectorApi {
   DirectorApi(this._dio);
   final Dio _dio;
 
-  Future<List<Map<String, dynamic>>> listCenters({String? search}) async {
+  Future<List<Map<String, dynamic>>> listCenters({
+    String? search,
+    String prefix = 'director',
+  }) async {
     try {
       final response = await _dio.get(
-        '/director/centers',
+        '/$prefix/centers',
         queryParameters: {
           if (search != null && search.isNotEmpty) 'search': search,
         },

@@ -39,5 +39,8 @@ enum UserRole {
   bool canAccessEmployeeWorkflow() => isEmployee;
   bool canAccessOwnAttendance() => isEmployee || isCenterManager;
   bool canAccessManagerRoutes() => isCenterManager;
-  bool canAccessDirectorRoutes() => isAdmin || isDirector || isCenterCoordinator;
+  bool canAccessDirectorRoutes() =>
+      isAdmin || isDirector || isCenterCoordinator;
+
+  bool canAccessProjectManagerRoutes() => isProjectHead;
 }

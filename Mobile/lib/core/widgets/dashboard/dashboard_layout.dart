@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../design/app_design_tokens.dart';
 import '../../design/app_spacing.dart';
 import 'dashboard_typography.dart';
 
@@ -37,8 +38,12 @@ class DashboardModuleGrid extends StatelessWidget {
         const gap = 12.0;
         final textScale =
             MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.35);
-        final tileHeight =
-            (withMetric ? minTileHeight + 12 : minTileHeight) * textScale;
+        final iconBlock = AppDesignTokens.dashboardIconSize + 22;
+        final metricBlock = withMetric ? 34 * textScale : 0;
+        final titleBlock = 13.5 * textScale * 1.22 * 2;
+        final subtitleBlock = 11.5 * textScale * 1.28 * 2;
+        final tileHeight = (iconBlock + metricBlock + titleBlock + subtitleBlock + 28)
+            .clamp(minTileHeight * textScale, 220 * textScale);
 
         return GridView.builder(
           shrinkWrap: true,

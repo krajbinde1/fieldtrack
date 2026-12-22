@@ -190,6 +190,20 @@ class OrgUserResource extends Resource
                     )));
                     $record->directedCenters()->sync($ids);
                 }),
+            Select::make('headedSchemes')
+                ->label('Assigned Projects')
+                ->multiple()
+                ->relationship(
+                    'headedSchemes',
+                    'name',
+                    fn (Builder $query) => $query->orderBy('name'),
+                )
+                ->preload()
+                ->visible(fn ($get): bool => $get('role') === UserRole::ProjectHead->value),
+            CenterAssignmentSelect::make('headedCenters')
+                ->label('Assigned Centers')
+                ->helperText('Centers this Project Manager can access within authorized projects.')
+                ->visible(fn ($get): bool => $get('role') === UserRole::ProjectHead->value),
             CenterAssignmentSelect::make('coordinatedCenters')
                 ->label('Assigned Centers')
                 ->helperText('This Center Coordinator can view only these centers. A center can have more than one coordinator.')

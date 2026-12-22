@@ -45,6 +45,7 @@ import '../../modules/leaves/screens/leave_detail_screen.dart';
 import '../../modules/leaves/screens/leave_form_screen.dart';
 import '../../modules/leaves/screens/leave_hub_screen.dart';
 import '../../modules/leaves/screens/leave_list_screen.dart';
+import '../../modules/leaves/screens/leave_management_hub_screen.dart';
 import '../../modules/leaves/screens/supervisor_leave_detail_screen.dart';
 import '../../modules/leaves/screens/supervisor_leave_list_screen.dart';
 import '../../modules/manager/screens/manager_admission_targets_screen.dart';
@@ -581,11 +582,15 @@ GoRouter createRouter(
           ),
         ),
         GoRoute(
+          path: '/leave-management',
+          builder: (_, _) => LeaveManagementHubScreen(auth: auth),
+        ),
+        GoRoute(
           path: '/director/leaves',
           builder: (_, state) => SupervisorLeaveListScreen(
             auth: auth,
             apiPrefix: 'director',
-            title: 'Project Manager Leave',
+            title: 'Leave Management',
             statusFilter: state.uri.queryParameters['status'],
           ),
         ),
@@ -654,6 +659,54 @@ GoRouter createRouter(
               ),
             ),
           ],
+        ),
+        GoRoute(
+          path: '/project-manager/centers',
+          builder: (_, _) => DirectorCentersScreen(
+            auth: auth,
+            apiPrefix: 'project-manager',
+            centerDashboardPath: '/project-manager/centers',
+          ),
+        ),
+        GoRoute(
+          path: '/project-manager/centers/:id',
+          builder: (_, state) {
+            final extra = state.extra;
+            return DirectorCenterDashboardScreen(
+              auth: auth,
+              centerId: int.parse(state.pathParameters['id']!),
+              initialCenter: extra is Map
+                  ? Map<String, dynamic>.from(extra)
+                  : null,
+              apiPrefix: 'project-manager',
+            );
+          },
+        ),
+        GoRoute(
+          path: '/project-manager/leaves',
+          builder: (_, state) => SupervisorLeaveListScreen(
+            auth: auth,
+            apiPrefix: 'project-manager',
+            title: 'Leave Management',
+            statusFilter: state.uri.queryParameters['status'],
+          ),
+        ),
+        GoRoute(
+          path: '/project-manager/leaves/:id',
+          builder: (_, state) => SupervisorLeaveDetailScreen(
+            auth: auth,
+            apiPrefix: 'project-manager',
+            leaveId: int.parse(state.pathParameters['id']!),
+          ),
+        ),
+        GoRoute(
+          path: '/project-manager/expenses',
+          builder: (_, _) => ExpenseQueueScreen(
+            auth: auth,
+            apiPrefix: '/project-manager/expenses',
+            detailPrefix: '/project-manager/expenses',
+            audience: ExpenseAudience.director,
+          ),
         ),
         GoRoute(
           path: '/director/employees',

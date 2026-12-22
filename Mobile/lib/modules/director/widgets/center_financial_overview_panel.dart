@@ -14,11 +14,13 @@ class CenterFinancialOverviewPanel extends StatefulWidget {
     required this.auth,
     required this.centerId,
     this.refreshSignal = 0,
+    this.apiPrefix = 'director',
   });
 
   final AuthController auth;
   final int centerId;
   final int refreshSignal;
+  final String apiPrefix;
 
   @override
   State<CenterFinancialOverviewPanel> createState() =>
@@ -54,7 +56,7 @@ class _CenterFinancialOverviewPanelState
     ).dio;
     try {
       final response = await dio.get(
-        '/director/centers/${widget.centerId}/financial-overview',
+        '/${widget.apiPrefix}/centers/${widget.centerId}/financial-overview',
         queryParameters: {
           'period': _period,
           if (_period == 'custom' && _from != null) 'from': _from,
@@ -97,7 +99,7 @@ class _CenterFinancialOverviewPanelState
 
   void _openTransactions(String type, String title) {
     context.push(
-      '/director/centers/${widget.centerId}/financial/$type'
+      '/${widget.apiPrefix}/centers/${widget.centerId}/financial/$type'
       '?period=$_period'
       '${_from != null ? '&from=$_from' : ''}'
       '${_to != null ? '&to=$_to' : ''}',
@@ -132,7 +134,7 @@ class _CenterFinancialOverviewPanelState
                 ),
                 TextButton.icon(
                   onPressed: () => context.push(
-                    '/director/centers/${widget.centerId}/incomes',
+                    '/${widget.apiPrefix}/centers/${widget.centerId}/incomes',
                   ),
                   icon: const Icon(Icons.add_circle_outline, size: 18),
                   label: const Text('Income'),

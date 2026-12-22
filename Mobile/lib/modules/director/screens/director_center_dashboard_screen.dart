@@ -14,11 +14,13 @@ class DirectorCenterDashboardScreen extends StatefulWidget {
     required this.auth,
     required this.centerId,
     this.initialCenter,
+    this.apiPrefix = 'director',
   });
 
   final AuthController auth;
   final int centerId;
   final Map<String, dynamic>? initialCenter;
+  final String apiPrefix;
 
   @override
   State<DirectorCenterDashboardScreen> createState() =>
@@ -109,6 +111,7 @@ class _DirectorCenterDashboardScreenState
               centerManagerName: '${center['center_manager_name'] ?? ''}',
               auth: widget.auth,
               financialRefreshSignal: _financialRefresh,
+              financialApiPrefix: widget.apiPrefix,
               onOpen: _open,
               onOpenGroup: _openGroup,
             ),

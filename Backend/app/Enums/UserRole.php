@@ -48,12 +48,9 @@ enum UserRole: string
      */
     public static function mobileValues(): array
     {
-        return array_values(array_filter(
-            array_map(
-                static fn (self $role): string => $role->value,
-                self::cases(),
-            ),
-            static fn (string $role): bool => $role !== self::ProjectHead->value,
+        return array_values(array_map(
+            static fn (self $role): string => $role->value,
+            self::cases(),
         ));
     }
 
@@ -65,6 +62,7 @@ enum UserRole: string
         return [
             self::Admin->value,
             self::Director->value,
+            self::ProjectHead->value,
             self::CenterCoordinator->value,
             self::CenterManager->value,
             self::FinanceTeam->value,
@@ -90,6 +88,7 @@ enum UserRole: string
         return in_array($this, [
             self::Admin,
             self::Director,
+            self::ProjectHead,
             self::CenterCoordinator,
             self::CenterManager,
             self::FinanceTeam,
@@ -133,7 +132,17 @@ enum UserRole: string
                 'admission_review_center',
                 'admission_target_manage_center',
             ],
-            self::ProjectHead => [],
+            self::ProjectHead => [
+                'project_manager_dashboard',
+                'attendance_view_assigned',
+                'route_tracking_view_assigned',
+                'leave_view_assigned',
+                'admissions_view_assigned',
+                'admission_target_view_assigned',
+                'expense_view_assigned',
+                'wallet_view_assigned',
+                'financial_report_view_assigned',
+            ],
             self::FinanceTeam => [
                 'finance_dashboard',
                 'expense_payment',

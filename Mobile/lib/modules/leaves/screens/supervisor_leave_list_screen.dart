@@ -19,6 +19,7 @@ class SupervisorLeaveListScreen extends StatefulWidget {
     this.title = 'Leave Requests',
     this.statusFilter,
     this.centerId,
+    this.embedded = false,
   });
 
   final AuthController auth;
@@ -26,6 +27,7 @@ class SupervisorLeaveListScreen extends StatefulWidget {
   final String title;
   final String? statusFilter;
   final int? centerId;
+  final bool embedded;
 
   @override
   State<SupervisorLeaveListScreen> createState() =>
@@ -56,10 +58,7 @@ class _SupervisorLeaveListScreenState extends State<SupervisorLeaveListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return PgPageScaffold(
-      title: widget.title,
-      showBack: true,
-      body: RefreshIndicator(
+    final body = RefreshIndicator(
         onRefresh: _refresh,
         child: FutureBuilder<List<LeaveRecord>>(
           future: _future,
@@ -82,12 +81,8 @@ class _SupervisorLeaveListScreenState extends State<SupervisorLeaveListScreen> {
                   PgEmptyState(
                     icon: const Icon(Icons.event_available_outlined),
                     message: widget.statusFilter == 'pending'
-                        ? (widget.apiPrefix == 'director'
-                            ? 'No pending Project Manager leave requests.'
-                            : 'No pending leave requests in your scope.')
-                        : (widget.apiPrefix == 'director'
-                            ? 'No Project Manager leave requests.'
-                            : 'No leave requests in your scope.'),
+                        ? 'No pending leave requests in your scope.'
+                        : 'No leave requests in your scope.',
                   ),
                 ],
               );
@@ -100,7 +95,7 @@ class _SupervisorLeaveListScreenState extends State<SupervisorLeaveListScreen> {
                 final item = items[index];
                 return PgCard(
                   onTap: () => context.push(
-                    '${widget.apiPrefix == 'director' ? '/director' : '/manager'}/leaves/${item.id}',
+                    '/${widget.apiPrefix}/leaves/${item.id}',
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -136,7 +131,12 @@ class _SupervisorLeaveListScreenState extends State<SupervisorLeaveListScreen> {
             );
           },
         ),
-      ),
+      );
+    if (widget.embedded) return body;
+    return PgPageScaffold(
+      title: widget.title,
+      showBack: true,
+      body: body,
     );
   }
 

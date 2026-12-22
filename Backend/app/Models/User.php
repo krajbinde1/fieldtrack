@@ -85,6 +85,12 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
             ->withTimestamps();
     }
 
+    public function headedSchemes(): BelongsToMany
+    {
+        return $this->belongsToMany(Scheme::class, 'project_head_scheme_assignments')
+            ->withTimestamps();
+    }
+
     public function managedCenters(): BelongsToMany
     {
         return $this->belongsToMany(Center::class, 'center_manager_assignments')
@@ -220,6 +226,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
         }
 
         return $this->isDirector()
+            || $this->isProjectHead()
             || $this->isCenterCoordinator()
             || $this->isCenterManager()
             || $this->isEmployeeUser();

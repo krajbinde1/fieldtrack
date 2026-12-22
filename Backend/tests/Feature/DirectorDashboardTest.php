@@ -134,12 +134,11 @@ it('lets a director list and act on project head leave only', function () {
         ->all();
 
     expect($listed)->toContain($phLeave->id)
-        ->and($listed)->not->toContain($employeeLeave->id);
+        ->and($listed)->toContain($employeeLeave->id);
 
     $this->getJson('/api/dashboard')
         ->assertOk()
-        ->assertJsonPath('data.pending_project_head_leaves', 1)
-        ->assertJsonPath('data.pending_leaves', 1);
+        ->assertJsonPath('data.pending_leaves', 2);
 
     $this->postJson('/api/director/leaves/'.$employeeLeave->id.'/approve')->assertForbidden();
     $this->postJson('/api/director/leaves/'.$phLeave->id.'/approve')

@@ -12,6 +12,8 @@ use App\Http\Controllers\Api\DeviceTokenController;
 use App\Http\Controllers\Api\Director\CenterFinancialController;
 use App\Http\Controllers\Api\Director\CenterIncomeController;
 use App\Http\Controllers\Api\Director\DirectorCenterController;
+use App\Http\Controllers\Api\ProjectManager\ProjectFinancialController;
+use App\Http\Controllers\Api\ProjectManager\ProjectManagerProjectController;
 use App\Http\Controllers\Api\Director\DirectorRouteTrackingController;
 use App\Http\Controllers\Api\EmployeeAdmissionController;
 use App\Http\Controllers\Api\EmployeeAdmissionTargetController;
@@ -92,6 +94,7 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
             ->whereNumber('admission')
             ->whereNumber('document');
         Route::get('leaves', [SupervisorLeaveController::class, 'index']);
+        Route::get('leaves/summary', [SupervisorLeaveController::class, 'summary']);
         Route::get('leaves/{leave}', [SupervisorLeaveController::class, 'show'])
             ->whereNumber('leave');
         Route::post('leaves/{leave}/approve', [SupervisorLeaveController::class, 'approve'])
@@ -153,6 +156,7 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
         Route::get('admissions/{admission}', [SupervisorAdmissionController::class, 'show']);
         Route::get('admissions/{admission}/documents/{document}', [SupervisorAdmissionController::class, 'downloadDocument']);
         Route::get('leaves', [SupervisorLeaveController::class, 'index']);
+        Route::get('leaves/summary', [SupervisorLeaveController::class, 'summary']);
         Route::get('leaves/{leave}', [SupervisorLeaveController::class, 'show']);
         Route::post('leaves/{leave}/approve', [SupervisorLeaveController::class, 'approve'])
             ->whereNumber('leave');
@@ -173,6 +177,32 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
             ->whereNumber('attachment');
         Route::post('expenses/{expenseClaim}/approve', [ExpenseApprovalController::class, 'approve'])->whereNumber('expenseClaim');
         Route::post('expenses/{expenseClaim}/reject', [ExpenseApprovalController::class, 'reject'])->whereNumber('expenseClaim');
+        Route::get('leaves/summary', [SupervisorLeaveController::class, 'summary']);
+    });
+
+    Route::middleware('role:project_head')->prefix('project-manager')->group(function () {
+        Route::get('projects', [ProjectManagerProjectController::class, 'index']);
+        Route::get('centers', [DirectorCenterController::class, 'index']);
+        Route::get('centers/{center}', [DirectorCenterController::class, 'show'])->whereNumber('center');
+        Route::get('centers/{center}/financial-overview', [CenterFinancialController::class, 'overview'])->whereNumber('center');
+        Route::get('centers/{center}/financial-transactions', [CenterFinancialController::class, 'transactions'])->whereNumber('center');
+        Route::get('projects/{scheme}/financial-overview', [ProjectFinancialController::class, 'overview'])->whereNumber('scheme');
+        Route::get('employees', [ManagerEmployeeController::class, 'index']);
+        Route::get('admission-targets', [ManagerAdmissionTargetController::class, 'index']);
+        Route::get('route-tracking', [DirectorRouteTrackingController::class, 'index']);
+        Route::get('route-tracking/{attendance}', [DirectorRouteTrackingController::class, 'show']);
+        Route::get('team-attendance', [ManagerTeamAttendanceController::class, 'index']);
+        Route::get('admissions', [SupervisorAdmissionController::class, 'index']);
+        Route::get('admissions/summary', [SupervisorAdmissionController::class, 'summary']);
+        Route::get('admissions/{admission}', [SupervisorAdmissionController::class, 'show'])->whereNumber('admission');
+        Route::get('leaves', [SupervisorLeaveController::class, 'index']);
+        Route::get('leaves/summary', [SupervisorLeaveController::class, 'summary']);
+        Route::get('leaves/{leave}', [SupervisorLeaveController::class, 'show'])->whereNumber('leave');
+        Route::get('leaves/{leave}/document', [SupervisorLeaveController::class, 'downloadDocument'])->whereNumber('leave');
+        Route::get('field-activities', [SupervisorFieldActivityController::class, 'index']);
+        Route::get('field-activities/{fieldActivity}', [SupervisorFieldActivityController::class, 'show'])->whereNumber('fieldActivity');
+        Route::get('expenses', [ExpenseApprovalController::class, 'index']);
+        Route::get('expenses/{expenseClaim}', [ExpenseApprovalController::class, 'show'])->whereNumber('expenseClaim');
     });
 
     Route::middleware('role:finance_team')->prefix('finance')->group(function () {
@@ -194,7 +224,7 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
             Route::get('balance', [CenterWalletController::class, 'balance']);
         });
 
-        Route::middleware('role:finance_team,center_manager,center_coordinator,director,admin')->group(function () {
+        Route::middleware('role:finance_team,center_manager,center_coordinator,director,admin,project_head')->group(function () {
             Route::get('summary', [CenterWalletController::class, 'summary']);
             Route::get('fund-transfers', [CenterWalletController::class, 'transfers']);
             Route::get('fund-returns', [CenterWalletController::class, 'returns']);

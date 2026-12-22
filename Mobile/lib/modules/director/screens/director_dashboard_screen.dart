@@ -109,6 +109,7 @@ class DirectorDashboardView extends StatelessWidget {
     this.schemeName,
     this.auth,
     this.financialRefreshSignal = 0,
+    this.financialApiPrefix = 'director',
   });
 
   final String name;
@@ -120,6 +121,7 @@ class DirectorDashboardView extends StatelessWidget {
   final String? schemeName;
   final AuthController? auth;
   final int financialRefreshSignal;
+  final String financialApiPrefix;
   final ValueChanged<String> onOpen;
   final ValueChanged<DashboardModuleGroupArgs>? onOpenGroup;
 
@@ -198,9 +200,7 @@ class DirectorDashboardView extends StatelessWidget {
   List<_DirectorTile> get _tiles {
     final employees = _count('employees');
     final punchedIn = _count('punched_in_today');
-    final pendingLeave = _count('pending_project_head_leaves') > 0
-        ? _count('pending_project_head_leaves')
-        : _count('pending_leaves');
+    final pendingLeave = _count('pending_leaves');
     final confirmed = _count('confirmed_admissions');
     final confirmedFromCounts = data['admission_counts'];
     final confirmedCount = confirmed > 0
@@ -248,13 +248,13 @@ class DirectorDashboardView extends StatelessWidget {
         color: const Color(0xFF7C3AED),
         background: const Color(0xFFF0E9FF),
       ),
-      if (!_centerScoped && (role.isDirector || role.isAdmin))
+      if (!_centerScoped && (role.isDirector || role.isAdmin || role.isCenterCoordinator))
         _DirectorTile(
           icon: const Icon(Icons.event_note_rounded),
-          label: 'Project Manager Leave',
+          label: 'Leave Management',
           subtitle: 'Pending requests',
           metric: '$pendingLeave',
-          path: '/director/leaves?status=pending',
+          path: '/leave-management',
           color: const Color(0xFFEA580C),
           background: const Color(0xFFFFF6E5),
         ),
@@ -347,6 +347,7 @@ class DirectorDashboardView extends StatelessWidget {
               auth: auth!,
               centerId: centerId!,
               refreshSignal: financialRefreshSignal,
+              apiPrefix: financialApiPrefix,
             ),
             const SizedBox(height: 16),
           ],

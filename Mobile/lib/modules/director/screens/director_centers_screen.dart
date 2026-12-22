@@ -11,9 +11,16 @@ import '../../auth/providers/auth_controller.dart';
 import '../api/director_api.dart';
 
 class DirectorCentersScreen extends StatefulWidget {
-  const DirectorCentersScreen({super.key, required this.auth});
+  const DirectorCentersScreen({
+    super.key,
+    required this.auth,
+    this.apiPrefix = 'director',
+    this.centerDashboardPath = '/director/centers',
+  });
 
   final AuthController auth;
+  final String apiPrefix;
+  final String centerDashboardPath;
 
   @override
   State<DirectorCentersScreen> createState() => _DirectorCentersScreenState();
@@ -30,7 +37,7 @@ class _DirectorCentersScreenState extends State<DirectorCentersScreen> {
     _api = DirectorApi(
       ApiClient(SessionStore(), onUnauthorized: widget.auth.sessionExpired).dio,
     );
-    _future = _api.listCenters();
+    _future = _api.listCenters(prefix: widget.apiPrefix);
   }
 
   @override
@@ -40,7 +47,10 @@ class _DirectorCentersScreenState extends State<DirectorCentersScreen> {
   }
 
   Future<void> _reload() async {
-    final next = _api.listCenters(search: _search.text.trim());
+    final next = _api.listCenters(
+      search: _search.text.trim(),
+      prefix: widget.apiPrefix,
+    );
     setState(() => _future = next);
     await next;
   }
@@ -120,7 +130,7 @@ class _DirectorCentersScreenState extends State<DirectorCentersScreen> {
                       return _CenterListCard(
                         item: item,
                         onTap: () => context.push(
-                          '/director/centers/${item['id']}',
+                          '${widget.centerDashboardPath}/${item['id']}',
                           extra: item,
                         ),
                       );

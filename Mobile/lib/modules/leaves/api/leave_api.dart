@@ -107,6 +107,17 @@ class LeaveApi {
     }
   }
 
+  Future<Map<String, int>> supervisorSummary(String prefix) async {
+    try {
+      final response = await _dio.get('/$prefix/leaves/summary');
+      final data = response.data['data'];
+      if (data is! Map) return const {};
+      return data.map((k, v) => MapEntry('$k', int.tryParse('$v') ?? 0));
+    } on DioException catch (error) {
+      throw _error(error);
+    }
+  }
+
   Future<List<LeaveRecord>> supervisorList(
     String prefix, {
     int? centerId,

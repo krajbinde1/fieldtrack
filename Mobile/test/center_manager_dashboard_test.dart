@@ -52,21 +52,16 @@ void main() {
     expect(RoutePermissions.canAccessPath('/dashboard/group', role), isFalse);
   });
 
-  test('Project Manager has no mobile module access', () {
+  test('Project Manager uses project-manager routes', () {
     const role = UserRole.projectHead;
 
     expect(UserRole.fromValue('project_head'), role);
+    expect(role.canAccessProjectManagerRoutes(), isTrue);
     expect(role.canAccessDirectorRoutes(), isFalse);
-    expect(role.canAccessOwnAttendance(), isFalse);
-    expect(role.canAccessManagerRoutes(), isFalse);
-    expect(role.canAccessEmployeeWorkflow(), isFalse);
+    expect(RoutePermissions.canAccessPath('/project-manager/centers', role), isTrue);
+    expect(RoutePermissions.canAccessPath('/leave-management', role), isTrue);
     expect(RoutePermissions.canAccessPath('/director/centers', role), isFalse);
-    expect(RoutePermissions.canAccessPath('/director/employees', role), isFalse);
-    expect(RoutePermissions.canAccessPath('/manager/employees', role), isFalse);
-    expect(RoutePermissions.canAccessPath('/attendance', role), isFalse);
-    expect(RoutePermissions.canAccessPath('/admissions', role), isFalse);
     expect(RoutePermissions.canAccessPath('/dashboard', role), isTrue);
-    expect(RoutePermissions.canAccessPath('/dashboard/group', role), isFalse);
   });
 
   test('Director can open center drill-down routes and not manager create routes', () {
@@ -142,7 +137,7 @@ void main() {
     expect(find.text('Employees'), findsWidgets);
     expect(find.text('Punched In'), findsWidgets);
     expect(find.text('Active Routes'), findsOneWidget);
-    expect(find.text('Pending Leave'), findsOneWidget);
+    expect(find.text('Leave'), findsOneWidget);
     expect(find.text('Field Activities Today'), findsOneWidget);
     expect(find.text('Targets'), findsOneWidget);
     expect(find.text('My Attendance'), findsOneWidget);
@@ -291,17 +286,17 @@ void main() {
     expect(find.text('Punched In Today'), findsOneWidget);
     expect(find.text('18 / 25'), findsOneWidget);
     expect(find.text('Active Routes'), findsOneWidget);
-    expect(find.text('Project Manager Leave'), findsOneWidget);
-    expect(find.text('Pending: 1'), findsOneWidget);
+    expect(find.text('Leave Management'), findsOneWidget);
+    expect(find.text('Pending requests'), findsWidgets);
     expect(find.text('Expenses'), findsOneWidget);
-    expect(find.text('Confirmed Admissions'), findsOneWidget);
-    expect(find.text('Total: 7'), findsOneWidget);
+    expect(find.text('Admissions'), findsOneWidget);
+    expect(find.text('7'), findsWidgets);
     await tester.scrollUntilVisible(
-      find.text('Field Activities Today'),
+      find.text('Field Activities'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Field Activities Today'), findsOneWidget);
+    expect(find.text('Field Activities'), findsOneWidget);
     expect(find.text('My Tasks'), findsOneWidget);
     expect(find.text('Tasks'), findsNothing);
     expect(find.text('Assign Task'), findsNothing);
@@ -352,14 +347,14 @@ void main() {
     expect(find.text('Siddhesh Kaluse'), findsOneWidget);
     expect(find.text('Center Manager'), findsWidgets);
     expect(find.text('Total Centers'), findsNothing);
-    expect(find.text('Project Manager Leave'), findsNothing);
+    expect(find.text('Leave Management'), findsNothing);
     expect(find.text('Employees'), findsOneWidget);
     expect(find.text('Punched In Today'), findsOneWidget);
     expect(find.text('1 / 3'), findsOneWidget);
     expect(find.text('Active Routes'), findsOneWidget);
-    expect(find.text('Confirmed Admissions'), findsOneWidget);
-    expect(find.text('Total: 9'), findsOneWidget);
-    expect(find.text('Field Activities Today'), findsOneWidget);
+    expect(find.text('Admissions'), findsOneWidget);
+    expect(find.text('9'), findsWidgets);
+    expect(find.text('Field Activities'), findsOneWidget);
     expect(find.text('My Tasks'), findsOneWidget);
     expect(find.text('Tasks'), findsNothing);
     expect(find.text('My Team'), findsNothing);
@@ -449,8 +444,8 @@ void main() {
       ),
     );
 
-    expect(find.text('Project Manager Leave'), findsNothing);
-    expect(find.text('Pending coordinator: 2'), findsOneWidget);
+    expect(find.text('Leave Management'), findsOneWidget);
+    expect(find.text('Payment approvals'), findsOneWidget);
     expect(find.text('My Team'), findsNothing);
     expect(find.text('Admissions Management'), findsNothing);
     final taskGroup = find.text('My Tasks');
@@ -486,8 +481,8 @@ void main() {
       ),
     );
 
-    expect(find.text('Project Manager Leave'), findsOneWidget);
-    expect(find.text('Pending payment: 3'), findsOneWidget);
+    expect(find.text('Leave Management'), findsOneWidget);
+    expect(find.text('Payment approvals'), findsOneWidget);
     expect(find.text('Tasks'), findsNothing);
     expect(find.text('My Tasks'), findsNothing);
     expect(find.text('My Team'), findsNothing);

@@ -31,6 +31,13 @@ final class OrganizationAccessService
             return null;
         }
 
+        if ($user->isProjectHead()) {
+            $fromSchemes = $user->headedSchemes()->pluck('schemes.id')->map(fn ($id) => (int) $id)->all();
+            $fromCenters = $this->schemeIdsForCenters($this->visibleCenterIds($user) ?? []);
+
+            return array_values(array_unique([...$fromSchemes, ...$fromCenters]));
+        }
+
         if ($user->isCenterCoordinator() || $user->isCenterManager()) {
             return $this->schemeIdsForCenters($this->visibleCenterIds($user) ?? []);
         }
@@ -73,6 +80,10 @@ final class OrganizationAccessService
             $centerId = Center::query()->where('login_user_id', $user->id)->value('id');
 
             return $centerId ? [(int) $centerId] : [];
+        }
+
+        if ($user->isProjectHead()) {
+            return $user->headedCenters()->pluck('centers.id')->map(fn ($id) => (int) $id)->all();
         }
 
         if ($user->isCenterCoordinator()) {
@@ -136,8 +147,14 @@ final class OrganizationAccessService
         $centerIds = $this->visibleCenterIds($user) ?? [];
 
         $allowedRoles = [UserRole::Employee->value];
-        if ($user->isDirector() || $user->isCenterCoordinator()) {
+        if ($user->isDirector() || $user->isCenterCoordinator() || $user->isProjectHead()) {
             $allowedRoles[] = UserRole::CenterManager->value;
+        }
+        if ($user->isDirector() || $user->isProjectHead()) {
+            $allowedRoles[] = UserRole::ProjectHead->value;
+        }
+        if ($user->isDirector()) {
+            $allowedRoles[] = UserRole::CenterCoordinator->value;
         }
 
         return Employee::query()
@@ -738,6 +755,7 @@ final class OrganizationAccessService
         if ($user->isAdmin()) {
             return [
                 UserRole::Director->value,
+                UserRole::ProjectHead->value,
                 UserRole::CenterCoordinator->value,
                 UserRole::CenterManager->value,
                 UserRole::FinanceTeam->value,
@@ -746,6 +764,7 @@ final class OrganizationAccessService
 
         if ($user->isDirector()) {
             return [
+                UserRole::ProjectHead->value,
                 UserRole::CenterCoordinator->value,
                 UserRole::CenterManager->value,
                 UserRole::FinanceTeam->value,
@@ -889,9 +908,15 @@ final class OrganizationAccessService
         return [
             UserRole::Admin->value,
             UserRole::Director->value,
+            UserRole::ProjectHead->value,
             UserRole::CenterCoordinator->value,
             UserRole::CenterManager->value,
         ];
+    }
+
+    public function isReadOnlyFinancialViewer(User $user): bool
+    {
+        return $user->isProjectHead();
     }
 
     public function hasOrganizationWideAccess(User $user): bool

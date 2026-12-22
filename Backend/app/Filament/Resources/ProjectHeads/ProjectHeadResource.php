@@ -43,12 +43,14 @@ class ProjectHeadResource extends Resource
 
     public static function shouldRegisterNavigation(): bool
     {
-        return false;
+        $user = auth()->user();
+
+        return $user instanceof User && app(OrganizationAccessService::class)->canManageProjectHeads($user);
     }
 
     public static function canAccess(): bool
     {
-        return false;
+        return static::shouldRegisterNavigation();
     }
 
     public static function getEloquentQuery(): Builder

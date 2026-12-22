@@ -28,7 +28,11 @@ final class AdminCenterContext
     public function participatesInCenterSelection(?User $user): bool
     {
         return $user instanceof User
-            && ($user->isAdmin() || $user->isDirector() || $user->isCenterCoordinator() || $user->isCenterManager());
+            && ($user->isAdmin()
+                || $user->isDirector()
+                || $user->isProjectHead()
+                || $user->isCenterCoordinator()
+                || $user->isCenterManager());
     }
 
     /**

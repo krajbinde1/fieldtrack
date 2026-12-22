@@ -19,6 +19,7 @@ class CenterFinancialTransactionsScreen extends StatefulWidget {
     this.from,
     this.to,
     this.title,
+    this.apiPrefix = 'director',
   });
 
   final AuthController auth;
@@ -28,6 +29,7 @@ class CenterFinancialTransactionsScreen extends StatefulWidget {
   final String? from;
   final String? to;
   final String? title;
+  final String apiPrefix;
 
   @override
   State<CenterFinancialTransactionsScreen> createState() =>
@@ -50,7 +52,7 @@ class _CenterFinancialTransactionsScreenState
       onUnauthorized: widget.auth.sessionExpired,
     ).dio;
     final response = await dio.get(
-      '/director/centers/${widget.centerId}/financial-transactions',
+      '/${widget.apiPrefix}/centers/${widget.centerId}/financial-transactions',
       queryParameters: {
         'type': widget.type,
         'period': widget.period,

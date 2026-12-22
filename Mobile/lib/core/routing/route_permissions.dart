@@ -54,6 +54,18 @@ class RoutePermissions {
       return role.isCenterManager;
     }
 
+    if (path.startsWith('/project-manager')) {
+      return role.canAccessProjectManagerRoutes();
+    }
+
+    if (path == '/leave-management' || path.startsWith('/leave-management/')) {
+      return role.isDirector ||
+          role.isAdmin ||
+          role.isCenterCoordinator ||
+          role.isProjectHead ||
+          role.isCenterManager;
+    }
+
     if (path.startsWith('/director')) {
       return role.canAccessDirectorRoutes();
     }

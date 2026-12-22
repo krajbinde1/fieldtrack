@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\AdmissionStatus;
 use App\Enums\LeaveStatus;
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Models\Attendance;
 use App\Services\DirectorWorkforceService;
 use App\Services\Expenses\ExpenseClaimService;
@@ -27,8 +29,9 @@ class DashboardController extends Controller
         $employeeIds = (clone $employeeQuery)->pluck('id');
         $directorOrgDashboard = $user->isAdminOrDirector() && $centerId === null;
         $coordinatorDashboard = $user->isCenterCoordinator();
-        $workforceSummary = ($directorOrgDashboard || $coordinatorDashboard)
-            ? $workforce->summarize($user, $coordinatorDashboard ? $centerId : null)
+        $projectHeadDashboard = $user->isProjectHead();
+        $workforceSummary = ($directorOrgDashboard || $coordinatorDashboard || $projectHeadDashboard)
+            ? $workforce->summarize($user, ($coordinatorDashboard || $projectHeadDashboard) ? $centerId : null)
             : null;
 
         $punchedIn = $workforceSummary['punched_in_today'] ?? Attendance::query()
@@ -55,9 +58,7 @@ class DashboardController extends Controller
         if ($centerId !== null) {
             $fieldActivityQuery->where('center_id', $centerId);
         }
-        $leaveQuery = $directorOrgDashboard
-            ? $access->projectHeadLeaveQuery($user)->where('status', LeaveStatus::Pending->value)
-            : $access->leaveQuery($user)->where('status', LeaveStatus::Pending->value);
+        $leaveQuery = $access->leaveQuery($user)->where('status', LeaveStatus::Pending->value);
         $targetQuery = $access->admissionTargetQuery($user)->whereNull('parent_id');
         $centerQuery = $access->centerQuery($user);
         if ($centerId !== null) {
@@ -112,14 +113,39 @@ class DashboardController extends Controller
                 'field_activities_today' => (clone $fieldActivityQuery)
                     ->whereDate('activity_at', $today)
                     ->count(),
-                'pending_project_head_leaves' => $directorOrgDashboard
-                    ? $leaveQuery->count()
-                    : $access->projectHeadLeaveQuery($user)->where('status', LeaveStatus::Pending->value)->count(),
+                'pending_project_head_leaves' => (clone $leaveQuery)->count(),
+                'pending_tasks' => \App\Models\Task::query()
+                    ->where('assignee_user_id', $user->id)
+                    ->where('status', 'pending')
+                    ->count(),
+                'target_achievement' => $this->targetAchievementPercent($access, $user, $centerId),
                 'admission_targets' => $targetQuery->count(),
                 'center' => $centerPayload,
-            ] + ($user->isCenterManager()
+            ] + ($user->isCenterManager() || $user->isProjectHead()
                 ? []
                 : ['wallet' => app(WalletService::class)->dashboard($user, $centerId)]),
         ]);
+    }
+
+    private function targetAchievementPercent(OrganizationAccessService $access, User $user, ?int $centerId): ?float
+    {
+        $targetQuery = $access->admissionTargetQuery($user)->whereNull('parent_id');
+        if ($centerId !== null) {
+            $targetQuery->where('center_id', $centerId);
+        }
+        $targetTotal = (int) $targetQuery->sum('target_count');
+        if ($targetTotal <= 0) {
+            return null;
+        }
+
+        $admissionQuery = $access->admissionQuery($user)
+            ->where('status', AdmissionStatus::Confirmed->value);
+        if ($centerId !== null) {
+            $admissionQuery->where('center_id', $centerId);
+        }
+
+        $confirmed = (int) $admissionQuery->count();
+
+        return round(min(100, ($confirmed / $targetTotal) * 100), 1);
     }
 }

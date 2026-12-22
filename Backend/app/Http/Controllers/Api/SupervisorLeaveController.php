@@ -19,9 +19,7 @@ class SupervisorLeaveController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = ($request->user()->isAdminOrDirector()
-            ? $this->access->projectHeadLeaveQuery($request->user())
-            : $this->access->leaveQuery($request->user()))
+        $query = $this->access->leaveQuery($request->user())
             ->with($this->leaves->relations());
 
         if ($request->filled('status')) {
@@ -52,6 +50,9 @@ class SupervisorLeaveController extends Controller
             $search = '%'.$request->string('search').'%';
             $query->whereHas('employee', fn ($inner) => $inner->where('full_name', 'like', $search));
         }
+        if ($request->filled('role')) {
+            $query->whereHas('employee.user', fn ($inner) => $inner->where('role', $request->string('role')));
+        }
 
         $items = $query->latest('from_date')
             ->limit(200)
@@ -63,7 +64,50 @@ class SupervisorLeaveController extends Controller
             'success' => true,
             'message' => 'Leave requests loaded.',
             'data' => $items,
+            'meta' => $this->leaveSummary($request),
         ]);
+    }
+
+    public function summary(Request $request): JsonResponse
+    {
+        $base = $this->access->leaveQuery($request->user());
+        $today = now()->toDateString();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'total' => (clone $base)->count(),
+                'pending' => (clone $base)->where('status', 'pending')->count(),
+                'approved' => (clone $base)->where('status', 'approved')->count(),
+                'rejected' => (clone $base)->where('status', 'rejected')->count(),
+                'on_leave_today' => (clone $base)
+                    ->where('status', 'approved')
+                    ->whereDate('from_date', '<=', $today)
+                    ->whereDate('to_date', '>=', $today)
+                    ->count(),
+            ],
+        ]);
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function leaveSummary(Request $request): array
+    {
+        $base = $this->access->leaveQuery($request->user());
+        $today = now()->toDateString();
+
+        return [
+            'total' => (clone $base)->count(),
+            'pending' => (clone $base)->where('status', 'pending')->count(),
+            'approved' => (clone $base)->where('status', 'approved')->count(),
+            'rejected' => (clone $base)->where('status', 'rejected')->count(),
+            'on_leave_today' => (clone $base)
+                ->where('status', 'approved')
+                ->whereDate('from_date', '<=', $today)
+                ->whereDate('to_date', '>=', $today)
+                ->count(),
+        ];
     }
 
     public function show(Request $request, LeaveRequest $leave): JsonResponse

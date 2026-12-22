@@ -86,7 +86,7 @@ it('lets admin and director manage finance users and keeps them on assigned cent
         ->and($access->creatableOrgUserRoles($org['director']))->toContain(UserRole::FinanceTeam->value)
         ->and($access->creatableOrgUserRoles($coordinator))->not->toContain(UserRole::FinanceTeam->value)
         ->and(UserRole::mobileValues())->toContain(UserRole::FinanceTeam->value)
-        ->and(UserRole::mobileValues())->not->toContain(UserRole::ProjectHead->value)
+        ->and(UserRole::mobileValues())->toContain(UserRole::ProjectHead->value)
         ->and(UserRole::FinanceTeam->canAccessWeb())->toBeTrue();
 
     Livewire::actingAs($org['admin'])

@@ -26,7 +26,10 @@ final class TaskService
 
     public function canAssign(User $user): bool
     {
-        return $user->isDirector() || $user->isCenterCoordinator() || $user->isCenterManager();
+        return $user->isDirector()
+            || $user->isProjectHead()
+            || $user->isCenterCoordinator()
+            || $user->isCenterManager();
     }
 
     public function canViewOwn(User $user): bool
@@ -58,6 +61,13 @@ final class TaskService
             return $this->employeesForCenter($center)
                 ->map(fn (Employee $employee): User => $employee->user)
                 ->filter(fn (?User $account): bool => $account instanceof User)
+                ->values();
+        }
+
+        if ($user->isProjectHead()) {
+            return $this->managersForCenter($center)
+                ->merge($this->coordinatorsForCenter($center))
+                ->unique('id')
                 ->values();
         }
 
@@ -264,7 +274,9 @@ final class TaskService
             throw ValidationException::withMessages([
                 'assignee_user_id' => $actor->isCenterManager()
                     ? 'Choose an employee of this center.'
-                    : 'Choose a Center Manager of this center.',
+                    : ($actor->isProjectHead()
+                        ? 'Choose a Center Coordinator or Center Manager of this center.'
+                        : 'Choose a Center Manager of this center.'),
             ]);
         }
 
@@ -274,6 +286,20 @@ final class TaskService
     /**
      * @return Collection<int, User>
      */
+    /**
+     * @return Collection<int, User>
+     */
+    private function coordinatorsForCenter(Center $center): Collection
+    {
+        return User::query()
+            ->where('role', UserRole::CenterCoordinator->value)
+            ->where('is_active', true)
+            ->where('is_center_login', false)
+            ->whereHas('coordinatedCenters', fn (Builder $query) => $query->where('centers.id', $center->id))
+            ->orderBy('name')
+            ->get(['id', 'name', 'employee_id', 'role', 'is_active']);
+    }
+
     private function managersForCenter(Center $center): Collection
     {
         return User::query()
