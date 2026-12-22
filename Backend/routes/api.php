@@ -44,7 +44,10 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
     Route::post('profile-photo', [EmployeeAuthController::class, 'updateProfilePhoto']);
     Route::get('dashboard', DashboardController::class);
     Route::get('notifications', [AppNotificationController::class, 'index']);
+    Route::post('notifications/read-all', [AppNotificationController::class, 'markAllRead']);
+    Route::post('notifications/dismiss-all', [AppNotificationController::class, 'dismissAll']);
     Route::post('notifications/{notification}/read', [AppNotificationController::class, 'markRead']);
+    Route::post('notifications/{notification}/dismiss', [AppNotificationController::class, 'dismiss']);
     Route::post('device-tokens', [DeviceTokenController::class, 'store']);
     Route::delete('device-tokens', [DeviceTokenController::class, 'destroy']);
     Route::get('tasks', [TaskController::class, 'mine']);

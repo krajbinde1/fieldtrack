@@ -25,7 +25,7 @@ use Filament\Facades\Filament;
         && $context->participatesInCenterSelection($user);
     $changeCenterUrl = $showCenterSwitcher && SelectCenter::canAccess() ? SelectCenter::getUrl() : null;
     $unreadNotifications = $user instanceof \App\Models\User
-        ? \App\Models\AppNotification::query()->where('user_id', $user->id)->whereNull('read_at')->count()
+        ? \App\Models\AppNotification::query()->inboxVisible()->where('user_id', $user->id)->whereNull('read_at')->count()
         : 0;
     $notificationUrl = \App\Filament\Pages\NotificationInbox::canAccess()
         ? \App\Filament\Pages\NotificationInbox::getUrl()

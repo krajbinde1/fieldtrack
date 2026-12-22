@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../../design/app_spacing.dart';
 import '../../navigation/navigation_guard.dart';
 import '../../../modules/auth/providers/auth_controller.dart';
+import '../../../modules/notifications/widgets/notification_bell_button.dart';
 import 'pg_floating_bottom_nav.dart';
 
 /// Wraps employee screens with floating bottom navigation on main tabs.
@@ -139,6 +140,7 @@ class PgPageScaffold extends StatelessWidget {
                   ),
                 ),
                 ...?actions,
+                if (auth != null) NotificationBellButton(auth: auth!),
               ],
             ),
           ),

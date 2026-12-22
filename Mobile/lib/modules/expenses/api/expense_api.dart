@@ -328,9 +328,14 @@ class ExpenseApi {
     });
   }
 
-  Future<({int unread, List<Map<String, dynamic>> items})> notifications() {
+  Future<({int unread, List<Map<String, dynamic>> items})> notifications({
+    bool unreadOnly = false,
+  }) {
     return _call(() async {
-      final response = await _dio.get('/notifications');
+      final response = await _dio.get(
+        '/notifications',
+        queryParameters: unreadOnly ? {'unread': '1'} : null,
+      );
       final body = response.data;
       final rows = body is Map ? body['data'] : null;
       return (

@@ -15,6 +15,7 @@ class AppNotification extends Model
         'data',
         'dedupe_key',
         'read_at',
+        'dismissed_at',
     ];
 
     protected function casts(): array
@@ -22,7 +23,13 @@ class AppNotification extends Model
         return [
             'data' => 'array',
             'read_at' => 'datetime',
+            'dismissed_at' => 'datetime',
         ];
+    }
+
+    public function scopeInboxVisible($query)
+    {
+        return $query->whereNull('dismissed_at');
     }
 
     public function user(): BelongsTo
@@ -34,6 +41,13 @@ class AppNotification extends Model
     {
         if ($this->read_at === null) {
             $this->forceFill(['read_at' => now()])->save();
+        }
+    }
+
+    public function dismiss(): void
+    {
+        if ($this->dismissed_at === null) {
+            $this->forceFill(['dismissed_at' => now()])->save();
         }
     }
 }

@@ -11,34 +11,96 @@ class AppNotificationController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $notifications = AppNotification::query()
-            ->where('user_id', $request->user()->id)
+        $userId = (int) $request->user()->id;
+
+        $query = AppNotification::query()
+            ->inboxVisible()
+            ->where('user_id', $userId);
+
+        if ($request->boolean('unread')) {
+            $query->whereNull('read_at');
+        }
+
+        $notifications = $query
             ->latest('id')
             ->limit(100)
             ->get()
             ->map(fn (AppNotification $notification): array => $this->present($notification));
 
-        $unread = AppNotification::query()
-            ->where('user_id', $request->user()->id)
-            ->whereNull('read_at')
-            ->count();
-
         return response()->json([
             'success' => true,
-            'unread_count' => $unread,
+            'unread_count' => $this->unreadCount($userId),
             'data' => $notifications,
         ]);
     }
 
     public function markRead(Request $request, AppNotification $notification): JsonResponse
     {
-        abort_unless((int) $notification->user_id === (int) $request->user()->id, 403);
+        $this->authorizeNotification($request, $notification);
         $notification->markRead();
 
         return response()->json([
             'success' => true,
+            'unread_count' => $this->unreadCount((int) $request->user()->id),
             'data' => $this->present($notification->fresh() ?? $notification),
         ]);
+    }
+
+    public function markAllRead(Request $request): JsonResponse
+    {
+        $userId = (int) $request->user()->id;
+
+        AppNotification::query()
+            ->inboxVisible()
+            ->where('user_id', $userId)
+            ->whereNull('read_at')
+            ->update(['read_at' => now()]);
+
+        return response()->json([
+            'success' => true,
+            'unread_count' => 0,
+        ]);
+    }
+
+    public function dismiss(Request $request, AppNotification $notification): JsonResponse
+    {
+        $this->authorizeNotification($request, $notification);
+        $notification->dismiss();
+
+        return response()->json([
+            'success' => true,
+            'unread_count' => $this->unreadCount((int) $request->user()->id),
+        ]);
+    }
+
+    public function dismissAll(Request $request): JsonResponse
+    {
+        $userId = (int) $request->user()->id;
+
+        AppNotification::query()
+            ->inboxVisible()
+            ->where('user_id', $userId)
+            ->update(['dismissed_at' => now()]);
+
+        return response()->json([
+            'success' => true,
+            'unread_count' => 0,
+        ]);
+    }
+
+    private function authorizeNotification(Request $request, AppNotification $notification): void
+    {
+        abort_unless((int) $notification->user_id === (int) $request->user()->id, 403);
+        abort_if($notification->dismissed_at !== null, 404);
+    }
+
+    private function unreadCount(int $userId): int
+    {
+        return AppNotification::query()
+            ->inboxVisible()
+            ->where('user_id', $userId)
+            ->whereNull('read_at')
+            ->count();
     }
 
     /**
