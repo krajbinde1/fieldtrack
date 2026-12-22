@@ -178,6 +178,16 @@ class ExpenseClaim extends Model
                 : ((int) $this->current_level > 0 ? (int) $this->current_level : null);
         }
 
+        if ($this->status === ExpenseClaimStatus::Approved
+            && $this->payment_status === ExpensePaymentStatus::Unpaid) {
+            $directors = app(\App\Services\Expenses\ExpenseDirectorApprovals::class);
+            if ($directors->stageOpen($this)) {
+                return 3;
+            }
+
+            return null;
+        }
+
         if (! $this->status instanceof ExpenseClaimStatus || ! $this->status->isPendingApproval()) {
             return null;
         }

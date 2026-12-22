@@ -198,3 +198,84 @@ it('blocks unauthorized directors and finance payment before all approvals', fun
 
     expect(app(ExpenseClaimService::class)->canRecordPayment(financePayer($id), ExpenseClaim::query()->findOrFail($id)))->toBeTrue();
 });
+
+it('treats legacy approved unpaid claims without a snapshot as needing every center director', function () {
+    $org = seedOrg();
+    $second = multiDirector($org, 'legacy');
+    $id = expenseReadyForDirectors($org);
+
+    $claim = ExpenseClaim::query()->findOrFail($id);
+    $claim->approvals()->create([
+        'level' => 3,
+        'action' => 'approved',
+        'user_id' => $org['director']->id,
+        'role' => UserRole::Director->value,
+        'approver_name' => $org['director']->name,
+        'remarks' => 'Legacy single-director completion',
+    ]);
+    $claim->update([
+        'status' => 'approved',
+        'payment_status' => 'unpaid',
+        'required_director_user_ids' => null,
+        'final_approved_at' => now(),
+    ]);
+
+    $fresh = $claim->fresh();
+    $directors = app(\App\Services\Expenses\ExpenseDirectorApprovals::class);
+
+    expect($directors->progressLabel($fresh))->toBe('1/2')
+        ->and($directors->allApproved($fresh))->toBeFalse()
+        ->and($fresh->pendingApprovalLevel())->toBe(3)
+        ->and(app(ExpenseClaimService::class)->canDecide($second, $fresh))->toBeTrue()
+        ->and(app(ExpenseClaimService::class)->canDecide($org['director'], $fresh))->toBeFalse()
+        ->and(app(ExpenseClaimService::class)->canRecordPayment(financePayer($id), $fresh))->toBeFalse();
+
+    test()->actingAs($second, 'sanctum')
+        ->getJson('/api/director/expenses/'.$id)
+        ->assertOk()
+        ->assertJsonPath('data.can_decide', true)
+        ->assertJsonPath('data.director_approval_progress', '1/2')
+        ->assertJsonPath('data.status', 'approved');
+});
+
+it('reconcile command dry-run reports legacy claims and apply reopens them idempotently', function () {
+    $org = seedOrg();
+    $second = multiDirector($org, 'recon');
+    $id = expenseReadyForDirectors($org);
+
+    $claim = ExpenseClaim::query()->findOrFail($id);
+    $claim->approvals()->create([
+        'level' => 3,
+        'action' => 'approved',
+        'user_id' => $org['director']->id,
+        'role' => UserRole::Director->value,
+        'approver_name' => $org['director']->name,
+        'remarks' => 'Premature advance',
+    ]);
+    $claim->update([
+        'status' => 'approved',
+        'payment_status' => 'unpaid',
+        'required_director_user_ids' => null,
+        'final_approved_at' => now(),
+    ]);
+
+    test()->artisan('expenses:reconcile-director-approvals')
+        ->expectsOutputToContain('Dry run only')
+        ->assertExitCode(0);
+
+    expect(ExpenseClaim::query()->findOrFail($id)->status->value)->toBe('approved');
+
+    test()->artisan('expenses:reconcile-director-approvals --apply')
+        ->expectsOutputToContain('Applied claim #'.$id)
+        ->assertExitCode(0);
+
+    $reopened = ExpenseClaim::query()->findOrFail($id);
+    expect($reopened->status->value)->toBe('pending_director')
+        ->and($reopened->final_approved_at)->toBeNull()
+        ->and(ExpenseApproval::query()->where('expense_claim_id', $id)->where('level', 3)->count())->toBe(1);
+
+    test()->artisan('expenses:reconcile-director-approvals --apply')
+        ->assertExitCode(0);
+
+    expect(ExpenseClaim::query()->findOrFail($id)->status->value)->toBe('pending_director');
+});

@@ -299,7 +299,9 @@ class ExpenseDetailView extends StatelessWidget {
     final surface = dark ? const Color(0xFF111827) : Colors.white;
     final title = Theme.of(context).colorScheme.onSurface;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final pending = claim.status.startsWith('pending') || claim.status == 'needs_resolution';
+    final pending = claim.canDecide
+        || claim.status.startsWith('pending')
+        || claim.status == 'needs_resolution';
     final payable = canPay &&
         claim.paymentStatus == 'unpaid' &&
         (claim.status == 'approved' || claim.status == 'pending_final');

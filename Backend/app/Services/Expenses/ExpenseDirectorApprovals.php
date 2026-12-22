@@ -3,6 +3,7 @@
 namespace App\Services\Expenses;
 
 use App\Enums\ExpenseClaimStatus;
+use App\Enums\ExpensePaymentStatus;
 use App\Models\ExpenseApproval;
 use App\Models\ExpenseClaim;
 use App\Models\User;
@@ -47,27 +48,81 @@ final class ExpenseDirectorApprovals
     }
 
     /**
+     * Idempotent repair when a stored snapshot is missing directors who were already assigned to the center.
+     *
+     * @return list<int>
+     */
+    public function repairSnapshotFromCenter(ExpenseClaim $claim): array
+    {
+        $current = $this->directorsAssignedToCenter($claim);
+        $existing = is_array($claim->required_director_user_ids)
+            ? array_values(array_map(intval(...), $claim->required_director_user_ids))
+            : [];
+
+        if ($current === []) {
+            return $existing;
+        }
+
+        $merged = $existing === []
+            ? $current
+            : array_values(array_unique([...$existing, ...$current]));
+
+        if ($merged !== $existing) {
+            $claim->update(['required_director_user_ids' => $merged]);
+            $claim->refresh();
+        }
+
+        return $merged;
+    }
+
+    /**
      * @return list<int>
      */
     public function requiredDirectorIds(ExpenseClaim $claim): array
     {
-        if ($claim->status === ExpenseClaimStatus::PendingDirector) {
-            return $this->ensureSnapshot($claim);
-        }
-
         $stored = $claim->required_director_user_ids;
         if (is_array($stored) && $stored !== []) {
             return array_values(array_map(intval(...), $stored));
         }
 
-        return [];
+        if ($claim->status === ExpenseClaimStatus::PendingDirector) {
+            return $this->ensureSnapshot($claim);
+        }
+
+        return $this->directorsAssignedToCenter($claim);
+    }
+
+    /**
+     * Directors currently assigned to the center (used when legacy claims never stored a snapshot).
+     *
+     * @return list<int>
+     */
+    public function directorsAssignedToCenter(ExpenseClaim $claim): array
+    {
+        $claim->loadMissing('center');
+        $center = $claim->center;
+        if ($center === null) {
+            return [];
+        }
+
+        return $this->approvers
+            ->directors($center, (int) $claim->created_by_user_id)
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->values()
+            ->all();
     }
 
     public function requiredCount(ExpenseClaim $claim): int
     {
         $ids = $this->requiredDirectorIds($claim);
+        if ($ids !== []) {
+            return count($ids);
+        }
 
-        return max(1, count($ids));
+        $assigned = $this->directorsAssignedToCenter($claim);
+
+        return max(1, count($assigned));
     }
 
     public function rejection(ExpenseClaim $claim): ?ExpenseApproval
@@ -99,24 +154,40 @@ final class ExpenseDirectorApprovals
         }
 
         $required = $this->requiredDirectorIds($claim);
-        if ($required === []) {
-            return $claim->approvals()->where('level', 3)->where('action', 'approved')->exists();
-        }
+        $requiredCount = count($required) > 0 ? count($required) : max(1, count($this->directorsAssignedToCenter($claim)));
 
-        return $this->approvedCount($claim) >= count($required);
+        return $this->approvedCount($claim) >= $requiredCount;
     }
 
     public function stageOpen(ExpenseClaim $claim): bool
     {
-        if ($claim->status !== ExpenseClaimStatus::PendingDirector) {
-            return false;
-        }
-
         if ($this->rejection($claim) instanceof ExpenseApproval) {
             return false;
         }
 
-        return ! $this->allApproved($claim);
+        if (! $this->allApproved($claim)) {
+            if ($claim->status === ExpenseClaimStatus::PendingDirector) {
+                return true;
+            }
+
+            return $this->allowsDirectorActionWhileApproved($claim);
+        }
+
+        return false;
+    }
+
+    public function allowsDirectorActionWhileApproved(ExpenseClaim $claim): bool
+    {
+        if ($claim->status !== ExpenseClaimStatus::Approved) {
+            return false;
+        }
+
+        if ($claim->payment_status === ExpensePaymentStatus::Paid
+            || $claim->payment_status === ExpensePaymentStatus::SettledViaWallet) {
+            return false;
+        }
+
+        return $this->requiredCount($claim) > 1 || $this->pendingDirectors($claim)->isNotEmpty();
     }
 
     public function progressLabel(ExpenseClaim $claim): string
@@ -187,17 +258,6 @@ final class ExpenseDirectorApprovals
     {
         $claim->loadMissing(['approvals', 'center']);
         $ids = $this->requiredDirectorIds($claim);
-        if ($ids === [] && $claim->status === ExpenseClaimStatus::PendingDirector) {
-            $ids = $this->ensureSnapshot($claim);
-        }
-        if ($ids === [] && $claim->center !== null) {
-            $ids = $this->approvers
-                ->directors($claim->center, (int) $claim->created_by_user_id)
-                ->pluck('id')
-                ->map(fn ($id): int => (int) $id)
-                ->values()
-                ->all();
-        }
 
         $users = User::query()->whereIn('id', $ids === [] ? [-1] : $ids)->orderBy('id')->get()->keyBy('id');
         $rows = [];
@@ -237,7 +297,13 @@ final class ExpenseDirectorApprovals
         $userId = (int) $director->id;
 
         return $query
-            ->where('status', ExpenseClaimStatus::PendingDirector->value)
+            ->where(function (Builder $status): void {
+                $status->where('status', ExpenseClaimStatus::PendingDirector->value)
+                    ->orWhere(function (Builder $premature): void {
+                        $premature->where('status', ExpenseClaimStatus::Approved->value)
+                            ->where('payment_status', ExpensePaymentStatus::Unpaid->value);
+                    });
+            })
             ->where('created_by_user_id', '!=', $userId)
             ->whereDoesntHave('approvals', fn (Builder $approvals): Builder => $approvals
                 ->where('level', 3)
