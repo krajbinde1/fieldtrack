@@ -39,7 +39,8 @@ class ManageCenterIncomes extends Page implements HasForms
 
     protected string $view = 'filament.pages.manage-center-incomes';
 
-    public ?array $incomeData = [];
+    /** @var array<string, mixed> */
+    public array $incomeData = [];
 
     public static function canAccess(): bool
     {

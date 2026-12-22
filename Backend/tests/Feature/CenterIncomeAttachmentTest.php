@@ -184,15 +184,13 @@ it('lets filament save income with supporting documents for the selected center'
 
     Livewire::actingAs($org['director'])
         ->test(ManageCenterIncomes::class)
-        ->fillForm([
-            'amount' => 1750,
-            'income_date' => '2026-08-05',
-            'category' => 'Workshop',
-            'status' => CenterIncomeStatus::Verified->value,
-            'documents' => [
-                UploadedFile::fake()->image('workshop.jpg'),
-                UploadedFile::fake()->create('attendance.pdf', 18, 'application/pdf'),
-            ],
+        ->set('incomeData.amount', '1750')
+        ->set('incomeData.income_date', '2026-08-05')
+        ->set('incomeData.category', 'Workshop')
+        ->set('incomeData.status', CenterIncomeStatus::Verified->value)
+        ->set('incomeData.documents', [
+            UploadedFile::fake()->image('workshop.jpg'),
+            UploadedFile::fake()->create('attendance.pdf', 18, 'application/pdf'),
         ])
         ->call('saveIncome')
         ->assertHasNoFormErrors();
