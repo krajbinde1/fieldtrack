@@ -59,22 +59,38 @@ final class ExpenseDirectorApprovalReconciler
     /**
      * @return array<string, mixed>
      */
-    public function describe(ExpenseClaim $claim): array
+    public function describe(ExpenseClaim $claim, bool $persistSnapshot = false): array
     {
         $claim->loadMissing(['center', 'approvals']);
-        $required = $this->directorApprovals->repairSnapshotFromCenter($claim);
-        $claim->refresh();
+        if ($persistSnapshot) {
+            $this->directorApprovals->repairSnapshotFromCenter($claim);
+            $claim->refresh();
+        }
+
+        $participants = $this->directorApprovals->directorParticipants($claim);
+        $requiredNames = collect($participants)->pluck('name')->values()->all();
+        $approvedNames = collect($participants)
+            ->filter(fn (array $row): bool => $row['status'] === 'approved')
+            ->pluck('name')
+            ->values()
+            ->all();
 
         return [
             'id' => (int) $claim->id,
             'claim_number' => $claim->claim_number,
+            'center_name' => $claim->center?->name ?? '—',
+            'amount' => (string) $claim->total_amount,
             'status' => $claim->status->value,
             'payment_status' => $claim->payment_status->value,
-            'required_director_user_ids' => $required,
+            'required_directors' => $requiredNames,
+            'approved_directors' => $approvedNames,
+            'pending_directors' => $this->directorApprovals->pendingDirectorNames($claim),
             'required_count' => $this->directorApprovals->requiredCount($claim),
             'approved_count' => $this->directorApprovals->approvedCount($claim),
             'progress' => $this->directorApprovals->progressLabel($claim),
-            'pending_directors' => $this->directorApprovals->pendingDirectorNames($claim),
+            'proposed_status' => $claim->status === ExpenseClaimStatus::Approved
+                ? ExpenseClaimStatus::PendingDirector->value
+                : $claim->status->value,
             'action' => $claim->status === ExpenseClaimStatus::Approved
                 ? 'reopen_pending_director'
                 : 'refresh_snapshot',

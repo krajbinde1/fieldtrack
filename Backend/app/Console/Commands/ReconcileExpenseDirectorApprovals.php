@@ -22,14 +22,31 @@ class ReconcileExpenseDirectorApprovals extends Command
         }
 
         $this->table(
-            ['id', 'claim_number', 'status', 'progress', 'action', 'pending_directors'],
+            [
+                'id',
+                'center',
+                'amount',
+                'status',
+                'progress',
+                'required_directors',
+                'approved_directors',
+                'pending_directors',
+                'proposed_status',
+                'payment_status',
+                'action',
+            ],
             $rows->map(fn (array $row): array => [
                 $row['id'],
-                $row['claim_number'],
+                $row['center_name'],
+                $row['amount'],
                 $row['status'],
                 $row['progress'],
-                $row['action'],
+                implode(', ', $row['required_directors']),
+                implode(', ', $row['approved_directors']),
                 implode(', ', $row['pending_directors']),
+                $row['proposed_status'],
+                $row['payment_status'],
+                $row['action'],
             ])->all(),
         );
 
