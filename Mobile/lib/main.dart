@@ -16,8 +16,10 @@ import 'modules/attendance/route_tracking/route_tracking_config.dart';
 import 'modules/attendance/route_tracking/route_tracking_lifecycle.dart';
 import 'modules/attendance/route_tracking/route_tracking_log.dart';
 import 'modules/attendance/route_tracking/route_tracking_service.dart';
+import 'core/push/expense_approval_alert_controller.dart';
 import 'core/push/push_notification_service.dart';
 import 'core/routing/route_permissions.dart';
+import 'modules/expenses/widgets/expense_approval_alert_overlay.dart';
 import 'modules/auth/providers/auth_controller.dart';
 
 final authController = AuthController();
@@ -50,6 +52,13 @@ void main() {
 }
 
 Future<void> _startFirebase() async {
+  ExpenseApprovalAlertController.instance.bind(
+    isAuthenticated: () => authController.authenticated,
+    canOpenRoute: (path) =>
+        RoutePermissions.canAccessPath(path, authController.userRole),
+    navigate: (route) => appRouter.push(route),
+  );
+
   if (kIsWeb || !Platform.isAndroid) return;
   if (kDebugMode &&
       (ApiConfig.usesDevelopmentApi || ApiConfig.isUsbDebugBuild)) {
@@ -135,6 +144,7 @@ class _SkillNexusAppState extends State<SkillNexusApp>
     }
     _returnedFromBackground = false;
     unawaited(appUpdateController.checkOnForegroundResume());
+    ExpenseApprovalAlertController.instance.onAppResumed();
   }
 
   @override
@@ -150,6 +160,7 @@ class _SkillNexusAppState extends State<SkillNexusApp>
             children: [
               const MaterialIconRetention(),
               ?child,
+              const Positioned.fill(child: ExpenseApprovalAlertOverlay()),
             ],
           ),
         ),

@@ -70,6 +70,12 @@ final class ExpensePushNotifier
             return;
         }
 
+        $data['app_notification_id'] = (string) $notification->id;
+        $data['dedupe_key'] = $key;
+        if (in_array($type, ExpenseApprovalAlertService::ACTIONABLE_TYPES, true)) {
+            $data['approval_alert'] = '1';
+        }
+
         $tokens = DeviceToken::query()->where('user_id', $user->id)->pluck('token')->all();
         $this->fcm->sendToTokens($tokens, [
             'title' => $title,

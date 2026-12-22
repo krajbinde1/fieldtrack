@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/api/api_dio.dart';
+import '../../../core/push/expense_approval_alert_controller.dart';
 import '../../../core/storage/device_id_store.dart';
 
 class NotificationApiException implements Exception {
@@ -77,6 +78,29 @@ class NotificationApi {
   Future<int> dismissAll() async {
     final response = await _dio.post('/notifications/dismiss-all');
     return _unreadFrom(response.data);
+  }
+
+  Future<({bool eligible, ExpenseApprovalAlertData? data})> expenseApprovalAlert(
+    int id,
+  ) {
+    return _call(() async {
+      final response = await _dio.get('/notifications/$id/expense-approval-alert');
+      final body = response.data;
+      if (body is! Map) {
+        return (eligible: false, data: null);
+      }
+      final eligible = body['eligible'] == true;
+      final raw = body['data'];
+      if (!eligible || raw is! Map) {
+        return (eligible: eligible, data: null);
+      }
+      return (
+        eligible: true,
+        data: ExpenseApprovalAlertData.fromJson(
+          Map<String, dynamic>.from(raw),
+        ),
+      );
+    });
   }
 
   int _unreadFrom(dynamic body) {

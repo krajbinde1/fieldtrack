@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import '../../../core/api/api_errors.dart';
 import '../../../core/api/api_client.dart';
+import '../../../core/push/expense_approval_alert_controller.dart';
 import '../../../core/push/push_notification_service.dart';
 import '../../../core/auth/permission_service.dart';
 import '../../../core/auth/user_role.dart';
@@ -85,6 +86,7 @@ class AuthController extends ChangeNotifier {
       if (session != null) {
         unawaited(PushNotificationService.instance.sync());
         PushNotificationService.instance.consumePending();
+        ExpenseApprovalAlertController.instance.onAuthenticated();
       }
       if (result.connectionError != null) {
         if (result.connectionError!.isSessionReplaced) {
@@ -121,6 +123,7 @@ class AuthController extends ChangeNotifier {
       );
       unawaited(PushNotificationService.instance.sync());
       PushNotificationService.instance.consumePending();
+      ExpenseApprovalAlertController.instance.onAuthenticated();
       return true;
     } catch (error, stackTrace) {
       debugPrint('AuthController.login failed: $error');
@@ -196,6 +199,7 @@ class AuthController extends ChangeNotifier {
       await _repository.logout();
     } finally {
       session = null;
+      ExpenseApprovalAlertController.instance.onLoggedOut();
       loading = false;
       _notify();
     }
@@ -205,6 +209,7 @@ class AuthController extends ChangeNotifier {
     if (!authenticated) return;
 
     session = null;
+    ExpenseApprovalAlertController.instance.onLoggedOut();
     loading = false;
     message = 'Session expired. Please login again.';
     _notify();
@@ -212,6 +217,7 @@ class AuthController extends ChangeNotifier {
 
   void sessionReplaced() {
     session = null;
+    ExpenseApprovalAlertController.instance.onLoggedOut();
     loading = false;
     message = SessionReplacedException.userMessage;
     _notify();

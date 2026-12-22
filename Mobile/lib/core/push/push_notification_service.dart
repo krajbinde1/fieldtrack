@@ -27,6 +27,7 @@ class PushNotificationService {
   bool _started = false;
   String? pendingRoute;
   void Function(String route)? onOpenRoute;
+  void Function(Map<String, String> data)? onExpenseApprovalPush;
 
   static const channels = <(String, String, String)>[
     ('fieldtrack_expenses', 'SkillNexus Expenses', 'Expense submissions, approvals, and payments'),
@@ -65,9 +66,12 @@ class PushNotificationService {
           channel.$1,
           channel.$2,
           description: channel.$3,
-          importance: channel.$1 == 'skillnexus_attendance'
+          importance: channel.$1 == 'skillnexus_attendance' ||
+                  channel.$1 == 'fieldtrack_expenses'
               ? Importance.high
               : Importance.defaultImportance,
+          playSound: channel.$1 == 'skillnexus_attendance' ||
+              channel.$1 == 'fieldtrack_expenses',
         ));
       }
       FirebaseMessaging.onMessage.listen(_showForeground);
@@ -174,6 +178,10 @@ class PushNotificationService {
   Future<void> _showForeground(RemoteMessage message) async {
     final id = message.messageId ?? '${message.sentTime?.millisecondsSinceEpoch}';
     if (id.isNotEmpty && !_shown.add(id)) return;
+    if (_shouldShowExpenseApprovalAlert(message.data)) {
+      onExpenseApprovalPush?.call(_stringData(message.data));
+      return;
+    }
     final title = message.notification?.title ?? message.data['title']?.toString();
     final body = message.notification?.body ?? message.data['body']?.toString();
     if ((title == null || title.isEmpty) && (body == null || body.isEmpty)) return;
@@ -189,10 +197,12 @@ class PushNotificationService {
             channel.$1,
             channel.$2,
             channelDescription: channel.$3,
-            importance: channel.$1 == 'skillnexus_attendance'
+            importance: channel.$1 == 'skillnexus_attendance' ||
+                    channel.$1 == 'fieldtrack_expenses'
                 ? Importance.high
                 : Importance.defaultImportance,
-            priority: channel.$1 == 'skillnexus_attendance'
+            priority: channel.$1 == 'skillnexus_attendance' ||
+                    channel.$1 == 'fieldtrack_expenses'
                 ? Priority.high
                 : Priority.defaultPriority,
           ),
@@ -225,6 +235,20 @@ class PushNotificationService {
   }
 
   String? _routeOf(RemoteMessage? message) => message?.data['route']?.toString();
+
+  bool _shouldShowExpenseApprovalAlert(Map<String, dynamic> data) {
+    final type = data['type']?.toString() ?? '';
+    return data['approval_alert']?.toString() == '1' ||
+        type == 'expense_pending_level_1' ||
+        type == 'expense_pending_level_2' ||
+        type == 'expense_pending_level_3';
+  }
+
+  Map<String, String> _stringData(Map<String, dynamic> data) {
+    return data.map(
+      (key, value) => MapEntry(key, value?.toString() ?? ''),
+    );
+  }
 
   Future<void> _retry(Future<void> Function() action) async {
     Object? last;

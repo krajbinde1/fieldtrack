@@ -7,6 +7,7 @@ use App\Models\ExpenseClaim;
 use App\Models\Scheme;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -130,6 +131,52 @@ function seedOrg(): array
     ]);
 
     return compact('admin', 'director', 'projectHead', 'centerManager', 'empA', 'empB', 'userA', 'centerA', 'centerB', 'projectA', 'projectB');
+}
+
+function expenseCoordinator(array $org, string $login, string $name = 'Coordinator'): User
+{
+    $coordinator = User::query()->create([
+        'name' => $name,
+        'email' => $login.'@test.local',
+        'login_id' => $login,
+        'password' => Hash::make('Coordinator@123'),
+        'role' => UserRole::CenterCoordinator->value,
+        'is_active' => true,
+    ]);
+    $coordinator->coordinatedCenters()->attach($org['centerA']->id);
+
+    return $coordinator;
+}
+
+function expensePayload(bool $submit = true, bool $centerManager = false): array
+{
+    $payload = [
+        'action' => $submit ? 'submit' : 'draft',
+        'items' => json_encode([[
+            'expense_date' => '2026-11-20',
+            'type' => 'food',
+            'amount' => 250,
+            'description' => 'Field lunch',
+            'travel_from' => 'Center',
+            'travel_to' => 'Village',
+            'travel_km' => 12,
+        ]]),
+        'receipts' => [
+            UploadedFile::fake()->image('receipt.jpg'),
+        ],
+    ];
+
+    if ($centerManager) {
+        $payload['payment_type'] = 'wallet';
+        $decoded = json_decode($payload['items'], true, 512, JSON_THROW_ON_ERROR);
+        foreach ($decoded as &$row) {
+            $row['type'] = 'office_expenses';
+            $row['expense_classification'] = 'operating';
+        }
+        $payload['items'] = json_encode($decoded, JSON_THROW_ON_ERROR);
+    }
+
+    return $payload;
 }
 
 function financePayer(int $claimId): User

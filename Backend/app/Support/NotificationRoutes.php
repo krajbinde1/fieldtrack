@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Services\Notifications\ExpenseApprovalAlertService;
+
 final class NotificationRoutes
 {
     public const EXPENSES = 'fieldtrack_expenses';
@@ -40,6 +42,8 @@ final class NotificationRoutes
 
     public static function urgent(string $type): bool
     {
-        return $type === 'mobilizer_presence' || str_starts_with($type, 'attendance_correction');
+        return $type === 'mobilizer_presence'
+            || str_starts_with($type, 'attendance_correction')
+            || in_array($type, ExpenseApprovalAlertService::ACTIONABLE_TYPES, true);
     }
 }

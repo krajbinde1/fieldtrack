@@ -4,11 +4,16 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppNotification;
+use App\Services\Notifications\ExpenseApprovalAlertService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class AppNotificationController extends Controller
 {
+    public function __construct(
+        private readonly ExpenseApprovalAlertService $expenseApprovalAlerts,
+    ) {}
+
     public function index(Request $request): JsonResponse
     {
         $userId = (int) $request->user()->id;
@@ -59,6 +64,17 @@ class AppNotificationController extends Controller
         return response()->json([
             'success' => true,
             'unread_count' => 0,
+        ]);
+    }
+
+    public function expenseApprovalAlert(Request $request, AppNotification $notification): JsonResponse
+    {
+        $result = $this->expenseApprovalAlerts->resolve($request->user(), $notification);
+
+        return response()->json([
+            'success' => true,
+            'eligible' => $result['eligible'],
+            'data' => $result['data'],
         ]);
     }
 

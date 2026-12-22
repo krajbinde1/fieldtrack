@@ -94,6 +94,14 @@ final class FcmHttpClient
         while ($attempt < 3) {
             $attempt++;
             try {
+                $androidNotification = [
+                    'channel_id' => NotificationRoutes::channel($type),
+                    'notification_priority' => $urgent ? 'PRIORITY_HIGH' : 'PRIORITY_DEFAULT',
+                ];
+                if ($urgent) {
+                    $androidNotification['sound'] = 'default';
+                }
+
                 $response = Http::withToken($accessToken)
                     ->acceptJson()
                     ->timeout(10)
@@ -108,10 +116,7 @@ final class FcmHttpClient
                             'data' => $data,
                             'android' => [
                                 'priority' => $urgent ? 'HIGH' : 'NORMAL',
-                                'notification' => [
-                                    'channel_id' => NotificationRoutes::channel($type),
-                                    'notification_priority' => $urgent ? 'PRIORITY_HIGH' : 'PRIORITY_DEFAULT',
-                                ],
+                                'notification' => $androidNotification,
                             ],
                         ],
                     ]);
