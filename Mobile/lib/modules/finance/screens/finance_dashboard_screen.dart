@@ -6,8 +6,9 @@ import '../../../core/api/api_client.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_spacing.dart';
 import '../../../core/storage/session_store.dart';
-import '../../../core/design/app_design_tokens.dart';
+import '../../../core/widgets/dashboard/dashboard_layout.dart';
 import '../../../core/widgets/dashboard/dashboard_module_card.dart';
+import '../../../core/widgets/dashboard/dashboard_typography.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_welcome_card.dart';
 import '../../auth/providers/auth_controller.dart';
@@ -91,76 +92,73 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
           final data = snapshot.data ?? const {};
           return RefreshIndicator(
             onRefresh: _refresh,
-            child: ListView(
+            child: SafeArea(
+              bottom: false,
+              child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+              padding: dashboardScrollPadding(context),
               children: [
                 PgWelcomeCard(name: name, dateLabel: _day.format(DateTime.now()), role: 'Finance Team'),
                 const SizedBox(height: AppSpacing.md),
                 Row(
                   children: [
-                    Expanded(child: _stat('Assigned centers', '${data['assigned_centers'] ?? 0}', AppColors.primary)),
+                    Expanded(child: _stat(context, 'Assigned centers', '${data['assigned_centers'] ?? 0}', AppColors.primary)),
                     const SizedBox(width: 10),
-                    Expanded(child: _stat('Awaiting payment', '${data['pending_count'] ?? 0}', AppColors.warning)),
+                    Expanded(child: _stat(context, 'Awaiting payment', '${data['pending_count'] ?? 0}', AppColors.warning)),
                   ],
                 ),
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Expanded(child: _stat('Paid expenses', '${data['paid_count'] ?? 0}', AppColors.success)),
+                    Expanded(child: _stat(context, 'Paid expenses', '${data['paid_count'] ?? 0}', AppColors.success)),
                     const SizedBox(width: 10),
-                    Expanded(child: _stat('Wallet balance', _money(data['wallet_balance']), AppColors.secondary)),
+                    Expanded(child: _stat(context, 'Wallet balance', _money(data['wallet_balance']), AppColors.secondary)),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Text('Pending ${_money(data['pending_amount'])} · Paid ${_money(data['paid_amount'])}', style: const TextStyle(color: AppColors.textSecondary)),
                 const SizedBox(height: 16),
-                Text(
-                  'Modules',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 10),
-                GridView.count(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: AppDesignTokens.dashboardGridAspectRatio,
-                  children: [
-                    DashboardModuleCard(
-                      data: const DashboardModuleCardData(
-                        icon: Icon(Icons.payments_outlined),
-                        title: 'Payments',
-                        subtitle: 'Mark expenses paid',
-                        accent: AppColors.primary,
-                        background: Color(0xFFE8F1FF),
-                      ),
-                      metric: '${data['pending_count'] ?? 0}',
-                      onTap: () => _open('/finance/expenses'),
-                    ),
-                    DashboardModuleCard(
+                DashboardSectionHeader('Modules'),
+                DashboardModuleGrid(
+                  itemCount: 2,
+                  withMetric: true,
+                  itemBuilder: (context, index) {
+                    if (index == 0) {
+                      return DashboardModuleCard(
+                        data: const DashboardModuleCardData(
+                          icon: Icon(Icons.payments_outlined),
+                          title: 'Expenses',
+                          subtitle: 'Payment approvals',
+                          accent: AppColors.primary,
+                          background: Color(0xFFE8F1FF),
+                        ),
+                        metric: '${data['pending_count'] ?? 0}',
+                        onTap: () => _open('/finance/expenses'),
+                      );
+                    }
+                    return DashboardModuleCard(
                       data: const DashboardModuleCardData(
                         icon: Icon(Icons.account_balance_wallet_outlined),
-                        title: 'Wallets',
-                        subtitle: 'Assigned center wallets',
+                        title: 'Center Wallets',
+                        subtitle: 'View balances',
                         accent: Color(0xFF059669),
                         background: Color(0xFFD1FAE5),
                       ),
                       metric: _money(data['wallet_balance']),
                       onTap: () => _open('/finance/wallets'),
-                    ),
-                  ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 20),
-                const Text('Assigned centers', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.textPrimary)),
+                DashboardSectionHeader('Assigned centers'),
                 const SizedBox(height: 8),
                 ..._centers(data),
                 const SizedBox(height: 20),
-                const Text('Recent payments', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.textPrimary)),
+                DashboardSectionHeader('Recent payments'),
                 const SizedBox(height: 8),
                 ..._payments(data),
               ],
+            ),
             ),
           );
         },
@@ -230,20 +228,28 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
     );
   }
 
-  Widget _stat(String label, String value, Color color) {
+  Widget _stat(BuildContext context, String label, String value, Color color) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Color.alphaBlend(color.withValues(alpha: 0.08), AppColors.surface),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.w600)),
+          Text(
+            label,
+            style: DashboardTypography.moduleSubtitle(context),
+          ),
           const SizedBox(height: 6),
-          Text(value, style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.w800)),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: DashboardTypography.metric(context).copyWith(color: color),
+          ),
         ],
       ),
     );

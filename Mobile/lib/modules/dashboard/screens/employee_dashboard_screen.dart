@@ -4,9 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/design/app_colors.dart';
-import '../../../core/design/app_design_tokens.dart';
-import '../../../core/design/app_spacing.dart';
+import '../../../core/widgets/dashboard/dashboard_layout.dart';
 import '../../../core/widgets/dashboard/dashboard_module_card.dart';
+import '../../../core/widgets/dashboard/dashboard_typography.dart';
 import '../../../core/widgets/design/pg_card.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_welcome_card.dart';
@@ -224,13 +224,10 @@ class EmployeeDashboardView extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.screenPadding,
-            AppSpacing.sm,
-            AppSpacing.screenPadding,
-            AppSpacing.bottomNavHeight + AppSpacing.md,
-          ),
+        return SafeArea(
+          bottom: false,
+          child: SingleChildScrollView(
+          padding: dashboardScrollPadding(context),
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: constraints.maxHeight),
             child: Column(
@@ -277,6 +274,7 @@ class EmployeeDashboardView extends StatelessWidget {
               ],
             ),
           ),
+        ),
         );
       },
     );
@@ -836,17 +834,12 @@ class _MetricStat extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              value,
-              maxLines: 1,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
-                    height: 1.05,
-                  ),
-            ),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: DashboardTypography.metric(context),
           ),
           const SizedBox(height: 2),
           Text(
@@ -878,16 +871,8 @@ class _EmployeeModuleGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
+    return DashboardModuleGrid(
       itemCount: modules.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: AppDesignTokens.dashboardGridAspectRatio,
-      ),
       itemBuilder: (context, index) {
         final module = modules[index];
         return DashboardModuleCard(

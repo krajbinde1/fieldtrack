@@ -11,6 +11,7 @@ import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_design_tokens.dart';
 import '../../../core/design/app_spacing.dart';
 import '../../../core/storage/session_store.dart';
+import '../../../core/widgets/dashboard/dashboard_layout.dart';
 import '../../../core/widgets/dashboard/dashboard_module_card.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_welcome_card.dart';
@@ -216,6 +217,7 @@ class SupervisorDashboardView extends StatelessWidget {
         _DashboardTile(
           icon: const Icon(Icons.apartment_rounded),
           label: 'Total Centers',
+          subtitle: 'Active centers',
           value: '${_count('active_centers') == 0 && _count('centers') > 0 ? _count('centers') : _count('active_centers')}',
           path: '/director/centers',
           color: const Color(0xFF0369A1),
@@ -224,6 +226,7 @@ class SupervisorDashboardView extends StatelessWidget {
       _DashboardTile(
         icon: const Icon(Icons.groups_rounded),
         label: 'Employees',
+        subtitle: 'Team members',
         value: '${_count('employees')}',
         path: _centerScopedDirector
             ? _path('/director/employees')
@@ -236,6 +239,7 @@ class SupervisorDashboardView extends StatelessWidget {
       _DashboardTile(
         icon: const Icon(Icons.fingerprint_rounded),
         label: 'Punched In',
+        subtitle: 'Today',
         value: '${_count('punched_in_today')}',
         path: _path('$_prefix/team-attendance?status=punched_in'),
         color: const Color(0xFF0F766E),
@@ -244,6 +248,7 @@ class SupervisorDashboardView extends StatelessWidget {
       _DashboardTile(
         icon: const Icon(Icons.route_rounded),
         label: 'Active Routes',
+        subtitle: 'Live tracking',
         value: '${_count('active_routes')}',
         path: _path('$_prefix/route-tracking'),
         color: const Color(0xFF7C3AED),
@@ -251,7 +256,8 @@ class SupervisorDashboardView extends StatelessWidget {
       ),
       _DashboardTile(
         icon: const Icon(Icons.event_note_rounded),
-        label: 'Pending Leave',
+        label: 'Leave',
+        subtitle: 'Pending requests',
         value: '${_count('pending_leaves')}',
         path: _path('$_prefix/leaves?status=pending'),
         color: const Color(0xFFEA580C),
@@ -530,16 +536,18 @@ class SupervisorDashboardView extends StatelessWidget {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: const Color(0xFFFAFBFC),
-      child: ListView(
+      child: SafeArea(
+        bottom: false,
+        child: ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.screenPadding,
-        AppSpacing.sm,
-        AppSpacing.screenPadding,
-        _centerScopedDirector
-            ? AppSpacing.xl
-            : AppSpacing.bottomNavHeight + AppSpacing.md,
-      ),
+      padding: _centerScopedDirector
+          ? const EdgeInsets.fromLTRB(
+              AppSpacing.screenPadding,
+              AppSpacing.sm,
+              AppSpacing.screenPadding,
+              AppSpacing.xl,
+            )
+          : dashboardScrollPadding(context),
       children: [
         if (_centerScopedDirector)
           _SelectedCenterHeader(
@@ -581,16 +589,11 @@ class SupervisorDashboardView extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         _SummaryGrid(tiles: _summary, onOpen: onOpen),
         const SizedBox(height: AppSpacing.lg),
-        Text(
-          'Modules',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
+        DashboardSectionHeader('Modules'),
         _ModuleGrid(tiles: _modules, onOpen: _openModule),
       ],
     ),
+      ),
     );
   }
 }
@@ -1116,16 +1119,9 @@ class _SummaryGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
+    return DashboardModuleGrid(
       itemCount: tiles.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: 1.42,
-      ),
+      withMetric: true,
       itemBuilder: (context, index) {
         final tile = tiles[index];
         return _SummaryCard(tile: tile, onTap: () => onOpen(tile.path));
@@ -1142,76 +1138,18 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
-        child: Ink(
-          decoration: BoxDecoration(
-            color: tile.background ?? Colors.white,
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: [
-              BoxShadow(
-                color: (tile.color).withValues(alpha: 0.08),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: tile.color,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: IconTheme(
-                        data: const IconThemeData(color: Colors.white, size: 20),
-                        child: Center(child: tile.icon),
-                      ),
-                    ),
-                    const Spacer(),
-                    Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 14,
-                      color: tile.color.withValues(alpha: 0.7),
-                    ),
-                  ],
-                ),
-                const Spacer(),
-                Text(
-                  tile.value ?? '0',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        height: 1,
-                        color: AppColors.textPrimary,
-                      ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  tile.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: AppColors.textSecondary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                ),
-              ],
-            ),
-          ),
-        ),
+    final background = tile.background ??
+        Color.alphaBlend(tile.color.withValues(alpha: 0.12), Colors.white);
+    return DashboardModuleCard(
+      metric: tile.value,
+      data: DashboardModuleCardData(
+        icon: tile.icon,
+        title: tile.label,
+        subtitle: tile.subtitle ?? '',
+        accent: tile.color,
+        background: background,
       ),
+      onTap: onTap,
     );
   }
 }
@@ -1224,16 +1162,8 @@ class _ModuleGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
+    return DashboardModuleGrid(
       itemCount: tiles.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: AppDesignTokens.dashboardGridAspectRatio,
-      ),
       itemBuilder: (context, index) {
         final tile = tiles[index];
         return _ModuleCard(tile: tile, onTap: () => onOpen(tile));

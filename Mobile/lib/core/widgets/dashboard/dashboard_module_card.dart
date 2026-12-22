@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../design/app_colors.dart';
 import '../../design/app_design_tokens.dart';
+import 'dashboard_typography.dart';
 
 class DashboardModuleCardData {
   const DashboardModuleCardData({
@@ -29,26 +30,29 @@ class DashboardModuleCard extends StatelessWidget {
 
   final DashboardModuleCardData data;
   final VoidCallback onTap;
+  /// Numeric KPI only — never use module descriptions here.
   final String? metric;
-
-  static const double titleSize = 13.5;
-  static const double subtitleSize = 11.5;
 
   @override
   Widget build(BuildContext context) {
+    final showMetric = metric != null && metric!.trim().isNotEmpty;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(AppDesignTokens.dashboardCardRadius),
+        borderRadius:
+            BorderRadius.circular(AppDesignTokens.dashboardCardRadius),
         child: Ink(
           decoration: BoxDecoration(
             color: data.background,
-            borderRadius: BorderRadius.circular(AppDesignTokens.dashboardCardRadius),
+            borderRadius:
+                BorderRadius.circular(AppDesignTokens.dashboardCardRadius),
+            border: Border.all(color: AppColors.border.withValues(alpha: 0.65)),
             boxShadow: AppDesignTokens.cardShadow(data.accent),
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+            padding: const EdgeInsets.all(12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -71,53 +75,37 @@ class DashboardModuleCard extends StatelessWidget {
                     ),
                     const Spacer(),
                     Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 13,
-                      color: data.accent.withValues(alpha: 0.75),
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: data.accent.withValues(alpha: 0.8),
                     ),
                   ],
                 ),
-                const Spacer(),
-                if (metric != null) ...[
+                const SizedBox(height: 10),
+                if (showMetric) ...[
                   Text(
                     metric!,
                     maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.fade,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      height: 1.05,
-                      color: AppColors.textPrimary,
-                    ),
+                    overflow: TextOverflow.ellipsis,
+                    style: DashboardTypography.metric(context),
                   ),
                   const SizedBox(height: 4),
                 ],
                 Text(
                   data.title,
                   maxLines: 2,
-                  softWrap: true,
-                  overflow: TextOverflow.fade,
-                  style: const TextStyle(
-                    fontSize: titleSize,
-                    fontWeight: FontWeight.w700,
-                    height: 1.2,
-                    color: AppColors.textPrimary,
-                  ),
+                  overflow: TextOverflow.ellipsis,
+                  style: DashboardTypography.moduleTitle(context),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  data.subtitle,
-                  maxLines: 2,
-                  softWrap: true,
-                  overflow: TextOverflow.fade,
-                  style: const TextStyle(
-                    fontSize: subtitleSize,
-                    fontWeight: FontWeight.w500,
-                    height: 1.25,
-                    color: AppColors.textSecondary,
+                if (data.subtitle.trim().isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    data.subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: DashboardTypography.moduleSubtitle(context),
                   ),
-                ),
+                ],
               ],
             ),
           ),

@@ -13,6 +13,7 @@ import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_welcome_card.dart';
 import '../../auth/providers/auth_controller.dart';
 import '../../dashboard/screens/dashboard_module_group_screen.dart';
+import '../../../core/widgets/dashboard/dashboard_layout.dart';
 import '../../../core/widgets/dashboard/dashboard_module_card.dart';
 class DirectorDashboardScreen extends StatefulWidget {
   const DirectorDashboardScreen({super.key, required this.auth});
@@ -137,7 +138,7 @@ class DirectorDashboardView extends StatelessWidget {
       _DirectorTile(
         icon: const Icon(Icons.checklist_rounded),
         label: 'My Tasks',
-        value: 'Your assignments',
+        subtitle: 'Your assignments',
         path: '/tasks',
         color: const Color(0xFF0F766E),
         background: const Color(0xFFE6F7F1),
@@ -145,7 +146,7 @@ class DirectorDashboardView extends StatelessWidget {
       _DirectorTile(
         icon: const Icon(Icons.add_task_rounded),
         label: 'Assign Task',
-        value: 'Center Managers',
+        subtitle: 'Center Managers',
         path: '/tasks/assign',
         color: const Color(0xFF7C3AED),
         background: const Color(0xFFF0E9FF),
@@ -153,7 +154,7 @@ class DirectorDashboardView extends StatelessWidget {
       _DirectorTile(
         icon: const Icon(Icons.fact_check_rounded),
         label: 'Assigned Tasks',
-        value: 'Track completion',
+        subtitle: 'Track completion',
         path: '/tasks/assigned',
         color: const Color(0xFF0369A1),
         background: const Color(0xFFE0F2FE),
@@ -163,7 +164,7 @@ class DirectorDashboardView extends StatelessWidget {
       return _DirectorTile(
         icon: const Icon(Icons.checklist_rounded),
         label: 'My Tasks',
-        value: 'Assign & track',
+        subtitle: 'Assign & track',
         path: '',
         color: AppColors.primary,
         background: const Color(0xFFE8F1FF),
@@ -172,7 +173,7 @@ class DirectorDashboardView extends StatelessWidget {
             DashboardModuleLink(
               icon: tile.icon,
               label: tile.label,
-              subtitle: tile.value,
+              subtitle: tile.subtitle,
               path: tile.path,
               color: tile.color,
               background: tile.background,
@@ -208,7 +209,8 @@ class DirectorDashboardView extends StatelessWidget {
         _DirectorTile(
           icon: const Icon(Icons.apartment_rounded),
           label: 'Total Centers',
-          value:
+          subtitle: 'Active centers',
+          metric:
               '${_count('active_centers') == 0 && _count('centers') > 0 ? _count('centers') : _count('active_centers')}',
           path: '/director/centers',
           color: const Color(0xFF0369A1),
@@ -217,7 +219,8 @@ class DirectorDashboardView extends StatelessWidget {
       _DirectorTile(
         icon: const Icon(Icons.groups_rounded),
         label: 'Employees',
-        value: '$employees',
+        subtitle: 'Team members',
+        metric: '$employees',
         path: _path('/director/employees'),
         color: const Color(0xFF2563EB),
         background: const Color(0xFFE8F1FF),
@@ -225,7 +228,8 @@ class DirectorDashboardView extends StatelessWidget {
       _DirectorTile(
         icon: const Icon(Icons.fingerprint_rounded),
         label: 'Punched In Today',
-        value: '$punchedIn / $employees',
+        subtitle: 'Attendance today',
+        metric: '$punchedIn / $employees',
         path: _path('/director/team-attendance'),
         color: const Color(0xFF0F766E),
         background: const Color(0xFFE6F7F1),
@@ -233,7 +237,8 @@ class DirectorDashboardView extends StatelessWidget {
       _DirectorTile(
         icon: const Icon(Icons.route_rounded),
         label: 'Active Routes',
-        value: '${_count('active_routes')}',
+        subtitle: 'Live tracking',
+        metric: '${_count('active_routes')}',
         path: _path('/director/route-tracking?active=1'),
         color: const Color(0xFF7C3AED),
         background: const Color(0xFFF0E9FF),
@@ -242,7 +247,8 @@ class DirectorDashboardView extends StatelessWidget {
         _DirectorTile(
           icon: const Icon(Icons.event_note_rounded),
           label: 'Project Manager Leave',
-          value: 'Pending: $pendingLeave',
+          subtitle: 'Pending requests',
+          metric: '$pendingLeave',
           path: '/director/leaves?status=pending',
           color: const Color(0xFFEA580C),
           background: const Color(0xFFFFF6E5),
@@ -250,7 +256,7 @@ class DirectorDashboardView extends StatelessWidget {
       _DirectorTile(
         icon: const Icon(Icons.account_balance_wallet_outlined),
         label: 'Center Wallets',
-        value: 'View balances',
+        subtitle: 'View balances',
         path: _centerScoped ? '/director/wallets/$centerId' : '/director/wallets',
         color: const Color(0xFF064E3B),
         background: const Color(0xFFD1FAE5),
@@ -259,7 +265,7 @@ class DirectorDashboardView extends StatelessWidget {
       _DirectorTile(
         icon: const Icon(Icons.payments_outlined),
         label: 'Payroll',
-        value: 'Salary & approvals',
+        subtitle: 'Manage salary',
         path: '/payroll',
         color: AppColors.primary,
         background: const Color(0xFFE8F1FF),
@@ -267,19 +273,17 @@ class DirectorDashboardView extends StatelessWidget {
       _DirectorTile(
         icon: const Icon(Icons.receipt_long_rounded),
         label: 'Expenses',
-        value: role.isAdmin
-            ? 'Pending payment: ${_count('pending_expenses')}'
-            : role.isCenterCoordinator
-                ? 'Pending coordinator: ${_count('pending_expenses')}'
-                : 'Payment Approval: ${_count('pending_expenses')}',
+        subtitle: 'Payment approvals',
+        metric: '${_count('pending_expenses')}',
         path: _path('/director/expenses'),
         color: const Color(0xFFB45309),
         background: const Color(0xFFFFF7ED),
       ),
       _DirectorTile(
         icon: const Icon(Icons.how_to_reg_rounded),
-        label: 'Confirmed Admissions',
-        value: 'Total: $confirmedCount',
+        label: 'Admissions',
+        subtitle: 'Confirmed admissions',
+        metric: '$confirmedCount',
         path: _centerScoped
             ? _path('/director/admissions?status=confirmed')
             : '/director/admissions',
@@ -288,8 +292,9 @@ class DirectorDashboardView extends StatelessWidget {
       ),
       _DirectorTile(
         icon: const Icon(Icons.photo_camera_outlined),
-        label: 'Field Activities Today',
-        value: '${_count('field_activities_today')}',
+        label: 'Field Activities',
+        subtitle: 'Captured today',
+        metric: '${_count('field_activities_today')}',
         path: _path('/director/field-activities?period=today'),
         color: const Color(0xFF0F766E),
         background: const Color(0xFFE6F7F1),
@@ -301,16 +306,18 @@ class DirectorDashboardView extends StatelessWidget {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: const Color(0xFFFAFBFC),
-      child: ListView(
+      child: SafeArea(
+        bottom: false,
+        child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.screenPadding,
-          AppSpacing.sm,
-          AppSpacing.screenPadding,
-          _centerScoped
-              ? AppSpacing.xl
-              : AppSpacing.bottomNavHeight + AppSpacing.md,
-        ),
+        padding: _centerScoped
+            ? const EdgeInsets.fromLTRB(
+                AppSpacing.screenPadding,
+                AppSpacing.sm,
+                AppSpacing.screenPadding,
+                AppSpacing.xl,
+              )
+            : dashboardScrollPadding(context),
         children: [
           if (_centerScoped)
             _DirectorCenterHeader(
@@ -333,6 +340,7 @@ class DirectorDashboardView extends StatelessWidget {
             onOpen: _openTile,
           ),
         ],
+      ),
       ),
     );
   }
@@ -442,16 +450,10 @@ class _DirectorSummaryGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
+    final hasMetric = tiles.any((tile) => tile.metric != null);
+    return DashboardModuleGrid(
       itemCount: tiles.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: AppDesignTokens.dashboardGridAspectRatio,
-      ),
+      withMetric: hasMetric,
       itemBuilder: (context, index) {
         final tile = tiles[index];
         return _DirectorSummaryCard(tile: tile, onTap: () => onOpen(tile));
@@ -468,12 +470,15 @@ class _DirectorSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final subtitle = tile.subtitle.isNotEmpty
+        ? tile.subtitle
+        : (tile.children.isNotEmpty ? '${tile.children.length} shortcuts' : '');
     return DashboardModuleCard(
-      metric: tile.value,
+      metric: tile.metric,
       data: DashboardModuleCardData(
         icon: tile.icon,
         title: tile.label,
-        subtitle: tile.children.isEmpty ? '' : '${tile.children.length} modules',
+        subtitle: subtitle,
         accent: tile.color,
         background: tile.background,
       ),
@@ -486,16 +491,18 @@ class _DirectorTile {
   const _DirectorTile({
     required this.icon,
     required this.label,
-    required this.value,
     required this.path,
     required this.color,
     required this.background,
+    this.subtitle = '',
+    this.metric,
     this.children = const [],
   });
 
   final Widget icon;
   final String label;
-  final String value;
+  final String subtitle;
+  final String? metric;
   final String path;
   final Color color;
   final Color background;
