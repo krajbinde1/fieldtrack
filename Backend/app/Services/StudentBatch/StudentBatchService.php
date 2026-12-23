@@ -310,7 +310,7 @@ final class StudentBatchService
                 'today_expected' => $enrolled->count(),
                 'attendance_percentage' => $enrolled->count() > 0 ? round(($present / $enrolled->count()) * 100, 2) : null,
                 'latest_inspection_score' => $latestScore?->compliance_percentage,
-                'latest_inspection_score_label' => 'Internal Compliance Score',
+                'latest_inspection_score_label' => 'DDU-GKY 2.0 Maharashtra Compliance',
             ],
             'students' => $batch->candidates->map(fn (Admission $admission) => $this->studentCard($admission) + [
                 'enrollment_status' => $admission->pivot->enrollment_status ?: 'enrolled',

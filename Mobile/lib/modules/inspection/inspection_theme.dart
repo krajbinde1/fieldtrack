@@ -32,6 +32,27 @@ class InspectionTheme {
   };
 }
 
+class ComplianceRing extends StatelessWidget {
+  const ComplianceRing({super.key, required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 64,
+      height: 64,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: InspectionTheme.teal, width: 6),
+        color: Colors.white,
+      ),
+      child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
+    );
+  }
+}
+
 class StageBadge extends StatelessWidget {
   const StageBadge({super.key, required this.label, required this.background, required this.color, required this.icon, this.prominent = false});
 

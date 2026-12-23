@@ -15,8 +15,10 @@ final class InspectionPdfService
 
     public function download(Inspection $inspection, string $type = 'centre'): Response
     {
-        $inspection->load(['center.scheme', 'inspector', 'answers.parameter.section', 'answers.batch', 'correctiveActions', 'version', 'scores']);
-        $scores = $this->scoring->scoreInspection($inspection);
+        $inspection->load(['center.scheme', 'inspector', 'answers.parameter.section', 'answers.batch', 'correctiveActions', 'version', 'scores', 'documentVerifications.type', 'documentVerifications.verifier', 'evidence']);
+        $scores = $inspection->status === 'submitted'
+            ? $this->scoring->frozenScores($inspection)
+            : $this->scoring->scoreInspection($inspection);
         $fontRegular = str_replace('\\', '/', resource_path('fonts/NotoSansDevanagari-Regular.ttf'));
         $fontBold = str_replace('\\', '/', resource_path('fonts/NotoSansDevanagari-Bold.ttf'));
 

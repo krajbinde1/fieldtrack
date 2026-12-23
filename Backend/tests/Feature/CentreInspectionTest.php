@@ -71,13 +71,18 @@ it('seeds checklist B master data with 132 parameters and 23 document types', fu
         ->and($version->parameters()->where('code', 'D01')->value('verification_status'))->toBe('pending_activation');
 });
 
-it('keeps checklist A structure without inventing questions', function () {
+it('does not start a removed checklist A inspection', function () {
     $org = inspectionOrg();
     Sanctum::actingAs($org['director']);
     $this->postJson('/api/inspections', [
         'center_id' => $org['centerA']->id,
         'checklist' => 'A',
     ])->assertStatus(422);
+
+    $this->getJson('/api/inspections/dashboard')
+        ->assertOk()
+        ->assertJsonMissing(['message' => 'Approved Checklist A master questions and marks are required. The module structure is preserved and no questions were invented.'])
+        ->assertJsonPath('data.compliance_name', 'DDU-GKY 2.0 Maharashtra Compliance');
 });
 
 it('starts a common centre inspection and counts common questions once', function () {
@@ -347,6 +352,84 @@ it('does not evaluate projects commenced on or before 31 March 2025 under DDU-GK
         'center_id' => $org['centerA']->id,
         'checklist' => 'B',
     ])->assertStatus(422);
+});
+
+it('starts a unified 132-parameter inspection with common questions counted once', function () {
+    $org = inspectionOrg();
+    inspectionBatch($org, ['name' => 'Batch 001', 'batch_stage' => 'ongoing_classroom_practical']);
+    inspectionBatch($org, ['name' => 'Batch 002', 'batch_number' => '002', 'trade_name' => 'Field Technician', 'batch_stage' => 'assessment_certification']);
+    Sanctum::actingAs($org['director']);
+    $inspectionId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'scope' => 'full_centre',
+    ])->json('data.inspection.id');
+
+    $answers = InspectionAnswer::query()->where('inspection_id', $inspectionId)->with('parameter')->get();
+    $uniqueCodes = $answers->pluck('parameter.code')->unique();
+    $common = $answers->filter(fn ($answer) => $answer->inspection_batch_id === null);
+    expect($uniqueCodes->count())->toBeGreaterThan(72)
+        ->and($uniqueCodes->count())->toBeLessThanOrEqual(132)
+        ->and($common->pluck('parameter.code')->unique()->count())->toBe($common->count())
+        ->and($answers->whereNotNull('inspection_batch_id')->pluck('inspection_batch_id')->unique()->count())->toBe(2);
+});
+
+it('saves document verification without adding those rows to the compliance score', function () {
+    $org = inspectionOrg();
+    inspectionBatch($org, ['batch_stage' => 'ongoing_classroom_practical']);
+    Sanctum::actingAs($org['director']);
+    $inspectionId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'scope' => 'full_centre',
+    ])->json('data.inspection.id');
+
+    $show = $this->getJson("/api/inspections/{$inspectionId}")->assertOk();
+    $documentId = $show->json('data.documents.0.id');
+    $this->postJson("/api/inspections/{$inspectionId}/documents", [
+        'verification_id' => $documentId,
+        'status' => 'compliant',
+        'remarks_mr' => 'दस्तऐवज पडताळले',
+    ])->assertOk()->assertJsonPath('data.status', 'compliant');
+
+    Storage::fake('local');
+    $this->postJson("/api/inspections/{$inspectionId}/documents/{$documentId}/upload", [
+        'file' => UploadedFile::fake()->create('centre-doc.pdf', 120, 'application/pdf'),
+    ])->assertOk();
+
+    $answers = InspectionAnswer::query()->where('inspection_id', $inspectionId)->get();
+    foreach ($answers as $answer) {
+        if ($answer->status === 'not_verified') {
+            $this->postJson("/api/inspections/{$inspectionId}/answers", ['answer_id' => $answer->id, 'status' => 'compliant'])->assertOk();
+        }
+    }
+    $this->postJson("/api/inspections/{$inspectionId}/submit")->assertOk();
+    $snapshot = InspectionScoreSnapshot::query()->where('inspection_id', $inspectionId)->where('score_scope', 'overall_centre')->firstOrFail();
+    $freshAnswers = InspectionAnswer::query()->where('inspection_id', $inspectionId)->get();
+    expect($snapshot->applicable_count)->toBe($freshAnswers->whereIn('status', ['compliant', 'non_compliant'])->count())
+        ->and($this->getJson("/api/inspections/{$inspectionId}")->json('data.documents.0.status'))->toBe('compliant');
+});
+
+it('seeds 23 document verification rows and keeps dashboard centre cards honest', function () {
+    $org = inspectionOrg();
+    inspectionBatch($org, ['batch_stage' => 'ongoing_classroom_practical']);
+    Sanctum::actingAs($org['director']);
+
+    $dashboard = $this->getJson('/api/inspections/dashboard')->assertOk();
+    $card = collect($dashboard->json('data.centres'))->firstWhere('id', $org['centerA']->id);
+    expect($card['inspection_status'])->toBe('Not Inspected')
+        ->and($card['compliance_label'])->toBe('Not Inspected')
+        ->and($card['latest_compliance'])->toBeNull();
+
+    $inspectionId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'scope' => 'full_centre',
+    ])->json('data.inspection.id');
+
+    $show = $this->getJson("/api/inspections/{$inspectionId}")->assertOk();
+    expect($show->json('data.documents'))->toHaveCount(23);
+
+    $after = collect($this->getJson('/api/inspections/dashboard')->json('data.centres'))->firstWhere('id', $org['centerA']->id);
+    expect($after['inspection_status'])->toBe('Inspection in Progress')
+        ->and($after['compliance_label'])->toBe('Not Inspected');
 });
 
 it('keeps centre stage independent from batch stage', function () {

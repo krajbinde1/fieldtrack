@@ -7,6 +7,7 @@ use App\Models\Center;
 use App\Models\Inspection;
 use App\Models\InspectionBatch;
 use App\Models\InspectionCorrectiveAction;
+use App\Models\InspectionDocumentVerification;
 use App\Models\InspectionEvidence;
 use App\Services\Assets\AssetService;
 use App\Services\Inspection\InspectionAccessService;
@@ -143,7 +144,55 @@ class InspectionController extends Controller
             'centre_stages' => InspectionCatalog::centreStages(),
             'batch_stages' => InspectionCatalog::batchStages(),
             'answers' => InspectionCatalog::answerStatuses(),
-            'checklist_b' => InspectionCatalog::checklistB(),
+            'parameters' => InspectionCatalog::checklistB()['parameters'] ?? [],
+            'documents' => InspectionCatalog::checklistB()['documents'] ?? [],
+            'compliance_name' => 'DDU-GKY 2.0 Maharashtra Compliance',
         ]]);
+    }
+
+    public function history(Request $request): JsonResponse
+    {
+        abort_unless($this->access->canViewModule($request->user()), 403);
+
+        return response()->json(['data' => $this->inspections->history(
+            $request->user(),
+            $request->integer('center_id') ?: null,
+        )]);
+    }
+
+    public function correctiveActions(Request $request): JsonResponse
+    {
+        abort_unless($this->access->canViewModule($request->user()), 403);
+
+        return response()->json(['data' => $this->inspections->correctiveActionList(
+            $request->user(),
+            $request->integer('center_id') ?: null,
+        )]);
+    }
+
+    public function saveDocument(Request $request, Inspection $inspection): JsonResponse
+    {
+        return response()->json(['data' => $this->inspections->saveDocumentVerification(
+            $request->user(),
+            $inspection,
+            $request->all(),
+        )]);
+    }
+
+    public function uploadDocument(Request $request, Inspection $inspection, InspectionDocumentVerification $verification): JsonResponse
+    {
+        $request->validate(['file' => ['required', 'file', 'max:8192']]);
+
+        return response()->json(['data' => $this->inspections->storeDocumentEvidence(
+            $request->user(),
+            $inspection,
+            $verification,
+            $request->file('file'),
+        )]);
+    }
+
+    public function downloadDocument(Request $request, Inspection $inspection, InspectionDocumentVerification $verification)
+    {
+        return $this->inspections->downloadDocument($request->user(), $inspection, $verification);
     }
 }

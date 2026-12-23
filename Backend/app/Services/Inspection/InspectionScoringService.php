@@ -52,7 +52,7 @@ final class InspectionScoringService
                 'numerator' => $counts['compliant'],
                 'denominator' => $applicable,
                 'excluded' => ['not_applicable', 'not_yet_due'],
-                'note' => 'Internal Compliance Score (DDU-GKY 2.0 Compliance Monitoring). This is not an official government-issued grade.',
+                'note' => 'DDU-GKY 2.0 Maharashtra Compliance. This compliance percentage is calculated by SkillNexus for monitoring purposes and is not an official government-issued grade.',
             ],
         ];
     }
@@ -103,6 +103,70 @@ final class InspectionScoringService
             'common' => $commonScore,
             'batches' => $batchScores,
             'overall' => $overall,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function frozenScores(Inspection $inspection): array
+    {
+        $inspection->loadMissing(['scores', 'answers.batch']);
+        $overall = $inspection->scores->firstWhere('score_scope', 'overall_centre');
+        $common = $inspection->scores->firstWhere('score_scope', 'common_centre');
+        if (! $overall instanceof InspectionScoreSnapshot) {
+            return $this->scoreInspection($inspection);
+        }
+
+        $batches = [];
+        foreach ($inspection->scores->where('score_scope', 'batch') as $snapshot) {
+            $batch = $inspection->answers->firstWhere('inspection_batch_id', $snapshot->inspection_batch_id)?->batch;
+            $stageScores = [];
+            foreach ($inspection->scores->where('score_scope', 'batch_stage')->where('inspection_batch_id', $snapshot->inspection_batch_id) as $stage) {
+                $stageScores[(string) $stage->stage_code] = $this->snapshotScore($stage);
+            }
+            $batches[] = [
+                'batch_id' => (int) $snapshot->inspection_batch_id,
+                'batch_name' => $batch?->name,
+                'trade_name' => $batch?->trade_name,
+                'batch_stage' => $snapshot->stage_code ?: $batch?->batch_stage,
+                'score' => $this->snapshotScore($snapshot),
+                'stage_scores' => $stageScores,
+            ];
+        }
+
+        return [
+            'common' => $common instanceof InspectionScoreSnapshot ? $this->snapshotScore($common) : $this->scoreAnswers(collect()),
+            'batches' => $batches,
+            'overall' => $this->snapshotScore($overall),
+            'frozen' => true,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function snapshotScore(InspectionScoreSnapshot $snapshot): array
+    {
+        if (is_array($snapshot->payload) && $snapshot->payload !== []) {
+            return $snapshot->payload;
+        }
+
+        $scorable = (bool) $snapshot->scorable;
+        $percentage = $snapshot->compliance_percentage;
+
+        return [
+            'applicable_count' => (int) $snapshot->applicable_count,
+            'compliant_count' => (int) $snapshot->compliant_count,
+            'non_compliant_count' => (int) $snapshot->non_compliant_count,
+            'not_applicable_count' => (int) $snapshot->not_applicable_count,
+            'not_yet_due_count' => (int) $snapshot->not_yet_due_count,
+            'not_verified_count' => (int) $snapshot->not_verified_count,
+            'inactive_count' => (int) $snapshot->inactive_count,
+            'compliance_percentage' => $percentage,
+            'scorable' => $scorable,
+            'display' => $scorable ? $percentage.'%' : 'Not Scorable',
+            'calculation' => $snapshot->calculation ?? [],
         ];
     }
 

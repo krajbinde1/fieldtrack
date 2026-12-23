@@ -116,4 +116,39 @@ Route::middleware(FilamentAuthenticate::class)->group(function () {
     Route::get('/admin/centre-inspection/{inspection}/pdf', [InspectionReportController::class, 'pdf'])
         ->whereNumber('inspection')
         ->name('admin.inspection.pdf');
+    Route::get('/admin/centre-inspection/start/{center}', [\App\Http\Controllers\InspectionAdminController::class, 'startForm'])
+        ->whereNumber('center')
+        ->name('admin.inspection.start');
+    Route::post('/admin/centre-inspection/start/{center}', [\App\Http\Controllers\InspectionAdminController::class, 'start'])
+        ->whereNumber('center')
+        ->name('admin.inspection.start.store');
+    Route::get('/admin/centre-inspection/scorecard/{inspection}', [\App\Http\Controllers\InspectionAdminController::class, 'scorecard'])
+        ->whereNumber('inspection')
+        ->name('admin.inspection.scorecard');
+    Route::get('/admin/centre-inspection/conduct/{inspection}', [\App\Http\Controllers\InspectionAdminController::class, 'conduct'])
+        ->whereNumber('inspection')
+        ->name('admin.inspection.conduct');
+    Route::post('/admin/centre-inspection/conduct/{inspection}/answers', [\App\Http\Controllers\InspectionAdminController::class, 'saveAnswer'])
+        ->whereNumber('inspection')
+        ->name('admin.inspection.answer');
+    Route::post('/admin/centre-inspection/conduct/{inspection}/submit', [\App\Http\Controllers\InspectionAdminController::class, 'submit'])
+        ->whereNumber('inspection')
+        ->name('admin.inspection.submit');
+    Route::post('/admin/centre-inspection/conduct/{inspection}/documents', [\App\Http\Controllers\InspectionAdminController::class, 'saveDocument'])
+        ->whereNumber('inspection')
+        ->name('admin.inspection.document');
+    Route::post('/admin/centre-inspection/conduct/{inspection}/documents/{verification}/upload', [\App\Http\Controllers\InspectionAdminController::class, 'uploadDocument'])
+        ->whereNumber('inspection')
+        ->whereNumber('verification')
+        ->name('admin.inspection.document.upload');
+    Route::get('/admin/centre-inspection/{inspection}/documents/{verification}', [\App\Http\Controllers\InspectionAdminController::class, 'downloadDocument'])
+        ->whereNumber('inspection')
+        ->whereNumber('verification')
+        ->name('admin.inspection.document.download');
+    Route::post('/admin/centre-inspection/corrective-actions/{action}/rectify', [\App\Http\Controllers\InspectionAdminController::class, 'rectify'])
+        ->whereNumber('action')
+        ->name('admin.inspection.rectify');
+    Route::post('/admin/centre-inspection/corrective-actions/{action}/review', [\App\Http\Controllers\InspectionAdminController::class, 'review'])
+        ->whereNumber('action')
+        ->name('admin.inspection.review');
 });

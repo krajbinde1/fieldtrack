@@ -1,0 +1,131 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../../core/widgets/design/pg_scaffold.dart';
+import '../../auth/providers/auth_controller.dart';
+import '../inspection_api.dart';
+import '../inspection_theme.dart';
+
+class InspectionScorecardScreen extends StatefulWidget {
+  const InspectionScorecardScreen({super.key, required this.auth, required this.inspectionId});
+
+  final AuthController auth;
+  final int inspectionId;
+
+  @override
+  State<InspectionScorecardScreen> createState() => _InspectionScorecardScreenState();
+}
+
+class _InspectionScorecardScreenState extends State<InspectionScorecardScreen> {
+  late Future<Map<String, dynamic>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = InspectionApi(widget.auth).show(widget.inspectionId);
+  }
+
+  String? _busy;
+
+  Future<void> _pdf({required bool share}) async {
+    setState(() => _busy = share ? 'Preparing PDF' : 'Downloading PDF');
+    try {
+      final file = await InspectionApi(widget.auth).downloadPdf(widget.inspectionId);
+      if (share) {
+        await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], text: 'DDU-GKY 2.0 Maharashtra Compliance'));
+      } else {
+        await OpenFilex.open(file.path);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to prepare PDF. $error')));
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PgPageScaffold(
+      title: 'DDU-GKY 2.0 Maharashtra Compliance',
+      showBack: true,
+      body: SafeArea(
+        child: FutureBuilder<Map<String, dynamic>>(
+          future: _future,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+            if (snapshot.hasError) {
+              return Center(child: TextButton(onPressed: () => setState(() => _future = InspectionApi(widget.auth).show(widget.inspectionId)), child: const Text('Retry')));
+            }
+            final data = snapshot.data!;
+            final inspection = Map<String, dynamic>.from(data['inspection'] as Map);
+            final scores = Map<String, dynamic>.from(data['scores'] as Map);
+            final overall = Map<String, dynamic>.from(scores['overall'] as Map);
+            final common = Map<String, dynamic>.from(scores['common'] as Map);
+            final details = Map<String, dynamic>.from(data['basic_details'] as Map? ?? {});
+            final batches = (scores['batches'] as List? ?? const []);
+            final actions = (data['corrective_actions'] as List? ?? const []);
+            final documents = (data['documents'] as List? ?? const []);
+            final stage = InspectionTheme.centreStages[inspection['centre_stage']] ?? InspectionTheme.centreStages['pre_opening_inspection']!;
+            return ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                const Text('DDU-GKY 2.0 Maharashtra Compliance', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, height: 1.35)),
+                const SizedBox(height: 8),
+                Text('${inspection['centre_name']}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, height: 1.35)),
+                const SizedBox(height: 8),
+                StageBadge(label: stage.$1, background: stage.$2, color: stage.$3, icon: stage.$4, prominent: true),
+                const SizedBox(height: 12),
+                Text('Inspection Date: ${inspection['inspection_date']}'),
+                Text('${inspection['inspector_name']} · ${inspection['inspector_designation']}'),
+                const SizedBox(height: 12),
+                ComplianceRing(label: '${overall['display']}'),
+                const SizedBox(height: 8),
+                Text('Common Centre Inspection Score: ${common['display']}'),
+                Text('Applicable ${overall['applicable_count']} · Compliant ${overall['compliant_count']} · Non-Compliant ${overall['non_compliant_count']}'),
+                Text('Not Applicable ${overall['not_applicable_count']} · Not Yet Due ${overall['not_yet_due_count']}'),
+                Text('PIA: ${details['pia_legal_name'] ?? '—'}'),
+                const SizedBox(height: 12),
+                if (_busy != null) Text(_busy!),
+                Wrap(spacing: 8, children: [
+                  OutlinedButton(onPressed: _busy == null ? () => _pdf(share: false) : null, child: const Text('Download PDF')),
+                  FilledButton(onPressed: _busy == null ? () => _pdf(share: true) : null, child: const Text('Share PDF')),
+                ]),
+                TextButton(onPressed: () => context.push('/inspections/corrective-actions?center_id=${inspection['center_id']}'), child: const Text('Corrective Actions')),
+                const SizedBox(height: 16),
+                ...batches.map((raw) {
+                  final batch = Map<String, dynamic>.from(raw as Map);
+                  final batchStage = InspectionTheme.batchStages[batch['batch_stage']] ?? InspectionTheme.batchStages['admission_enrollment']!;
+                  final score = Map<String, dynamic>.from(batch['score'] as Map);
+                  return Card(
+                    child: ListTile(
+                      title: Text('${batch['batch_name']}'),
+                      subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('${batch['trade_name']}'),
+                        StageBadge(label: batchStage.$1, background: batchStage.$2, color: batchStage.$3, icon: batchStage.$4),
+                        Text('Batch Compliance Score: ${score['display']}'),
+                      ]),
+                    ),
+                  );
+                }),
+                const SizedBox(height: 12),
+                const Text('Corrective Actions', style: TextStyle(fontWeight: FontWeight.w700)),
+                ...actions.map((raw) {
+                  final action = Map<String, dynamic>.from(raw as Map);
+                  return ListTile(title: Text('${action['observation_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari')), subtitle: Text('${action['status']}'));
+                }),
+                const Text('Document Verification', style: TextStyle(fontWeight: FontWeight.w700)),
+                ...documents.map((raw) {
+                  final document = Map<String, dynamic>.from(raw as Map);
+                  return ListTile(title: Text('${document['code']} · ${document['name_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari')), subtitle: Text('${document['status']}'));
+                }),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

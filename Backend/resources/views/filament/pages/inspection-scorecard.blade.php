@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+    <meta charset="utf-8">
+    <title>DDU-GKY 2.0 Maharashtra Compliance</title>
+    <style>
+        body { font-family: 'Noto Sans Devanagari', Poppins, sans-serif; background: #F7F8F5; color: #18374D; margin: 0; padding: 24px; }
+        .card { background: #fff; border: 1px solid #E4E8EC; border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+        a, button { color: #287D80; font-weight: 700; }
+        .badge { display: inline-flex; padding: 6px 10px; border-radius: 999px; font-weight: 700; }
+    </style>
+</head>
+<body>
+    @php
+        $inspection = $payload['inspection'];
+        $scores = $payload['scores'];
+        $details = $payload['basic_details'] ?? [];
+        $permissions = $payload['permissions'] ?? [];
+    @endphp
+    <div class="card">
+        <h1>DDU-GKY 2.0 Maharashtra Compliance</h1>
+        <p>{{ $inspection['centre_name'] }}</p>
+        <p>{{ $details['centre_stage'] ?? $inspection['centre_stage_label'] }}</p>
+        <p>Inspection Date: {{ $inspection['inspection_date'] }}</p>
+        <p>{{ $inspection['inspector_name'] }} · {{ $inspection['inspector_designation'] }}</p>
+        <p><strong>{{ $scores['overall']['display'] }}</strong></p>
+        <p>Common Centre Inspection Score: {{ $scores['common']['display'] }}</p>
+        <p>Applicable {{ $scores['overall']['applicable_count'] }} · Compliant {{ $scores['overall']['compliant_count'] }} · Non-Compliant {{ $scores['overall']['non_compliant_count'] }} · Not Applicable {{ $scores['overall']['not_applicable_count'] }} · Not Yet Due {{ $scores['overall']['not_yet_due_count'] }}</p>
+        <p><a href="{{ route('admin.inspection.pdf', $inspection['id']) }}" target="_blank">Download PDF</a></p>
+    </div>
+    @foreach ($scores['batches'] as $batch)
+        <div class="card">
+            <strong>{{ $batch['batch_name'] }}</strong>
+            <p>{{ $batch['trade_name'] }} · {{ \App\Support\Inspection\InspectionCatalog::batchStageLabel($batch['batch_stage'] ?? null) }}</p>
+            <p>Batch Compliance Score: {{ $batch['score']['display'] }}</p>
+            <p>Applicable {{ $batch['score']['applicable_count'] }} · Compliant {{ $batch['score']['compliant_count'] }} · Non-Compliant {{ $batch['score']['non_compliant_count'] }}</p>
+        </div>
+    @endforeach
+    <div class="card">
+        <h2>Corrective Actions</h2>
+        @forelse ($payload['corrective_actions'] as $action)
+            <p>{{ $action['observation_mr'] }} · {{ $action['corrective_action_mr'] }} · {{ $action['status'] }} · {{ $action['assignee_name'] ?? '' }} · {{ $action['due_date'] ?? '' }}</p>
+            @if (!empty($permissions['can_submit_rectification']) && ($action['status'] ?? '') !== 'resolved')
+                <form method="post" action="{{ route('admin.inspection.rectify', $action['id']) }}">
+                    @csrf
+                    <textarea name="remarks_mr" placeholder="Rectification remarks"></textarea>
+                    <button type="submit">Submit Rectification Evidence</button>
+                </form>
+            @endif
+            @if (!empty($permissions['can_review_corrective_action']) && ($action['status'] ?? '') !== 'resolved')
+                <form method="post" action="{{ route('admin.inspection.review', $action['id']) }}">
+                    @csrf
+                    <input type="hidden" name="result" value="resolved">
+                    <button type="submit">Resolve</button>
+                </form>
+                <form method="post" action="{{ route('admin.inspection.review', $action['id']) }}">
+                    @csrf
+                    <input type="hidden" name="result" value="reopened">
+                    <button type="submit">Reopen</button>
+                </form>
+            @endif
+        @empty
+            <p>No corrective actions.</p>
+        @endforelse
+    </div>
+    <div class="card">
+        <h2>Document Verification</h2>
+        @foreach ($payload['documents'] as $document)
+            <p>{{ $document['code'] }} · {{ $document['name_mr'] }} · {{ $document['status'] }} · {{ $document['verified_by_name'] ?? '—' }} · {{ $document['verified_at'] ?? '—' }} · {{ $document['remarks_mr'] }}</p>
+        @endforeach
+    </div>
+</body>
+</html>

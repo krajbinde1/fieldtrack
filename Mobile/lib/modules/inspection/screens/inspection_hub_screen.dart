@@ -1,14 +1,12 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
 
-import '../../../core/api/api_client.dart';
-import '../../../core/storage/session_store.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
-
 import '../../auth/providers/auth_controller.dart';
+import '../inspection_api.dart';
 import '../inspection_theme.dart';
-import 'inspection_conduct_screen.dart';
 
 class InspectionHubScreen extends StatefulWidget {
   const InspectionHubScreen({super.key, required this.auth});
@@ -21,21 +19,30 @@ class InspectionHubScreen extends StatefulWidget {
 
 class _InspectionHubScreenState extends State<InspectionHubScreen> {
   late Future<Map<String, dynamic>> _future;
+  String? _busy;
 
   @override
   void initState() {
     super.initState();
-    _future = _load();
+    _future = InspectionApi(widget.auth).dashboard();
   }
 
-  Future<Map<String, dynamic>> _load() async {
-    final dio = ApiClient(SessionStore(), onUnauthorized: widget.auth.sessionExpired).dio;
-    final response = await dio.get('/inspections/dashboard');
-    final body = response.data;
-    if (body is Map && body['data'] is Map) {
-      return Map<String, dynamic>.from(body['data'] as Map);
+  Future<void> _reload() async {
+    setState(() => _future = InspectionApi(widget.auth).dashboard());
+    await _future;
+  }
+
+  Future<void> _share(int inspectionId) async {
+    setState(() => _busy = 'Preparing PDF');
+    try {
+      final file = await InspectionApi(widget.auth).downloadPdf(inspectionId);
+      await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], text: 'DDU-GKY 2.0 Maharashtra Compliance'));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to share PDF. $error')));
+    } finally {
+      if (mounted) setState(() => _busy = null);
     }
-    return const {};
   }
 
   @override
@@ -51,69 +58,25 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
               return const Center(child: CircularProgressIndicator());
             }
             if (snapshot.hasError) {
-              return Center(child: Text('Unable to load inspection dashboard.\n${snapshot.error}'));
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Unable to load Centre Inspection.'),
+                    TextButton(onPressed: _reload, child: const Text('Retry')),
+                  ],
+                ),
+              );
             }
-            final data = snapshot.data ?? const {};
-            final metrics = Map<String, dynamic>.from(data['metrics'] as Map? ?? {});
-            final centres = (data['centres'] as List? ?? const []).cast<dynamic>();
-            final checklistA = Map<String, dynamic>.from(data['checklist_a'] as Map? ?? {});
+            final centres = (snapshot.data?['centres'] as List? ?? const []);
+            if (centres.isEmpty) {
+              return const Center(child: Text('No authorised centres are available.'));
+            }
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               children: [
-                const Text('Centre Inspection', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
-                const SizedBox(height: 8),
-                const Text('Internal Compliance Score. This is not an official government-issued grade.', style: TextStyle(color: InspectionTheme.slate, height: 1.4)),
-                if ((checklistA['message'] ?? '').toString().isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(checklistA['message'].toString(), style: const TextStyle(height: 1.4)),
-                ],
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _metric('Total Centres', '${metrics['total_centres'] ?? 0}'),
-                    _metric('Inspections Completed', '${metrics['inspections_completed'] ?? 0}'),
-                    _metric('Inspections Pending', '${metrics['inspections_pending'] ?? 0}'),
-                    _metric('Internal Compliance Score', metrics['current_overall_compliance'] == null ? 'Not Inspected' : '${metrics['current_overall_compliance']}%'),
-                    _metric('Open Corrective Actions', '${metrics['open_corrective_actions'] ?? 0}'),
-                    _metric('Overdue Corrective Actions', '${metrics['overdue_corrective_actions'] ?? 0}'),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                _option(context, 'Checklist A – Internal Quality Inspection', '/inspections/checklist-a'),
-                _option(context, 'Checklist B – DDU-GKY 2.0 Maharashtra Compliance', '/inspections/checklist-b'),
-                _option(context, 'Inspection History', '/inspections/history'),
-                _option(context, 'Compliance Scorecards', '/inspections/scorecards'),
-                _option(context, 'Corrective Actions', '/inspections/corrective-actions'),
-                _option(context, 'Inspection Reports', '/inspections/reports'),
-                const SizedBox(height: 16),
-                ...centres.map((raw) {
-                  final centre = Map<String, dynamic>.from(raw as Map);
-                  final stage = InspectionTheme.centreStages[centre['stage']] ?? InspectionTheme.centreStages['pre_opening_inspection']!;
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    child: InkWell(
-                      onTap: () => context.push('/inspections/centres/${centre['id']}'),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('${centre['name']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: InspectionTheme.navy, height: 1.35)),
-                            const SizedBox(height: 8),
-                            StageBadge(label: stage.$1, background: stage.$2, color: stage.$3, icon: stage.$4, prominent: true),
-                            const SizedBox(height: 8),
-                            Text('Applicable batches: ${centre['batch_count']}'),
-                            Text('Latest verified compliance: ${centre['compliance_label']}'),
-                            Text('Open observations: ${centre['open_observations']}'),
-                            Text('Last inspection: ${centre['last_inspection_date'] ?? 'Not Inspected'}'),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }),
+                if (_busy != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_busy!)),
+                ...centres.map((raw) => _centreCard(Map<String, dynamic>.from(raw as Map))),
               ],
             );
           },
@@ -122,26 +85,58 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
     );
   }
 
-  Widget _metric(String label, String value) {
-    return Container(
-      width: 160,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFE4E8EC))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: const TextStyle(color: InspectionTheme.slate, height: 1.3)),
-        const SizedBox(height: 6),
-        Text(value, style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
-      ]),
+  Widget _centreCard(Map<String, dynamic> centre) {
+    final stage = InspectionTheme.centreStages[centre['stage']] ?? InspectionTheme.centreStages['pre_opening_inspection']!;
+    final score = centre['latest_compliance'];
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${centre['name']}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: InspectionTheme.navy, height: 1.35)),
+            const SizedBox(height: 8),
+            StageBadge(label: stage.$1, background: stage.$2, color: stage.$3, icon: stage.$4, prominent: true),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                ComplianceRing(label: score == null ? '—' : '${_pretty(score)}%'),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text('DDU-GKY 2.0 Maharashtra Compliance', style: TextStyle(fontWeight: FontWeight.w700, height: 1.35)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text('Last Inspection: ${centre['last_inspection_date'] ?? 'Not Inspected'}'),
+            Text('${centre['inspection_status'] ?? 'Not Inspected'}'),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (centre['can_view_report'] == true)
+                  OutlinedButton(onPressed: () => context.push('/inspections/${centre['last_inspection_id']}/scorecard'), child: const Text('View Report')),
+                if (centre['can_share_pdf'] == true)
+                  OutlinedButton(onPressed: () => _share(centre['last_inspection_id'] as int), child: const Text('Share PDF')),
+                if (centre['can_continue'] == true)
+                  FilledButton(onPressed: () => context.push('/inspections/${centre['draft_inspection_id']}'), child: const Text('Continue Inspection'))
+                else if (centre['can_start'] == true)
+                  FilledButton(onPressed: () => context.push('/inspections/centres/${centre['id']}'), child: const Text('Start New Inspection')),
+                TextButton(onPressed: () => context.push('/inspections/history?center_id=${centre['id']}'), child: const Text('Inspection History >')),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _option(BuildContext context, String label, String path) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(label, style: const TextStyle(height: 1.35)),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => context.push(path),
-    );
+  String _pretty(dynamic value) {
+    final number = double.tryParse('$value');
+    if (number == null) return '$value';
+    return number == number.roundToDouble() ? '${number.toInt()}' : number.toStringAsFixed(2);
   }
 }
 
@@ -156,33 +151,25 @@ class InspectionCentreScreen extends StatefulWidget {
 
 class _InspectionCentreScreenState extends State<InspectionCentreScreen> {
   late Future<Map<String, dynamic>> _future;
+  String _scope = 'full_centre';
+  final Set<int> _selected = {};
 
   @override
   void initState() {
     super.initState();
-    _future = _load();
+    _future = InspectionApi(widget.auth).centre(widget.centerId);
   }
 
-  Future<Map<String, dynamic>> _load() async {
-    final dio = ApiClient(SessionStore(), onUnauthorized: widget.auth.sessionExpired).dio;
-    final response = await dio.get('/inspections/centres/${widget.centerId}');
-    return Map<String, dynamic>.from((response.data as Map)['data'] as Map);
-  }
-
-  Future<void> _start(String scope, List<int> batchIds) async {
-    final dio = ApiClient(SessionStore(), onUnauthorized: widget.auth.sessionExpired).dio;
+  Future<void> _start() async {
     try {
-      final response = await dio.post('/inspections', data: {
-        'center_id': widget.centerId,
-        'checklist': 'B',
-        'scope': scope,
-        'batch_ids': batchIds,
-        'idempotency_key': 'mob-${widget.centerId}-${DateTime.now().millisecondsSinceEpoch}',
-      });
-      final data = Map<String, dynamic>.from((response.data as Map)['data'] as Map);
+      final data = await InspectionApi(widget.auth).start(
+        centerId: widget.centerId,
+        scope: _scope,
+        batchIds: _scope == 'selected_batch' ? _selected.toList() : const [],
+      );
       final inspection = Map<String, dynamic>.from(data['inspection'] as Map);
       if (!mounted) return;
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => InspectionConductScreen(auth: widget.auth, inspectionId: inspection['id'] as int)));
+      context.push('/inspections/${inspection['id']}');
     } on DioException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.response?.data?['message']?.toString() ?? 'Unable to start inspection')));
@@ -192,16 +179,20 @@ class _InspectionCentreScreenState extends State<InspectionCentreScreen> {
   @override
   Widget build(BuildContext context) {
     return PgPageScaffold(
-      title: 'Centre Inspection',
+      title: 'Start New Inspection',
       showBack: true,
       body: SafeArea(
         child: FutureBuilder<Map<String, dynamic>>(
           future: _future,
           builder: (context, snapshot) {
-            if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+            if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+            if (snapshot.hasError) {
+              return Center(child: TextButton(onPressed: () => setState(() => _future = InspectionApi(widget.auth).centre(widget.centerId)), child: const Text('Retry')));
+            }
             final data = snapshot.data!;
             final centre = Map<String, dynamic>.from(data['centre'] as Map);
             final batches = (data['batches'] as List? ?? const []);
+            final permissions = Map<String, dynamic>.from(data['permissions'] as Map? ?? {});
             final stage = InspectionTheme.centreStages[centre['stage']] ?? InspectionTheme.centreStages['pre_opening_inspection']!;
             return ListView(
               padding: const EdgeInsets.all(16),
@@ -210,15 +201,35 @@ class _InspectionCentreScreenState extends State<InspectionCentreScreen> {
                 const SizedBox(height: 8),
                 StageBadge(label: stage.$1, background: stage.$2, color: stage.$3, icon: stage.$4, prominent: true),
                 const SizedBox(height: 16),
-                const Text('A. Common Centre Inspection', style: TextStyle(fontWeight: FontWeight.w700)),
-                const Text('Common centre requirements are inspected once.'),
+                const Text('Inspection Scope', style: TextStyle(fontWeight: FontWeight.w700)),
+                RadioGroup<String>(
+                  groupValue: _scope,
+                  onChanged: (value) => setState(() => _scope = value ?? 'full_centre'),
+                  child: const Column(
+                    children: [
+                      RadioListTile<String>(value: 'full_centre', title: Text('Full Centre Inspection')),
+                      RadioListTile<String>(value: 'selected_batch', title: Text('Selected Batch Inspection')),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text('Common Centre Inspection is completed once.'),
                 const SizedBox(height: 12),
-                const Text('B. Batch-wise Verification', style: TextStyle(fontWeight: FontWeight.w700)),
                 ...batches.map((raw) {
                   final batch = Map<String, dynamic>.from(raw as Map);
                   final batchStage = InspectionTheme.batchStages[batch['stage']] ?? InspectionTheme.batchStages['admission_enrollment']!;
                   return Card(
-                    child: ListTile(
+                    child: CheckboxListTile(
+                      value: _scope != 'selected_batch' || _selected.contains(batch['id']),
+                      onChanged: _scope != 'selected_batch'
+                          ? null
+                          : (checked) => setState(() {
+                                if (checked == true) {
+                                  _selected.add(batch['id'] as int);
+                                } else {
+                                  _selected.remove(batch['id']);
+                                }
+                              }),
                       title: Text('${batch['name']}', style: const TextStyle(height: 1.35)),
                       subtitle: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -232,10 +243,8 @@ class _InspectionCentreScreenState extends State<InspectionCentreScreen> {
                   );
                 }),
                 const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: () => _start('full_centre', batches.map((b) => (b as Map)['id'] as int).toList()),
-                  child: const Text('Start Full Centre Inspection'),
-                ),
+                if (permissions['can_inspect'] == true)
+                  FilledButton(onPressed: _start, child: const Text('Open Questionnaire')),
               ],
             );
           },

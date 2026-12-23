@@ -18,9 +18,9 @@ class ChecklistBInspection extends Page
 
     protected static ?int $navigationSort = 2;
 
-    protected static ?string $navigationLabel = 'Checklist B – DDU-GKY 2.0 Maharashtra Compliance';
+    protected static ?string $navigationLabel = 'DDU-GKY 2.0 Maharashtra Compliance';
 
-    protected static ?string $title = 'Checklist B – DDU-GKY 2.0 Maharashtra Compliance';
+    protected static ?string $title = 'DDU-GKY 2.0 Maharashtra Compliance';
 
     protected static ?string $slug = 'centre-inspection/checklist-b';
 
@@ -31,6 +31,11 @@ class ChecklistBInspection extends Page
         $user = auth()->user();
 
         return $user instanceof User && app(InspectionAccessService::class)->canViewReports($user);
+    }
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
     }
 
     public function mount(): void

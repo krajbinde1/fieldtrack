@@ -1,43 +1,50 @@
 <x-filament-panels::page>
     @php
         $data = $this->dashboard();
-        $metrics = $data['metrics'] ?? [];
         $centres = $data['centres'] ?? [];
-        $checklistA = $data['checklist_a'] ?? [];
     @endphp
     <style>
         .ci-wrap { font-family: 'Noto Sans Devanagari', Poppins, sans-serif; color: #18374D; }
-        .ci-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-        .ci-kpi, .ci-card { background: #fff; border: 1px solid #E4E8EC; border-radius: 16px; padding: 16px; }
-        .ci-kpi strong { display: block; font-size: 1.4rem; }
-        .ci-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 16px; }
+        .ci-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+        .ci-card { background: #fff; border: 1px solid #E4E8EC; border-radius: 16px; padding: 16px; }
         .ci-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; font-weight: 700; white-space: normal; }
-        .ci-note { background: #F7F8F5; border-radius: 12px; padding: 12px; margin: 12px 0; color: #64748B; }
-        @media (max-width: 800px) { .ci-kpis { grid-template-columns: 1fr; } }
+        .ci-score { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+        .ci-ring { width: 64px; height: 64px; border-radius: 999px; border: 6px solid #287D80; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #18374D; }
+        .ci-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+        .ci-actions a, .ci-actions button { border: 0; border-radius: 10px; padding: 8px 12px; font-weight: 700; text-decoration: none; cursor: pointer; }
+        .ci-primary { background: #287D80; color: #fff; }
+        .ci-secondary { background: #E8EEF2; color: #18374D; }
+        .ci-name { margin: 0 0 8px; white-space: normal; overflow-wrap: anywhere; }
     </style>
     <div class="ci-wrap">
-        <div class="ci-note">Internal Compliance Score. This is not an official government-issued grade. SkillNexus does not replace the Kaushal Bharat Inspection App.</div>
-        @if (!empty($checklistA['message']))
-            <div class="ci-note">{{ $checklistA['message'] }}</div>
-        @endif
-        <div class="ci-kpis">
-            <div class="ci-kpi"><span>Total Centres</span><strong>{{ $metrics['total_centres'] ?? 0 }}</strong></div>
-            <div class="ci-kpi"><span>Inspections Completed</span><strong>{{ $metrics['inspections_completed'] ?? 0 }}</strong></div>
-            <div class="ci-kpi"><span>Inspections Pending</span><strong>{{ $metrics['inspections_pending'] ?? 0 }}</strong></div>
-            <div class="ci-kpi"><span>Internal Compliance Score</span><strong>{{ $metrics['current_overall_compliance'] !== null ? $metrics['current_overall_compliance'].'%' : 'Not Inspected' }}</strong><small>{{ $metrics['current_overall_compliance_note'] ?? '' }}</small></div>
-            <div class="ci-kpi"><span>Open Corrective Actions</span><strong>{{ $metrics['open_corrective_actions'] ?? 0 }}</strong></div>
-            <div class="ci-kpi"><span>Overdue Corrective Actions</span><strong>{{ $metrics['overdue_corrective_actions'] ?? 0 }}</strong></div>
-        </div>
         <div class="ci-grid">
             @forelse ($centres as $centre)
                 <div class="ci-card">
-                    <h3 style="margin:0 0 8px; white-space: normal;">{{ $centre['name'] }}</h3>
+                    <h3 class="ci-name">{{ $centre['name'] }}</h3>
                     <span class="ci-badge" style="background: {{ $centre['stage_style']['background'] }}; color: {{ $centre['stage_style']['color'] }};">{{ $centre['stage_label'] }}</span>
-                    <p>Applicable batches: {{ $centre['batch_count'] }}</p>
-                    <p>Internal Compliance Score: {{ $centre['compliance_label'] }}</p>
-                    <p>Open observations: {{ $centre['open_observations'] }}</p>
-                    <p>Last inspection: {{ $centre['last_inspection_date'] ?? 'Not Inspected' }}</p>
-                    <p>Scope: {{ $centre['scope'] ?? '—' }}</p>
+                    <div class="ci-score">
+                        <div class="ci-ring">{{ $centre['latest_compliance'] !== null ? rtrim(rtrim(number_format((float) $centre['latest_compliance'], 2, '.', ''), '0'), '.').'%' : '—' }}</div>
+                        <div>
+                            @if (in_array($centre['compliance_label'], ['Not Inspected', 'Not Scorable'], true))
+                                <strong>{{ $centre['compliance_label'] }}</strong>
+                            @endif
+                            <div>DDU-GKY 2.0 Maharashtra Compliance</div>
+                        </div>
+                    </div>
+                    <p>Last Inspection: {{ $centre['last_inspection_date'] ?? 'Not Inspected' }}</p>
+                    <p>{{ $centre['inspection_status'] }}</p>
+                    <div class="ci-actions">
+                        @if (!empty($centre['can_view_report']))
+                            <a class="ci-secondary" href="{{ url('/admin/centre-inspection/scorecard/'.$centre['last_inspection_id']) }}">View Report</a>
+                            <a class="ci-secondary" href="{{ route('admin.inspection.pdf', $centre['last_inspection_id']) }}" target="_blank">Share PDF</a>
+                        @endif
+                        @if (!empty($centre['can_continue']))
+                            <a class="ci-primary" href="{{ url('/admin/centre-inspection/conduct/'.$centre['draft_inspection_id']) }}">Continue Inspection</a>
+                        @elseif (!empty($centre['can_start']))
+                            <a class="ci-primary" href="{{ url('/admin/centre-inspection/start/'.$centre['id']) }}">Start New Inspection</a>
+                        @endif
+                        <a class="ci-secondary" href="{{ url('/admin/centre-inspection/history?center_id='.$centre['id']) }}">Inspection History</a>
+                    </div>
                 </div>
             @empty
                 <div class="ci-card">No authorised centres are available.</div>

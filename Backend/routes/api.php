@@ -471,6 +471,8 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->prefix('assets')->group(f
 Route::middleware(['auth:sanctum', 'mobile.session'])->prefix('inspections')->group(function () {
     Route::get('dashboard', [InspectionController::class, 'dashboard']);
     Route::get('catalog', [InspectionController::class, 'catalog']);
+    Route::get('history', [InspectionController::class, 'history']);
+    Route::get('corrective-actions', [InspectionController::class, 'correctiveActions']);
     Route::get('centres/{center}', [InspectionController::class, 'centre'])->whereNumber('center');
     Route::post('centres/{center}/batches', [InspectionController::class, 'storeBatch'])->whereNumber('center');
     Route::post('centres/{center}/stage', [InspectionController::class, 'changeCentreStage'])->whereNumber('center');
@@ -481,6 +483,9 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->prefix('inspections')->gr
     Route::post('{inspection}/evidence', [InspectionController::class, 'evidence'])->whereNumber('inspection');
     Route::get('{inspection}/evidence/{evidence}', [InspectionController::class, 'downloadEvidence'])->whereNumber('inspection')->whereNumber('evidence');
     Route::get('{inspection}/pdf', [InspectionController::class, 'pdf'])->whereNumber('inspection');
+    Route::post('{inspection}/documents', [InspectionController::class, 'saveDocument'])->whereNumber('inspection');
+    Route::post('{inspection}/documents/{verification}/upload', [InspectionController::class, 'uploadDocument'])->whereNumber('inspection')->whereNumber('verification');
+    Route::get('{inspection}/documents/{verification}', [InspectionController::class, 'downloadDocument'])->whereNumber('inspection')->whereNumber('verification');
     Route::post('corrective-actions/{action}/rectify', [InspectionController::class, 'submitRectification'])->whereNumber('action');
     Route::post('corrective-actions/{action}/review', [InspectionController::class, 'reviewCorrectiveAction'])->whereNumber('action');
 });

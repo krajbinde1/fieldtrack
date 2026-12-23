@@ -11,7 +11,7 @@
             <p>Trainers: {{ collect($batch['trainers'] ?? [])->pluck('name')->implode(', ') ?: '—' }}</p>
             <p>Start {{ $batch['start_date'] ?? '—' }} · Expected completion {{ $batch['scheduled_completion_date'] ?? '—' }}</p>
             <p>Today {{ $batch['today_present'] ?? 0 }}/{{ $batch['today_expected'] ?? 0 }} · Attendance {{ $batch['attendance_percentage'] ?? '—' }}%</p>
-            <p>Latest Applicable Inspection Score: {{ $batch['latest_inspection_score'] ?? 'Not Inspected' }} · {{ $batch['latest_inspection_score_label'] ?? 'Internal Compliance Score' }}</p>
+            <p>Latest Applicable Inspection Score: {{ $batch['latest_inspection_score'] ?? 'Not Inspected' }} · {{ $batch['latest_inspection_score_label'] ?? 'DDU-GKY 2.0 Maharashtra Compliance' }}</p>
         </div>
         @if ($message)<div class="ops-error">{{ $message }}</div>@endif
         @if (!empty($data['can_manage']))

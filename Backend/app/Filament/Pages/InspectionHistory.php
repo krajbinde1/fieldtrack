@@ -37,6 +37,12 @@ class InspectionHistory extends Page
         $user = auth()->user();
         $ids = app(InspectionAccessService::class)->centerQuery($user)->pluck('id');
 
-        return Inspection::query()->with(['center', 'inspector'])->whereIn('center_id', $ids)->latest('id')->limit(100)->get();
+        $query = Inspection::query()->with(['center', 'inspector', 'scores'])->whereIn('center_id', $ids)->latest('id');
+        $centerId = (int) request()->query('center_id', 0);
+        if ($centerId > 0) {
+            $query->where('center_id', $centerId);
+        }
+
+        return $query->limit(100)->get();
     }
 }

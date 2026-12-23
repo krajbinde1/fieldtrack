@@ -14,4 +14,5 @@ class Inspection extends Model {
     public function scores(): HasMany { return $this->hasMany(InspectionScoreSnapshot::class); }
     public function correctiveActions(): HasMany { return $this->hasMany(InspectionCorrectiveAction::class); }
     public function evidence(): HasMany { return $this->hasMany(InspectionEvidence::class); }
+    public function documentVerifications(): HasMany { return $this->hasMany(InspectionDocumentVerification::class); }
 }

@@ -8,7 +8,7 @@
     <div class="cb-wrap">
         <div class="cb-card">
             <p>DDU-GKY 2.0 Maharashtra Compliance Inspection · Version {{ $master['version'] }}</p>
-            <p>Unified Checklist B · {{ $master['total'] }} Marathi parameters · one inspection · one Internal Compliance Score</p>
+            <p>{{ $master['total'] }} Marathi parameters · one inspection · DDU-GKY 2.0 Maharashtra Compliance</p>
             <p>All applicable parameters are available for internal inspection. Source references and verification status remain in the backend master for administrative records. This is not an official government-issued grade.</p>
         </div>
         @foreach ($master['parameters'] as $parameter)

@@ -16,9 +16,9 @@ class ChecklistAInspection extends Page
 
     protected static ?int $navigationSort = 1;
 
-    protected static ?string $navigationLabel = 'Checklist A – Internal Quality Inspection';
+    protected static ?string $navigationLabel = 'Centre Inspection';
 
-    protected static ?string $title = 'Checklist A – Internal Quality Inspection';
+    protected static ?string $title = 'Centre Inspection';
 
     protected static ?string $slug = 'centre-inspection/checklist-a';
 
@@ -26,8 +26,11 @@ class ChecklistAInspection extends Page
 
     public static function canAccess(): bool
     {
-        $user = auth()->user();
+        return false;
+    }
 
-        return $user instanceof User && app(InspectionAccessService::class)->canViewReports($user);
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
     }
 }

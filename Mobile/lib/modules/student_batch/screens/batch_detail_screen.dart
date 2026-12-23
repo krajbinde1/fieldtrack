@@ -61,7 +61,7 @@ class _BatchDetailScreenState extends State<BatchDetailScreen> {
                 const SizedBox(height: 12),
                 Text('Capacity ${batch['approved_capacity'] ?? '—'} · Enrolled ${batch['enrolled_students'] ?? 0} · Active ${batch['active_students'] ?? 0}'),
                 Text('Today ${batch['today_present'] ?? 0}/${batch['today_expected'] ?? 0} · Attendance ${batch['attendance_percentage'] ?? '—'}%'),
-                Text('Latest Applicable Inspection Score: ${batch['latest_inspection_score'] ?? 'Not Inspected'} · Internal Compliance Score'),
+                Text('Latest Applicable Inspection Score: ${batch['latest_inspection_score'] ?? 'Not Inspected'} · DDU-GKY 2.0 Maharashtra Compliance'),
                 const SizedBox(height: 16),
                 const Text('Students', style: TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
                 ...students.map((item) {

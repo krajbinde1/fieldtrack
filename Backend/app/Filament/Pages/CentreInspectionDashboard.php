@@ -42,4 +42,12 @@ class CentreInspectionDashboard extends Page
 
         return app(InspectionService::class)->dashboard($user);
     }
+
+    public function startInspection(int $centerId): void
+    {
+        $user = auth()->user();
+        abort_unless($user instanceof User, 403);
+        abort_unless(app(InspectionAccessService::class)->canInspect($user), 403);
+        $this->redirect('/admin/centre-inspection/start/'.$centerId);
+    }
 }

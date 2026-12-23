@@ -45,8 +45,6 @@ function inspectionSidebarLabels(): array
 {
     return [
         'Inspection Dashboard',
-        'Checklist A – Internal Quality Inspection',
-        'Checklist B – DDU-GKY 2.0 Maharashtra Compliance',
         'Inspection History',
         'Compliance Scorecards',
         'Corrective Actions',

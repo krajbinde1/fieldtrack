@@ -1,0 +1,96 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../../core/widgets/design/pg_scaffold.dart';
+import '../../auth/providers/auth_controller.dart';
+import '../inspection_api.dart';
+
+class InspectionHistoryScreen extends StatefulWidget {
+  const InspectionHistoryScreen({super.key, required this.auth, this.centerId});
+
+  final AuthController auth;
+  final int? centerId;
+
+  @override
+  State<InspectionHistoryScreen> createState() => _InspectionHistoryScreenState();
+}
+
+class _InspectionHistoryScreenState extends State<InspectionHistoryScreen> {
+  late Future<List<Map<String, dynamic>>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = InspectionApi(widget.auth).history(centerId: widget.centerId);
+  }
+
+  String? _busy;
+
+  Future<void> _share(int id) async {
+    setState(() => _busy = 'Preparing PDF');
+    try {
+      final file = await InspectionApi(widget.auth).downloadPdf(id);
+      await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], text: 'DDU-GKY 2.0 Maharashtra Compliance'));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Unable to share PDF. $error')));
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PgPageScaffold(
+      title: 'Inspection History',
+      showBack: true,
+      body: SafeArea(
+        child: FutureBuilder<List<Map<String, dynamic>>>(
+          future: _future,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+            if (snapshot.hasError) {
+              return Center(child: TextButton(onPressed: () => setState(() => _future = InspectionApi(widget.auth).history(centerId: widget.centerId)), child: const Text('Retry')));
+            }
+            final rows = snapshot.data ?? const [];
+            if (rows.isEmpty) return const Center(child: Text('Not Inspected'));
+            return ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: rows.length + (_busy == null ? 0 : 1),
+              itemBuilder: (context, index) {
+                if (_busy != null && index == 0) return Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_busy!));
+                final row = rows[_busy == null ? index : index - 1];
+                final completed = row['status'] == 'submitted';
+                final batchStages = (row['batch_stage_labels'] as List? ?? const []).join(', ');
+                return Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${row['inspection_date'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        Text('${row['centre_name'] ?? ''}'),
+                        Text('${row['scope_label'] ?? row['scope']}'),
+                        Text('${row['inspector_name'] ?? ''}'),
+                        Text('${row['centre_stage_label'] ?? ''}'),
+                        if (batchStages.isNotEmpty) Text(batchStages),
+                        Text('${row['compliance_label']} · DDU-GKY 2.0 Maharashtra Compliance'),
+                        Text('${row['status_label']}'),
+                        if (completed)
+                          Wrap(spacing: 8, children: [
+                            TextButton(onPressed: () => context.push('/inspections/${row['id']}/scorecard'), child: const Text('View Report')),
+                            TextButton(onPressed: () => _share(row['id'] as int), child: const Text('Share PDF')),
+                          ]),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
