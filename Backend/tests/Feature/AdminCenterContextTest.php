@@ -101,7 +101,8 @@ it('opens the main admin dashboard across all authorized centers', function () {
             'All Team Tasks',
             'Center-wise Tasks',
             'Team-wise Tasks',
-            'Inspection Dashboard',
+            'Pre-Training Readiness',
+            'Regular Centre Inspection',
             'Inspection History',
             'Compliance Scorecards',
             'Corrective Actions',
@@ -314,7 +315,8 @@ it('persists the selected center and scopes lists, filters, and direct urls', fu
         'All Team Tasks',
         'Center-wise Tasks',
         'Team-wise Tasks',
-            'Inspection Dashboard',
+            'Pre-Training Readiness',
+            'Regular Centre Inspection',
             'Inspection History',
             'Compliance Scorecards',
             'Corrective Actions',
@@ -628,7 +630,8 @@ it('does not force center selection on a center manager', function () {
 
     $this->actingAs($org['centerManager'])->get('/admin/center-dashboard')->assertRedirect('/admin/centers');
     expect(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Users', 'Expenses', 'Payroll', 'Payroll Reports', 'Center Wallet', 'Task Dashboard', 'Assign Task', 'My Tasks', 'All Team Tasks', 'Center-wise Tasks', 'Team-wise Tasks',
-            'Inspection Dashboard',
+            'Pre-Training Readiness',
+            'Regular Centre Inspection',
             'Inspection History',
             'Compliance Scorecards',
             'Corrective Actions',
@@ -694,7 +697,8 @@ it('does not force center selection on a director', function () {
     $this->actingAs($org['director'])->get('/admin/center-dashboard')->assertRedirect('/admin/centers');
     expect(CenterDashboard::canAccess())->toBeTrue()
         ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Team Management', 'Expenses', 'Payment Reports', 'Expense Financial Reports', 'Vendors', 'Expense Categories', 'Payroll', 'Payroll Reports', 'Center Wallet', 'Task Dashboard', 'Assign Task', 'My Tasks', 'All Team Tasks', 'Center-wise Tasks', 'Team-wise Tasks',
-            'Inspection Dashboard',
+            'Pre-Training Readiness',
+            'Regular Centre Inspection',
             'Inspection History',
             'Compliance Scorecards',
             'Corrective Actions',

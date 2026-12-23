@@ -227,7 +227,7 @@ final class InspectionService
         return [
             'inspection' => $this->inspectionSummary($inspection),
             'basic_details' => $inspection->basic_details,
-            'answers' => $inspection->answers->map(fn (InspectionAnswer $answer) => $this->answerPayload($answer, $inspection))->values()->all(),
+            'answers' => $inspection->answers->sortBy(fn (InspectionAnswer $answer) => sprintf('%05d-%05d', (int) ($answer->parameter?->sort_order ?? 0), (int) $answer->id))->map(fn (InspectionAnswer $answer) => $this->answerPayload($answer, $inspection))->values()->all(),
             'erp_assist' => $this->erpAssist($inspection),
             'scores' => $inspection->isFinalized() ? $this->scoring->frozenScores($inspection) : $this->scoring->scoreInspection($inspection),
             'official_approvals' => $this->officialApprovals($inspection),
@@ -580,7 +580,7 @@ final class InspectionService
         }
 
         $batchIds = array_values(array_filter(array_map('intval', $inspection->selected_batch_ids ?? [])));
-        $batches = $inspection->scope === 'common_centre'
+        $batches = $inspection->inspection_type === InspectionCatalog::TYPE_PRE_TRAINING || $inspection->scope === 'common_centre'
             ? collect()
             : InspectionBatch::query()->where('center_id', $center->id)->where('is_active', true)
                 ->when($batchIds !== [], fn ($query) => $query->whereIn('id', $batchIds))
@@ -597,8 +597,8 @@ final class InspectionService
             ->get();
 
         foreach ($parameters as $parameter) {
-            if ($parameter->scope === 'centre') {
-                $this->createUnit($inspection, $parameter, $center, null, null, 'centre', $hasPrevious);
+            if ($parameter->scope === 'centre' || $parameter->scope === 'scheme' || ($parameter->requirement_level ?? '') === 'project') {
+                $this->createUnit($inspection, $parameter, $center, null, null, $parameter->scope === 'scheme' || ($parameter->requirement_level ?? '') === 'project' ? 'scheme' : 'centre', $hasPrevious);
                 continue;
             }
 
@@ -1078,6 +1078,10 @@ final class InspectionService
 
     private function seedDocumentVerifications(Inspection $inspection, Center $center, $batches): void
     {
+        if ($inspection->inspection_type === InspectionCatalog::TYPE_PRE_TRAINING) {
+            return;
+        }
+
         $this->master->ensureSeeded();
         $hasPrevious = Inspection::query()->where('center_id', $center->id)->whereIn('status', InspectionCatalog::finalizedStatuses())->where('id', '!=', $inspection->id)->exists();
 

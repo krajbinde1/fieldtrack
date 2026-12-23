@@ -381,13 +381,4 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     );
   }
 
-  String _english(String key) {
-    return switch (key) {
-      'compliant' => 'Compliant',
-      'non_compliant' => 'Non-Compliant',
-      'not_applicable' => 'Not Applicable',
-      'not_yet_due' => 'Not Yet Due',
-      _ => 'Not Verified',
-    };
-  }
 }

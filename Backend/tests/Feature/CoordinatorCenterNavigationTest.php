@@ -44,7 +44,8 @@ function resetFilamentNavigationRequest(): void
 function inspectionSidebarLabels(): array
 {
     return [
-        'Inspection Dashboard',
+        'Pre-Training Readiness',
+        'Regular Centre Inspection',
         'Inspection History',
         'Compliance Scorecards',
         'Corrective Actions',

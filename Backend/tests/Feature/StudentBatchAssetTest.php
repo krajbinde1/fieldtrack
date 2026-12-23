@@ -21,6 +21,7 @@ use App\Models\StudentEntitlementRequirement;
 use App\Models\StudentEntitlementType;
 use App\Models\StudentPlacement;
 use App\Models\StudentRetentionRecord;
+use App\Models\User;
 use App\Services\Assets\AssetMasterService;
 use App\Services\Inspection\InspectionMasterService;
 use App\Services\StudentBatch\StudentBatchMasterService;
@@ -535,7 +536,7 @@ it('assists inspection with student batch and asset data without marking complia
         'condition' => 'working',
     ]);
 
-    Sanctum::actingAs($org['director']);
+    Sanctum::actingAs($org['centerManager']);
     $inspectionId = $this->postJson('/api/inspections', [
         'center_id' => $org['centerA']->id,
         'checklist' => 'B',
@@ -564,6 +565,29 @@ it('assists inspection with student batch and asset data without marking complia
     InspectionAnswer::query()->where('inspection_id', $inspectionId)->update(['status' => 'compliant']);
     InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->whereIn('code', ['D01', 'B65', 'D39']))->update(['status' => 'not_applicable']);
     $this->postJson("/api/inspections/{$inspectionId}/submit")->assertOk();
+    $qa = User::query()->create([
+        'name' => 'QA User',
+        'email' => 'qa-assist@test.local',
+        'login_id' => 'qaassist',
+        'password' => bcrypt('QaTeam@123'),
+        'role' => 'qa_team',
+        'is_active' => true,
+    ]);
+    $qa->qaCenters()->attach($org['centerA']->id);
+    Sanctum::actingAs($qa);
+    $this->postJson("/api/inspections/{$inspectionId}/qa-verify")->assertOk();
+    $coordinator = User::query()->create([
+        'name' => 'Coordinator',
+        'email' => 'coord-assist@test.local',
+        'login_id' => 'coordassist',
+        'password' => bcrypt('Coordinator@123'),
+        'role' => 'center_coordinator',
+        'is_active' => true,
+    ]);
+    $coordinator->coordinatedCenters()->attach($org['centerA']->id);
+    Sanctum::actingAs($coordinator);
+    $this->postJson("/api/inspections/{$inspectionId}/finalize")->assertOk();
+    Sanctum::actingAs($org['centerManager']);
 
     $frozen = Inspection::query()->find($inspectionId);
     $snapshotScore = $frozen?->scores()->count();
