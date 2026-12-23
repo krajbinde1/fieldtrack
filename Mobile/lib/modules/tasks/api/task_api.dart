@@ -20,6 +20,23 @@ class TaskItem {
     required this.overdue,
     required this.canComplete,
     required this.highPriority,
+    this.referenceNumber = '',
+    this.centerId = 0,
+    this.assigneeDesignation = '',
+    this.assignedByDesignation = '',
+    this.assigneeInitials = '',
+    this.assignedByInitials = '',
+    this.assigneePhotoUrl,
+    this.assignedByPhotoUrl,
+    this.assignedDateLabel = '',
+    this.assignedAtLabel = '',
+    this.completionRemarks = '',
+    this.completedByName = '',
+    this.completionTimingLabel = '',
+    this.daysOverdue = 0,
+    this.statusBucket = '',
+    this.canEdit = false,
+    this.events = const [],
   });
 
   final int id;
@@ -36,10 +53,28 @@ class TaskItem {
   final bool overdue;
   final bool canComplete;
   final bool highPriority;
+  final String referenceNumber;
+  final int centerId;
+  final String assigneeDesignation;
+  final String assignedByDesignation;
+  final String assigneeInitials;
+  final String assignedByInitials;
+  final String? assigneePhotoUrl;
+  final String? assignedByPhotoUrl;
+  final String assignedDateLabel;
+  final String assignedAtLabel;
+  final String completionRemarks;
+  final String completedByName;
+  final String completionTimingLabel;
+  final int daysOverdue;
+  final String statusBucket;
+  final bool canEdit;
+  final List<TaskEventItem> events;
 
   bool get completed => status == 'completed';
 
   factory TaskItem.fromJson(Map<String, dynamic> json) {
+    final events = json['events'];
     return TaskItem(
       id: int.tryParse('${json['id']}') ?? 0,
       title: '${json['title'] ?? ''}',
@@ -55,19 +90,116 @@ class TaskItem {
       overdue: json['is_overdue'] == true,
       canComplete: json['can_complete'] == true,
       highPriority: json['priority'] == 'high',
+      referenceNumber: '${json['reference_number'] ?? ''}',
+      centerId: int.tryParse('${json['center_id'] ?? 0}') ?? 0,
+      assigneeDesignation: '${json['assignee_designation'] ?? ''}',
+      assignedByDesignation: '${json['assigned_by_designation'] ?? ''}',
+      assigneeInitials: '${json['assignee_initials'] ?? ''}',
+      assignedByInitials: '${json['assigned_by_initials'] ?? ''}',
+      assigneePhotoUrl: json['assignee_photo_url']?.toString(),
+      assignedByPhotoUrl: json['assigned_by_photo_url']?.toString(),
+      assignedDateLabel: '${json['assigned_date_label'] ?? ''}',
+      assignedAtLabel: '${json['assigned_at_label'] ?? json['assigned_date_label'] ?? ''}',
+      completionRemarks: '${json['completion_remarks'] ?? ''}',
+      completedByName: '${json['completed_by_name'] ?? ''}',
+      completionTimingLabel: '${json['completion_timing_label'] ?? ''}',
+      daysOverdue: int.tryParse('${json['days_overdue'] ?? 0}') ?? 0,
+      statusBucket: '${json['status_bucket'] ?? ''}',
+      canEdit: json['can_edit'] == true,
+      events: events is List
+          ? events
+              .whereType<Map>()
+              .map((row) => TaskEventItem.fromJson(Map<String, dynamic>.from(row)))
+              .toList()
+          : const [],
+    );
+  }
+}
+
+class TaskEventItem {
+  const TaskEventItem({
+    required this.label,
+    required this.actorName,
+    required this.createdAtLabel,
+  });
+
+  final String label;
+  final String actorName;
+  final String createdAtLabel;
+
+  factory TaskEventItem.fromJson(Map<String, dynamic> json) {
+    return TaskEventItem(
+      label: '${json['label'] ?? ''}',
+      actorName: '${json['actor_name'] ?? ''}',
+      createdAtLabel: '${json['created_at_label'] ?? ''}',
     );
   }
 }
 
 class TaskPerson {
-  const TaskPerson({required this.id, required this.name});
+  const TaskPerson({
+    required this.id,
+    required this.name,
+    this.designation = '',
+    this.role = '',
+    this.photoUrl,
+    this.initials = '',
+    this.centerLabel = '',
+    this.total = 0,
+    this.pending = 0,
+    this.completed = 0,
+    this.overdue = 0,
+  });
+
   final int id;
   final String name;
+  final String designation;
+  final String role;
+  final String? photoUrl;
+  final String initials;
+  final String centerLabel;
+  final int total;
+  final int pending;
+  final int completed;
+  final int overdue;
 
   factory TaskPerson.fromJson(Map<String, dynamic> json) {
     return TaskPerson(
       id: int.tryParse('${json['id']}') ?? 0,
       name: '${json['name'] ?? ''}',
+      designation: '${json['designation'] ?? json['role_label'] ?? ''}',
+      role: '${json['role'] ?? json['value'] ?? ''}',
+      photoUrl: json['photo_url']?.toString(),
+      initials: '${json['initials'] ?? ''}',
+      centerLabel: '${json['center_label'] ?? ''}',
+      total: int.tryParse('${json['total'] ?? 0}') ?? 0,
+      pending: int.tryParse('${json['pending'] ?? 0}') ?? 0,
+      completed: int.tryParse('${json['completed'] ?? 0}') ?? 0,
+      overdue: int.tryParse('${json['overdue'] ?? 0}') ?? 0,
+    );
+  }
+}
+
+class TaskCounts {
+  const TaskCounts({
+    this.total = 0,
+    this.pending = 0,
+    this.completed = 0,
+    this.overdue = 0,
+  });
+
+  final int total;
+  final int pending;
+  final int completed;
+  final int overdue;
+
+  factory TaskCounts.fromJson(Map<String, dynamic>? json) {
+    json ??= const {};
+    return TaskCounts(
+      total: int.tryParse('${json['total'] ?? 0}') ?? 0,
+      pending: int.tryParse('${json['pending'] ?? 0}') ?? 0,
+      completed: int.tryParse('${json['completed'] ?? 0}') ?? 0,
+      overdue: int.tryParse('${json['overdue'] ?? 0}') ?? 0,
     );
   }
 }
@@ -96,19 +228,88 @@ class TaskApi {
     return TaskApi(dio);
   }
 
-  Future<List<TaskItem>> mine({String filter = 'all'}) async {
+  Future<List<TaskItem>> mine({String filter = 'all'}) {
     return _list('/tasks', {'filter': filter});
   }
 
-  Future<List<TaskItem>> assigned({String filter = 'all'}) async {
-    return _list('/tasks/assigned', {'filter': filter});
+  Future<List<TaskItem>> assigned({String filter = 'all'}) {
+    return team(assignment: 'assigned_by_me', status: filter);
+  }
+
+  Future<List<TaskItem>> team({
+    String assignment = 'all',
+    String status = 'all',
+    int? centerId,
+    int? assignedByUserId,
+    int? assigneeUserId,
+    String? search,
+    String? priority,
+    String? role,
+    String? from,
+    String? to,
+  }) {
+    return _list('/tasks/team', {
+      'assignment': assignment,
+      'status': status,
+      'center_id': ?centerId,
+      'assigned_by_user_id': ?assignedByUserId,
+      'assignee_user_id': ?assigneeUserId,
+      if (search != null && search.isNotEmpty) 'search': search,
+      if (priority != null && priority.isNotEmpty) 'priority': priority,
+      if (role != null && role.isNotEmpty) 'role': role,
+      if (from != null && from.isNotEmpty) 'from': from,
+      if (to != null && to.isNotEmpty) 'to': to,
+    });
+  }
+
+  Future<Map<String, dynamic>> scope() async {
+    final response = await _dio.get('/tasks/scope');
+    return Map<String, dynamic>.from(response.data['data'] as Map);
+  }
+
+  Future<TaskCounts> dashboard() async {
+    final response = await _dio.get('/tasks/dashboard');
+    final data = response.data is Map ? response.data['data'] : null;
+    final counts = data is Map ? data['counts'] : null;
+    return TaskCounts.fromJson(
+      counts is Map ? Map<String, dynamic>.from(counts) : null,
+    );
+  }
+
+  Future<List<TaskPerson>> centerSummaries({Map<String, dynamic>? filters}) async {
+    return _people('/tasks/centers', filters);
+  }
+
+  Future<Map<String, dynamic>> centerDetail(int centerId, {Map<String, dynamic>? filters}) async {
+    final response = await _dio.get('/tasks/centers/$centerId', queryParameters: filters);
+    return Map<String, dynamic>.from(response.data['data'] as Map);
+  }
+
+  Future<List<TaskPerson>> teamSummaries({int? centerId, Map<String, dynamic>? filters}) async {
+    return _people('/tasks/people', {
+      'center_id': ?centerId,
+      ...?filters,
+    });
+  }
+
+  Future<Map<String, dynamic>> personDetail(int userId, {Map<String, dynamic>? filters}) async {
+    final response = await _dio.get('/tasks/people/$userId', queryParameters: filters);
+    return Map<String, dynamic>.from(response.data['data'] as Map);
+  }
+
+  Future<TaskItem> show(int id) async {
+    final response = await _dio.get('/tasks/$id');
+    return TaskItem.fromJson(Map<String, dynamic>.from(response.data['data'] as Map));
+  }
+
+  Future<Map<String, dynamic>> form() async {
+    final response = await _dio.get('/tasks/form');
+    return Map<String, dynamic>.from(response.data['data'] as Map);
   }
 
   Future<List<TaskPerson>> centers() async {
-    final response = await _dio.get('/tasks/form');
-    final data = response.data;
-    final centers = data is Map ? data['data'] : null;
-    final rows = centers is Map ? centers['centers'] : null;
+    final data = await form();
+    final rows = data['centers'];
     if (rows is! List) return const [];
     return rows
         .whereType<Map>()
@@ -116,10 +317,31 @@ class TaskApi {
         .toList();
   }
 
-  Future<List<TaskPerson>> assignees(int centerId) async {
+  Future<List<TaskPerson>> roles(int centerId) async {
+    final response = await _dio.get(
+      '/tasks/roles',
+      queryParameters: {'center_id': centerId},
+    );
+    final rows = response.data is Map ? response.data['data'] : null;
+    if (rows is! List) return const [];
+    return rows
+        .whereType<Map>()
+        .map((row) => TaskPerson.fromJson({
+              'id': 0,
+              'name': row['label'],
+              'role': row['value'],
+              'designation': row['label'],
+            }))
+        .toList();
+  }
+
+  Future<List<TaskPerson>> assignees(int centerId, {String? role}) async {
     final response = await _dio.get(
       '/tasks/assignees',
-      queryParameters: {'center_id': centerId},
+      queryParameters: {
+        'center_id': centerId,
+        if (role != null && role.isNotEmpty) 'role': role,
+      },
     );
     final rows = response.data is Map ? response.data['data'] : null;
     if (rows is! List) return const [];
@@ -152,13 +374,15 @@ class TaskApi {
     }
   }
 
-  Future<TaskItem> complete(int id) => _post('/tasks/$id/complete');
+  Future<TaskItem> complete(int id, {String remarks = ''}) {
+    return _post('/tasks/$id/complete', {'remarks': remarks});
+  }
 
   Future<TaskItem> reopen(int id) => _post('/tasks/$id/reopen');
 
-  Future<TaskItem> _post(String path) async {
+  Future<TaskItem> _post(String path, [Map<String, dynamic>? data]) async {
     try {
-      final response = await _dio.post(path);
+      final response = await _dio.post(path, data: data);
       return TaskItem.fromJson(Map<String, dynamic>.from(response.data['data'] as Map));
     } on DioException catch (error) {
       throw mapApiError(error);
@@ -173,6 +397,20 @@ class TaskApi {
       return rows
           .whereType<Map>()
           .map((row) => TaskItem.fromJson(Map<String, dynamic>.from(row)))
+          .toList();
+    } on DioException catch (error) {
+      throw mapApiError(error);
+    }
+  }
+
+  Future<List<TaskPerson>> _people(String path, [Map<String, dynamic>? query]) async {
+    try {
+      final response = await _dio.get(path, queryParameters: query);
+      final rows = response.data is Map ? response.data['data'] : null;
+      if (rows is! List) return const [];
+      return rows
+          .whereType<Map>()
+          .map((row) => TaskPerson.fromJson(Map<String, dynamic>.from(row)))
           .toList();
     } on DioException catch (error) {
       throw mapApiError(error);

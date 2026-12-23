@@ -100,7 +100,7 @@ void main() {
     expect(RoutePermissions.canAccessPath('/director/reports', role), isTrue);
     expect(RoutePermissions.canAccessPath('/director/employees', role), isTrue);
     expect(RoutePermissions.canAccessPath('/director/leaves', role), isTrue);
-    expect(RoutePermissions.canAccessPath('/tasks', role), isFalse);
+    expect(RoutePermissions.canAccessPath('/tasks', role), isTrue);
     expect(RoutePermissions.canAccessPath('/tasks/assign', role), isFalse);
     expect(RoutePermissions.canAccessPath('/manager/employees/create', role), isFalse);
     expect(RoutePermissions.canAccessPath('/attendance/punch-in', role), isFalse);
@@ -160,7 +160,7 @@ void main() {
       'My Team',
       'Admissions',
       'My Wallet',
-      'Tasks',
+      'Task Management',
       'Expenses',
       'Field Activities',
       'Reports',
@@ -297,8 +297,8 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Field Activities'), findsOneWidget);
-    expect(find.text('My Tasks'), findsOneWidget);
-    expect(find.text('Tasks'), findsNothing);
+    expect(find.text('Task Management'), findsOneWidget);
+    expect(find.text('My Tasks'), findsNothing);
     expect(find.text('Assign Task'), findsNothing);
     expect(find.text('Assigned Tasks'), findsNothing);
     expect(find.text('My Team'), findsNothing);
@@ -355,7 +355,8 @@ void main() {
     expect(find.text('Admissions'), findsOneWidget);
     expect(find.text('9'), findsWidgets);
     expect(find.text('Field Activities'), findsOneWidget);
-    expect(find.text('My Tasks'), findsOneWidget);
+    expect(find.text('Task Management'), findsOneWidget);
+    expect(find.text('My Tasks'), findsNothing);
     expect(find.text('Tasks'), findsNothing);
     expect(find.text('My Team'), findsNothing);
     expect(find.text('Admissions Management'), findsNothing);
@@ -429,7 +430,6 @@ void main() {
       RoutePermissions.canAccessPath('/dashboard/group', UserRole.centerCoordinator),
       isTrue,
     );
-    DashboardModuleGroupArgs? opened;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -438,7 +438,7 @@ void main() {
             role: UserRole.centerCoordinator,
             data: const {'pending_expenses': 2, 'employees': 4},
             onOpen: (_) {},
-            onOpenGroup: (group) => opened = group,
+            onOpenGroup: (_) {},
           ),
         ),
       ),
@@ -448,21 +448,11 @@ void main() {
     expect(find.text('Payment approvals'), findsOneWidget);
     expect(find.text('My Team'), findsNothing);
     expect(find.text('Admissions Management'), findsNothing);
-    final taskGroup = find.text('My Tasks');
-    await tester.ensureVisible(taskGroup);
+    final taskTile = find.text('Task Management');
+    await tester.ensureVisible(taskTile);
     await tester.pumpAndSettle();
-    await tester.tap(taskGroup);
-    await tester.pump();
-    expect(opened?.title, 'My Tasks');
-    expect(
-      opened?.links.map((link) => link.label).toList(),
-      ['My Tasks', 'Assign Task', 'Assigned Tasks'],
-    );
-    expect(opened?.links.map((link) => link.path).toList(), [
-      '/tasks',
-      '/tasks/assign',
-      '/tasks/assigned',
-    ]);
+    expect(taskTile, findsOneWidget);
+    expect(find.text('Assigned Tasks'), findsNothing);
   });
 
   testWidgets('Admin dashboard keeps its cards and has no task group', (

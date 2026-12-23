@@ -65,7 +65,11 @@ import '../../modules/manager/screens/manager_route_tracking_screen.dart';
 import '../../modules/manager/screens/manager_team_attendance_screen.dart';
 import '../../modules/profile/screens/profile_screen.dart';
 import '../../modules/tasks/screens/assign_task_screen.dart';
+import '../../modules/tasks/screens/center_wise_tasks_screen.dart';
+import '../../modules/tasks/screens/task_details_screen.dart';
+import '../../modules/tasks/screens/task_hub_screen.dart';
 import '../../modules/tasks/screens/task_list_screen.dart';
+import '../../modules/tasks/screens/team_wise_tasks_screen.dart';
 import '../../modules/updates/screens/force_update_screen.dart';
 import '../../modules/wallets/screens/add_funds_screen.dart';
 import '../../modules/wallets/screens/fund_return_screen.dart';
@@ -798,11 +802,49 @@ GoRouter createRouter(
         ),
         GoRoute(
           path: '/tasks/assigned',
-          builder: (_, _) => const TaskListScreen(mine: false),
+          redirect: (_, _) => '/tasks/team?assignment=assigned_by_me',
+        ),
+        GoRoute(
+          path: '/tasks/mine',
+          builder: (_, _) => const TaskListScreen(mine: true),
+        ),
+        GoRoute(
+          path: '/tasks/team',
+          builder: (_, state) => TaskListScreen(
+            mine: false,
+            initialStatus: state.uri.queryParameters['status'] ?? 'all',
+            initialAssignment: state.uri.queryParameters['assignment'] ?? 'all',
+          ),
+        ),
+        GoRoute(
+          path: '/tasks/centers',
+          builder: (_, _) => const CenterWiseTasksScreen(),
+        ),
+        GoRoute(
+          path: '/tasks/centers/:id',
+          builder: (_, state) => CenterWiseTasksScreen(
+            centerId: int.tryParse(state.pathParameters['id'] ?? ''),
+          ),
+        ),
+        GoRoute(
+          path: '/tasks/people',
+          builder: (_, _) => const TeamWiseTasksScreen(),
+        ),
+        GoRoute(
+          path: '/tasks/people/:id',
+          builder: (_, state) => TeamWiseTasksScreen(
+            userId: int.tryParse(state.pathParameters['id'] ?? ''),
+          ),
+        ),
+        GoRoute(
+          path: '/tasks/:id',
+          builder: (_, state) => TaskDetailsScreen(
+            taskId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+          ),
         ),
         GoRoute(
           path: '/tasks',
-          builder: (_, _) => const TaskListScreen(mine: true),
+          builder: (_, _) => TaskHubScreen(auth: auth),
         ),
         GoRoute(
           path: '/director/reports',

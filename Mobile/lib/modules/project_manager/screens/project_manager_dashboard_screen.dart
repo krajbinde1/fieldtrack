@@ -148,8 +148,8 @@ class _ProjectManagerDashboardScreenState
             ),
             _PmTile(
               icon: Icons.checklist_rounded,
-              label: 'Tasks',
-              subtitle: 'My pending',
+              label: 'Task Management',
+              subtitle: 'Assign, share, and monitor',
               metric: '$pendingTasks',
               path: '/tasks',
               color: AppColors.primary,

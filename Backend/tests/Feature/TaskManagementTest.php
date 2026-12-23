@@ -1,8 +1,9 @@
 <?php
 
-use App\Filament\Pages\AssignedTasks;
+use App\Filament\Pages\AllTeamTasks;
 use App\Filament\Pages\AssignTask;
 use App\Filament\Pages\MyTasks;
+use App\Filament\Pages\TaskDashboard;
 use App\Models\AppNotification;
 use App\Models\User;
 use App\Support\AttendanceCalendar;
@@ -32,10 +33,10 @@ it('lets a director assign a center manager and keeps other centers closed', fun
     $this->postJson('/api/tasks', [
         'center_id' => $org['centerA']->id,
         'assignee_user_id' => $org['userA']->id,
-        'title' => 'Employees are not director assignees',
+        'title' => 'Director can assign a trainer directly',
         'due_date' => $due,
         'priority' => 'normal',
-    ])->assertStatus(422)->assertJsonValidationErrors(['assignee_user_id']);
+    ])->assertCreated();
 
     $outside = User::query()->create([
         'name' => 'Other Director',
@@ -61,21 +62,21 @@ it('lets a director assign a center manager and keeps other centers closed', fun
     Livewire::actingAs($org['centerManager'])
         ->test(MyTasks::class)
         ->assertSee('Confirm tomorrow admissions')
-        ->assertSee('Assigned by')
+        ->assertSee('Assigned By')
         ->assertSee('Director')
-        ->call('toggle', $taskId)
+        ->call('complete', $taskId, 'Families contacted.')
         ->assertSee('Completed');
 
     expect(AppNotification::query()->where('user_id', $org['director']->id)->where('type', 'task_completed')->count())->toBe(1);
 
     Livewire::actingAs($org['director'])
-        ->test(AssignedTasks::class)
-        ->assertSee('Assigned to')
+        ->test(AllTeamTasks::class)
+        ->assertSee('Assigned To')
         ->assertSee('CM')
         ->assertSee('Completed');
 });
 
-it('limits coordinators to center managers of their centers', function () {
+it('limits coordinators to authorized centers and lower-level recipients', function () {
     $org = seedOrg();
     $due = AttendanceCalendar::today()->addDay()->toDateString();
     $coordinator = User::query()->create([
@@ -103,6 +104,14 @@ it('limits coordinators to center managers of their centers', function () {
         'center_id' => $org['centerA']->id,
         'assignee_user_id' => $org['centerManager']->id,
         'title' => 'Prepare the weekly report',
+        'due_date' => $due,
+        'priority' => 'normal',
+    ])->assertCreated();
+
+    $this->postJson('/api/tasks', [
+        'center_id' => $org['centerA']->id,
+        'assignee_user_id' => $org['userA']->id,
+        'title' => 'Coordinator can assign staff directly',
         'due_date' => $due,
         'priority' => 'normal',
     ])->assertCreated();
@@ -162,7 +171,8 @@ it('lets a center manager assign an employee and records completion for the crea
     ])->assertForbidden();
 
     $pending = collect($this->getJson('/api/tasks?filter=pending')->assertOk()->json('data'));
-    expect($pending)->toHaveCount(2)
+    expect($pending)->toHaveCount(1)
+        ->and($pending->first()['title'])->toBe('Collect field photos')
         ->and($pending->pluck('assigned_by_name')->unique()->all())->toBe(['CM']);
 
     $overdue = collect($this->getJson('/api/tasks?filter=overdue')->assertOk()->json('data'));
@@ -170,15 +180,18 @@ it('lets a center manager assign an employee and records completion for the crea
         ->and($overdue->first()['title'])->toBe('Overdue visit')
         ->and($overdue->first()['is_overdue'])->toBeTrue();
 
-    $completed = $this->postJson('/api/tasks/'.$taskId.'/complete')->assertOk()->json('data');
+    $completed = $this->postJson('/api/tasks/'.$taskId.'/complete', [
+        'remarks' => 'Photos uploaded.',
+    ])->assertOk()->json('data');
     expect($completed['status'])->toBe('completed')
-        ->and($completed['completed_at'])->not->toBeNull();
+        ->and($completed['completed_at'])->not->toBeNull()
+        ->and($completed['completion_remarks'])->toBe('Photos uploaded.');
 
     $notice = AppNotification::query()->where('user_id', $org['centerManager']->id)->where('type', 'task_completed')->first();
     expect($notice)->not->toBeNull()
         ->and($notice->body)->toContain('Emp A')
         ->and($notice->body)->toContain('Collect field photos')
-        ->and($notice->data['route'])->toBe('/tasks/assigned');
+        ->and($notice->data['route'])->toBe('/tasks/'.$taskId);
 
     expect($this->getJson('/api/tasks?filter=completed')->json('data'))->toHaveCount(1);
 
@@ -194,15 +207,16 @@ it('lets a center manager assign an employee and records completion for the crea
     expect(MyTasks::canAccess())->toBeFalse();
 
     Livewire::actingAs($org['centerManager'])
-        ->test(AssignedTasks::class)
+        ->test(AllTeamTasks::class)
         ->assertSee('Collect field photos')
-        ->assertSee('Assigned to')
+        ->assertSee('Assigned To')
         ->assertSee('Emp A')
         ->assertSee('Completed');
 
     Livewire::actingAs($org['centerManager'])
         ->test(AssignTask::class)
         ->set('centerId', $org['centerA']->id)
+        ->set('assigneeRole', 'employee')
         ->set('assigneeId', $org['userA']->id)
         ->set('titleText', 'File the register')
         ->set('dueDate', $tomorrow)
@@ -213,7 +227,7 @@ it('lets a center manager assign an employee and records completion for the crea
     expect(AppNotification::query()->where('user_id', $org['userA']->id)->where('type', 'task_assigned')->count())->toBe(3);
 });
 
-it('blocks admin and project head from assigning tasks', function () {
+it('blocks admin from assigning tasks and lets project managers assign', function () {
     $org = seedOrg();
     $due = AttendanceCalendar::today()->toDateString();
 
@@ -228,4 +242,16 @@ it('blocks admin and project head from assigning tasks', function () {
 
     Sanctum::actingAs($org['projectHead']);
     $this->getJson('/api/tasks')->assertOk();
+    $this->postJson('/api/tasks', [
+        'center_id' => $org['centerA']->id,
+        'assignee_user_id' => $org['centerManager']->id,
+        'title' => 'Project manager assignment',
+        'due_date' => $due,
+        'priority' => 'normal',
+    ])->assertCreated();
+
+    Livewire::actingAs($org['admin'])
+        ->test(TaskDashboard::class)
+        ->assertSee('Total Tasks')
+        ->assertSee('Pending Tasks');
 });

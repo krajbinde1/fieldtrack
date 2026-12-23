@@ -57,11 +57,22 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
     Route::delete('device-tokens', [DeviceTokenController::class, 'destroy']);
     Route::get('tasks', [TaskController::class, 'mine']);
     Route::get('tasks/assigned', [TaskController::class, 'assigned']);
+    Route::get('tasks/team', [TaskController::class, 'team']);
+    Route::get('tasks/scope', [TaskController::class, 'scope']);
+    Route::get('tasks/dashboard', [TaskController::class, 'dashboard']);
+    Route::get('tasks/centers', [TaskController::class, 'centers']);
+    Route::get('tasks/centers/{center}', [TaskController::class, 'centerShow'])->whereNumber('center');
+    Route::get('tasks/people', [TaskController::class, 'people']);
+    Route::get('tasks/people/{user}', [TaskController::class, 'personShow'])->whereNumber('user');
     Route::get('tasks/form', [TaskController::class, 'form']);
+    Route::get('tasks/roles', [TaskController::class, 'roles']);
     Route::get('tasks/assignees', [TaskController::class, 'assignees']);
     Route::post('tasks', [TaskController::class, 'store']);
+    Route::get('tasks/{task}', [TaskController::class, 'show'])->whereNumber('task');
+    Route::patch('tasks/{task}', [TaskController::class, 'update'])->whereNumber('task');
     Route::post('tasks/{task}/complete', [TaskController::class, 'complete'])->whereNumber('task');
     Route::post('tasks/{task}/reopen', [TaskController::class, 'reopen'])->whereNumber('task');
+    Route::post('tasks/{task}/cancel', [TaskController::class, 'cancel'])->whereNumber('task');
 
     Route::middleware('role:employee,center_manager')->group(function () {
         if (! app()->environment('production')) {

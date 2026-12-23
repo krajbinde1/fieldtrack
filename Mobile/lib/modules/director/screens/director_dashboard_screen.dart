@@ -144,27 +144,11 @@ class DirectorDashboardView extends StatelessWidget {
     final tasks = <_DirectorTile>[
       _DirectorTile(
         icon: const Icon(Icons.checklist_rounded),
-        label: 'My Tasks',
-        subtitle: 'Your assignments',
+        label: 'Task Management',
+        subtitle: 'Assign, share, and monitor',
         path: '/tasks',
         color: const Color(0xFF0F766E),
         background: const Color(0xFFE6F7F1),
-      ),
-      _DirectorTile(
-        icon: const Icon(Icons.add_task_rounded),
-        label: 'Assign Task',
-        subtitle: 'Center Managers',
-        path: '/tasks/assign',
-        color: const Color(0xFF7C3AED),
-        background: const Color(0xFFF0E9FF),
-      ),
-      _DirectorTile(
-        icon: const Icon(Icons.fact_check_rounded),
-        label: 'Assigned Tasks',
-        subtitle: 'Track completion',
-        path: '/tasks/assigned',
-        color: const Color(0xFF0369A1),
-        background: const Color(0xFFE0F2FE),
       ),
     ];
     return groupedDashboardModules(tasks, (grouped) {

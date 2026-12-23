@@ -80,17 +80,29 @@ class RoutePermissions {
     }
 
     if (path == '/tasks' || path.startsWith('/tasks/')) {
-      final assigning =
-          path.startsWith('/tasks/assign') || path.startsWith('/tasks/assigned');
+      final assigning = path.startsWith('/tasks/assign');
+      final monitoring = path.startsWith('/tasks/centers') ||
+          path.startsWith('/tasks/people') ||
+          path.startsWith('/tasks/dashboard');
       if (assigning) {
         return role.isDirector ||
+            role.isProjectHead ||
+            role.isCenterCoordinator ||
+            role.isCenterManager;
+      }
+      if (monitoring) {
+        return role.isAdmin ||
+            role.isDirector ||
+            role.isProjectHead ||
             role.isCenterCoordinator ||
             role.isCenterManager;
       }
       return role.isEmployee ||
           role.isCenterManager ||
           role.isCenterCoordinator ||
-          role.isDirector;
+          role.isProjectHead ||
+          role.isDirector ||
+          role.isAdmin;
     }
 
     return true;

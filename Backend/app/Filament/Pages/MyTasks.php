@@ -2,7 +2,6 @@
 
 namespace App\Filament\Pages;
 
-use App\Enums\TaskStatus;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Tasks\TaskService;
@@ -16,7 +15,7 @@ class MyTasks extends Page
 
     protected static string|\UnitEnum|null $navigationGroup = 'Tasks';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'My Tasks';
 
@@ -27,6 +26,8 @@ class MyTasks extends Page
     protected string $view = 'filament.pages.task-list';
 
     public string $filter = 'all';
+
+    public string $remarks = '';
 
     public static function canAccess(): bool
     {
@@ -42,18 +43,14 @@ class MyTasks extends Page
         }
     }
 
-    public function toggle(int $taskId): void
+    public function complete(int $taskId, string $remarks = ''): void
     {
         $user = auth()->user();
         abort_unless($user instanceof User, 403);
 
         $task = Task::query()->findOrFail($taskId);
-        $service = app(TaskService::class);
-        if ($task->status === TaskStatus::Completed) {
-            $service->reopen($user, $task);
-        } else {
-            $service->complete($user, $task);
-        }
+        app(TaskService::class)->complete($user, $task, $remarks !== '' ? $remarks : $this->remarks);
+        $this->remarks = '';
     }
 
     /**

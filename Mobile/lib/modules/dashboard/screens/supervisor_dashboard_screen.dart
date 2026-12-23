@@ -417,32 +417,15 @@ class SupervisorDashboardView extends StatelessWidget {
         ),
     ];
     final tasks = <_DashboardTile>[
-      if (role.isCenterManager) ...[
+      if (role.isCenterManager)
         _DashboardTile(
           icon: const Icon(Icons.checklist_rounded),
-          label: 'My Tasks',
-          subtitle: 'Tasks assigned to you',
+          label: 'Task Management',
+          subtitle: 'Assign, share, and monitor',
           path: '/tasks',
           color: const Color(0xFF0F766E),
           background: const Color(0xFFE6F7F1),
         ),
-        _DashboardTile(
-          icon: const Icon(Icons.add_task_rounded),
-          label: 'Assign Task',
-          subtitle: 'Give a task to an employee',
-          path: '/tasks/assign',
-          color: const Color(0xFF7C3AED),
-          background: const Color(0xFFF0E9FF),
-        ),
-        _DashboardTile(
-          icon: const Icon(Icons.fact_check_rounded),
-          label: 'Assigned Tasks',
-          subtitle: 'Track tasks you assigned',
-          path: '/tasks/assigned',
-          color: const Color(0xFF0369A1),
-          background: const Color(0xFFE0F2FE),
-        ),
-      ],
     ];
 
     return [

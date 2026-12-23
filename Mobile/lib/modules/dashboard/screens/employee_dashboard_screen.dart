@@ -192,8 +192,8 @@ class EmployeeDashboardView extends StatelessWidget {
     ),
     _EmployeeModule(
       icon: Icon(Icons.checklist_rounded),
-      label: 'My Tasks',
-      subtitle: 'Tasks assigned to you',
+      label: 'Task Management',
+      subtitle: 'My tasks and shared center tasks',
       color: Color(0xFF0F766E),
       path: '/tasks',
     ),
