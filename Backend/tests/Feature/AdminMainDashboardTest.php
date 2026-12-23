@@ -83,6 +83,11 @@ it('renders the redesigned main admin dashboard with live organization data', fu
         ->assertSee('CCTV Monitoring')
         ->assertSee('SkillNexus ERP')
         ->assertSee('Everything in One Ecosystem')
+        ->assertSee('sn-admin-kpi-value', false)
+        ->assertSee('min-height: 155px', false)
+        ->assertSee('overflow: visible', false)
+        ->assertSee('Pending: 1')
+        ->assertSee('has-exact', false)
         ->assertDontSee('Monthly Admissions')
         ->assertDontSee('Attendance Rate')
         ->assertDontSee('Present Today')
@@ -99,6 +104,7 @@ it('renders the redesigned main admin dashboard with live organization data', fu
         ->and($kpis['activity']['value'])->toBe('1')
         ->and($kpis['attendance']['value'])->toBe('1/2')
         ->and($kpis['attendance']['hint'])->toBe('Present: 1 | Absent: 0')
+        ->and($kpis['attendance']['hint_extra'])->toBe('Pending: 1')
         ->and($overview['attendance']['pending'])->toBe(1)
         ->and($overview['attendance']['absent'])->toBe(0);
 });
@@ -223,7 +229,13 @@ it('uses approved expense items and payroll records for financial cards', functi
         ->and($finance['Monthly Net Payroll']['raw'])->toBe(10000.0)
         ->and($finance['Salary Paid']['raw'])->toBe(4000.0)
         ->and($finance['Pending Salary Payment']['raw'])->toBe(6000.0)
-        ->and($finance['Monthly Expenses']['value'])->toContain('₹');
+        ->and($finance['Monthly Expenses']['value'])->toBe('₹1.5K')
+        ->and($finance['Monthly Expenses']['exact'])->toBe('₹1,500.00')
+        ->and($finance['Pending Expense Payments']['value'])->toBe('₹1.5K')
+        ->and($finance['Total Center Wallet Balance']['exact'])->toBe('₹2,500.00')
+        ->and($finance['Monthly Net Payroll']['value'])->toBe('₹10K')
+        ->and($finance['Salary Paid']['value'])->toBe('₹4K')
+        ->and($finance['Pending Salary Payment']['value'])->toBe('₹6K');
 });
 
 it('keeps CCTV monitoring as an admin-only placeholder without camera connectivity', function () {

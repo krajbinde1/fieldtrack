@@ -149,13 +149,18 @@
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 16px;
+        align-items: stretch;
     }
-    html.fieldtrack-admin .sn-admin-kpi {
+    html.fieldtrack-admin .sn-admin-kpi,
+    html.fieldtrack-admin button.sn-admin-kpi,
+    html.fieldtrack-admin a.sn-admin-kpi {
         display: flex;
         flex-direction: column;
         align-items: flex-start;
-        min-height: 156px;
-        height: 156px;
+        justify-content: flex-start;
+        min-height: 155px;
+        height: auto;
+        max-height: none;
         padding: 18px 20px;
         border-radius: 16px;
         border: 1px solid transparent;
@@ -163,11 +168,16 @@
         color: inherit;
         text-align: left;
         width: 100%;
+        max-width: 100%;
         cursor: pointer;
         background: #fff;
         box-shadow: var(--sn-shadow);
         transition: transform 0.18s ease, box-shadow 0.18s ease;
-        overflow: hidden;
+        overflow: visible;
+        appearance: none;
+        font: inherit;
+        line-height: normal;
+        white-space: normal;
     }
     html.fieldtrack-admin .sn-admin-kpi:hover {
         transform: translateY(-2px);
@@ -178,57 +188,108 @@
         width: 100%;
         align-items: flex-start;
         justify-content: space-between;
-        margin-bottom: 12px;
+        margin: 0 0 12px;
+        flex: 0 0 auto;
     }
     html.fieldtrack-admin .sn-admin-kpi-icon {
         width: 44px;
         height: 44px;
+        min-width: 44px;
+        min-height: 44px;
         border-radius: 12px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        background: rgba(255, 255, 255, 0.82);
+        background: #2563EB;
         flex: 0 0 auto;
-        color: var(--sn-blue);
-        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.06);
+        color: #fff;
+        box-shadow: none;
     }
-    html.fieldtrack-admin .sn-admin-kpi-icon svg { width: 22px; height: 22px; }
+    html.fieldtrack-admin .sn-admin-kpi-icon svg {
+        width: 22px;
+        height: 22px;
+        stroke: #fff;
+        color: #fff;
+    }
     html.fieldtrack-admin .sn-admin-kpi-chevron {
         width: 22px;
         height: 22px;
         color: #94a3b8;
         display: inline-flex;
+        flex: 0 0 auto;
     }
     html.fieldtrack-admin .sn-admin-kpi-chevron svg { width: 18px; height: 18px; }
     html.fieldtrack-admin .sn-admin-kpi-value {
-        font-size: 30px;
-        font-weight: 800;
-        color: #0f172a;
-        line-height: 1.05;
-        letter-spacing: -0.03em;
+        display: block;
+        position: relative;
+        width: 100%;
         max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        margin: 0;
+        padding: 0;
+        font-size: 30px;
+        font-weight: 700;
+        color: #2563EB;
+        line-height: 1.3;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+        overflow: visible;
+        text-overflow: unset;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        height: auto;
+        max-height: none;
+        padding: 1px 0 3px;
     }
-    html.fieldtrack-admin .sn-admin-kpi--slate .sn-admin-kpi-value,
-    html.fieldtrack-admin .sn-admin-finance-grid .sn-admin-kpi-value {
-        font-size: 26px;
+    html.fieldtrack-admin .sn-admin-kpi-value.has-exact {
+        cursor: help;
+        outline: none;
+    }
+    html.fieldtrack-admin .sn-admin-kpi-value.has-exact:hover::after,
+    html.fieldtrack-admin .sn-admin-kpi-value.has-exact:focus::after,
+    html.fieldtrack-admin .sn-admin-kpi-value.has-exact:focus-visible::after,
+    html.fieldtrack-admin .sn-admin-kpi-value.has-exact:active::after {
+        content: attr(data-exact);
+        position: absolute;
+        left: 0;
+        top: calc(100% + 6px);
+        z-index: 4;
+        padding: 6px 8px;
+        border-radius: 8px;
+        background: #15336B;
+        color: #fff;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.3;
+        white-space: nowrap;
+        box-shadow: 0 8px 18px rgba(21, 51, 107, 0.18);
+        pointer-events: none;
     }
     html.fieldtrack-admin .sn-admin-kpi-label {
-        margin-top: 6px;
-        font-size: 0.86rem;
+        display: block;
+        width: 100%;
+        margin: 8px 0 0;
+        padding: 0;
+        font-size: 14px;
         font-weight: 700;
+        line-height: 1.35;
         color: #334155;
+        overflow: visible;
+        white-space: normal;
+        height: auto;
     }
     html.fieldtrack-admin .sn-admin-kpi-hint {
-        margin-top: 2px;
-        font-size: 0.74rem;
+        display: block;
+        width: 100%;
+        margin: 4px 0 0;
+        padding: 0;
+        font-size: 12px;
+        line-height: 1.4;
         color: var(--sn-muted);
         max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        overflow: visible;
+        text-overflow: unset;
+        white-space: normal;
+        height: auto;
     }
     html.fieldtrack-admin .sn-admin-progress {
         display: block;
@@ -237,7 +298,8 @@
         border-radius: 999px;
         background: rgba(15, 23, 42, 0.08);
         overflow: hidden;
-        margin-top: 8px;
+        margin-top: 10px;
+        flex: 0 0 auto;
     }
     html.fieldtrack-admin .sn-admin-progress span {
         display: block;
@@ -245,23 +307,35 @@
         background: var(--sn-green);
     }
     html.fieldtrack-admin .sn-admin-kpi--navy { background: #E7F0FF; border-color: #d5e4fb; }
-    html.fieldtrack-admin .sn-admin-kpi--navy .sn-admin-kpi-icon { color: #2563EB; }
-    html.fieldtrack-admin .sn-admin-kpi--royal { background: #F0EAFA; border-color: #e2d6f5; }
-    html.fieldtrack-admin .sn-admin-kpi--royal .sn-admin-kpi-icon { color: #7C3AED; }
+    html.fieldtrack-admin .sn-admin-kpi--navy .sn-admin-kpi-icon { background: #2563EB; color: #fff; }
+    html.fieldtrack-admin .sn-admin-kpi--navy .sn-admin-kpi-value { color: #2563EB; }
+    html.fieldtrack-admin .sn-admin-kpi--royal,
+    html.fieldtrack-admin .sn-admin-kpi--purple { background: #F0EAFA; border-color: #e2d6f5; }
+    html.fieldtrack-admin .sn-admin-kpi--royal .sn-admin-kpi-icon,
+    html.fieldtrack-admin .sn-admin-kpi--purple .sn-admin-kpi-icon { background: #7C3AED; color: #fff; }
+    html.fieldtrack-admin .sn-admin-kpi--royal .sn-admin-kpi-value,
+    html.fieldtrack-admin .sn-admin-kpi--purple .sn-admin-kpi-value { color: #7C3AED; }
     html.fieldtrack-admin .sn-admin-kpi--teal { background: #E1F5F0; border-color: #ccebe3; }
-    html.fieldtrack-admin .sn-admin-kpi--teal .sn-admin-kpi-icon { color: #0D9488; }
+    html.fieldtrack-admin .sn-admin-kpi--teal .sn-admin-kpi-icon { background: #0D9488; color: #fff; }
+    html.fieldtrack-admin .sn-admin-kpi--teal .sn-admin-kpi-value { color: #0D9488; }
     html.fieldtrack-admin .sn-admin-kpi--sky { background: #FFF1DF; border-color: #f6e0c2; }
-    html.fieldtrack-admin .sn-admin-kpi--sky .sn-admin-kpi-icon { color: #D97706; }
+    html.fieldtrack-admin .sn-admin-kpi--sky .sn-admin-kpi-icon { background: #D97706; color: #fff; }
+    html.fieldtrack-admin .sn-admin-kpi--sky .sn-admin-kpi-value { color: #D97706; }
     html.fieldtrack-admin .sn-admin-kpi--mint { background: #E8F6E9; border-color: #d3ebd5; }
-    html.fieldtrack-admin .sn-admin-kpi--mint .sn-admin-kpi-icon { color: #15803D; }
+    html.fieldtrack-admin .sn-admin-kpi--mint .sn-admin-kpi-icon { background: #15803D; color: #fff; }
+    html.fieldtrack-admin .sn-admin-kpi--mint .sn-admin-kpi-value { color: #15803D; }
     html.fieldtrack-admin .sn-admin-kpi--slate { background: #EDF0F5; border-color: #dde3ec; }
-    html.fieldtrack-admin .sn-admin-kpi--slate .sn-admin-kpi-icon { color: #475569; }
+    html.fieldtrack-admin .sn-admin-kpi--slate .sn-admin-kpi-icon { background: #475569; color: #fff; }
+    html.fieldtrack-admin .sn-admin-kpi--slate .sn-admin-kpi-value { color: #475569; font-size: 28px; }
     html.fieldtrack-admin .sn-admin-kpi--peach { background: #FFF1DF; border-color: #f6e0c2; }
-    html.fieldtrack-admin .sn-admin-kpi--peach .sn-admin-kpi-icon { color: #D97706; }
+    html.fieldtrack-admin .sn-admin-kpi--peach .sn-admin-kpi-icon { background: #D97706; color: #fff; }
+    html.fieldtrack-admin .sn-admin-kpi--peach .sn-admin-kpi-value { color: #D97706; }
     html.fieldtrack-admin .sn-admin-kpi--amber { background: #FEF3C7; border-color: #f6e3a1; }
-    html.fieldtrack-admin .sn-admin-kpi--amber .sn-admin-kpi-icon { color: #D97706; }
+    html.fieldtrack-admin .sn-admin-kpi--amber .sn-admin-kpi-icon { background: #D97706; color: #fff; }
+    html.fieldtrack-admin .sn-admin-kpi--amber .sn-admin-kpi-value { color: #B45309; }
     html.fieldtrack-admin .sn-admin-kpi--rose { background: #FEE2E2; border-color: #f5cfcf; }
-    html.fieldtrack-admin .sn-admin-kpi--rose .sn-admin-kpi-icon { color: #B91C1C; }
+    html.fieldtrack-admin .sn-admin-kpi--rose .sn-admin-kpi-icon { background: #B91C1C; color: #fff; }
+    html.fieldtrack-admin .sn-admin-kpi--rose .sn-admin-kpi-value { color: #B91C1C; }
     html.fieldtrack-admin .sn-admin-split {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -545,7 +619,6 @@
         border-color: #334155;
     }
     html.fieldtrack-admin.dark .sn-admin-section-title,
-    html.fieldtrack-admin.dark .sn-admin-kpi-value,
     html.fieldtrack-admin.dark .sn-admin-donut-center strong,
     html.fieldtrack-admin.dark .sn-admin-pending strong { color: #f8fafc; }
     html.fieldtrack-admin.dark .sn-admin-kpi-label,
@@ -567,7 +640,7 @@
         html.fieldtrack-admin .sn-admin-split { grid-template-columns: 1fr; }
         html.fieldtrack-admin .sn-cctv-grid--9,
         html.fieldtrack-admin .sn-cctv-grid--16 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        html.fieldtrack-admin .sn-admin-kpi { height: auto; min-height: 148px; }
+        html.fieldtrack-admin .sn-admin-kpi { height: auto; min-height: 155px; }
     }
     @media (max-width: 640px) {
         html.fieldtrack-admin .sn-admin-kpi-grid,
@@ -578,6 +651,6 @@
         html.fieldtrack-admin .sn-admin-donut-wrap { grid-template-columns: 1fr; }
         html.fieldtrack-admin .sn-admin-table-head { flex-direction: column; align-items: stretch; }
         html.fieldtrack-admin .sn-admin-table-head input { max-width: none; }
-        html.fieldtrack-admin .sn-admin-kpi-value { font-size: 28px; }
+        html.fieldtrack-admin .sn-admin-kpi-value { font-size: 28px; line-height: 1.3; }
     }
 </style>

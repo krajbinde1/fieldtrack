@@ -42,6 +42,7 @@ use App\Models\Scheme;
 use App\Models\User;
 use App\Services\Attendance\AttendanceStatusCalculator;
 use App\Support\AttendanceCalendar;
+use App\Support\Inr;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -250,11 +251,12 @@ final class AdminDashboardService
 
     public function inr(float|int|string|null $amount): string
     {
-        $formatter = new \NumberFormatter('en_IN', \NumberFormatter::DECIMAL);
-        $formatter->setAttribute(\NumberFormatter::MIN_FRACTION_DIGITS, 2);
-        $formatter->setAttribute(\NumberFormatter::MAX_FRACTION_DIGITS, 2);
+        return Inr::detailed($amount);
+    }
 
-        return '₹'.$formatter->format((float) $amount);
+    public function compactInr(float|int|string|null $amount): string
+    {
+        return Inr::compact($amount);
     }
 
     /**
@@ -357,6 +359,7 @@ final class AdminDashboardService
             'percent' => $percent,
             'label' => $present.'/'.$eligibleCount,
             'detail' => 'Present: '.$present.' | Absent: '.$absent,
+            'pending_detail' => $this->attendancePendingDetail($halfDay, $leave, $pending),
             'url' => AdminTodayAttendance::getUrl(),
             'chart' => [
                 ['key' => 'present', 'label' => 'Present', 'value' => $present, 'color' => '#15803D'],
@@ -366,6 +369,20 @@ final class AdminDashboardService
                 ['key' => 'pending', 'label' => 'Pending', 'value' => $pending, 'color' => '#64748B'],
             ],
         ];
+    }
+
+    private function attendancePendingDetail(int $halfDay, int $leave, int $pending): string
+    {
+        $parts = [];
+        if ($halfDay > 0) {
+            $parts[] = 'Half Day: '.$halfDay;
+        }
+        if ($leave > 0) {
+            $parts[] = 'Leave: '.$leave;
+        }
+        $parts[] = 'Pending: '.$pending;
+
+        return implode(' | ', $parts);
     }
 
     /**
@@ -529,6 +546,7 @@ final class AdminDashboardService
                 'label' => "Today's Attendance",
                 'value' => $attendance['label'],
                 'hint' => $attendance['detail'],
+                'hint_extra' => $attendance['pending_detail'],
                 'url' => $attendance['url'],
                 'tone' => 'mint',
                 'icon' => 'attendance',
@@ -617,7 +635,8 @@ final class AdminDashboardService
         return [
             [
                 'label' => 'Monthly Expenses',
-                'value' => $this->inr($monthlyExpenses),
+                'value' => $this->compactInr($monthlyExpenses),
+                'exact' => $this->inr($monthlyExpenses),
                 'raw' => $monthlyExpenses,
                 'hint' => 'Approved expenses this month',
                 'url' => ExpenseFinancialReports::getUrl().'?from='.$monthStart.'&to='.$monthEnd,
@@ -626,7 +645,8 @@ final class AdminDashboardService
             ],
             [
                 'label' => 'Pending Expense Payments',
-                'value' => $this->inr($pendingExpenses),
+                'value' => $this->compactInr($pendingExpenses),
+                'exact' => $this->inr($pendingExpenses),
                 'raw' => $pendingExpenses,
                 'hint' => 'Approved claims awaiting payment',
                 'url' => ExpenseClaimResource::getUrl().'?tab=pending',
@@ -635,7 +655,8 @@ final class AdminDashboardService
             ],
             [
                 'label' => 'Total Center Wallet Balance',
-                'value' => $this->inr($walletBalance),
+                'value' => $this->compactInr($walletBalance),
+                'exact' => $this->inr($walletBalance),
                 'raw' => $walletBalance,
                 'hint' => 'Current wallet balances',
                 'url' => CenterWalletOverview::getUrl(),
@@ -644,16 +665,18 @@ final class AdminDashboardService
             ],
             [
                 'label' => 'Monthly Net Payroll',
-                'value' => $this->inr($netPayroll),
+                'value' => $this->compactInr($netPayroll),
+                'exact' => $this->inr($netPayroll),
                 'raw' => $netPayroll,
                 'hint' => 'Net salary for this payroll month',
                 'url' => PayrollPage::getUrl().'?section=history&month='.$month.'&year='.$year,
-                'tone' => 'navy',
+                'tone' => 'purple',
                 'icon' => 'payroll',
             ],
             [
                 'label' => 'Salary Paid',
-                'value' => $this->inr($salaryPaid),
+                'value' => $this->compactInr($salaryPaid),
+                'exact' => $this->inr($salaryPaid),
                 'raw' => $salaryPaid,
                 'hint' => 'Salary payments dated this month',
                 'url' => PayrollPage::getUrl().'?section=payments&month='.$month.'&year='.$year,
@@ -662,7 +685,8 @@ final class AdminDashboardService
             ],
             [
                 'label' => 'Pending Salary Payment',
-                'value' => $this->inr($pendingSalary),
+                'value' => $this->compactInr($pendingSalary),
+                'exact' => $this->inr($pendingSalary),
                 'raw' => $pendingSalary,
                 'hint' => 'Approved unpaid salary this month',
                 'url' => PayrollPage::getUrl().'?section=payments&month='.$month.'&year='.$year,
