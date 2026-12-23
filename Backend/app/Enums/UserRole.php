@@ -55,6 +55,35 @@ enum UserRole: string
     }
 
     /**
+     * Mobile login roles listed in Device Management.
+     * Derived from mobileValues() so a newly introduced mobile role is included automatically.
+     * Admin is excluded because Admin web login is not device-locked.
+     *
+     * @return list<string>
+     */
+    public static function deviceManagementValues(): array
+    {
+        return array_values(array_filter(
+            self::mobileValues(),
+            static fn (string $role): bool => $role !== self::Admin->value,
+        ));
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function deviceManagementOptions(): array
+    {
+        $options = [];
+
+        foreach (self::deviceManagementValues() as $value) {
+            $options[$value] = self::tryFromMixed($value)->label();
+        }
+
+        return $options;
+    }
+
+    /**
      * @return list<string>
      */
     public static function webValues(): array

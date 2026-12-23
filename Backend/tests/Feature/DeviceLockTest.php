@@ -66,6 +66,8 @@ it('blocks login from another device until admin resets it', function (UserRole 
 })->with([
     UserRole::Employee,
     UserRole::CenterManager,
+    UserRole::CenterCoordinator,
+    UserRole::ProjectHead,
     UserRole::Director,
 ]);
 
@@ -170,18 +172,23 @@ it('does not device-lock admin mobile login onto a single phone', function () {
 });
 
 it('allows only admin to open device management and reset a device', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
-    $director = User::factory()->create(['role' => UserRole::Director->value]);
-    $employee = seedOrg()['userA'];
+    $org = seedOrg();
+    $admin = $org['admin'];
+    $director = $org['director'];
+    $coordinator = expenseCoordinator($org, '9876500001', 'Rameshwar Surung');
+    $employee = $org['userA'];
     $employee->forceFill(['active_mobile_device_id' => 'device-to-reset'])->save();
+    $coordinator->forceFill(['active_mobile_device_id' => 'coord-device'])->save();
 
     Livewire::actingAs($admin)
         ->test(DeviceManagement::class)
         ->assertSuccessful()
-        ->assertCanSeeTableRecords([$employee->fresh(), $director])
-        ->callTableAction('resetDevice', $employee);
+        ->assertCanSeeTableRecords([$employee->fresh(), $director, $coordinator->fresh()])
+        ->callTableAction('resetDevice', $employee)
+        ->callTableAction('resetDevice', $coordinator);
 
-    expect($employee->fresh()->active_mobile_device_id)->toBeNull();
+    expect($employee->fresh()->active_mobile_device_id)->toBeNull()
+        ->and($coordinator->fresh()->active_mobile_device_id)->toBeNull();
 
     Livewire::actingAs($director)
         ->test(DeviceManagement::class)

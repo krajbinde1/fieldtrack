@@ -2872,6 +2872,7 @@
     }
 
     /* Payment Reports uses Tailwind utilities that Filament's stylesheet does not include. */
+    html.fieldtrack-admin .fi-page .space-y-4 > * + * { margin-top: 1rem; }
     html.fieldtrack-admin .fi-page .mb-4 { margin-bottom: 1rem; }
     html.fieldtrack-admin .fi-page .mt-3 { margin-top: 0.75rem; }
     html.fieldtrack-admin .fi-page .mt-4 { margin-top: 1rem; }

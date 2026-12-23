@@ -127,7 +127,7 @@ class AccountDeletionService
             $user = User::query()->whereKey($request->user_id)->lockForUpdate()->firstOrFail();
 
             $user->forceFill(['is_active' => false])->save();
-            $this->sessions->resetDevice($user);
+            $this->sessions->resetDevice($user, $admin, 'account_deactivation');
             $user->tokens()->delete();
             DeviceToken::query()->where('user_id', $user->id)->delete();
 

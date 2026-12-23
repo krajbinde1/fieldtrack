@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\UserRole;
+use App\Models\Center;
 use App\Models\User;
 use App\Services\Auth\MobileSessionService;
 use BackedEnum;
@@ -55,48 +56,92 @@ class DeviceManagement extends Page implements HasTable
         return $table
             ->query(
                 User::query()
-                    ->with('employee')
-                    ->whereIn('role', [
-                        UserRole::Director->value,
-                        UserRole::CenterManager->value,
-                        UserRole::Employee->value,
+                    ->with([
+                        'employee.center',
+                        'employee.assignedCenters',
+                        'directedCenters',
+                        'headedCenters',
+                        'coordinatedCenters',
+                        'managedCenters',
+                        'financeCenters',
+                        'centerLogin',
                     ])
+                    ->whereIn('role', UserRole::deviceManagementValues())
             )
             ->defaultSort('name')
             ->columns([
                 TextColumn::make('name')
-                    ->label('User')
-                    ->description(fn (User $record): string => (string) $record->login_id)
-                    ->searchable(['name', 'login_id'])
+                    ->label('Full name')
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('login_id')
+                    ->label('Login ID')
+                    ->searchable()
                     ->sortable(),
                 TextColumn::make('role')
                     ->label('Role')
-                    ->formatStateUsing(fn (?string $state): string => UserRole::tryFromMixed($state)->label())
+                    ->formatStateUsing(fn (?string $state, User $record): string => $record->deviceManagementRoleLabel())
                     ->sortable(),
-                TextColumn::make('employee.mobile')
-                    ->label('Mobile')
-                    ->placeholder('—')
-                    ->searchable(),
+                TextColumn::make('mobile_number')
+                    ->label('Mobile number')
+                    ->state(fn (User $record): string => $record->mobileNumber() ?? '—')
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        $term = '%'.$search.'%';
+
+                        return $query->where(function (Builder $inner) use ($term): void {
+                            $inner->where('login_id', 'like', $term)
+                                ->orWhereHas('employee', fn (Builder $employee) => $employee->where('mobile', 'like', $term));
+                        });
+                    }),
+                TextColumn::make('assigned_centers')
+                    ->label('Assigned centers')
+                    ->state(function (User $record): string {
+                        $names = $record->assignedCenterNames();
+
+                        return $names === [] ? '—' : implode(', ', $names);
+                    })
+                    ->wrap(),
                 TextColumn::make('active_mobile_device_id')
-                    ->label('Device ID')
+                    ->label('Registered device ID')
                     ->placeholder('Not registered')
                     ->copyable()
                     ->wrap(),
                 TextColumn::make('device_status')
-                    ->label('Status')
+                    ->label('Device registration status')
                     ->state(fn (User $record): string => $record->hasRegisteredMobileDevice() ? 'Registered' : 'Not registered')
                     ->badge()
                     ->color(fn (string $state): string => $state === 'Registered' ? 'success' : 'gray'),
             ])
             ->filters([
                 SelectFilter::make('role')
-                    ->options([
-                        UserRole::Director->value => UserRole::Director->label(),
-                        UserRole::CenterManager->value => UserRole::CenterManager->label(),
-                        UserRole::Employee->value => UserRole::Employee->label(),
-                    ]),
+                    ->label('Role')
+                    ->options(UserRole::deviceManagementOptions()),
+                SelectFilter::make('center')
+                    ->label('Center')
+                    ->options(fn (): array => Center::query()->orderBy('name')->pluck('name', 'id')->all())
+                    ->searchable()
+                    ->preload()
+                    ->query(function (Builder $query, array $data): Builder {
+                        $centerId = (int) ($data['value'] ?? 0);
+                        if ($centerId < 1) {
+                            return $query;
+                        }
+
+                        return $query->where(function (Builder $inner) use ($centerId): void {
+                            $inner->whereHas('directedCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
+                                ->orWhereHas('headedCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
+                                ->orWhereHas('coordinatedCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
+                                ->orWhereHas('managedCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
+                                ->orWhereHas('financeCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId))
+                                ->orWhereHas('centerLogin', fn (Builder $center) => $center->whereKey($centerId))
+                                ->orWhereHas('employee', function (Builder $employee) use ($centerId): void {
+                                    $employee->where('center_id', $centerId)
+                                        ->orWhereHas('assignedCenters', fn (Builder $centers) => $centers->where('centers.id', $centerId));
+                                });
+                        });
+                    }),
                 SelectFilter::make('device_status')
-                    ->label('Status')
+                    ->label('Device Registration Status')
                     ->options([
                         'registered' => 'Registered',
                         'not_registered' => 'Not registered',
@@ -121,9 +166,13 @@ class DeviceManagement extends Page implements HasTable
                     ->modalHeading('Reset Device')
                     ->modalDescription('This signs the current device out. The next successful mobile login will register the new device automatically.')
                     ->modalSubmitActionLabel('Reset Device')
-                    ->visible(fn (User $record): bool => $record->hasRegisteredMobileDevice())
+                    ->visible(fn (User $record): bool => auth()->user()?->isAdmin() === true && $record->hasRegisteredMobileDevice())
+                    ->authorize(fn (): bool => auth()->user()?->isAdmin() === true)
                     ->action(function (User $record): void {
-                        app(MobileSessionService::class)->resetDevice($record);
+                        abort_unless(auth()->user()?->isAdmin() === true, 403);
+                        abort_unless(in_array($record->role, UserRole::deviceManagementValues(), true), 403);
+
+                        app(MobileSessionService::class)->resetDevice($record, auth()->user());
 
                         Notification::make()
                             ->title('Device reset')

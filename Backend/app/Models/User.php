@@ -237,6 +237,33 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
         return filled($this->active_mobile_device_id);
     }
 
+    public function mobileNumber(): ?string
+    {
+        $employeeMobile = trim((string) ($this->employee?->mobile ?? ''));
+        if ($employeeMobile !== '') {
+            return $employeeMobile;
+        }
+
+        $loginId = trim((string) $this->login_id);
+
+        return preg_match('/^[6-9][0-9]{9}$/', $loginId) === 1 ? $loginId : null;
+    }
+
+    public function deviceManagementRoleLabel(): string
+    {
+        $label = $this->roleEnum()->label();
+
+        if (! $this->isEmployeeUser() || $this->employee === null) {
+            return $label;
+        }
+
+        $designation = filled($this->employee->designation)
+            ? trim((string) $this->employee->designation)
+            : $this->employee->staffRoleEnum()->label();
+
+        return filled($designation) ? $label.' · '.$designation : $label;
+    }
+
     public function canLoginToMobile(): bool
     {
         if ($this->is_active !== true) {

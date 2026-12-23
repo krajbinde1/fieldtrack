@@ -3,6 +3,7 @@
 namespace App\Services\Auth;
 
 use App\Exceptions\DeviceRegisteredException;
+use App\Models\DeviceResetLog;
 use App\Models\DeviceToken;
 use App\Models\RevokedMobileToken;
 use App\Models\User;
@@ -116,11 +117,12 @@ final class MobileSessionService
      * Admin Device Change: clear the registered device and invalidate the old session.
      * The next successful mobile login binds the new device.
      */
-    public function resetDevice(User $user): void
+    public function resetDevice(User $user, ?User $actor = null, string $reason = 'admin_reset'): void
     {
-        DB::transaction(function () use ($user): void {
+        DB::transaction(function () use ($user, $actor, $reason): void {
             /** @var User $locked */
             $locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $previousDeviceId = $locked->active_mobile_device_id;
 
             $this->revokeExistingMobileTokens($locked);
             DeviceToken::query()->where('user_id', $locked->id)->delete();
@@ -131,6 +133,13 @@ final class MobileSessionService
                 'active_mobile_token_id' => null,
                 'active_mobile_login_at' => null,
             ])->save();
+
+            DeviceResetLog::query()->create([
+                'user_id' => $locked->id,
+                'reset_by' => $actor?->id,
+                'previous_device_id' => $previousDeviceId,
+                'reason' => $reason,
+            ]);
         });
     }
 
