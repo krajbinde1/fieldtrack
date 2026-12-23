@@ -126,9 +126,7 @@ final class ExpenseApprovalTimeline
     private function createdStage(ExpenseClaim $claim): array
     {
         $employee = $claim->employee;
-        $role = filled($employee?->staff_role)
-            ? $employee->staffRoleEnum()->label()
-            : $claim->createdBy?->roleEnum()->label();
+        $role = $this->claimantDesignation($claim);
         $name = $employee?->full_name ?: $claim->createdBy?->name;
         $stamp = $this->stamp($claim->submitted_at);
 
@@ -147,6 +145,23 @@ final class ExpenseApprovalTimeline
             [],
             null,
         );
+    }
+
+    private function claimantDesignation(ExpenseClaim $claim): ?string
+    {
+        $written = trim((string) ($claim->employee?->designation ?? ''));
+        if ($written !== '') {
+            return $written;
+        }
+
+        $staff = trim((string) ($claim->employee?->staff_role ?? ''));
+        if ($staff !== '') {
+            return $claim->employee?->staffRoleEnum()->label();
+        }
+
+        $role = $claim->createdBy?->roleEnum()->label();
+
+        return filled($role) ? $role : null;
     }
 
     /**
@@ -418,7 +433,7 @@ final class ExpenseApprovalTimeline
             return $this->node(
                 'director',
                 $title,
-                $pendingNames === [] ? null : implode(', ', $pendingNames),
+                null,
                 'Director',
                 null,
                 null,

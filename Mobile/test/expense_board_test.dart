@@ -126,6 +126,7 @@ void main() {
     expect(approve, findsOneWidget);
     expect(find.text('Reject'), findsOneWidget);
     expect(find.text('EXP-2026-0012'), findsOneWidget);
+    expect(find.text('Expense items (1)'), findsNothing);
     expect(tester.takeException(), isNull);
 
     await expectLater(
@@ -199,6 +200,9 @@ ExpenseRecord _claim() {
     'submitted_at': '2026-12-14 10:30:00',
     'pending_with': 'Director',
     'rejection_remarks': '',
+    'can_decide': true,
+    'can_approve': true,
+    'can_reject': true,
     'items': [
       {
         'id': 3,

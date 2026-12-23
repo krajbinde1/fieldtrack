@@ -61,6 +61,11 @@ class ExpenseRecord {
   String get rejection => '${json['rejection_remarks'] ?? ''}';
   String get pendingWith => '${json['pending_with'] ?? ''}'.trim();
   bool get canDecide => json['can_decide'] == true;
+  bool get canApprove => json.containsKey('can_approve') ? json['can_approve'] == true : canDecide;
+  bool get canReject => json.containsKey('can_reject') ? json['can_reject'] == true : canDecide;
+  bool get alreadyApproved => json['already_approved'] == true;
+  int get remainingRequiredApprovals => int.tryParse('${json['remaining_required_approvals'] ?? 0}') ?? 0;
+  String get individualApprovalStatus => '${json['individual_approval_status'] ?? ''}'.trim();
   bool get canPay => json['can_pay'] == true;
   String get directorApprovalProgress =>
       '${json['director_approval_progress'] ?? ''}'.trim();

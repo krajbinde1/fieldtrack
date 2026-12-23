@@ -61,12 +61,24 @@ it('requires every assigned director to approve before finance payment', functio
         ->assertJsonPath('data.status', 'pending_director')
         ->assertJsonPath('data.status_label', 'Partially Approved – Pending Director')
         ->assertJsonPath('data.director_approval_progress', '1/2')
-        ->assertJsonPath('data.can_decide', false);
+        ->assertJsonPath('data.can_decide', false)
+        ->assertJsonPath('data.can_approve', false)
+        ->assertJsonPath('data.can_reject', false)
+        ->assertJsonPath('data.already_approved', true)
+        ->assertJsonPath('data.individual_approval_status', 'approved')
+        ->assertJsonPath('data.remaining_required_approvals', 1);
+
+    test()->actingAs($org['director'], 'sanctum')
+        ->postJson('/api/director/expenses/'.$id.'/reject', ['remarks' => 'Changed my mind'])
+        ->assertForbidden();
 
     test()->actingAs($second, 'sanctum')
         ->getJson('/api/director/expenses/'.$id)
         ->assertOk()
-        ->assertJsonPath('data.can_decide', true);
+        ->assertJsonPath('data.can_decide', true)
+        ->assertJsonPath('data.can_approve', true)
+        ->assertJsonPath('data.already_approved', false)
+        ->assertJsonPath('data.individual_approval_status', 'pending');
 
     test()->actingAs($second, 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/approve', ['remarks' => 'Director B'])

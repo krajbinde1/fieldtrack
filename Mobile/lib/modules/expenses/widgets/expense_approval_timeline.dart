@@ -259,12 +259,12 @@ class _TimelineRow extends StatelessWidget {
                         ),
                       ],
                     ),
-                    if (stage.personName != null)
+                    if (stage.personName != null && stage.participants.isEmpty)
                       Text(
                         stage.personName!,
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
-                    if (stage.role != null)
+                    if (stage.role != null && stage.participants.isEmpty)
                       Text(
                         stage.role!,
                         style: const TextStyle(

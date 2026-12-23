@@ -88,7 +88,10 @@ function expenseTimelineFrom($test, User $user, string $path): array
 
 it('shows the same approval timeline to every role and follows each stage', function () {
     $org = seedOrg();
-    $org['empA']->update(['staff_role' => CenterStaffRole::Mobilizer->value]);
+    $org['empA']->update([
+        'staff_role' => CenterStaffRole::Mobilizer->value,
+        'designation' => 'Mobilizer',
+    ]);
     $coordinator = expenseTimelineCoordinator($org, 'timeline-coord', 'Ravi Coordinator');
     $staff = expenseTimelineStaff($org);
     $service = app(ExpenseClaimService::class);
@@ -149,7 +152,7 @@ it('shows the same approval timeline to every role and follows each stage', func
 
     $createdStage = expenseTimelineStage($submitted, 'created');
     expect($createdStage['person_name'])->toBe('Emp A')
-        ->and($createdStage['role'])->toBe('Mobilizer')
+        ->and($createdStage['role'])->toBe($created->json('data.employee_designation'))
         ->and($createdStage['color'])->toBe('green')
         ->and($createdStage['status'])->toBe('completed')
         ->and($createdStage['status_label'])->toBe('Submitted')
@@ -190,6 +193,7 @@ it('shows the same approval timeline to every role and follows each stage', func
             ->assertSee('waiting on CM');
     }
 
+    $staff->employee?->update(['designation' => 'Trainer']);
     $staffId = $this->actingAs($staff, 'sanctum')
         ->post('/api/expenses', expenseTimelinePayload())
         ->assertCreated()
@@ -242,7 +246,7 @@ it('shows the same approval timeline to every role and follows each stage', func
         ->and($approvedCoordinator['remarks'])->toBe('Center ok')
         ->and(expenseTimelineStage($afterCoordinator, 'director')['color'])->toBe('orange')
         ->and(expenseTimelineStage($afterCoordinator, 'director')['pending_names'])->toBe($directorNames)
-        ->and(expenseTimelineStage($afterCoordinator, 'director')['person_name'])->toBe(implode(', ', $directorNames))
+        ->and(expenseTimelineStage($afterCoordinator, 'director')['person_name'])->toBeNull()
         ->and(expenseTimelineStage($afterCoordinator, 'payment')['color'])->toBe('grey')
         ->and($service->canDecide($org['admin'], $claim->fresh()))->toBeFalse()
         ->and($service->canDecide($org['director'], $claim->fresh()))->toBeTrue()
@@ -369,4 +373,20 @@ it('skips manager approval for a center manager claim and names a missing approv
         ->and($ownTimeline['pending_text'])->toBe('Center Coordinator Approval — waiting on Assigned Coordinator')
         ->and($service->canDecide($org['centerManager'], ExpenseClaim::query()->findOrFail($own->json('data.id'))))->toBeFalse()
         ->and($service->canDecide($coordinator, ExpenseClaim::query()->findOrFail($own->json('data.id'))))->toBeTrue();
+});
+
+it('uses the employee designation on the request created stage', function () {
+    $org = seedOrg();
+    expenseTimelineCoordinator($org, 'timeline-designation', 'Designation Coordinator');
+    $org['empA']->update([
+        'designation' => 'Center Manager',
+        'staff_role' => CenterStaffRole::Mobilizer->value,
+    ]);
+
+    $created = $this->actingAs($org['userA'], 'sanctum')
+        ->post('/api/expenses', expenseTimelinePayload())
+        ->assertCreated();
+
+    expect($created->json('data.employee_designation'))->toBe('Center Manager')
+        ->and(expenseTimelineStage($created->json('data.timeline'), 'created')['role'])->toBe('Center Manager');
 });

@@ -805,7 +805,7 @@ final class ExpenseClaimService
             ->count();
     }
 
-    private function claimantDesignation(ExpenseClaim $claim): string
+    public function claimantDesignation(ExpenseClaim $claim): string
     {
         $written = trim((string) ($claim->employee?->designation ?? ''));
         if ($written !== '') {
@@ -908,6 +908,12 @@ final class ExpenseClaimService
                 ];
             })->values()->all(),
             'can_decide' => ($actor = request()->user()) instanceof User ? $this->canDecide($actor, $claim) : false,
+            'can_approve' => ($actor = request()->user()) instanceof User ? $this->canDecide($actor, $claim) : false,
+            'can_reject' => ($actor = request()->user()) instanceof User ? $this->canDecide($actor, $claim) : false,
+            'already_approved' => ($actor = request()->user()) instanceof User ? $this->userHasApproved($actor, $claim) : false,
+            'current_approval_stage' => $claim->pendingApprovalLevel(),
+            'individual_approval_status' => ($actor = request()->user()) instanceof User ? $this->individualApprovalStatus($actor, $claim) : null,
+            'remaining_required_approvals' => $this->remainingRequiredApprovals($claim),
             'can_pay' => ($actor = request()->user()) instanceof User ? $this->canRecordPayment($actor, $claim) : false,
             'director_approval_progress' => $this->directorApprovals->progressLabel($claim),
             'approvals' => $claim->approvals->map(fn (ExpenseApproval $approval): array => [
@@ -1396,6 +1402,39 @@ final class ExpenseClaimService
         } catch (ValidationException|HttpException) {
             return false;
         }
+    }
+
+    public function userHasApproved(User $user, ExpenseClaim $claim): bool
+    {
+        $claim->loadMissing('approvals');
+
+        return $claim->approvals->contains(
+            fn (ExpenseApproval $approval): bool => (int) $approval->user_id === (int) $user->id
+                && $approval->action === 'approved',
+        );
+    }
+
+    public function individualApprovalStatus(User $user, ExpenseClaim $claim): ?string
+    {
+        $claim->loadMissing('approvals');
+        $decision = $claim->approvals
+            ->first(fn (ExpenseApproval $approval): bool => (int) $approval->user_id === (int) $user->id);
+
+        if ($decision instanceof ExpenseApproval) {
+            return $decision->action === 'approved' ? 'approved' : 'rejected';
+        }
+
+        return $this->canDecide($user, $claim) ? 'pending' : null;
+    }
+
+    public function remainingRequiredApprovals(ExpenseClaim $claim): int
+    {
+        $level = $claim->pendingApprovalLevel();
+        if ($level === 3 || $claim->status === ExpenseClaimStatus::PendingDirector) {
+            return max(0, $this->directorApprovals->requiredCount($claim) - $this->directorApprovals->approvedCount($claim));
+        }
+
+        return $level === null ? 0 : 1;
     }
 
     private function assertCanDecide(User $user, ExpenseClaim $claim): int
