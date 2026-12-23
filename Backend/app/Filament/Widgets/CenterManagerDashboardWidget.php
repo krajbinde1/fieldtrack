@@ -8,6 +8,7 @@ use App\Enums\LeaveStatus;
 use App\Filament\Resources\Admissions\AdmissionResource;
 use App\Filament\Resources\AdmissionTargets\AdmissionTargetResource;
 use App\Filament\Resources\Attendances\AttendanceResource;
+use App\Filament\Resources\Centers\CenterResource;
 use App\Filament\Resources\EmployeeRoutes\EmployeeRouteResource;
 use App\Filament\Resources\Employees\EmployeeResource;
 use App\Filament\Resources\LeaveRequests\LeaveRequestResource;
@@ -114,7 +115,7 @@ class CenterManagerDashboardWidget extends Widget
                 : (string) ($centers->firstWhere('id', $centerId)?->name ?? 'All Assigned Centers'),
             'todayLabel' => AttendanceCalendar::today()->format('l, d M Y'),
             'periodLabel' => $this->periodLabel($start, $end),
-            'cards' => $this->cards($employees->count(), $attendance, $monthly, $periodTarget, $confirmed, $pendingAdmissions->count(), $pendingLeaves->count(), $centerId, $start, $end, $focus),
+            'cards' => $this->cards($centers->count(), $employees->count(), $attendance, $monthly, $periodTarget, $confirmed, $pendingAdmissions->count(), $pendingLeaves->count(), $centerId, $start, $end, $focus),
             'chart' => $this->chart($user, $filters, $start, $end),
             'attendanceRows' => $this->attendanceRows($employees, $focus),
             'attendanceUrl' => $this->attendanceUrl($focus, null, $centerId),
@@ -269,11 +270,12 @@ class CenterManagerDashboardWidget extends Widget
      * @param  array{target: int, achieved: int, percentage: float}  $periodTarget
      * @return list<array{label: string, value: string, hint: ?string, url: string, tone: string, icon: string}>
      */
-    private function cards(int $employees, array $attendance, array $monthly, array $periodTarget, int $confirmed, int $pendingAdmissions, int $pendingLeaves, ?int $centerId, Carbon $start, Carbon $end, Carbon $focus): array
+    private function cards(int $centers, int $employees, array $attendance, array $monthly, array $periodTarget, int $confirmed, int $pendingAdmissions, int $pendingLeaves, ?int $centerId, Carbon $start, Carbon $end, Carbon $focus): array
     {
         $periodHint = $this->periodLabel($start, $end);
 
         return [
+            $this->card('Total Centers', (string) $centers, 'Assigned centers', CenterResource::getUrl(), 'lavender', 'centers'),
             $this->card('Total Employees', (string) $employees, 'Active employees', EmployeeResource::getUrl(), 'lavender', 'employees'),
             $this->card('Present Today', (string) $attendance['present'], $periodHint, $this->attendanceUrl($focus, null, $centerId), 'mint', 'punched'),
             $this->card('Absent Today', (string) $attendance['absent'], $periodHint, $this->attendanceUrl($focus, AttendanceStatusCalculator::STATUS_ABSENT, $centerId), 'peach', 'attendance'),

@@ -68,7 +68,7 @@ it('opens the main admin dashboard across all authorized centers', function () {
         ->assertOk()
         ->assertSee('Main Admin Dashboard')
         ->assertSee('Main Dashboard')
-        ->assertSee('Center Dashboard')
+        ->assertDontSee('Center Dashboard')
         ->assertSee('Centers')
         ->assertSee('Team Management')
         ->assertSee('System')
@@ -81,7 +81,6 @@ it('opens the main admin dashboard across all authorized centers', function () {
         ->and(CenterDashboard::getNavigationLabel())->toBe('Center Dashboard')
         ->and(centerContextNavLabels())->toEqualCanonicalizing([
             'Main Dashboard',
-            'Center Dashboard',
             'Team Management',
             'Project Managers',
             'Expenses',
@@ -97,7 +96,7 @@ it('opens the main admin dashboard across all authorized centers', function () {
             'Account Deletion Requests',
         ])
         ->and(CenterResource::getNavigationLabel())->toBe('Center Dashboard')
-        ->and(CenterResource::shouldRegisterNavigation())->toBeTrue()
+        ->and(CenterResource::shouldRegisterNavigation())->toBeFalse()
         ->and(AppUpdateSettings::shouldRegisterNavigation())->toBeTrue()
         ->and(DeviceManagement::shouldRegisterNavigation())->toBeTrue()
         ->and(OrgUserResource::shouldRegisterNavigation())->toBeTrue()
@@ -260,7 +259,6 @@ it('persists the selected center and scopes lists, filters, and direct urls', fu
 
     expect(centerContextNavLabels())->toEqualCanonicalizing([
         'Main Dashboard',
-        'Center Dashboard',
         'Attendances',
         'Employee Routes',
         'Team Activity',
@@ -566,12 +564,13 @@ it('does not force center selection on a center manager', function () {
         ->get('/admin')
         ->assertOk()
         ->assertSee('Main Dashboard')
+        ->assertSee('Total Centers')
         ->assertDontSee('Change Center')
-        ->assertSee('Center Dashboard')
+        ->assertDontSee('Center Dashboard')
         ->assertSee('/admin/expense-claims', false);
 
     $this->actingAs($org['centerManager'])->get('/admin/center-dashboard')->assertRedirect('/admin/centers');
-    expect(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Center Dashboard', 'Users', 'Expenses', 'Payroll', 'Payroll Reports', 'Center Wallet', 'My Tasks', 'Assign Task', 'Assigned Tasks'])
+    expect(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Users', 'Expenses', 'Payroll', 'Payroll Reports', 'Center Wallet', 'My Tasks', 'Assign Task', 'Assigned Tasks'])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard');
 
     $this->actingAs($org['centerManager'])->get('/admin/attendances')->assertRedirect('/admin/centers');
@@ -611,12 +610,12 @@ it('does not force center selection on a director', function () {
         ->assertOk()
         ->assertSee('Main Dashboard')
         ->assertDontSee('Change Center')
-        ->assertSee('Center Dashboard')
+        ->assertDontSee('Center Dashboard')
         ->assertSee('Team Management');
 
     $this->actingAs($org['director'])->get('/admin/center-dashboard')->assertRedirect('/admin/centers');
     expect(CenterDashboard::canAccess())->toBeTrue()
-        ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Center Dashboard', 'Team Management', 'Project Managers', 'Expenses', 'Payment Reports', 'Expense Financial Reports', 'Vendors', 'Expense Categories', 'Payroll', 'Payroll Reports', 'Center Wallet', 'My Tasks', 'Assign Task', 'Assigned Tasks'])
+        ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Team Management', 'Project Managers', 'Expenses', 'Payment Reports', 'Expense Financial Reports', 'Vendors', 'Expense Categories', 'Payroll', 'Payroll Reports', 'Center Wallet', 'My Tasks', 'Assign Task', 'Assigned Tasks'])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard');
 
     expect(OrgUserResource::shouldRegisterNavigation())->toBeTrue();
@@ -671,7 +670,7 @@ it('does not show center switching to a project head', function () {
     $this->actingAs($org['projectHead'])->get('/admin/centers')->assertForbidden();
 
     expect(SelectCenter::canAccess())->toBeTrue()
-        ->and(CenterDashboard::shouldRegisterNavigation())->toBeTrue()
+        ->and(CenterDashboard::shouldRegisterNavigation())->toBeFalse()
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard')
         ->and(AppUpdateSettings::canAccess())->toBeFalse()
         ->and(DeviceManagement::canAccess())->toBeFalse()

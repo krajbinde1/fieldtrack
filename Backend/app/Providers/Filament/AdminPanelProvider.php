@@ -42,8 +42,8 @@ class AdminPanelProvider extends PanelProvider
             ->login(Login::class)
             ->profile(EditProfile::class, isSimple: false)
             ->brandName(config('brand.product_name'))
-            ->brandLogo(asset('brand/skillnexus-logo.png'))
-            ->brandLogoHeight('3.25rem')
+            ->brandLogo(asset('brand/skillnexus-logo-sidebar.png'))
+            ->brandLogoHeight('8.5rem')
             ->favicon(asset('brand/favicon.ico'))
             ->maxContentWidth(Width::Full)
             ->colors([

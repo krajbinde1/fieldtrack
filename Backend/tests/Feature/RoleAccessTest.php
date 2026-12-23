@@ -681,7 +681,7 @@ it('lets a director use assigned-center operations without admin system controls
         ->assertOk()
         ->assertSee('Director Dashboard')
         ->assertSee('Main Dashboard')
-        ->assertSee('Center Dashboard')
+        ->assertDontSee('Center Dashboard')
         ->assertSee('Team Management')
         ->assertSee('Expenses')
         ->assertDontSee('App Update Settings')

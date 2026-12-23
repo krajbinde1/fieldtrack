@@ -205,25 +205,37 @@
     html.fieldtrack-admin .fi-sidebar-header-logo-ctn {
         display: flex !important;
         height: auto !important;
-        min-height: 4.75rem;
+        min-height: 0;
         align-items: center;
+        justify-content: center;
+        width: 100%;
     }
 
     html.fieldtrack-admin .fi-sidebar-header {
-        padding: 0.85rem 0.95rem 0.7rem;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+        padding: 0.95rem 1rem 0.55rem;
+        border-bottom: 0 !important;
+    }
+
+    html.fieldtrack-admin .fi-sidebar-header-logo-ctn a {
+        display: flex;
+        justify-content: center;
+        width: 100%;
     }
 
     html.fieldtrack-admin .fi-sidebar img.fi-logo {
         display: block !important;
-        height: 3.25rem !important;
-        width: auto !important;
-        max-width: 100%;
-        background: #fff;
-        border-radius: 0.75rem;
-        padding: 0.2rem 0.45rem;
+        height: auto !important;
+        width: 100% !important;
+        max-width: 15.25rem;
+        max-height: 9.25rem;
+        margin-inline: auto;
+        background: transparent !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
         object-fit: contain;
-        box-shadow: 0 6px 16px rgba(6, 20, 48, 0.22);
+        box-shadow: none !important;
+        opacity: 1;
     }
 
     html.fieldtrack-admin .fi-sidebar .fi-logo,
@@ -598,7 +610,26 @@
 
     html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-header {
         justify-content: center;
-        padding-inline: 0.4rem;
+        padding: 0.7rem 0.35rem 0.45rem;
+    }
+
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-header-logo-ctn,
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-header-logo-ctn a {
+        display: flex !important;
+        width: 2.55rem;
+        height: 2.55rem;
+    }
+
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-header-logo-ctn a {
+        background: url('/brand/skillnexus-mark-sidebar.png') center / contain no-repeat;
+    }
+
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) img.fi-logo {
+        width: 2.55rem !important;
+        height: 2.55rem !important;
+        max-width: 2.55rem;
+        max-height: 2.55rem;
+        opacity: 0;
     }
 
     html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .ft-main-dashboard-label,

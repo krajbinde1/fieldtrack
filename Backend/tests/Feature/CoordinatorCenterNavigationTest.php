@@ -65,7 +65,6 @@ function centerSidebarLabels(): array
 {
     return [
         'Main Dashboard',
-        'Center Dashboard',
         'Attendances',
         'Employee Routes',
         'Team Activity',
@@ -94,7 +93,6 @@ function mainSidebarLabels(): array
 {
     return [
         'Main Dashboard',
-        'Center Dashboard',
         'Project Managers',
         'Team Management',
         'Expenses',
@@ -221,7 +219,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         ->and(Reports::canAccess())->toBeTrue()
         ->and(EmployeeResource::shouldRegisterNavigation())->toBeTrue()
         ->and(EmployeeResource::getNavigationLabel())->toBe('Team Management')
-        ->and(CenterResource::shouldRegisterNavigation())->toBeTrue()
+        ->and(CenterResource::shouldRegisterNavigation())->toBeFalse()
         ->and(CenterResource::getNavigationLabel())->toBe('Center Dashboard')
         ->and(CenterDashboard::canAccess())->toBeTrue()
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard');
@@ -244,7 +242,6 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
     expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels()])
         ->and(array_values(array_intersect(mainSidebarLabels(), coordinatorSidebarLabels())))->toBe([
             'Main Dashboard',
-            'Center Dashboard',
             'Project Managers',
             'Expenses',
             'Payroll',
@@ -340,7 +337,6 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
 
     expect(coordinatorSidebarLabels())->toEqualCanonicalizing([
         'Main Dashboard',
-        'Center Dashboard',
         'Users',
         'Expenses',
         'Payroll',
@@ -387,7 +383,6 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
 
     expect(coordinatorSidebarLabels())->toEqualCanonicalizing([
         'Main Dashboard',
-        'Center Dashboard',
         'Users',
         'Expenses',
         'Payroll',

@@ -48,7 +48,7 @@ it('lets an admin open organization, people, and field-operation pages', functio
         ->assertOk()
         ->assertSee('Main Admin Dashboard')
         ->assertSee('Main Dashboard')
-        ->assertSee('Center Dashboard')
+        ->assertDontSee('Center Dashboard')
         ->assertDontSee('Change Center');
 
     $this->actingAs($admin)
@@ -240,7 +240,7 @@ it('shows a profile menu with logout for every web admin role', function (string
     if ($loginId === 'admin') {
         $response
             ->assertSee('Main Dashboard', false)
-            ->assertSee('Center Dashboard', false)
+            ->assertDontSee('Center Dashboard', false)
             ->assertSee('Main Admin Dashboard', false)
             ->assertSee('System', false)
             ->assertSee('App Update Settings', false)
@@ -248,14 +248,14 @@ it('shows a profile menu with logout for every web admin role', function (string
     } elseif ($loginId === 'fielddirector') {
         $response
             ->assertSee('Main Dashboard', false)
-            ->assertSee('Center Dashboard', false)
+            ->assertDontSee('Center Dashboard', false)
             ->assertDontSee('Change Center', false)
             ->assertDontSee('App Update Settings', false)
             ->assertDontSee('Device Management', false);
     } else {
         $response
             ->assertSee('Main Dashboard', false)
-            ->assertSee('Center Dashboard', false)
+            ->assertDontSee('Center Dashboard', false)
             ->assertDontSee('Change Center', false)
             ->assertDontSee('App Update Settings', false)
             ->assertDontSee('Device Management', false);

@@ -12,6 +12,10 @@ it('serves the navy-to-ocean sidebar theme on the admin panel without changing t
         ->toContain('--ft-sidebar-bottom: #226DA0')
         ->toContain('--ft-sidebar-indicator: #2DD4BF')
         ->toContain('fi-sidebar-item-badge-ctn')
+        ->toContain('/brand/skillnexus-logo-sidebar.png')
+        ->toContain('skillnexus-mark-sidebar.png')
+        ->toContain('background: transparent !important;')
+        ->not->toContain('box-shadow: 0 6px 16px rgba(6, 20, 48, 0.22);')
         ->not->toContain('linear-gradient(180deg, var(--ft-navy) 0%, var(--ft-navy-2) 42%');
 
     auth()->logout();
@@ -19,7 +23,8 @@ it('serves the navy-to-ocean sidebar theme on the admin panel without changing t
     $login = $this->get('/admin/login')->assertOk()->getContent();
     expect($login)
         ->toContain('--ft-login-navy: #0B2D6B')
-        ->toContain('ft-login-brand');
+        ->toContain('ft-login-brand')
+        ->toContain('/brand/skillnexus-logo.png');
 });
 
 it('keeps the same sidebar navigation for each web login role after the redesign', function (string $roleKey) {

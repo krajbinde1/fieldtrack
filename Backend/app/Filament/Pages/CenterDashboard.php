@@ -34,7 +34,7 @@ class CenterDashboard extends Dashboard
 
     public static function shouldRegisterNavigation(): bool
     {
-        return static::canAccess();
+        return false;
     }
 
     /**
