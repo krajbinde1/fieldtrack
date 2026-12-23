@@ -1,9 +1,5 @@
 @php
-    $sidebarLogo = public_path('brand/skillnexus-logo-sidebar.png');
-    $logoUrl = asset('brand/skillnexus-logo-sidebar.png');
-    if (is_file($sidebarLogo)) {
-        $logoUrl .= '?v='.filemtime($sidebarLogo);
-    }
+    $logoUrl = \App\Support\BrandAssets::sidebarLogoUrl();
 @endphp
 <img
     class="sn-sidebar-logo"

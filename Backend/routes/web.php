@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\CenterWalletController;
 use App\Http\Controllers\Api\PayrollController;
+use App\Http\Controllers\BrandAssetController;
 use App\Http\Controllers\CenterFinancialReportController;
 use App\Http\Controllers\CenterIncomeDocumentController;
 use App\Http\Controllers\EmployeeRouteLiveController;
@@ -43,6 +44,11 @@ Route::get('/storage/{path}', PublicStorageController::class)
 
 Route::get('/apk/paramfieldtrack-latest.apk', LatestApkController::class)
     ->name('apk.latest');
+
+Route::get('/brand/skillnexus-logo-sidebar.png', [BrandAssetController::class, 'sidebarLogo'])
+    ->name('brand.sidebar-logo');
+Route::get('/brand/skillnexus-mark-sidebar.png', [BrandAssetController::class, 'sidebarMark'])
+    ->name('brand.sidebar-mark');
 
 Route::middleware('auth')->group(function () {
     Route::get('/admin/employee-routes/tracking/overview', [EmployeeRouteLiveController::class, 'overview'])

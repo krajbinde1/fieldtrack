@@ -16,7 +16,9 @@ it('serves the navy-to-ocean sidebar theme on the admin panel without changing t
         ->toContain('sn-sidebar-logo')
         ->toContain('skillnexus-mark-sidebar.png')
         ->toContain('background: transparent !important;')
+        ->toContain('max-width: 13.75rem;')
         ->not->toContain('box-shadow: 0 6px 16px rgba(6, 20, 48, 0.22);')
+        ->not->toContain('filter: drop-shadow(0 1px 1px rgba(6, 20, 48, 0.18));')
         ->not->toContain('linear-gradient(180deg, var(--ft-navy) 0%, var(--ft-navy-2) 42%');
 
     auth()->logout();

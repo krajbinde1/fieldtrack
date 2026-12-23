@@ -226,8 +226,8 @@
     html.fieldtrack-admin .fi-sidebar img.sn-sidebar-logo {
         display: block !important;
         height: auto !important;
-        width: 100% !important;
-        max-width: 15.25rem;
+        width: min(100%, 13.25rem) !important;
+        max-width: 13.75rem;
         max-height: 9.25rem;
         margin-inline: auto;
         background: transparent !important;
@@ -236,8 +236,8 @@
         padding: 0 !important;
         object-fit: contain;
         box-shadow: none !important;
-        opacity: 0.9;
-        filter: drop-shadow(0 1px 1px rgba(6, 20, 48, 0.18));
+        opacity: 0.92;
+        filter: none;
     }
 
     html.fieldtrack-admin .fi-sidebar .fi-logo:has(img.sn-sidebar-logo) {
@@ -631,7 +631,7 @@
     }
 
     html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-header-logo-ctn a {
-        background: url('{{ asset('brand/skillnexus-mark-sidebar.png') }}') center / contain no-repeat;
+        background: url('{{ \App\Support\BrandAssets::sidebarMarkUrl() }}') center / contain no-repeat;
     }
 
     html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) img.fi-logo,

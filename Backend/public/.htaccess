@@ -18,6 +18,12 @@
     # public/apk file would otherwise skip index.php (RewriteCond !-f).
     RewriteRule ^apk/paramfieldtrack-latest\.apk$ index.php [L]
 
+    # Serve the transparent sidebar logos through Laravel. The login logo is
+    # already on the Hostinger document root, but these newer PNG files 404
+    # there even when the Laravel public directory contains them.
+    RewriteRule ^brand/skillnexus-logo-sidebar\.png$ index.php [L]
+    RewriteRule ^brand/skillnexus-mark-sidebar\.png$ index.php [L]
+
     # Redirect Trailing Slashes If Not A Folder...
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_URI} (.+)/$
