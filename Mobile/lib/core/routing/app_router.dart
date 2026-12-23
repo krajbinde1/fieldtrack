@@ -35,7 +35,12 @@ import '../../modules/expenses/screens/expense_detail_screen.dart';
 import '../../modules/expenses/screens/expense_form_screen.dart';
 import '../../modules/expenses/screens/expense_queue_screen.dart';
 import '../../modules/notifications/screens/notification_list_screen.dart';
+import '../../modules/payroll/screens/payroll_advances_screen.dart';
+import '../../modules/payroll/screens/payroll_approvals_screen.dart';
+import '../../modules/payroll/screens/payroll_corrections_screen.dart';
+import '../../modules/payroll/screens/payroll_generate_screen.dart';
 import '../../modules/payroll/screens/payroll_hub_screen.dart';
+import '../../modules/payroll/screens/payroll_tracking_screen.dart';
 import '../../modules/field_activities/screens/field_activity_detail_screen.dart';
 import '../../modules/field_activities/screens/field_activity_form_screen.dart';
 import '../../modules/field_activities/screens/field_activity_hub_screen.dart';
@@ -744,27 +749,38 @@ GoRouter createRouter(
         ),
         GoRoute(
           path: '/payroll/advance-request',
-          builder: (_, _) => const PayrollSectionScreen(section: 'advance-request'),
+          builder: (_, _) => const PayrollAdvancesScreen(startWithRequest: true),
         ),
         GoRoute(
           path: '/payroll/advances',
-          builder: (_, _) => const PayrollSectionScreen(section: 'advances'),
+          builder: (_, _) => const PayrollAdvancesScreen(),
         ),
         GoRoute(
           path: '/payroll/corrections',
-          builder: (_, _) => const PayrollSectionScreen(section: 'corrections'),
+          builder: (_, _) => const PayrollCorrectionsScreen(),
         ),
         GoRoute(
           path: '/payroll/generate',
-          builder: (_, _) => const PayrollSectionScreen(section: 'generate'),
+          builder: (_, _) => const PayrollGenerateScreen(),
         ),
         GoRoute(
           path: '/payroll/approvals',
-          builder: (_, _) => const PayrollSectionScreen(section: 'approvals'),
+          builder: (_, _) => const PayrollApprovalsScreen(),
         ),
         GoRoute(
+          path: '/payroll/runs/:id',
+          builder: (_, state) => PayrollRunDetailScreen(
+            runId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+          ),
+        ),
+        GoRoute(
+          path: '/payroll/tracking',
+          builder: (_, _) => const PayrollTrackingScreen(),
+        ),
+        // Full & Final Settlement is web-only now; keep old notification links working.
+        GoRoute(
           path: '/payroll/settlements',
-          builder: (_, _) => const PayrollSectionScreen(section: 'settlements'),
+          redirect: (_, _) => '/payroll',
         ),
         GoRoute(
           path: '/tasks/assign',

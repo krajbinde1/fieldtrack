@@ -19,9 +19,58 @@ final class PayrollAccess
         return $user->isAdmin()
             || $user->isDirector()
             || $user->isCenterCoordinator()
+            || $user->isProjectHead()
             || $user->isCenterManager()
             || $user->isFinanceTeam()
             || $user->isEmployeeUser();
+    }
+
+    /**
+     * Center Coordinators and Project Managers share the center-level approval stage.
+     */
+    public function isCenterApprover(User $user): bool
+    {
+        return $user->isCenterCoordinator() || $user->isProjectHead();
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    public function centerApprovers(Center $center): Collection
+    {
+        return $center->coordinators()->where('users.is_active', true)->get()
+            ->merge($center->projectHeads()->where('users.is_active', true)->get())
+            ->unique('id')
+            ->values();
+    }
+
+    public function assertCenterApproverAssigned(int $centerId): void
+    {
+        $center = Center::query()->findOrFail($centerId);
+        if ($this->centerApprovers($center)->isEmpty()) {
+            throw new PayrollException('No Center Coordinator or Project Manager is assigned to this center. Assign one before this request can move to approval.');
+        }
+    }
+
+    /**
+     * Whether the user may decide the stage a payroll request is waiting at.
+     * Stages: center (coordinator or project manager), director, manager.
+     */
+    public function canDecideStage(User $user, ?string $stage, int $centerId, ?int $requestedBy = null): bool
+    {
+        if ($stage === null || ! $this->allowsCenter($user, $centerId)) {
+            return false;
+        }
+        if ($requestedBy !== null && $requestedBy === (int) $user->id) {
+            return false;
+        }
+
+        return match ($stage) {
+            'center' => $this->isCenterApprover($user),
+            'director' => $user->isDirector(),
+            'manager' => $user->isCenterManager(),
+            default => false,
+        };
     }
 
     public function canConfigure(User $user): bool
@@ -36,7 +85,7 @@ final class PayrollAccess
 
     public function canVerify(User $user): bool
     {
-        return $user->isCenterCoordinator();
+        return $this->isCenterApprover($user);
     }
 
     public function canFinallyApprove(User $user): bool

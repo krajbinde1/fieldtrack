@@ -30,10 +30,32 @@ class PayrollApi {
     return PayrollApi(dio);
   }
 
-  Future<Map<String, dynamic>> dashboard({int? month, int? year}) async {
+  /// Readable message for a failed payroll request; the backend returns
+  /// workflow errors as `{message}` with HTTP 422.
+  static String errorMessage(Object error) {
+    if (error is DioException) {
+      final data = error.response?.data;
+      if (data is Map && data['message'] is String && '${data['message']}'.trim().isNotEmpty) {
+        return '${data['message']}';
+      }
+      final status = error.response?.statusCode;
+      if (status == 403) return 'You do not have access to this payroll record.';
+      if (status == 404) return 'This payroll record was not found.';
+      if (error.type == DioExceptionType.connectionError ||
+          error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout) {
+        return 'Could not reach the server. Check your connection and try again.';
+      }
+      return 'Payroll request failed${status == null ? '' : ' ($status)'}. Please try again.';
+    }
+    return 'Something went wrong. Please try again.';
+  }
+
+  Future<Map<String, dynamic>> dashboard({int? month, int? year, int? centerId}) async {
     final response = await _dio.get('/payroll/dashboard', queryParameters: {
       'month': ?month,
       'year': ?year,
+      'center_id': ?centerId,
     });
     return _map(response.data);
   }
@@ -51,6 +73,14 @@ class PayrollApi {
     return Uint8List.fromList(response.data ?? const []);
   }
 
+  Future<Uint8List> attachment(String path) async {
+    final response = await _dio.get<List<int>>(
+      path,
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(response.data ?? const []);
+  }
+
   Future<Map<String, dynamic>> attendanceDay(int employeeId, String date) async {
     final response = await _dio.get('/payroll/attendance', queryParameters: {
       'employee_id': employeeId,
@@ -59,8 +89,20 @@ class PayrollApi {
     return _map(response.data);
   }
 
-  Future<List<Map<String, dynamic>>> corrections() async {
-    final response = await _dio.get('/payroll/corrections');
+  Future<List<Map<String, dynamic>>> attendancePreview(int centerId, int month, int year) async {
+    final response = await _dio.get('/payroll/attendance-preview', queryParameters: {
+      'center_id': centerId,
+      'month': month,
+      'year': year,
+    });
+    return _list(response.data);
+  }
+
+  Future<List<Map<String, dynamic>>> corrections({String? tab, int? centerId}) async {
+    final response = await _dio.get('/payroll/corrections', queryParameters: {
+      'tab': ?tab,
+      'center_id': ?centerId,
+    });
     return _list(response.data);
   }
 
@@ -86,22 +128,32 @@ class PayrollApi {
     });
   }
 
-  Future<List<Map<String, dynamic>>> runs() async {
-    final response = await _dio.get('/payroll/runs');
+  Future<List<Map<String, dynamic>>> runs({String? tab, int? centerId, int? month, int? year}) async {
+    final response = await _dio.get('/payroll/runs', queryParameters: {
+      'tab': ?tab,
+      'center_id': ?centerId,
+      'month': ?month,
+      'year': ?year,
+    });
     return _list(response.data);
   }
 
-  Future<void> generate(int centerId, int month, int year) async {
-    await _dio.post('/payroll/runs', data: {
+  Future<Map<String, dynamic>> generate(int centerId, int month, int year) async {
+    final response = await _dio.post('/payroll/runs', data: {
       'center_id': centerId,
       'month': month,
       'year': year,
     });
+    return _map(response.data);
   }
 
   Future<Map<String, dynamic>> showRun(int id) async {
     final response = await _dio.get('/payroll/runs/$id');
     return _map(response.data);
+  }
+
+  Future<void> adjustLine(int lineId, Map<String, dynamic> body) async {
+    await _dio.post('/payroll/lines/$lineId/adjust', data: body);
   }
 
   Future<void> submitRun(int id) async {
@@ -115,13 +167,27 @@ class PayrollApi {
     });
   }
 
-  Future<List<Map<String, dynamic>>> advances() async {
-    final response = await _dio.get('/payroll/advances');
+  Future<List<Map<String, dynamic>>> advances({String? tab, int? centerId}) async {
+    final response = await _dio.get('/payroll/advances', queryParameters: {
+      'tab': ?tab,
+      'center_id': ?centerId,
+    });
     return _list(response.data);
   }
 
-  Future<void> requestAdvance(Map<String, dynamic> body) async {
-    await _dio.post('/payroll/advances', data: body);
+  Future<void> requestAdvance(Map<String, dynamic> body, {String? documentPath}) async {
+    if (documentPath == null || documentPath.isEmpty) {
+      await _dio.post('/payroll/advances', data: body);
+      return;
+    }
+    final form = FormData.fromMap({
+      ...body,
+      'document': await MultipartFile.fromFile(
+        documentPath,
+        filename: documentPath.split(Platform.pathSeparator).last,
+      ),
+    });
+    await _dio.post('/payroll/advances', data: form);
   }
 
   Future<void> decideAdvance(int id, String decision, {String? reason}) async {
@@ -131,25 +197,14 @@ class PayrollApi {
     });
   }
 
-  Future<Map<String, dynamic>> ledger() async {
-    final response = await _dio.get('/payroll/ledger');
-    return _map(response.data);
-  }
-
-  Future<List<Map<String, dynamic>>> settlements() async {
-    final response = await _dio.get('/payroll/settlements');
+  Future<List<Map<String, dynamic>>> tracking({String type = 'all'}) async {
+    final response = await _dio.get('/payroll/tracking', queryParameters: {'type': type});
     return _list(response.data);
   }
 
-  Future<void> startSettlement(Map<String, dynamic> body) async {
-    await _dio.post('/payroll/settlements', data: body);
-  }
-
-  Future<void> decideSettlement(int id, String decision, {String? reason}) async {
-    await _dio.post('/payroll/settlements/$id/decide', data: {
-      'decision': decision,
-      'reason': ?reason,
-    });
+  Future<Map<String, dynamic>> ledger() async {
+    final response = await _dio.get('/payroll/ledger');
+    return _map(response.data);
   }
 
   Map<String, dynamic> _map(dynamic body) {

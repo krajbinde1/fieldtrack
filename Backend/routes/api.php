@@ -282,6 +282,10 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->prefix('payroll')->group(
     Route::get('holidays', [PayrollController::class, 'holidays']);
     Route::post('holidays', [PayrollController::class, 'saveHoliday']);
     Route::get('attendance', [PayrollController::class, 'attendanceDay']);
+    Route::get('attendance-preview', [PayrollController::class, 'attendancePreview']);
+    Route::get('tracking', [PayrollController::class, 'tracking']);
+    Route::get('corrections/{correction}/evidence', [PayrollController::class, 'correctionEvidence'])->whereNumber('correction');
+    Route::get('advances/{advance}/document', [PayrollController::class, 'advanceDocument'])->whereNumber('advance');
     Route::get('corrections', [PayrollController::class, 'corrections']);
     Route::post('corrections', [PayrollController::class, 'submitCorrection']);
     Route::post('corrections/{correction}/decide', [PayrollController::class, 'decideCorrection'])->whereNumber('correction');

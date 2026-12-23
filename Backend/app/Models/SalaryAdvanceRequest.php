@@ -50,4 +50,9 @@ class SalaryAdvanceRequest extends Model
     {
         return $this->belongsTo(Employee::class);
     }
+
+    public function center(): BelongsTo
+    {
+        return $this->belongsTo(Center::class);
+    }
 }

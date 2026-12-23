@@ -38,6 +38,7 @@ class RoutePermissions {
       return role.isEmployee ||
           role.isCenterManager ||
           role.isCenterCoordinator ||
+          role.isProjectHead ||
           role.isDirector ||
           role.isAdmin;
     }

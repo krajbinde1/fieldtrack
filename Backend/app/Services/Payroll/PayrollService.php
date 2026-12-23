@@ -282,7 +282,7 @@ class PayrollService
         $employeeUser = $this->employeeUser($employee);
         $isManagerRecord = $employeeUser?->isCenterManager() === true;
         if ($isManagerRecord) {
-            $this->assert($actor->isCenterCoordinator(), 'A center manager\'s attendance correction must be started by the center coordinator.');
+            $this->assert($this->access->isCenterApprover($actor), 'A center manager\'s attendance correction must be started by the center coordinator or project manager.');
         } else {
             $this->assert($actor->isCenterManager(), 'A center manager submits attendance corrections for the center.');
         }
@@ -291,9 +291,7 @@ class PayrollService
         }
 
         $center = Center::query()->findOrFail($centerId);
-        if ($center->coordinators()->where('users.is_active', true)->doesntExist()) {
-            throw new PayrollException('No center coordinator is assigned. Assign one before attendance corrections can proceed.');
-        }
+        $this->access->assertCenterApproverAssigned($centerId);
 
         $date = Carbon::parse($data['attendance_date'])->startOfDay();
         if ($date->gte(AttendanceCalendar::today())) {
@@ -336,7 +334,7 @@ class PayrollService
         $this->audit($actor, 'attendance_correction_submitted', $centerId, $reason, $request, [
             'status' => $attendance?->attendance_status,
         ], ['requested_status' => $requested]);
-        $this->notifyRole($center, $status === 'pending_director' ? 'director' : 'coordinator', 'attendance_correction_submitted', 'Attendance correction submitted', 'An attendance correction is waiting for your approval.', '/payroll/corrections', '/admin/payroll?section=corrections', 'correction:'.$request->id);
+        $this->notifyRole($center, $status === 'pending_director' ? 'director' : 'center_approver', 'attendance_correction_submitted', 'Attendance correction submitted', 'An attendance correction is waiting for your approval.', '/payroll/corrections', '/admin/payroll?section=corrections', 'correction:'.$request->id);
 
         return $request;
     }
@@ -353,10 +351,10 @@ class PayrollService
             $locked = AttendanceCorrectionRequest::query()->whereKey($request->id)->lockForUpdate()->firstOrFail();
             $approve = $decision === 'approve';
             if ($locked->status === 'pending_coordinator') {
-                $this->assert($actor->isCenterCoordinator(), 'The center coordinator must approve this correction before the director.');
+                $this->assert($this->access->isCenterApprover($actor), 'The center coordinator or project manager must approve this correction before the director.');
                 $locked->status = $approve ? 'pending_director' : 'rejected_coordinator';
             } elseif ($locked->status === 'pending_director') {
-                $this->assert($actor->isDirector(), 'The director gives the final attendance correction decision.');
+                $this->assertDirectorStage($actor, 'The director gives the final attendance correction decision.');
                 $locked->status = $approve ? 'approved' : 'rejected_director';
             } else {
                 throw new PayrollException('This correction is no longer waiting for a decision.');
@@ -374,6 +372,10 @@ class PayrollService
             $center = Center::query()->findOrFail($locked->center_id);
             if ($locked->status === 'pending_director') {
                 $this->notifyRole($center, 'director', 'attendance_correction_pending_director', 'Attendance correction pending', 'An attendance correction is waiting for final approval.', '/payroll/corrections', '/admin/payroll?section=corrections', 'correction-director:'.$locked->id);
+                $requester = User::query()->find($locked->requested_by);
+                if ($requester !== null) {
+                    $this->notifier->send($requester, 'attendance_correction_center_approved', 'Attendance correction forwarded', 'The attendance correction was approved at center level and sent to the director.', '/payroll/tracking', '/admin/payroll?section=corrections', 'correction-center-approved:'.$locked->id.':'.$requester->id);
+                }
             } else {
                 $requester = User::query()->find($locked->requested_by);
                 if ($requester !== null) {
@@ -585,9 +587,7 @@ class PayrollService
         $this->assert($actor->isCenterManager(), 'Only a center manager can submit payroll.');
         $this->access->assertCenter($actor, (int) $run->center_id);
         $center = Center::query()->findOrFail($run->center_id);
-        if ($center->coordinators()->where('users.is_active', true)->doesntExist()) {
-            throw new PayrollException('No center coordinator is assigned. Payroll cannot skip coordinator verification.');
-        }
+        $this->access->assertCenterApproverAssigned((int) $run->center_id);
 
         return DB::transaction(function () use ($actor, $run, $center): PayrollRun {
             $locked = PayrollRun::query()->whereKey($run->id)->lockForUpdate()->firstOrFail();
@@ -616,7 +616,7 @@ class PayrollService
             $locked->submitted_at = now();
             $locked->save();
             $this->audit($actor, 'payroll_submitted', (int) $locked->center_id, null, $locked, null, ['status' => $locked->status]);
-            $this->notifyRole($center, 'coordinator', 'payroll_submitted', 'Payroll submitted', 'A salary sheet is waiting for coordinator verification.', '/payroll/approvals', '/admin/payroll?section=approvals', 'payroll-submit:'.$locked->id);
+            $this->notifyRole($center, 'center_approver', 'payroll_submitted', 'Payroll submitted', 'A salary sheet is waiting for center-level approval.', '/payroll/approvals', '/admin/payroll?section=approvals', 'payroll-submit:'.$locked->id);
 
             return $locked;
         });
@@ -654,10 +654,10 @@ class PayrollService
             }
 
             if ($locked->status === PayrollRun::PENDING_COORDINATOR) {
-                $this->assert($actor->isCenterCoordinator(), 'The center coordinator verifies the salary sheet before the director.');
+                $this->assert($this->access->isCenterApprover($actor), 'The center coordinator or project manager verifies the salary sheet before the director.');
                 $locked->status = $approve ? PayrollRun::PENDING_DIRECTOR : ($decision === 'return' ? PayrollRun::RETURNED : PayrollRun::REJECTED);
             } elseif ($locked->status === PayrollRun::PENDING_DIRECTOR) {
-                $this->assert($actor->isDirector(), 'The director gives final payroll approval.');
+                $this->assertDirectorStage($actor, 'The director gives final payroll approval.');
                 $locked->status = $approve ? PayrollRun::APPROVED : ($decision === 'return' ? PayrollRun::RETURNED : PayrollRun::REJECTED);
             } else {
                 throw new PayrollException('This payroll is not waiting for that decision.');
@@ -676,6 +676,10 @@ class PayrollService
             $center = Center::query()->findOrFail($locked->center_id);
             if ($locked->status === PayrollRun::PENDING_DIRECTOR) {
                 $this->notifyRole($center, 'director', 'payroll_pending_director', 'Payroll pending approval', 'A salary sheet is waiting for director approval.', '/payroll/approvals', '/admin/payroll?section=approvals', 'payroll-director:'.$locked->id);
+                $submitter = User::query()->find($locked->submitted_by);
+                if ($submitter !== null) {
+                    $this->notifier->send($submitter, 'payroll_center_approved', 'Salary sheet forwarded', 'The salary sheet was approved at center level and sent to the director.', '/payroll/tracking', '/admin/payroll?section=approvals', 'payroll-center-approved:'.$locked->id.':'.$submitter->id);
+                }
             } elseif ($locked->status === PayrollRun::APPROVED) {
                 $this->notifyRole($center, 'finance', 'salary_payment_pending', 'Salary payment pending', 'An approved salary sheet is waiting for payment.', '/payroll', '/admin/payroll?section=payments', 'payroll-pay:'.$locked->id);
                 $submitter = User::query()->find($locked->submitted_by);
@@ -891,9 +895,23 @@ class PayrollService
         $installments = $method === 'installment' ? max(1, (int) ($data['installments'] ?? 1)) : 1;
         $monthly = $method === 'full' ? $amount : Money::decimal($data['monthly_recovery'] ?? Money::fromMinor((int) ceil(Money::minor($amount) / $installments)));
         $employeeUser = $this->employeeUser($employee);
-        $status = $employeeUser?->isCenterManager() ? SalaryAdvanceRequest::PENDING_COORDINATOR : SalaryAdvanceRequest::PENDING_MANAGER;
+        $submittedByManager = $actor->isCenterManager();
+        $status = ($submittedByManager || $employeeUser?->isCenterManager())
+            ? SalaryAdvanceRequest::PENDING_COORDINATOR
+            : SalaryAdvanceRequest::PENDING_MANAGER;
         if ($status === SalaryAdvanceRequest::PENDING_COORDINATOR) {
             $this->assertAssignedCoordinator($centerId);
+        }
+        $duplicate = SalaryAdvanceRequest::query()
+            ->where('employee_id', $employee->id)
+            ->whereIn('status', [SalaryAdvanceRequest::PENDING_MANAGER, SalaryAdvanceRequest::PENDING_COORDINATOR, SalaryAdvanceRequest::PENDING_DIRECTOR])
+            ->exists();
+        if ($duplicate) {
+            throw new PayrollException('This employee already has a salary advance request waiting for approval.');
+        }
+        $documentPath = $data['document_path'] ?? null;
+        if (($data['document'] ?? null) instanceof UploadedFile) {
+            $documentPath = $this->storePrivateFile($data['document'], 'payroll/advances');
         }
 
         $request = SalaryAdvanceRequest::query()->create([
@@ -907,12 +925,12 @@ class PayrollService
             'monthly_recovery' => $monthly,
             'status' => $status,
             'requested_by' => $actor->id,
-            'document_path' => $data['document_path'] ?? null,
+            'document_path' => $documentPath,
             'outstanding_at_request' => $this->advanceOutstanding((int) $employee->id),
         ]);
         $this->audit($actor, 'advance_requested', $centerId, $request->reason, $request, null, ['status' => $status]);
         $center = Center::query()->findOrFail($centerId);
-        $this->notifyRole($center, $status === SalaryAdvanceRequest::PENDING_COORDINATOR ? 'coordinator' : 'manager', 'advance_submitted', 'Salary advance submitted', 'A salary advance request is waiting for approval.', '/payroll/advances', '/admin/payroll?section=advances', 'advance:'.$request->id);
+        $this->notifyRole($center, $status === SalaryAdvanceRequest::PENDING_COORDINATOR ? 'center_approver' : 'manager', 'advance_submitted', 'Salary advance submitted', 'A salary advance request is waiting for approval.', '/payroll/advances', '/admin/payroll?section=advances', 'advance:'.$request->id);
 
         return $request;
     }
@@ -941,10 +959,10 @@ class PayrollService
                     $this->assertAssignedCoordinator((int) $locked->center_id);
                 }
             } elseif ($locked->status === SalaryAdvanceRequest::PENDING_COORDINATOR) {
-                $this->assert($actor->isCenterCoordinator(), 'The center coordinator approves this advance before the director.');
+                $this->assert($this->access->isCenterApprover($actor), 'The center coordinator or project manager approves this advance before the director.');
                 $locked->status = $approve ? SalaryAdvanceRequest::PENDING_DIRECTOR : SalaryAdvanceRequest::REJECTED;
             } elseif ($locked->status === SalaryAdvanceRequest::PENDING_DIRECTOR) {
-                $this->assert($actor->isDirector(), 'The director gives final advance approval.');
+                $this->assertDirectorStage($actor, 'The director gives final advance approval.');
                 if ($approve) {
                     $approved = Money::decimal($data['approved_amount'] ?? $locked->requested_amount);
                     if (Money::minor($approved) <= 0) {
@@ -977,11 +995,21 @@ class PayrollService
             };
             if ($next !== null) {
                 $this->notifyRole($center, $next, 'advance_pending', $locked->status === SalaryAdvanceRequest::APPROVED ? 'Salary advance approved' : 'Salary advance pending', $locked->status === SalaryAdvanceRequest::APPROVED ? 'An approved salary advance is waiting for payment.' : 'A salary advance request is waiting for approval.', '/payroll/advances', '/admin/payroll?section=advances', 'advance-next:'.$locked->id.':'.$locked->status);
-            } elseif ($locked->status === SalaryAdvanceRequest::REJECTED) {
-                $requester = User::query()->find($locked->requested_by);
-                if ($requester !== null) {
-                    $this->notifier->send($requester, 'advance_rejected', 'Salary advance rejected', 'Your salary advance request was rejected.', '/payroll/advances', '/admin/payroll?section=advances', 'advance-rejected:'.$locked->id);
-                }
+            }
+            $requester = User::query()->find($locked->requested_by);
+            if ($requester !== null && $locked->status === SalaryAdvanceRequest::REJECTED) {
+                $this->notifier->send($requester, 'advance_rejected', 'Salary advance rejected', 'Your salary advance request was rejected.', '/payroll/advances', '/admin/payroll?section=advances', 'advance-rejected:'.$locked->id);
+            } elseif ($requester !== null && in_array($locked->status, [SalaryAdvanceRequest::PENDING_DIRECTOR, SalaryAdvanceRequest::APPROVED], true)) {
+                $approvedFinal = $locked->status === SalaryAdvanceRequest::APPROVED;
+                $this->notifier->send(
+                    $requester,
+                    $approvedFinal ? 'advance_director_approved' : 'advance_center_approved',
+                    $approvedFinal ? 'Salary advance approved' : 'Salary advance forwarded',
+                    $approvedFinal ? 'The director approved the salary advance. It is now pending payment by finance.' : 'The salary advance was approved at center level and sent to the director.',
+                    '/payroll/tracking',
+                    '/admin/payroll?section=advances',
+                    'advance-progress:'.$locked->id.':'.$locked->status.':'.$requester->id,
+                );
             }
 
             return $locked;
@@ -1378,7 +1406,7 @@ class PayrollService
     /**
      * @return array<string, mixed>
      */
-    public function dashboard(User $actor, int $year, int $month): array
+    public function dashboard(User $actor, int $year, int $month, ?int $centerId = null): array
     {
         if ($actor->isEmployeeUser()) {
             return [
@@ -1390,7 +1418,12 @@ class PayrollService
             ];
         }
 
-        $centerIds = $this->access->centerIds($actor) ?? Center::query()->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $allCenterIds = $this->access->centerIds($actor) ?? Center::query()->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $centerIds = $allCenterIds;
+        if ($centerId !== null && $centerId > 0) {
+            $this->access->assertCenter($actor, $centerId);
+            $centerIds = [$centerId];
+        }
         $runs = PayrollRun::query()->whereIn('center_id', $centerIds)->where('year', $year)->where('month', $month)->with('lines')->get();
         $lines = $runs->flatMap->lines;
         $employees = Employee::query()->whereIn('center_id', $centerIds)->where('status', true)->count();
@@ -1414,7 +1447,8 @@ class PayrollService
             'paid_salary' => $this->sumLines($lines->where('payment_status', 'paid'), 'paid_amount'),
             'pending_salary_payments' => $lines->whereIn('payment_status', ['unpaid', 'partial'])->count(),
             'outstanding_salary_advances' => $this->outstandingForCenters($centerIds),
-            'centers' => Center::query()->whereIn('id', $centerIds)->orderBy('name')->get(['id', 'name'])->map(fn (Center $center): array => [
+            'center_id' => count($centerIds) === 1 && $centerId !== null ? $centerId : null,
+            'centers' => Center::query()->whereIn('id', $allCenterIds)->orderBy('name')->get(['id', 'name'])->map(fn (Center $center): array => [
                 'id' => $center->id,
                 'name' => $center->name,
             ])->all(),
@@ -1996,12 +2030,17 @@ class PayrollService
         return User::query()->where('employee_id', $employee->id)->first();
     }
 
+    private function assertDirectorStage(User $actor, string $message): void
+    {
+        if (! $actor->isDirector() && $this->access->isCenterApprover($actor)) {
+            throw new PayrollException('This request was already approved at center level and is not waiting for your decision. It is now with the director.');
+        }
+        $this->assert($actor->isDirector(), $message);
+    }
+
     private function assertAssignedCoordinator(int $centerId): void
     {
-        $center = Center::query()->findOrFail($centerId);
-        if ($center->coordinators()->where('users.is_active', true)->doesntExist()) {
-            throw new PayrollException('No center coordinator is assigned. This approval cannot skip that stage.');
-        }
+        $this->access->assertCenterApproverAssigned($centerId);
     }
 
     private function assertAttendanceStatus(string $status, mixed $punchIn, mixed $punchOut): void
@@ -2049,7 +2088,7 @@ class PayrollService
     private function notifyRole(Center $center, string $role, string $type, string $title, string $body, string $mobile, string $web, string $dedupe): void
     {
         $users = match ($role) {
-            'coordinator' => $center->coordinators()->where('users.is_active', true)->get(),
+            'coordinator', 'center_approver' => $this->access->centerApprovers($center),
             'director' => $center->directors()->where('users.is_active', true)->get(),
             'manager' => $center->centerManagers()->where('users.is_active', true)->get(),
             'finance' => $center->financeUsers()->where('users.is_active', true)->get(),

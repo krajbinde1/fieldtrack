@@ -174,6 +174,14 @@ class _ProjectManagerDashboardScreenState
               background: const Color(0xFFFFF7ED),
             ),
             _PmTile(
+              icon: Icons.payments_outlined,
+              label: 'Payroll',
+              subtitle: 'Salary & approvals',
+              path: '/payroll',
+              color: const Color(0xFF0F766E),
+              background: const Color(0xFFCCFBF1),
+            ),
+            _PmTile(
               icon: Icons.account_balance_wallet_outlined,
               label: 'Center Wallets',
               subtitle: 'Balances',
