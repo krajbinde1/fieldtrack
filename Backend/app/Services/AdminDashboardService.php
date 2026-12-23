@@ -359,11 +359,11 @@ final class AdminDashboardService
             'detail' => 'Present: '.$present.' | Absent: '.$absent,
             'url' => AdminTodayAttendance::getUrl(),
             'chart' => [
-                ['key' => 'present', 'label' => 'Present', 'value' => $present, 'color' => '#059669'],
-                ['key' => 'absent', 'label' => 'Absent', 'value' => $absent, 'color' => '#dc2626'],
-                ['key' => 'half_day', 'label' => 'Half Day', 'value' => $halfDay, 'color' => '#d97706'],
-                ['key' => 'leave', 'label' => 'Leave', 'value' => $leave, 'color' => '#2563eb'],
-                ['key' => 'pending', 'label' => 'Pending', 'value' => $pending, 'color' => '#64748b'],
+                ['key' => 'present', 'label' => 'Present', 'value' => $present, 'color' => '#15803D'],
+                ['key' => 'absent', 'label' => 'Absent', 'value' => $absent, 'color' => '#B91C1C'],
+                ['key' => 'half_day', 'label' => 'Half Day', 'value' => $halfDay, 'color' => '#D97706'],
+                ['key' => 'leave', 'label' => 'Leave', 'value' => $leave, 'color' => '#2563EB'],
+                ['key' => 'pending', 'label' => 'Pending', 'value' => $pending, 'color' => '#64748B'],
             ],
         ];
     }
@@ -619,43 +619,55 @@ final class AdminDashboardService
                 'label' => 'Monthly Expenses',
                 'value' => $this->inr($monthlyExpenses),
                 'raw' => $monthlyExpenses,
+                'hint' => 'Approved expenses this month',
                 'url' => ExpenseFinancialReports::getUrl().'?from='.$monthStart.'&to='.$monthEnd,
                 'tone' => 'peach',
+                'icon' => 'receipt',
             ],
             [
                 'label' => 'Pending Expense Payments',
                 'value' => $this->inr($pendingExpenses),
                 'raw' => $pendingExpenses,
+                'hint' => 'Approved claims awaiting payment',
                 'url' => ExpenseClaimResource::getUrl().'?tab=pending',
                 'tone' => 'amber',
+                'icon' => 'pending-pay',
             ],
             [
                 'label' => 'Total Center Wallet Balance',
                 'value' => $this->inr($walletBalance),
                 'raw' => $walletBalance,
+                'hint' => 'Current wallet balances',
                 'url' => CenterWalletOverview::getUrl(),
                 'tone' => 'teal',
+                'icon' => 'wallet',
             ],
             [
                 'label' => 'Monthly Net Payroll',
                 'value' => $this->inr($netPayroll),
                 'raw' => $netPayroll,
+                'hint' => 'Net salary for this payroll month',
                 'url' => PayrollPage::getUrl().'?section=history&month='.$month.'&year='.$year,
                 'tone' => 'navy',
+                'icon' => 'payroll',
             ],
             [
                 'label' => 'Salary Paid',
                 'value' => $this->inr($salaryPaid),
                 'raw' => $salaryPaid,
+                'hint' => 'Salary payments dated this month',
                 'url' => PayrollPage::getUrl().'?section=payments&month='.$month.'&year='.$year,
                 'tone' => 'mint',
+                'icon' => 'paid',
             ],
             [
                 'label' => 'Pending Salary Payment',
                 'value' => $this->inr($pendingSalary),
                 'raw' => $pendingSalary,
+                'hint' => 'Approved unpaid salary this month',
                 'url' => PayrollPage::getUrl().'?section=payments&month='.$month.'&year='.$year,
-                'tone' => 'royal',
+                'tone' => 'rose',
+                'icon' => 'outstanding',
             ],
         ];
     }
@@ -708,21 +720,29 @@ final class AdminDashboardService
                 'label' => 'Expense Approvals',
                 'count' => $expenseApprovals,
                 'url' => ExpenseClaimResource::getUrl().'?tab=pending',
+                'icon' => 'expense-approval',
+                'tone' => 'sky',
             ],
             [
                 'label' => 'Salary Approvals',
                 'count' => $salaryApprovals,
                 'url' => PayrollPage::getUrl().'?section=approvals',
+                'icon' => 'salary-approval',
+                'tone' => 'royal',
             ],
             [
                 'label' => 'Attendance Corrections',
                 'count' => $corrections,
                 'url' => PayrollPage::getUrl().'?section=corrections',
+                'icon' => 'correction',
+                'tone' => 'navy',
             ],
             [
                 'label' => 'Salary Advance Requests',
                 'count' => $advances,
                 'url' => PayrollPage::getUrl().'?section=advances',
+                'icon' => 'advance',
+                'tone' => 'teal',
             ],
             [
                 'label' => 'Pending Admissions',
@@ -730,6 +750,8 @@ final class AdminDashboardService
                 'url' => FilamentFilterUrl::for(AdmissionResource::class, [
                     'status' => ['value' => AdmissionStatus::Submitted->value],
                 ]),
+                'icon' => 'admission',
+                'tone' => 'mint',
             ],
         ];
     }
@@ -849,29 +871,29 @@ final class AdminDashboardService
     }
 
     /**
-     * @return list<array{label: string, url: string}>
+     * @return list<array{label: string, url: string, icon: string}>
      */
     private function quickActions(User $user): array
     {
         $actions = [];
 
         if (CenterResource::canCreate()) {
-            $actions[] = ['label' => 'Create Center', 'url' => CenterResource::getUrl('create')];
+            $actions[] = ['label' => 'Create Center', 'url' => CenterResource::getUrl('create'), 'icon' => 'create-center'];
         }
         if (OrgUserResource::canCreate()) {
-            $actions[] = ['label' => 'Create User', 'url' => OrgUserResource::getUrl('create')];
+            $actions[] = ['label' => 'Create User', 'url' => OrgUserResource::getUrl('create'), 'icon' => 'create-user'];
         }
         if (DeviceManagement::canAccess()) {
-            $actions[] = ['label' => 'Device Management', 'url' => DeviceManagement::getUrl()];
+            $actions[] = ['label' => 'Device Management', 'url' => DeviceManagement::getUrl(), 'icon' => 'devices'];
         }
         if (ExpenseFinancialReports::canAccess()) {
-            $actions[] = ['label' => 'Financial Reports', 'url' => ExpenseFinancialReports::getUrl()];
+            $actions[] = ['label' => 'Financial Reports', 'url' => ExpenseFinancialReports::getUrl(), 'icon' => 'reports'];
         }
         if (PayrollReports::canAccess()) {
-            $actions[] = ['label' => 'Payroll Reports', 'url' => PayrollReports::getUrl()];
+            $actions[] = ['label' => 'Payroll Reports', 'url' => PayrollReports::getUrl(), 'icon' => 'payroll'];
         }
         if (AppUpdateSettings::canAccess()) {
-            $actions[] = ['label' => 'App Update Settings', 'url' => AppUpdateSettings::getUrl()];
+            $actions[] = ['label' => 'App Update Settings', 'url' => AppUpdateSettings::getUrl(), 'icon' => 'settings'];
         }
 
         return $actions;

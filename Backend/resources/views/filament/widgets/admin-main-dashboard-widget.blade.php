@@ -21,42 +21,44 @@
                 </div>
             </header>
 
-            <section class="sn-admin-filters" aria-label="Dashboard filters">
-                <label>
-                    <span>Project</span>
-                    <select wire:model.live="projectId">
-                        <option value="">All Projects</option>
-                        @foreach ($options['projects'] as $project)
-                            <option value="{{ $project['id'] }}">{{ $project['name'] }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <label>
-                    <span>Center</span>
-                    <select wire:model.live="centerId">
-                        <option value="">All Centers</option>
-                        @foreach ($options['centers'] as $center)
-                            <option value="{{ $center['id'] }}">{{ $center['name'] }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <label>
-                    <span>Month</span>
-                    <select wire:model.live="month">
-                        @foreach ($months as $number => $label)
-                            <option value="{{ $number }}">{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <label>
-                    <span>Year</span>
-                    <select wire:model.live="year">
-                        @foreach ($options['years'] as $year)
-                            <option value="{{ $year }}">{{ $year }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <button type="button" class="sn-admin-reset" wire:click="resetFilters">Reset Filters</button>
+            <section class="sn-admin-filter-card" aria-label="Dashboard filters">
+                <div class="sn-admin-filters">
+                    <label>
+                        <span>Project</span>
+                        <select wire:model.live="projectId">
+                            <option value="">All Projects</option>
+                            @foreach ($options['projects'] as $project)
+                                <option value="{{ $project['id'] }}">{{ $project['name'] }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label>
+                        <span>Center</span>
+                        <select wire:model.live="centerId">
+                            <option value="">All Centers</option>
+                            @foreach ($options['centers'] as $center)
+                                <option value="{{ $center['id'] }}">{{ $center['name'] }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label>
+                        <span>Month</span>
+                        <select wire:model.live="month">
+                            @foreach ($months as $number => $label)
+                                <option value="{{ $number }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label>
+                        <span>Year</span>
+                        <select wire:model.live="year">
+                            @foreach ($options['years'] as $year)
+                                <option value="{{ $year }}">{{ $year }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <button type="button" class="sn-admin-reset" wire:click="resetFilters">Reset Filters</button>
+                </div>
             </section>
 
             <section>
@@ -83,9 +85,8 @@
                 <h3 class="sn-admin-section-title">Financial Overview</h3>
                 <div class="sn-admin-finance-grid">
                     @foreach ($overview['finance'] as $card)
-                        <a href="{{ $card['url'] }}" class="sn-admin-finance sn-admin-finance--{{ $card['tone'] }}">
-                            <span>{{ $card['label'] }}</span>
-                            <strong>{{ $card['value'] }}</strong>
+                        <a href="{{ $card['url'] }}" class="sn-admin-kpi sn-admin-kpi--{{ $card['tone'] }}">
+                            @include('filament.widgets.partials.admin-kpi-card', ['card' => $card])
                         </a>
                     @endforeach
                 </div>
@@ -98,8 +99,14 @@
                         @foreach ($overview['pending'] as $row)
                             <li>
                                 <a href="{{ $row['url'] }}">
-                                    <span>{{ $row['label'] }}</span>
+                                    <span class="sn-admin-pending-icon sn-admin-pending-icon--{{ $row['tone'] ?? 'navy' }}" aria-hidden="true">
+                                        @include('filament.widgets.partials.admin-kpi-icon', ['icon' => $row['icon'] ?? 'activity'])
+                                    </span>
+                                    <span class="sn-admin-pending-label">{{ $row['label'] }}</span>
                                     <strong>{{ $row['count'] }}</strong>
+                                    <span class="sn-admin-pending-chevron" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+                                    </span>
                                 </a>
                             </li>
                         @endforeach
@@ -108,18 +115,7 @@
 
                 <section class="sn-admin-panel">
                     <h3 class="sn-admin-section-title">Attendance Overview</h3>
-                    @php $chartTotal = max(1, array_sum(array_column($overview['attendance']['chart'], 'value'))); @endphp
-                    <div class="sn-admin-att-chart" role="img" aria-label="Today attendance summary">
-                        @foreach ($overview['attendance']['chart'] as $bar)
-                            <div class="sn-admin-att-row">
-                                <span>{{ $bar['label'] }}</span>
-                                <div class="sn-admin-att-track">
-                                    <div class="sn-admin-att-fill" style="width: {{ (int) round(($bar['value'] / $chartTotal) * 100) }}%; background: {{ $bar['color'] }}"></div>
-                                </div>
-                                <strong>{{ $bar['value'] }}</strong>
-                            </div>
-                        @endforeach
-                    </div>
+                    @include('filament.widgets.partials.admin-attendance-donut', ['overview' => $overview])
                 </section>
             </div>
 
@@ -132,9 +128,10 @@
                         @foreach ($overview['trend']['labels'] as $index => $label)
                             @php
                                 $value = $overview['trend']['values'][$index];
-                                $heightPx = $value > 0 ? (int) max(6, round(($value / $overview['trend']['max']) * 136)) : 0;
+                                $heightPx = $value > 0 ? (int) max(8, round(($value / $overview['trend']['max']) * 148)) : 0;
                             @endphp
                             <div class="sn-admin-trend-col" title="{{ $label }}: {{ $overview['trend']['formatted'][$index] }}">
+                                <strong class="sn-admin-trend-value">{{ $overview['trend']['formatted'][$index] }}</strong>
                                 <div class="sn-admin-trend-bar-wrap">
                                     <div class="sn-admin-trend-bar" style="height: {{ $heightPx }}px"></div>
                                 </div>
@@ -199,7 +196,12 @@
                 <h3 class="sn-admin-section-title">Quick Actions</h3>
                 <div class="sn-admin-actions">
                     @forelse ($overview['quick_actions'] as $action)
-                        <a href="{{ $action['url'] }}">{{ $action['label'] }}</a>
+                        <a href="{{ $action['url'] }}">
+                            <span class="sn-admin-action-icon" aria-hidden="true">
+                                @include('filament.widgets.partials.admin-kpi-icon', ['icon' => $action['icon'] ?? 'reports'])
+                            </span>
+                            <span>{{ $action['label'] }}</span>
+                        </a>
                     @empty
                         <p class="sn-admin-empty">No quick actions are available for this account.</p>
                     @endforelse
