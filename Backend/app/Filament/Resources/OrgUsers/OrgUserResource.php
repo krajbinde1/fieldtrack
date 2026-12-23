@@ -108,7 +108,7 @@ class OrgUserResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()
-            ->with(['headedCenters', 'managedCenters', 'coordinatedCenters', 'directedCenters', 'financeCenters', 'employee.center'])
+            ->with(['headedCenters', 'managedCenters', 'coordinatedCenters', 'directedCenters', 'financeCenters', 'qaCenters', 'employee.center'])
             ->where('is_center_login', false);
         $user = auth()->user();
         $access = app(OrganizationAccessService::class);
@@ -235,6 +235,10 @@ class OrgUserResource extends Resource
                     ->visible(fn ($get): bool => $get('role') === UserRole::CenterCoordinator->value),
                 CenterAssignmentSelect::make('managedCenters')
                     ->visible(fn ($get): bool => $get('role') === UserRole::CenterManager->value),
+                CenterAssignmentSelect::make('qaCenters')
+                    ->label('Assigned Centers')
+                    ->helperText('This QA Team user can inspect and verify only these centers. A QA Team user can be assigned more than one center.')
+                    ->visible(fn ($get): bool => $get('role') === UserRole::QaTeam->value),
                 CenterAssignmentSelect::make('financeCenters')
                     ->label('Assigned Centers')
                     ->helperText('This Finance Team user can record payments only for these centers. A center can have more than one Finance Team user.')

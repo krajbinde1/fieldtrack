@@ -2,6 +2,7 @@
 
 namespace App\Services\Inspection;
 
+use App\Support\Inspection\InspectionCatalog;
 use App\Models\Center;
 use App\Models\InspectionBatch;
 use App\Models\InspectionParameter;
@@ -45,6 +46,7 @@ final class InspectionApplicabilityService
 
         $rule = $parameter->applicability_rule;
         $centreStage = $center->centre_stage ?: 'pre_opening_inspection';
+        $preOpening = \App\Support\Inspection\InspectionCatalog::isPreOpeningStage($centreStage);
         $residential = in_array($center->residential_type, ['residential', 'hybrid'], true);
         $batchStage = $batch?->batch_stage ?: 'admission_enrollment';
 
@@ -60,7 +62,7 @@ final class InspectionApplicabilityService
             return $this->auto('not_applicable', 'no_previous_inspection');
         }
 
-        if ($rule === 'centre_operational' && $centreStage === 'pre_opening_inspection') {
+        if ($rule === 'centre_operational' && $preOpening) {
             return $this->auto('not_yet_due', 'centre_not_yet_operational');
         }
 
@@ -120,6 +122,72 @@ final class InspectionApplicabilityService
     }
 
     /**
+     * @return array{status: string, applicable: bool, inactive: bool, reason: string, scope: string}
+     */
+    public function evaluateDocument(
+        string $code,
+        Center $center,
+        ?InspectionBatch $batch = null,
+        bool $hasPreviousInspection = false,
+        ?CarbonInterface $today = null,
+    ): array {
+        $today ??= now();
+        $centreStage = $center->centre_stage ?: 'pre_opening_inspection';
+        $preOpening = \App\Support\Inspection\InspectionCatalog::isPreOpeningStage($centreStage);
+        $residential = in_array($center->residential_type, ['residential', 'hybrid'], true);
+        $batchStage = $batch?->batch_stage ?: 'admission_enrollment';
+        $scope = $this->documentScope($code);
+
+        if (in_array($code, ['DOC02', 'DOC10'], true) && ! $residential) {
+            return $this->documentResult('not_applicable', 'non_residential_centre', $scope);
+        }
+
+        if ($code === 'DOC23' && ! $hasPreviousInspection) {
+            return $this->documentResult('not_applicable', 'no_previous_inspection', $scope);
+        }
+
+        if (in_array($code, ['DOC08', 'DOC19', 'DOC21', 'DOC22'], true) && \App\Support\Inspection\InspectionCatalog::isPreOpeningStage($centreStage)) {
+            return $this->documentResult('not_yet_due', 'centre_not_yet_operational', $scope);
+        }
+
+        if ($scope === 'batch' && $batch instanceof InspectionBatch) {
+            if (in_array($code, ['DOC07', 'DOC13', 'DOC14', 'DOC17'], true) && $batchStage === 'admission_enrollment') {
+                return $this->documentResult('not_yet_due', 'training_not_started', $scope);
+            }
+
+            if (in_array($code, ['DOC15', 'DOC18'], true) && $batch->has_ojt === false) {
+                return $this->documentResult('not_applicable', 'course_without_ojt', $scope);
+            }
+
+            if ($code === 'DOC15' && $batch->has_ojt !== false && ! $this->stageReached($batchStage, 'on_the_job_training')) {
+                return $this->documentResult('not_yet_due', 'ojt_stage_not_reached', $scope);
+            }
+
+            if ($code === 'DOC18' && $batch->has_ojt !== false && ! $this->stageReached($batchStage, 'assessment_certification')) {
+                return $this->documentResult('not_yet_due', 'ojt_certificates_not_yet_due', $scope);
+            }
+
+            if ($code === 'DOC16') {
+                if ($batch->assessment_due_on && $batch->assessment_due_on->gt($today)) {
+                    return $this->documentResult('not_yet_due', 'assessment_due_date_not_reached', $scope);
+                }
+                if (! $this->stageReached($batchStage, 'assessment_certification') && $batch->assessment_due_on === null) {
+                    return $this->documentResult('not_verified', 'assessment_due_date_unknown', $scope);
+                }
+            }
+        }
+
+        return $this->documentResult('not_verified', 'requires_verification', $scope);
+    }
+
+    public function documentScope(string $code): string
+    {
+        return in_array($code, ['DOC05', 'DOC06', 'DOC07', 'DOC12', 'DOC13', 'DOC14', 'DOC15', 'DOC16', 'DOC17', 'DOC18'], true)
+            ? 'batch'
+            : 'centre';
+    }
+
+    /**
      * @return array{status: string, applicable: bool, inactive: bool, reason: string}
      */
     private function auto(string $status, string $reason): array
@@ -129,6 +197,20 @@ final class InspectionApplicabilityService
             'applicable' => ! in_array($status, ['not_applicable', 'not_yet_due'], true),
             'inactive' => false,
             'reason' => $reason,
+        ];
+    }
+
+    /**
+     * @return array{status: string, applicable: bool, inactive: bool, reason: string, scope: string}
+     */
+    private function documentResult(string $status, string $reason, string $scope): array
+    {
+        return [
+            'status' => $status,
+            'applicable' => ! in_array($status, ['not_applicable', 'not_yet_due'], true),
+            'inactive' => false,
+            'reason' => $reason,
+            'scope' => $scope,
         ];
     }
 }

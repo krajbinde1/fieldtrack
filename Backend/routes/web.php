@@ -134,6 +134,15 @@ Route::middleware(FilamentAuthenticate::class)->group(function () {
     Route::post('/admin/centre-inspection/conduct/{inspection}/submit', [\App\Http\Controllers\InspectionAdminController::class, 'submit'])
         ->whereNumber('inspection')
         ->name('admin.inspection.submit');
+    Route::post('/admin/centre-inspection/{inspection}/qa-verify', [\App\Http\Controllers\InspectionAdminController::class, 'qaVerify'])
+        ->whereNumber('inspection')
+        ->name('admin.inspection.qa-verify');
+    Route::post('/admin/centre-inspection/{inspection}/return', [\App\Http\Controllers\InspectionAdminController::class, 'returnForCorrection'])
+        ->whereNumber('inspection')
+        ->name('admin.inspection.return');
+    Route::post('/admin/centre-inspection/{inspection}/finalize', [\App\Http\Controllers\InspectionAdminController::class, 'finalize'])
+        ->whereNumber('inspection')
+        ->name('admin.inspection.finalize');
     Route::post('/admin/centre-inspection/conduct/{inspection}/documents', [\App\Http\Controllers\InspectionAdminController::class, 'saveDocument'])
         ->whereNumber('inspection')
         ->name('admin.inspection.document');

@@ -106,6 +106,12 @@ class Center extends Model
             ->withTimestamps();
     }
 
+    public function qaUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'center_qa_assignments')
+            ->withTimestamps();
+    }
+
     public function financeUsers(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'center_finance_assignments')

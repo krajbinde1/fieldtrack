@@ -27,6 +27,10 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
   final _observation = TextEditingController();
   final _action = TextEditingController();
   final _remarks = TextEditingController();
+  final _actual = TextEditingController();
+  final _length = TextEditingController();
+  final _width = TextEditingController();
+  final _functional = TextEditingController();
   int? _responsibleId;
   DateTime _dueDate = DateTime.now().add(const Duration(days: 7));
 
@@ -43,6 +47,10 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     _observation.dispose();
     _action.dispose();
     _remarks.dispose();
+    _actual.dispose();
+    _length.dispose();
+    _width.dispose();
+    _functional.dispose();
     super.dispose();
   }
 
@@ -77,21 +85,29 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     _observation.text = '${current['observation_mr'] ?? ''}';
     _action.text = '${current['corrective_action_mr'] ?? ''}';
     _remarks.text = '${current['remarks_mr'] ?? ''}';
+    _actual.text = '${current['actual_value'] ?? current['values']?['actual'] ?? ''}';
+    _length.text = '${current['values']?['length'] ?? ''}';
+    _width.text = '${current['values']?['width'] ?? ''}';
+    _functional.text = '${current['values']?['functional_quantity'] ?? ''}';
     _responsibleId = int.tryParse('${current['responsible_user_id'] ?? ''}');
     final due = DateTime.tryParse('${current['corrective_due_date'] ?? ''}');
     if (due != null) _dueDate = due;
   }
 
-  Future<void> _save(String status) async {
+  Future<void> _save(String status, {bool advance = false}) async {
     if (_answers.isEmpty) return;
-    if (status == 'non_compliant') {
-      if (_observation.text.trim().isEmpty || _action.text.trim().isEmpty || _responsibleId == null) {
-        setState(() => _error = 'Non-compliant answers require Marathi observation, corrective action, responsible person and due date.');
+    final answer = _answers[_index];
+    if (status == 'non_compliant' || status == 'no' || status == 'partially_available') {
+      if (_remarks.text.trim().isEmpty && _observation.text.trim().isEmpty) {
+        setState(() => _error = 'Failed or partially available requirements require remarks.');
         return;
       }
     }
+    if (answer['auto_status'] == null && (status == 'not_applicable' || status == 'not_yet_due') && _remarks.text.trim().isEmpty) {
+      setState(() => _error = 'Not Applicable and Not Yet Due answers require a recorded applicability reason.');
+      return;
+    }
     setState(() => _saving = true);
-    final answer = _answers[_index];
     try {
       await _api.saveAnswer(widget.inspectionId, {
         'answer_id': answer['id'],
@@ -101,8 +117,17 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
         'corrective_action_mr': _action.text,
         'responsible_user_id': _responsibleId,
         'corrective_due_date': _dueDate.toIso8601String().substring(0, 10),
+        if (_length.text.trim().isNotEmpty) 'length': _length.text.trim(),
+        if (_width.text.trim().isNotEmpty) 'width': _width.text.trim(),
+        if (_actual.text.trim().isNotEmpty && (_length.text.trim().isEmpty || _width.text.trim().isEmpty)) 'actual': _actual.text.trim(),
+        if (_functional.text.trim().isNotEmpty) 'functional_quantity': _functional.text.trim(),
+        if (answer['auto_status'] == null && (status == 'not_applicable' || status == 'not_yet_due')) 'override_reason': _remarks.text,
       });
       await _load();
+      if (advance && mounted && _index < _answers.length - 1) {
+        setState(() => _index++);
+        _syncFields();
+      }
     } catch (error) {
       setState(() => _error = error.toString());
     } finally {
@@ -143,7 +168,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     final reusable = (_payload?['reusable_documents'] as List? ?? const []);
     final inspection = Map<String, dynamic>.from(_payload?['inspection'] as Map? ?? {});
     return PgPageScaffold(
-      title: 'Centre Inspection',
+      title: '${inspection['inspection_type_label'] ?? 'Centre Inspection'}',
       showBack: true,
       body: SafeArea(
         child: _payload == null
@@ -163,15 +188,19 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
                               Text('Review Answers · ${answers.where((a) => a['status'] != 'not_verified').length}/${answers.length} verified'),
                               const SizedBox(height: 8),
                               const Text('Common Centre Inspection', style: TextStyle(fontWeight: FontWeight.w700)),
-                              ...answers.where((answer) => (answer['batch_name'] ?? '').toString().isEmpty).map(_reviewTile),
-                              ..._batchGroups(answers),
+                              ...answers.where((answer) => (answer['batch_name'] ?? '').toString().isEmpty && answer['excluded'] != true).map(_reviewTile),
+                              ..._batchGroups(answers.where((answer) => answer['excluded'] != true).toList()),
+                              const SizedBox(height: 12),
+                              const Text('Excluded Questions', style: TextStyle(fontWeight: FontWeight.w700)),
+                              ...answers.where((answer) => answer['excluded'] == true).map(_reviewTile),
                               const SizedBox(height: 12),
                               const Text('Document Verification', style: TextStyle(fontWeight: FontWeight.w700)),
                               ...documents.map((raw) => _documentCard(Map<String, dynamic>.from(raw as Map), reusable)),
                             ] else if (current != null) ...[
                               Text((current['batch_name'] ?? '').toString().isEmpty ? 'Common Centre Inspection' : 'Batch-wise Inspection'),
                               Text('${current['section'] ?? ''}'),
-                              Text('Question ${_index + 1} of ${answers.length}'),
+                              Text('Question ${_index + 1} of ${answers.length} · ${answers.where((a) => a['status'] != 'not_verified').length} answered'),
+                              if (current['excluded'] == true) Text('Excluded: ${current['applicability_reason'] ?? current['status']}'),
                               if ((current['batch_name'] ?? '').toString().isNotEmpty) ...[
                                 Text('${current['batch_name']}'),
                                 Text('${current['trade_name'] ?? ''}'),
@@ -180,32 +209,62 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
                               const SizedBox(height: 12),
                               Text('${current['code']} · ${current['question_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', fontSize: 18, height: 1.55, color: InspectionTheme.navy)),
                               const SizedBox(height: 8),
+                              Text('${current['description_en'] ?? current['question_en'] ?? ''}', style: const TextStyle(height: 1.4)),
+                              const SizedBox(height: 8),
+                              Text('Required Standard: ${current['required_standard'] ?? current['source_clause'] ?? ''}'),
                               Text('Reference: ${current['source_clause'] ?? ''}'),
                               const SizedBox(height: 16),
-                              ...InspectionTheme.answers.entries.map((entry) {
-                                final selected = current['status'] == entry.key;
-                                return Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: OutlinedButton(
-                                    style: OutlinedButton.styleFrom(
-                                      backgroundColor: selected ? entry.value.$2 : Colors.white,
-                                      foregroundColor: entry.value.$3,
-                                      alignment: Alignment.centerLeft,
-                                      padding: const EdgeInsets.all(14),
+                              if (current['excluded'] == true)
+                                Text('Excluded: ${current['applicability_reason'] ?? current['status']}')
+                              else if (current['answer_mode'] == 'measurable') ...[
+                                Card(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(12),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('Required as per SOP: ${current['required_value'] ?? 'Pending official confirmation'} ${current['measurement_unit'] ?? ''}'),
+                                        TextField(controller: _actual, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Actual')),
+                                        TextField(controller: _length, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Length')),
+                                        TextField(controller: _width, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Width')),
+                                        TextField(controller: _functional, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Functional quantity')),
+                                        Text('Shortfall: ${current['shortfall'] ?? '—'}'),
+                                        Text('Automatic Result: ${current['status_label'] ?? current['status']}'),
+                                      ],
                                     ),
-                                    onPressed: _saving ? null : () => _save(entry.key),
-                                    child: Text('${_english(entry.key)} – ${entry.value.$1}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', height: 1.4)),
                                   ),
-                                );
-                              }),
+                                ),
+                                FilledButton(onPressed: _saving ? null : () => _save('${current['status'] ?? 'not_verified'}'), child: const Text('Calculate and Save')),
+                                if (current['required_value'] == null)
+                                  Wrap(
+                                    spacing: 8,
+                                    children: [
+                                      FilledButton(onPressed: _saving ? null : () => _save('yes'), child: const Text('YES')),
+                                      OutlinedButton(onPressed: _saving ? null : () => _save('partially_available'), child: const Text('PARTIALLY AVAILABLE')),
+                                      OutlinedButton(onPressed: _saving ? null : () => _save('no'), child: const Text('NO')),
+                                    ],
+                                  ),
+                              ] else
+                                Wrap(
+                                  spacing: 8,
+                                  children: [
+                                    FilledButton(onPressed: _saving ? null : () => _save('yes'), child: const Text('YES')),
+                                    OutlinedButton(onPressed: _saving ? null : () => _save('partially_available'), child: const Text('PARTIALLY AVAILABLE')),
+                                    OutlinedButton(onPressed: _saving ? null : () => _save('no'), child: const Text('NO')),
+                                  ],
+                                ),
                               TextField(controller: _remarks, decoration: const InputDecoration(labelText: 'Remarks'), maxLines: 2),
                               TextField(controller: _observation, decoration: const InputDecoration(labelText: 'Observation (Marathi)'), maxLines: 2),
                               TextField(controller: _action, decoration: const InputDecoration(labelText: 'Corrective Action (Marathi)'), maxLines: 2),
                               DropdownButtonFormField<int>(
+                                isExpanded: true,
                                 initialValue: _staff.any((person) => person['id'] == _responsibleId) ? _responsibleId : null,
                                 decoration: const InputDecoration(labelText: 'Responsible person'),
                                 items: _staff
-                                    .map((person) => DropdownMenuItem<int>(value: person['id'] as int, child: Text('${person['name']} · ${person['role']}')))
+                                    .map((person) => DropdownMenuItem<int>(
+                                          value: person['id'] as int,
+                                          child: Text('${person['name']} · ${person['role']}', overflow: TextOverflow.ellipsis),
+                                        ))
                                     .toList(),
                                 onChanged: (value) => setState(() => _responsibleId = value),
                               ),
@@ -219,6 +278,13 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
                                 },
                               ),
                               TextButton(onPressed: _evidence, child: const Text('Upload Evidence')),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: FilledButton(
+                                  onPressed: _saving ? null : () => _save('${current['status'] ?? 'not_verified'}', advance: true),
+                                  child: const Text('Save and Continue'),
+                                ),
+                              ),
                             ],
                             if (_error != null) Text(_error!, style: const TextStyle(color: Color(0xFFA63E3E))),
                           ],
@@ -248,7 +314,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text('${answer['code']} · ${answer['question_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', height: 1.4)),
-      subtitle: Text('${answer['status']}'),
+      subtitle: Text('${answer['status']}${answer['excluded'] == true ? ' · ${answer['applicability_reason'] ?? ''}' : ''}'),
     );
   }
 
@@ -276,7 +342,10 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('${document['code']} · ${document['name_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', height: 1.4, fontWeight: FontWeight.w700)),
-            Text('${document['status']} · ${document['verified_by_name'] ?? '—'} · ${document['verified_at'] ?? '—'}'),
+            Text('${document['batch_name'] ?? 'Centre'} · ${document['batch_stage_label'] ?? ''}'),
+            Text('${InspectionTheme.answers[document['status']]?.$1 ?? document['status']} · ${document['verified_by_name'] ?? '—'} · ${document['verified_at'] ?? '—'}', style: const TextStyle(fontFamily: 'NotoSansDevanagari')),
+            if ((document['applicability_reason'] ?? '').toString().isNotEmpty) Text('Applicability: ${document['applicability_reason']}'),
+            if (document['confidential'] == true) const Text('Confidential student document. Restricted access.'),
             if ((document['remarks_mr'] ?? '').toString().isNotEmpty) Text('${document['remarks_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari')),
             Wrap(
               spacing: 8,

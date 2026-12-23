@@ -38,7 +38,7 @@ final class OrganizationAccessService
             return array_values(array_unique([...$fromSchemes, ...$fromCenters]));
         }
 
-        if ($user->isCenterCoordinator() || $user->isCenterManager()) {
+        if ($user->isCenterCoordinator() || $user->isCenterManager() || $user->isQaTeam()) {
             return $this->schemeIdsForCenters($this->visibleCenterIds($user) ?? []);
         }
 
@@ -92,6 +92,10 @@ final class OrganizationAccessService
 
         if ($user->isCenterManager()) {
             return $user->managedCenters()->pluck('centers.id')->map(fn ($id) => (int) $id)->all();
+        }
+
+        if ($user->isQaTeam()) {
+            return $user->qaCenters()->pluck('centers.id')->map(fn ($id) => (int) $id)->all();
         }
 
         if ($user->isEmployeeUser() && $user->employee) {
@@ -758,6 +762,7 @@ final class OrganizationAccessService
                 UserRole::ProjectHead->value,
                 UserRole::CenterCoordinator->value,
                 UserRole::CenterManager->value,
+                UserRole::QaTeam->value,
                 UserRole::FinanceTeam->value,
             ];
         }
@@ -767,6 +772,7 @@ final class OrganizationAccessService
                 UserRole::ProjectHead->value,
                 UserRole::CenterCoordinator->value,
                 UserRole::CenterManager->value,
+                UserRole::QaTeam->value,
                 UserRole::FinanceTeam->value,
             ];
         }
@@ -833,6 +839,7 @@ final class OrganizationAccessService
             UserRole::CenterCoordinator->value,
             UserRole::ProjectHead->value,
             UserRole::CenterManager->value,
+            UserRole::QaTeam->value,
             UserRole::FinanceTeam->value,
         ], true)) {
             return false;
@@ -843,7 +850,7 @@ final class OrganizationAccessService
         }
 
         if ($actor->isDirector()) {
-            if (! ($record->isCenterCoordinator() || $record->isProjectHead() || $record->isCenterManager() || $record->isFinanceTeam())) {
+            if (! ($record->isCenterCoordinator() || $record->isProjectHead() || $record->isCenterManager() || $record->isQaTeam() || $record->isFinanceTeam())) {
                 return false;
             }
 
@@ -854,6 +861,7 @@ final class OrganizationAccessService
                     $record->coordinatedCenters()->whereIn('centers.id', $centerIds)->exists()
                     || $record->headedCenters()->whereIn('centers.id', $centerIds)->exists()
                     || $record->managedCenters()->whereIn('centers.id', $centerIds)->exists()
+                    || $record->qaCenters()->whereIn('centers.id', $centerIds)->exists()
                     || $record->financeCenters()->whereIn('centers.id', $centerIds)->exists()
                 );
         }
@@ -900,6 +908,7 @@ final class OrganizationAccessService
                 UserRole::CenterCoordinator->value,
                 UserRole::ProjectHead->value,
                 UserRole::CenterManager->value,
+                UserRole::QaTeam->value,
                 UserRole::FinanceTeam->value,
             ];
         }
@@ -909,6 +918,7 @@ final class OrganizationAccessService
                 UserRole::CenterCoordinator->value,
                 UserRole::ProjectHead->value,
                 UserRole::CenterManager->value,
+                UserRole::QaTeam->value,
                 UserRole::FinanceTeam->value,
             ];
         }

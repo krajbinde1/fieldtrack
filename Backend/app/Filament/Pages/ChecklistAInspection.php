@@ -33,4 +33,6 @@ class ChecklistAInspection extends Page
     {
         return false;
     }
+
+    protected static bool $isDiscovered = false;
 }

@@ -8,17 +8,26 @@ class InspectionTheme {
   static const slate = Color(0xFF64748B);
 
   static const answers = {
-    'compliant': ('नियमानुसार आहे', Color(0xFFE5F3E9), Color(0xFF246B47)),
-    'non_compliant': ('नियमानुसार नाही', Color(0xFFF8E5E5), Color(0xFFA63E3E)),
-    'not_yet_due': ('निर्धारित वेळ अद्याप आलेली नाही', Color(0xFFFAEFD9), Color(0xFF956820)),
-    'not_verified': ('पडताळणी बाकी आहे', Color(0xFFE8EDF3), Color(0xFF52657C)),
-    'not_applicable': ('लागू नाही', Color(0xFFF0F1F3), Color(0xFF707780)),
+    'yes': ('YES', Color(0xFFE5F3E9), Color(0xFF246B47)),
+    'compliant': ('YES', Color(0xFFE5F3E9), Color(0xFF246B47)),
+    'partially_available': ('PARTIALLY AVAILABLE', Color(0xFFFAEFD9), Color(0xFF956820)),
+    'no': ('NO', Color(0xFFF8E5E5), Color(0xFFA63E3E)),
+    'non_compliant': ('NO', Color(0xFFF8E5E5), Color(0xFFA63E3E)),
+    'not_verified': ('NOT VERIFIED', Color(0xFFE8EDF3), Color(0xFF52657C)),
+    'not_applicable': ('NOT APPLICABLE', Color(0xFFF0F1F3), Color(0xFF707780)),
+    'not_yet_due': ('NOT YET DUE', Color(0xFFE2ECFA), Color(0xFF365C91)),
   };
 
   static const centreStages = {
-    'pre_opening_inspection': ('Pre-Opening Inspection', Color(0xFFEDE7F6), Color(0xFF6B508D), Icons.assignment_outlined),
+    'centre_setup_in_progress': ('Centre Setup in Progress', Color(0xFFE8EDF0), Color(0xFF52657C), Icons.apartment_outlined),
+    'pre_training_inspection_pending': ('Pre-Training Inspection Pending', Color(0xFFFAEFD9), Color(0xFF956820), Icons.assignment_outlined),
+    'pre_opening_inspection': ('Pre-Training Inspection Pending', Color(0xFFFAEFD9), Color(0xFF956820), Icons.assignment_outlined),
+    'corrections_pending': ('Corrections Pending', Color(0xFFF8E5E5), Color(0xFFA63E3E), Icons.flag_outlined),
+    'ready_for_due_diligence': ('Ready for Due Diligence', Color(0xFFEDE5F5), Color(0xFF70518E), Icons.verified_outlined),
+    'due_diligence_approval_pending': ('Due Diligence Approval Pending', Color(0xFFF5EACF), Color(0xFF8C651F), Icons.hourglass_empty),
+    'ready_for_training': ('Ready for Training', Color(0xFFDCEFE7), Color(0xFF276D59), Icons.check_circle_outline),
     'newly_started_centre': ('Newly Started Centre', Color(0xFFE2ECFA), Color(0xFF365C91), Icons.flag_outlined),
-    'operational_training_centre': ('Operational Training Centre', Color(0xFFDCEFE7), Color(0xFF276D59), Icons.apartment_outlined),
+    'operational_training_centre': ('Operational Training Centre', Color(0xFFDCEFF1), Color(0xFF276C76), Icons.apartment_outlined),
   };
 
   static const batchStages = {
@@ -40,15 +49,15 @@ class ComplianceRing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 64,
-      height: 64,
+      width: 78,
+      height: 78,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(color: InspectionTheme.teal, width: 6),
         color: Colors.white,
       ),
-      child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
+      child: Text(label, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: InspectionTheme.navy)),
     );
   }
 }

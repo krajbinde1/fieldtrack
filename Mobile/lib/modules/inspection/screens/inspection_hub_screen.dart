@@ -9,9 +9,10 @@ import '../inspection_api.dart';
 import '../inspection_theme.dart';
 
 class InspectionHubScreen extends StatefulWidget {
-  const InspectionHubScreen({super.key, required this.auth});
+  const InspectionHubScreen({super.key, required this.auth, this.inspectionType = 'regular'});
 
   final AuthController auth;
+  final String inspectionType;
 
   @override
   State<InspectionHubScreen> createState() => _InspectionHubScreenState();
@@ -24,12 +25,17 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
   @override
   void initState() {
     super.initState();
-    _future = InspectionApi(widget.auth).dashboard();
+    _future = InspectionApi(widget.auth).dashboard(inspectionType: widget.inspectionType);
   }
 
   Future<void> _reload() async {
-    setState(() => _future = InspectionApi(widget.auth).dashboard());
+    setState(() => _future = InspectionApi(widget.auth).dashboard(inspectionType: widget.inspectionType));
     await _future;
+  }
+
+  Future<void> _open(String path) async {
+    await context.push(path);
+    if (mounted) await _reload();
   }
 
   Future<void> _share(int inspectionId) async {
@@ -48,7 +54,7 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
   @override
   Widget build(BuildContext context) {
     return PgPageScaffold(
-      title: 'Centre Inspection',
+      title: widget.inspectionType == 'pre_training' ? 'Pre-Training Readiness' : 'Regular Centre Inspection',
       showBack: true,
       body: SafeArea(
         child: FutureBuilder<Map<String, dynamic>>(
@@ -88,6 +94,7 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
   Widget _centreCard(Map<String, dynamic> centre) {
     final stage = InspectionTheme.centreStages[centre['stage']] ?? InspectionTheme.centreStages['pre_opening_inspection']!;
     final score = centre['latest_compliance'];
+    final notInspected = (centre['inspection_status'] ?? '') == 'Not Inspected';
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
@@ -103,28 +110,39 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
               children: [
                 ComplianceRing(label: score == null ? '—' : '${_pretty(score)}%'),
                 const SizedBox(width: 12),
-                const Expanded(
-                  child: Text('DDU-GKY 2.0 Maharashtra Compliance', style: TextStyle(fontWeight: FontWeight.w700, height: 1.35)),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (notInspected) const Text('Not Inspected', style: TextStyle(fontWeight: FontWeight.w700, height: 1.35)),
+                      const Text('DDU-GKY 2.0 Maharashtra Compliance', style: TextStyle(fontWeight: FontWeight.w700, height: 1.35)),
+                    ],
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            Text('Last Inspection: ${centre['last_inspection_date'] ?? 'Not Inspected'}'),
-            Text('${centre['inspection_status'] ?? 'Not Inspected'}'),
+            Text('Last Inspection: ${centre['last_inspection_date'] ?? '—'}'),
+            if ((centre['last_inspector_name'] ?? '').toString().isNotEmpty)
+              Text('Inspector: ${centre['last_inspector_name']} · ${centre['last_inspector_role'] ?? ''}'),
+            if (!notInspected) Text('${centre['inspection_status'] ?? ''}'),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
+                if (centre['can_continue'] == true)
+                  FilledButton(onPressed: () => _open('/inspections/${centre['draft_inspection_id']}'), child: const Text('Continue Inspection'))
+                else if (centre['can_start'] == true)
+                  FilledButton(
+                    onPressed: () => _open('/inspections/centres/${centre['id']}?type=${widget.inspectionType}'),
+                    child: Text('${centre['start_label'] ?? (notInspected ? 'Start Inspection' : 'Start New Inspection')}'),
+                  ),
                 if (centre['can_view_report'] == true)
-                  OutlinedButton(onPressed: () => context.push('/inspections/${centre['last_inspection_id']}/scorecard'), child: const Text('View Report')),
+                  OutlinedButton(onPressed: () => _open('/inspections/${centre['last_inspection_id']}/scorecard'), child: const Text('View Report')),
                 if (centre['can_share_pdf'] == true)
                   OutlinedButton(onPressed: () => _share(centre['last_inspection_id'] as int), child: const Text('Share PDF')),
-                if (centre['can_continue'] == true)
-                  FilledButton(onPressed: () => context.push('/inspections/${centre['draft_inspection_id']}'), child: const Text('Continue Inspection'))
-                else if (centre['can_start'] == true)
-                  FilledButton(onPressed: () => context.push('/inspections/centres/${centre['id']}'), child: const Text('Start New Inspection')),
-                TextButton(onPressed: () => context.push('/inspections/history?center_id=${centre['id']}'), child: const Text('Inspection History >')),
+                TextButton(onPressed: () => _open('/inspections/history?center_id=${centre['id']}'), child: const Text('Inspection History >')),
               ],
             ),
           ],
@@ -141,9 +159,10 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
 }
 
 class InspectionCentreScreen extends StatefulWidget {
-  const InspectionCentreScreen({super.key, required this.auth, required this.centerId});
+  const InspectionCentreScreen({super.key, required this.auth, required this.centerId, this.inspectionType = 'regular'});
   final AuthController auth;
   final int centerId;
+  final String inspectionType;
 
   @override
   State<InspectionCentreScreen> createState() => _InspectionCentreScreenState();
@@ -153,6 +172,7 @@ class _InspectionCentreScreenState extends State<InspectionCentreScreen> {
   late Future<Map<String, dynamic>> _future;
   String _scope = 'full_centre';
   final Set<int> _selected = {};
+  bool _starting = false;
 
   @override
   void initState() {
@@ -161,11 +181,13 @@ class _InspectionCentreScreenState extends State<InspectionCentreScreen> {
   }
 
   Future<void> _start() async {
+    setState(() => _starting = true);
     try {
       final data = await InspectionApi(widget.auth).start(
         centerId: widget.centerId,
-        scope: _scope,
+        scope: widget.inspectionType == 'pre_training' ? 'full_centre' : _scope,
         batchIds: _scope == 'selected_batch' ? _selected.toList() : const [],
+        inspectionType: widget.inspectionType,
       );
       final inspection = Map<String, dynamic>.from(data['inspection'] as Map);
       if (!mounted) return;
@@ -173,13 +195,15 @@ class _InspectionCentreScreenState extends State<InspectionCentreScreen> {
     } on DioException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.response?.data?['message']?.toString() ?? 'Unable to start inspection')));
+    } finally {
+      if (mounted) setState(() => _starting = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return PgPageScaffold(
-      title: 'Start New Inspection',
+      title: widget.inspectionType == 'pre_training' ? 'Start Pre-Training Readiness' : 'Start Regular Centre Inspection',
       showBack: true,
       body: SafeArea(
         child: FutureBuilder<Map<String, dynamic>>(
@@ -194,34 +218,40 @@ class _InspectionCentreScreenState extends State<InspectionCentreScreen> {
             final batches = (data['batches'] as List? ?? const []);
             final permissions = Map<String, dynamic>.from(data['permissions'] as Map? ?? {});
             final stage = InspectionTheme.centreStages[centre['stage']] ?? InspectionTheme.centreStages['pre_opening_inspection']!;
+            final scope = (_scope == 'full_centre' && batches.isEmpty) ? 'common_centre' : _scope;
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 Text('${centre['name']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, height: 1.35)),
                 const SizedBox(height: 8),
                 StageBadge(label: stage.$1, background: stage.$2, color: stage.$3, icon: stage.$4, prominent: true),
+                const SizedBox(height: 12),
+                Text('Inspection Date: ${data['inspection_date'] ?? ''}'),
+                Text('Inspector: ${data['inspector_name'] ?? ''} · ${data['inspector_role'] ?? ''}'),
                 const SizedBox(height: 16),
                 const Text('Inspection Scope', style: TextStyle(fontWeight: FontWeight.w700)),
                 RadioGroup<String>(
-                  groupValue: _scope,
+                  groupValue: scope,
                   onChanged: (value) => setState(() => _scope = value ?? 'full_centre'),
                   child: const Column(
                     children: [
-                      RadioListTile<String>(value: 'full_centre', title: Text('Full Centre Inspection')),
-                      RadioListTile<String>(value: 'selected_batch', title: Text('Selected Batch Inspection')),
+                      RadioListTile<String>(value: 'common_centre', title: Text('Common Centre Inspection')),
+                      RadioListTile<String>(value: 'selected_batch', title: Text('Individual Batch Inspection')),
+                      RadioListTile<String>(value: 'full_centre', title: Text('Complete Centre Inspection')),
                     ],
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text('Common Centre Inspection is completed once.'),
+                const Text('Common centre parameters are answered once. A partial batch inspection does not replace the full centre compliance score.'),
+                if (batches.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('No active batch has started. Common Centre Inspection can still be completed.')),
                 const SizedBox(height: 12),
                 ...batches.map((raw) {
                   final batch = Map<String, dynamic>.from(raw as Map);
                   final batchStage = InspectionTheme.batchStages[batch['stage']] ?? InspectionTheme.batchStages['admission_enrollment']!;
                   return Card(
                     child: CheckboxListTile(
-                      value: _scope != 'selected_batch' || _selected.contains(batch['id']),
-                      onChanged: _scope != 'selected_batch'
+                      value: scope != 'selected_batch' || _selected.contains(batch['id']),
+                      onChanged: scope != 'selected_batch'
                           ? null
                           : (checked) => setState(() {
                                 if (checked == true) {
@@ -236,7 +266,7 @@ class _InspectionCentreScreenState extends State<InspectionCentreScreen> {
                         children: [
                           Text('${batch['trade_name']}', style: const TextStyle(height: 1.35)),
                           const SizedBox(height: 6),
-                          StageBadge(label: batchStage.$1, background: batchStage.$2, color: batchStage.$3, icon: batchStage.$4),
+                          StageBadge(label: '${batch['stage_label'] ?? batchStage.$1}', background: batchStage.$2, color: batchStage.$3, icon: batchStage.$4),
                         ],
                       ),
                     ),
@@ -244,7 +274,7 @@ class _InspectionCentreScreenState extends State<InspectionCentreScreen> {
                 }),
                 const SizedBox(height: 16),
                 if (permissions['can_inspect'] == true)
-                  FilledButton(onPressed: _start, child: const Text('Open Questionnaire')),
+                  FilledButton(onPressed: _starting ? null : _start, child: Text(_starting ? 'Starting…' : 'Start Inspection')),
               ],
             );
           },

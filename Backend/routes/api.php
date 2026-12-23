@@ -480,6 +480,9 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->prefix('inspections')->gr
     Route::get('{inspection}', [InspectionController::class, 'show'])->whereNumber('inspection');
     Route::post('{inspection}/answers', [InspectionController::class, 'saveAnswer'])->whereNumber('inspection');
     Route::post('{inspection}/submit', [InspectionController::class, 'submit'])->whereNumber('inspection');
+    Route::post('{inspection}/qa-verify', [InspectionController::class, 'qaVerify'])->whereNumber('inspection');
+    Route::post('{inspection}/return', [InspectionController::class, 'returnInspection'])->whereNumber('inspection');
+    Route::post('{inspection}/finalize', [InspectionController::class, 'finalize'])->whereNumber('inspection');
     Route::post('{inspection}/evidence', [InspectionController::class, 'evidence'])->whereNumber('inspection');
     Route::get('{inspection}/evidence/{evidence}', [InspectionController::class, 'downloadEvidence'])->whereNumber('inspection')->whereNumber('evidence');
     Route::get('{inspection}/pdf', [InspectionController::class, 'pdf'])->whereNumber('inspection');

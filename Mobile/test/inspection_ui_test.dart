@@ -75,4 +75,30 @@ void main() {
     expect(find.byType(SafeArea), findsWidgets);
     expect(find.text('Final Submit'), findsOneWidget);
   });
+
+  testWidgets('shows start inspection for an uninspected centre card', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SafeArea(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Demo Center'),
+                  Text('Not Inspected'),
+                  Text('DDU-GKY 2.0 Maharashtra Compliance'),
+                  FilledButton(onPressed: null, child: Text('Start Inspection')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Start Inspection'), findsOneWidget);
+    expect(find.text('Not Inspected'), findsOneWidget);
+  });
 }

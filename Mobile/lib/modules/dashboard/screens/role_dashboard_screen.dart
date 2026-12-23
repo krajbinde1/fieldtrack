@@ -15,7 +15,7 @@ class RoleDashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return switch (auth.userRole) {
       UserRole.employee => EmployeeDashboardScreen(auth: auth),
-      UserRole.centerManager => SupervisorDashboardScreen(auth: auth),
+      UserRole.centerManager || UserRole.qaTeam => SupervisorDashboardScreen(auth: auth),
       UserRole.projectHead => ProjectManagerDashboardScreen(auth: auth),
       UserRole.financeTeam => FinanceDashboardScreen(auth: auth),
       UserRole.centerCoordinator ||

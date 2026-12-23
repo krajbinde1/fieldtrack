@@ -39,7 +39,7 @@ class ComplianceScorecards extends Page
 
         return InspectionScoreSnapshot::query()
             ->with('inspection.center')
-            ->whereHas('inspection', fn ($query) => $query->whereIn('center_id', $ids)->where('status', 'submitted'))
+            ->whereHas('inspection', fn ($query) => $query->whereIn('center_id', $ids)->whereIn('status', ['submitted', 'finalized']))
             ->latest('id')
             ->limit(100)
             ->get();

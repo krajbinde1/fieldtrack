@@ -103,6 +103,7 @@ class RoutePermissions {
           role.isProjectHead ||
           role.isCenterCoordinator ||
           role.isCenterManager ||
+          role.isQaTeam ||
           role.isEmployee;
     }
 

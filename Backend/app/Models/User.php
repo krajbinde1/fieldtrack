@@ -118,6 +118,12 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
             ->withTimestamps();
     }
 
+    public function qaCenters(): BelongsToMany
+    {
+        return $this->belongsToMany(Center::class, 'center_qa_assignments')
+            ->withTimestamps();
+    }
+
     public function centerLogin(): HasOne
     {
         return $this->hasOne(Center::class, 'login_user_id');
@@ -181,6 +187,11 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
         return $this->hasRole(UserRole::FinanceTeam);
     }
 
+    public function isQaTeam(): bool
+    {
+        return $this->hasRole(UserRole::QaTeam);
+    }
+
     public function isCenterLogin(): bool
     {
         return $this->is_center_login === true;
@@ -204,6 +215,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
             $this->isCenterCoordinator() => $this->coordinatedCenters,
             $this->isProjectHead() => $this->headedCenters,
             $this->isCenterManager() => $this->managedCenters,
+            $this->isQaTeam() => $this->qaCenters,
             $this->isFinanceTeam() => $this->financeCenters,
             $this->isEmployeeUser() => $this->employee?->assignedCenterRecords() ?? collect(),
             default => collect(),
@@ -237,6 +249,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
             || $this->isProjectHead()
             || $this->isCenterCoordinator()
             || $this->isCenterManager()
+            || $this->isQaTeam()
             || $this->isEmployeeUser();
     }
 

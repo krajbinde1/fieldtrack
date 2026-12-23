@@ -14,8 +14,10 @@ class InspectionApi {
 
   Dio get _dio => ApiClient(SessionStore(), onUnauthorized: auth.sessionExpired).dio;
 
-  Future<Map<String, dynamic>> dashboard() async {
-    final response = await _dio.get('/inspections/dashboard');
+  Future<Map<String, dynamic>> dashboard({String? inspectionType}) async {
+    final response = await _dio.get('/inspections/dashboard', queryParameters: {
+      'inspection_type': ?inspectionType,
+    });
     return Map<String, dynamic>.from((response.data as Map)['data'] as Map);
   }
 
@@ -46,14 +48,31 @@ class InspectionApi {
     required int centerId,
     required String scope,
     List<int> batchIds = const [],
+    String inspectionType = 'regular',
   }) async {
     final response = await _dio.post('/inspections', data: {
       'center_id': centerId,
-      'checklist': 'B',
+      'checklist': inspectionType == 'pre_training' ? 'R' : 'B',
+      'inspection_type': inspectionType,
       'scope': scope,
       'batch_ids': batchIds,
-      'idempotency_key': 'mob-$centerId-${DateTime.now().millisecondsSinceEpoch}',
+      'idempotency_key': 'mob-$inspectionType-$centerId-${DateTime.now().millisecondsSinceEpoch}',
     });
+    return Map<String, dynamic>.from((response.data as Map)['data'] as Map);
+  }
+
+  Future<Map<String, dynamic>> qaVerify(int inspectionId) async {
+    final response = await _dio.post('/inspections/$inspectionId/qa-verify');
+    return Map<String, dynamic>.from((response.data as Map)['data'] as Map);
+  }
+
+  Future<Map<String, dynamic>> returnInspection(int inspectionId, String reason) async {
+    final response = await _dio.post('/inspections/$inspectionId/return', data: {'reason': reason});
+    return Map<String, dynamic>.from((response.data as Map)['data'] as Map);
+  }
+
+  Future<Map<String, dynamic>> finalize(int inspectionId) async {
+    final response = await _dio.post('/inspections/$inspectionId/finalize');
     return Map<String, dynamic>.from((response.data as Map)['data'] as Map);
   }
 

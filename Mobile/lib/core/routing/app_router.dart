@@ -937,7 +937,10 @@ GoRouter createRouter(
         ),
         GoRoute(
           path: '/inspections',
-          builder: (_, _) => InspectionHubScreen(auth: auth),
+          builder: (_, state) => InspectionHubScreen(
+            auth: auth,
+            inspectionType: state.uri.queryParameters['type'] ?? 'regular',
+          ),
         ),
         GoRoute(
           path: '/inspections/history',
@@ -958,6 +961,7 @@ GoRouter createRouter(
           builder: (_, state) => InspectionCentreScreen(
             auth: auth,
             centerId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+            inspectionType: state.uri.queryParameters['type'] ?? 'regular',
           ),
         ),
         GoRoute(

@@ -17,9 +17,9 @@ class CentreInspectionDashboard extends Page
 
     protected static ?int $navigationSort = 0;
 
-    protected static ?string $navigationLabel = 'Inspection Dashboard';
+    protected static ?string $navigationLabel = 'Regular Centre Inspection';
 
-    protected static ?string $title = 'Centre Inspection';
+    protected static ?string $title = 'Regular Centre Inspection';
 
     protected static ?string $slug = 'centre-inspection';
 
@@ -40,7 +40,9 @@ class CentreInspectionDashboard extends Page
             return [];
         }
 
-        return app(InspectionService::class)->dashboard($user);
+        return app(InspectionService::class)->dashboard($user, [
+            'inspection_type' => request()->query('inspection_type', 'regular'),
+        ]);
     }
 
     public function startInspection(int $centerId): void

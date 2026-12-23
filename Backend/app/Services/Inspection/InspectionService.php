@@ -12,7 +12,10 @@ use App\Models\InspectionCorrectiveAction;
 use App\Models\InspectionDocumentType;
 use App\Models\InspectionDocumentVerification;
 use App\Models\InspectionEvidence;
+use App\Models\InspectionCorrectionAudit;
+use App\Models\InspectionOfficialApproval;
 use App\Models\InspectionParameter;
+use App\Models\ProjectReadinessRecord;
 use App\Models\User;
 use App\Services\Assets\AssetService;
 use App\Services\Notifications\WalletNotifier;
@@ -35,22 +38,31 @@ final class InspectionService
         private readonly WalletNotifier $notifier,
         private readonly StudentBatchService $studentBatches,
         private readonly AssetService $assets,
+        private readonly InspectionMeasurementService $measurements,
     ) {}
 
     public function dashboard(User $user, array $filters = []): array
     {
         $this->master->ensureSeeded();
+        $type = $this->normalizeType($filters['inspection_type'] ?? $filters['type'] ?? null);
         $centers = $this->access->centerQuery($user)->with('scheme')->orderBy('name')->get();
         $centerIds = $centers->pluck('id');
-        $inspections = Inspection::query()->whereIn('center_id', $centerIds);
-        $completed = (clone $inspections)->where('status', 'submitted')->count();
-        $pending = (clone $inspections)->whereIn('status', ['draft', 'verification_pending'])->count();
+        $inspections = Inspection::query()->whereIn('center_id', $centerIds)
+            ->when($type, fn ($query) => $query->where(function ($inner) use ($type): void {
+                $inner->where('inspection_type', $type)->orWhere(function ($legacy) use ($type): void {
+                    if ($type === InspectionCatalog::TYPE_REGULAR) {
+                        $legacy->whereNull('inspection_type');
+                    }
+                });
+            }));
+        $completed = (clone $inspections)->whereIn('status', InspectionCatalog::finalizedStatuses())->count();
+        $pending = (clone $inspections)->whereIn('status', InspectionCatalog::openInspectionStatuses())->count();
         $openActions = InspectionCorrectiveAction::query()->whereIn('center_id', $centerIds)->whereNotIn('status', ['resolved'])->count();
         $overdue = InspectionCorrectiveAction::query()->whereIn('center_id', $centerIds)->whereNotIn('status', ['resolved'])->whereDate('due_date', '<', now()->toDateString())->count();
 
         $latestScores = [];
         foreach ($centers as $center) {
-            $latest = Inspection::query()->where('center_id', $center->id)->where('status', 'submitted')->latest('submitted_at')->first();
+            $latest = Inspection::query()->where('center_id', $center->id)->whereIn('status', InspectionCatalog::finalizedStatuses())->where('scope', 'full_centre')->latest('submitted_at')->first();
             $score = $latest?->scores()->where('score_scope', 'overall_centre')->latest('id')->first();
             $latestScores[] = $score?->compliance_percentage;
         }
@@ -67,9 +79,17 @@ final class InspectionService
                 'open_corrective_actions' => $openActions,
                 'overdue_corrective_actions' => $overdue,
             ],
-            'centres' => $centers->map(fn (Center $center) => $this->centreCard($center, $user))->values()->all(),
+            'centres' => $centers->map(fn (Center $center) => $this->centreCard($center, $user, $type ?: InspectionCatalog::TYPE_REGULAR))->values()->all(),
+            'modules' => [
+                $this->moduleSummary($user, InspectionCatalog::TYPE_PRE_TRAINING),
+                $this->moduleSummary($user, InspectionCatalog::TYPE_REGULAR),
+            ],
+            'review_queue' => $this->reviewQueue($user),
+            'inspection_type' => $type,
             'permissions' => [
                 'can_inspect' => $this->access->canInspect($user),
+                'can_review' => $this->access->canReviewInspection($user),
+                'can_qa_verify' => $this->access->canQaVerify($user),
                 'can_view_reports' => $this->access->canViewReports($user),
                 'can_submit_rectification' => $this->access->canSubmitRectification($user),
                 'can_review_corrective_action' => $this->access->canReviewCorrectiveAction($user),
@@ -84,11 +104,14 @@ final class InspectionService
         $center = $this->access->assertCanViewCenter($user, $centerId);
         $center->load(['scheme', 'primaryCenterManager', 'centerManagers']);
         $batches = InspectionBatch::query()->where('center_id', $center->id)->where('is_active', true)->orderBy('name')->get();
-        $latest = Inspection::query()->where('center_id', $center->id)->where('status', 'submitted')->latest('submitted_at')->first();
+        $latest = Inspection::query()->where('center_id', $center->id)->whereIn('status', InspectionCatalog::finalizedStatuses())->latest('submitted_at')->first();
 
         return [
             'centre' => $this->centreCard($center, $user),
             'profile' => $this->basicDetails($user, $center, $batches),
+            'inspector_name' => $user->name,
+            'inspector_role' => $user->roleEnum()->label(),
+            'inspection_date' => now()->format('d F Y'),
             'batches' => $batches->map(fn (InspectionBatch $batch) => $this->batchCard($batch))->values()->all(),
             'history' => Inspection::query()->where('center_id', $center->id)->with(['center', 'inspector', 'scores'])->latest('id')->limit(50)->get()->map(fn (Inspection $inspection) => $this->inspectionSummary($inspection))->all(),
             'corrective_actions' => InspectionCorrectiveAction::query()->where('center_id', $center->id)->latest('id')->limit(50)->get(),
@@ -104,14 +127,31 @@ final class InspectionService
     public function start(User $user, array $input): Inspection
     {
         $center = $this->access->assertCanInspectCenter($user, (int) ($input['center_id'] ?? 0));
-        $checklist = strtoupper((string) ($input['checklist'] ?? 'B'));
-        if ($checklist === 'A') {
-            throw ValidationException::withMessages(['checklist' => 'Centre Inspection uses the DDU-GKY 2.0 Maharashtra Compliance questionnaire.']);
+        $type = $this->normalizeType($input['inspection_type'] ?? null)
+            ?: ((strtoupper((string) ($input['checklist'] ?? 'B')) === InspectionCatalog::CHECKLIST_PTR) ? InspectionCatalog::TYPE_PRE_TRAINING : InspectionCatalog::TYPE_REGULAR);
+        $checklist = InspectionCatalog::checklistForType($type);
+        if (strtoupper((string) ($input['checklist'] ?? '')) === 'A') {
+            throw ValidationException::withMessages(['checklist' => 'Checklist A is no longer available. Use Pre-Training Readiness or Regular Centre Inspection.']);
         }
 
         $scheme = $center->scheme;
         if (! $this->applicability->schemeEligibleForChecklistB($scheme)) {
             throw ValidationException::withMessages(['center_id' => 'This project is not evaluated under DDU-GKY 2.0 until the applicable scheme version is confirmed.']);
+        }
+
+        $existingDraft = Inspection::query()
+            ->where('center_id', $center->id)
+            ->where(function ($query) use ($type): void {
+                $query->where('inspection_type', $type);
+                if ($type === InspectionCatalog::TYPE_REGULAR) {
+                    $query->orWhereNull('inspection_type');
+                }
+            })
+            ->whereIn('status', ['draft', 'verification_pending', 'returned_for_correction'])
+            ->latest('id')
+            ->first();
+        if ($existingDraft instanceof Inspection) {
+            return $existingDraft->fresh(['answers.parameter.section', 'center', 'version']);
         }
 
         $idempotency = trim((string) ($input['idempotency_key'] ?? ''));
@@ -122,20 +162,24 @@ final class InspectionService
             }
         }
 
-        $version = $this->master->activeVersion('B');
-        $scope = (string) ($input['scope'] ?? 'full_centre');
+        $version = $this->master->activeVersion($checklist);
+        $scope = $type === InspectionCatalog::TYPE_PRE_TRAINING ? 'full_centre' : (string) ($input['scope'] ?? 'full_centre');
+        abort_unless(in_array($scope, ['full_centre', 'selected_batch', 'common_centre'], true), 422);
         $batchIds = array_values(array_unique(array_map('intval', $input['batch_ids'] ?? [])));
         if ($scope === 'selected_batch' && $batchIds === []) {
-            throw ValidationException::withMessages(['batch_ids' => 'Select at least one batch for a selected-batch inspection.']);
+            throw ValidationException::withMessages(['batch_ids' => 'Select at least one batch for an individual batch inspection.']);
         }
 
-        return DB::transaction(function () use ($user, $center, $scheme, $version, $scope, $batchIds, $idempotency, $input) {
-            $batches = InspectionBatch::query()->where('center_id', $center->id)->where('is_active', true)
-                ->when($scope === 'selected_batch', fn ($query) => $query->whereIn('id', $batchIds))
-                ->get();
+        return DB::transaction(function () use ($user, $center, $scheme, $version, $scope, $batchIds, $idempotency, $input, $type, $checklist) {
+            $batches = $type === InspectionCatalog::TYPE_PRE_TRAINING || $scope === 'common_centre'
+                ? collect()
+                : InspectionBatch::query()->where('center_id', $center->id)->where('is_active', true)
+                    ->when($scope === 'selected_batch', fn ($query) => $query->whereIn('id', $batchIds))
+                    ->get();
 
             $inspection = Inspection::query()->create([
-                'checklist_code' => 'B',
+                'checklist_code' => $checklist,
+                'inspection_type' => $type,
                 'inspection_template_version_id' => $version->id,
                 'center_id' => $center->id,
                 'scheme_id' => $scheme?->id,
@@ -148,7 +192,7 @@ final class InspectionService
                 'latitude' => $input['latitude'] ?? null,
                 'longitude' => $input['longitude'] ?? null,
                 'started_at' => now(),
-                'previous_inspection_id' => Inspection::query()->where('center_id', $center->id)->where('status', 'submitted')->latest('submitted_at')->value('id'),
+                'previous_inspection_id' => Inspection::query()->where('center_id', $center->id)->where('inspection_type', $type)->whereIn('status', InspectionCatalog::finalizedStatuses())->latest('submitted_at')->value('id'),
                 'basic_details' => $this->basicDetails($user, $center, $batches),
             ]);
             $inspection->forceFill([
@@ -156,7 +200,7 @@ final class InspectionService
             ])->save();
 
             $this->seedAnswers($inspection, $center, $batches);
-            $this->seedDocumentVerifications($inspection);
+            $this->seedDocumentVerifications($inspection, $center, $batches);
             $this->audit($inspection, $user, 'started', ['scope' => $scope]);
 
             return $inspection->fresh(['answers.parameter.section', 'center', 'version']);
@@ -166,25 +210,38 @@ final class InspectionService
     public function show(User $user, Inspection $inspection): array
     {
         $this->access->assertCanViewInspection($user, $inspection);
-        if ($inspection->status !== 'submitted') {
+        if (! $inspection->isFinalized()) {
             $this->ensureAnswers($inspection);
+            $inspection->loadMissing('center');
+            $batchIds = array_values(array_filter(array_map('intval', $inspection->selected_batch_ids ?? [])));
+            $batches = InspectionBatch::query()->where('center_id', $inspection->center_id)->where('is_active', true)
+                ->when($inspection->scope === 'common_centre', fn ($query) => $query->whereRaw('1 = 0'))
+                ->when($batchIds !== [], fn ($query) => $query->whereIn('id', $batchIds))
+                ->get();
+            if ($inspection->center instanceof Center) {
+                $this->seedDocumentVerifications($inspection, $inspection->center, $batches);
+            }
         }
-        $inspection->load(['answers.parameter.section', 'answers.batch', 'center.scheme', 'center.centerManagers', 'center.primaryCenterManager', 'center.coordinators', 'inspector', 'scores', 'correctiveActions.assignee', 'version.template', 'documentVerifications.type', 'documentVerifications.verifier']);
-        $this->seedDocumentVerifications($inspection);
+        $inspection->load(['answers.parameter.section', 'answers.batch', 'center.scheme', 'center.centerManagers', 'center.primaryCenterManager', 'center.coordinators', 'inspector', 'scores', 'correctiveActions.assignee', 'version.template', 'documentVerifications.type', 'documentVerifications.verifier', 'documentVerifications.batch']);
 
         return [
             'inspection' => $this->inspectionSummary($inspection),
             'basic_details' => $inspection->basic_details,
             'answers' => $inspection->answers->map(fn (InspectionAnswer $answer) => $this->answerPayload($answer, $inspection))->values()->all(),
             'erp_assist' => $this->erpAssist($inspection),
-            'scores' => $inspection->status === 'submitted' ? $this->scoring->frozenScores($inspection) : $this->scoring->scoreInspection($inspection),
+            'scores' => $inspection->isFinalized() ? $this->scoring->frozenScores($inspection) : $this->scoring->scoreInspection($inspection),
+            'official_approvals' => $this->officialApprovals($inspection),
+            'correction_audits' => $inspection->correctionAudits()->with('corrector')->latest('id')->get(),
             'documents' => $this->documentPayload($inspection->fresh(['documentVerifications.type', 'documentVerifications.verifier'])),
             'reusable_documents' => $this->reusableDocuments($inspection),
             'staff' => $this->centreStaff($inspection->center),
             'corrective_actions' => $inspection->correctiveActions->map(fn (InspectionCorrectiveAction $action) => $this->correctivePayload($action))->values()->all(),
             'answers_meta' => InspectionCatalog::answerStatuses(),
             'permissions' => [
-                'can_inspect' => $this->access->canInspect($user),
+                'can_inspect' => $this->access->canInspect($user) && ($inspection->isOpenForInspection() || ($inspection->status === 'pending_qa_verification' && $user->isQaTeam())),
+                'can_review' => $this->access->canReviewInspection($user),
+                'can_qa_verify' => $this->access->canQaVerify($user) && $inspection->status === 'pending_qa_verification',
+                'can_finalize' => $this->access->canReviewInspection($user) && $inspection->status === 'pending_coordinator_review',
                 'can_view_reports' => $this->access->canViewReports($user),
                 'can_submit_rectification' => $this->access->canSubmitRectification($user),
                 'can_review_corrective_action' => $this->access->canReviewCorrectiveAction($user),
@@ -196,17 +253,43 @@ final class InspectionService
 
     public function saveAnswer(User $user, Inspection $inspection, array $input): InspectionAnswer
     {
-        $this->access->assertCanInspectCenter($user, (int) $inspection->center_id);
-        abort_unless($inspection->status !== 'submitted', 422);
-        abort_unless((int) $inspection->inspector_user_id === (int) $user->id || $user->isAdmin(), 403);
+        $this->assertCanEditAnswers($user, $inspection);
 
         $answer = InspectionAnswer::query()
             ->where('inspection_id', $inspection->id)
             ->whereKey((int) ($input['answer_id'] ?? 0))
             ->firstOrFail();
+        $answer->loadMissing('parameter');
+        $inspection->loadMissing('center');
 
-        $status = (string) ($input['status'] ?? $answer->status);
-        abort_unless(array_key_exists($status, InspectionCatalog::answerStatuses()), 422);
+        $values = is_array($input['values'] ?? null) ? $input['values'] : (is_array($answer->values) ? $answer->values : []);
+        foreach (['actual', 'actual_quantity', 'available_quantity', 'functional_quantity', 'length', 'width', 'height', 'required'] as $field) {
+            if (array_key_exists($field, $input)) {
+                $values[$field] = $input[$field];
+            }
+        }
+        if (array_key_exists('length', $input) && array_key_exists('width', $input) && is_numeric($input['length']) && is_numeric($input['width']) && ! array_key_exists('actual', $input)) {
+            $values['actual'] = (float) $input['length'] * (float) $input['width'];
+        }
+        if (array_key_exists('actual', $input) && ! array_key_exists('length', $input) && ! array_key_exists('width', $input)) {
+            unset($values['length'], $values['width']);
+        }
+
+        $manualStatus = isset($input['status']) ? (string) $input['status'] : null;
+        $measurement = null;
+        if ($answer->parameter?->isMeasurable() || isset($values['actual']) || isset($values['actual_quantity']) || isset($values['length'])) {
+            $measurement = $this->measurements->evaluate($answer->parameter, $inspection->center ?? Center::query()->findOrFail($inspection->center_id), $values, $manualStatus);
+            $status = $measurement['status'];
+            $values = $measurement['values'];
+        } else {
+            $status = $manualStatus ?: $answer->status;
+            $status = match ($status) {
+                'compliant' => 'yes',
+                'non_compliant' => 'no',
+                default => $status,
+            };
+        }
+        abort_unless(array_key_exists($status, InspectionCatalog::answerStatuses()) || in_array($status, ['compliant', 'non_compliant'], true), 422);
 
         if (in_array($answer->auto_status, ['not_applicable', 'not_yet_due'], true) && $status !== $answer->auto_status) {
             if (blank($input['override_reason'] ?? null)) {
@@ -217,26 +300,70 @@ final class InspectionService
             $answer->override_status = 'pending';
         }
 
-        if ($status === 'non_compliant') {
-            foreach (['observation_mr', 'corrective_action_mr', 'corrective_due_date'] as $field) {
-                if (blank($input[$field] ?? $answer->{$field})) {
-                    throw ValidationException::withMessages([$field => 'Non-compliant answers require Marathi observation, corrective action, responsible person and due date.']);
-                }
+        if (! in_array($answer->auto_status, ['not_applicable', 'not_yet_due'], true)
+            && in_array($status, ['not_applicable', 'not_yet_due'], true)) {
+            $reason = trim((string) ($input['override_reason'] ?? $input['remarks_mr'] ?? ''));
+            if ($reason === '') {
+                throw ValidationException::withMessages(['remarks_mr' => 'Not Applicable and Not Yet Due answers require a recorded applicability reason. Applicable questions cannot be excluded without a reason.']);
             }
-            if ((int) ($input['responsible_user_id'] ?? $answer->responsible_user_id) <= 0) {
-                throw ValidationException::withMessages(['responsible_user_id' => 'Non-compliant answers require Marathi observation, corrective action, responsible person and due date.']);
+            $answer->override_requested = true;
+            $answer->override_reason = $reason;
+            $answer->override_status = 'pending';
+        }
+
+        if (in_array($status, ['non_compliant', 'no', 'partially_available'], true)) {
+            if (blank($input['remarks_mr'] ?? $answer->remarks_mr) && blank($input['observation_mr'] ?? $answer->observation_mr)) {
+                throw ValidationException::withMessages(['remarks_mr' => 'Failed or partially available requirements require remarks.']);
+            }
+        }
+
+        $originalStatus = $answer->status;
+        $originalValues = $answer->values;
+        if ($user->isCenterCoordinator() && $inspection->status === 'pending_coordinator_review') {
+            $reason = trim((string) ($input['correction_reason'] ?? ''));
+            if ($reason === '') {
+                throw ValidationException::withMessages(['correction_reason' => 'Coordinator corrections require a mandatory reason.']);
             }
         }
 
         $answer->fill([
             'status' => $status,
-            'values' => $input['values'] ?? $answer->values,
+            'values' => $values,
             'remarks_mr' => $input['remarks_mr'] ?? $answer->remarks_mr,
             'observation_mr' => $input['observation_mr'] ?? $answer->observation_mr,
             'corrective_action_mr' => $input['corrective_action_mr'] ?? $answer->corrective_action_mr,
             'responsible_user_id' => $input['responsible_user_id'] ?? $answer->responsible_user_id,
             'corrective_due_date' => $input['corrective_due_date'] ?? $answer->corrective_due_date,
+            'required_value' => $measurement['required_value'] ?? $answer->required_value,
+            'actual_value' => $measurement['actual_value'] ?? $answer->actual_value,
+            'shortfall' => $measurement['shortfall'] ?? $answer->shortfall,
+            'measurement_unit' => $measurement['unit'] ?? $answer->measurement_unit,
+            'fulfillment_percentage' => $measurement['fulfillment_percentage'] ?? $answer->fulfillment_percentage,
+            'original_status' => $answer->original_status ?: $originalStatus,
+            'original_values' => $answer->original_values ?: $originalValues,
         ])->save();
+
+        if ($user->isCenterCoordinator() && $inspection->status === 'pending_coordinator_review') {
+            InspectionCorrectionAudit::query()->create([
+                'inspection_id' => $inspection->id,
+                'inspection_answer_id' => $answer->id,
+                'original_status' => $originalStatus,
+                'original_values' => $originalValues,
+                'corrected_status' => $status,
+                'corrected_values' => $values,
+                'correction_reason' => (string) $input['correction_reason'],
+                'corrected_by_user_id' => $user->id,
+                'corrected_by_designation' => $user->roleEnum()->label(),
+                'corrected_at' => now(),
+            ]);
+            if ($answer->parameter?->mandatory_readiness) {
+                $inspection->forceFill([
+                    'qa_reverification_required' => true,
+                    'status' => 'pending_qa_verification',
+                    'qa_certification_status' => 'reverification_required',
+                ])->save();
+            }
+        }
 
         $this->audit($inspection, $user, 'answer_saved', ['answer_id' => $answer->id, 'status' => $status]);
 
@@ -246,7 +373,7 @@ final class InspectionService
     public function submit(User $user, Inspection $inspection): Inspection
     {
         $this->access->assertCanInspectCenter($user, (int) $inspection->center_id);
-        abort_unless($inspection->status !== 'submitted', 422);
+        abort_unless($inspection->isOpenForInspection() || $inspection->status === 'pending_qa_verification', 422);
 
         $this->ensureAnswers($inspection);
         $pending = $inspection->answers()->where('status', 'not_verified')->whereHas('parameter', fn ($query) => $query->where('enabled', true))->count();
@@ -277,13 +404,82 @@ final class InspectionService
                 $values['asset_assist_snapshot']['physically_verified_working_quantity'] = $values['physically_verified_working_quantity'] ?? null;
                 $answer->forceFill(['values' => $values])->save();
             }
+            $needsQa = $user->isCenterManager() || $inspection->qa_reverification_required;
             $inspection->forceFill([
-                'status' => 'submitted',
+                'status' => $needsQa ? 'pending_qa_verification' : 'pending_coordinator_review',
                 'submitted_at' => now(),
+                'qa_certification_status' => $user->isQaTeam() ? 'qa_verified' : ($needsQa ? 'pending' : $inspection->qa_certification_status),
+                'qa_verified_by_user_id' => $user->isQaTeam() ? $user->id : $inspection->qa_verified_by_user_id,
+                'qa_verified_at' => $user->isQaTeam() ? now() : $inspection->qa_verified_at,
+                'qa_reverification_required' => false,
+            ])->save();
+            $this->syncProjectReadiness($inspection->fresh(['answers.parameter', 'center']));
+            $this->audit($inspection, $user, 'submitted', ['status' => $inspection->status]);
+
+            return $inspection->fresh(['scores', 'correctiveActions']);
+        });
+    }
+
+    public function qaVerify(User $user, Inspection $inspection, array $input = []): Inspection
+    {
+        abort_unless($this->access->canQaVerify($user), 403);
+        $this->access->assertCanViewCenter($user, (int) $inspection->center_id);
+        abort_unless($inspection->status === 'pending_qa_verification', 422);
+        $pending = $inspection->answers()->where('status', 'not_verified')->whereHas('parameter', fn ($query) => $query->where('enabled', true))->count();
+        abort_if($pending > 0, 422);
+
+        $inspection->forceFill([
+            'status' => 'pending_coordinator_review',
+            'qa_verified_by_user_id' => $user->id,
+            'qa_verified_at' => now(),
+            'qa_certification_status' => 'qa_verified',
+            'qa_reverification_required' => false,
+        ])->save();
+        $this->audit($inspection, $user, 'qa_verified', $input);
+
+        return $inspection->fresh();
+    }
+
+    public function returnForCorrection(User $user, Inspection $inspection, string $reason): Inspection
+    {
+        abort_unless($this->access->canReviewInspection($user), 403);
+        $this->access->assertCanViewCenter($user, (int) $inspection->center_id);
+        abort_unless(in_array($inspection->status, ['pending_coordinator_review', 'pending_qa_verification'], true), 422);
+        abort_if(trim($reason) === '', 422);
+
+        $inspection->forceFill([
+            'status' => 'returned_for_correction',
+            'return_reason' => $reason,
+            'coordinator_reviewed_by_user_id' => $user->id,
+            'coordinator_reviewed_at' => now(),
+        ])->save();
+        $this->audit($inspection, $user, 'returned_for_correction', ['reason' => $reason]);
+
+        return $inspection->fresh();
+    }
+
+    public function finalize(User $user, Inspection $inspection): Inspection
+    {
+        abort_unless($this->access->canReviewInspection($user), 403);
+        $this->access->assertCanViewCenter($user, (int) $inspection->center_id);
+        abort_unless($inspection->status === 'pending_coordinator_review', 422);
+        abort_if($inspection->qa_reverification_required, 422);
+        $pending = $inspection->answers()->where('status', 'not_verified')->whereHas('parameter', fn ($query) => $query->where('enabled', true))->count();
+        abort_if($pending > 0, 422);
+
+        return DB::transaction(function () use ($user, $inspection) {
+            $scores = $this->scoring->scoreInspection($inspection->fresh(['answers.parameter', 'answers.batch', 'center', 'version']));
+            $inspection->forceFill([
+                'status' => 'finalized',
+                'finalized_at' => now(),
+                'finalized_by_user_id' => $user->id,
+                'coordinator_reviewed_by_user_id' => $user->id,
+                'coordinator_reviewed_at' => now(),
+                'internal_readiness_status' => $scores['overall']['readiness_status'] ?? null,
             ])->save();
             $this->scoring->persistSnapshots($inspection->fresh(['answers.parameter', 'answers.batch', 'center', 'version']));
             $this->createCorrectiveActions($user, $inspection->fresh(['answers.parameter', 'center']));
-            $this->audit($inspection, $user, 'submitted', []);
+            $this->audit($inspection, $user, 'finalized', ['note' => 'Coordinator finalization is internal ERP approval, not government approval.']);
 
             return $inspection->fresh(['scores', 'correctiveActions']);
         });
@@ -317,6 +513,7 @@ final class InspectionService
     {
         abort_unless($this->access->canReviewCorrectiveAction($user), 403);
         abort_if($user->isCenterManager(), 403);
+        abort_if((int) $action->assigned_to_user_id === (int) $user->id, 403);
         $this->access->assertCanViewCenter($user, (int) $action->center_id);
 
         $action->forceFill([
@@ -332,6 +529,9 @@ final class InspectionService
     public function storeEvidence(User $user, Inspection $inspection, UploadedFile $file, ?int $answerId = null): InspectionEvidence
     {
         $this->access->assertCanViewInspection($user, $inspection);
+        if (! $inspection->isFinalized()) {
+            $this->assertCanEditAnswers($user, $inspection);
+        }
         $allowed = ['image/jpeg', 'image/png', 'application/pdf'];
         abort_unless(in_array($file->getMimeType(), $allowed, true), 422);
         abort_unless($file->getSize() <= 8 * 1024 * 1024, 422);
@@ -353,7 +553,7 @@ final class InspectionService
 
     public function changeCentreStage(User $user, Center $center, string $stage, string $reason): Center
     {
-        abort_unless($user->isAdmin() || $this->access->canInspect($user), 403);
+        abort_unless($this->access->canChangeStage($user), 403);
         $this->access->assertCanViewCenter($user, (int) $center->id);
         abort_unless(array_key_exists($stage, InspectionCatalog::centreStages()), 422);
         abort_if(trim($reason) === '', 422);
@@ -380,15 +580,17 @@ final class InspectionService
         }
 
         $batchIds = array_values(array_filter(array_map('intval', $inspection->selected_batch_ids ?? [])));
-        $batches = InspectionBatch::query()->where('center_id', $center->id)->where('is_active', true)
-            ->when($batchIds !== [], fn ($query) => $query->whereIn('id', $batchIds))
-            ->get();
+        $batches = $inspection->scope === 'common_centre'
+            ? collect()
+            : InspectionBatch::query()->where('center_id', $center->id)->where('is_active', true)
+                ->when($batchIds !== [], fn ($query) => $query->whereIn('id', $batchIds))
+                ->get();
         $this->seedAnswers($inspection, $center, $batches);
     }
 
     private function seedAnswers(Inspection $inspection, Center $center, $batches): void
     {
-        $hasPrevious = Inspection::query()->where('center_id', $center->id)->where('status', 'submitted')->exists();
+        $hasPrevious = Inspection::query()->where('center_id', $center->id)->whereIn('status', InspectionCatalog::finalizedStatuses())->exists();
         $parameters = InspectionParameter::query()
             ->where('inspection_template_version_id', $inspection->inspection_template_version_id)
             ->orderBy('sort_order')
@@ -434,21 +636,37 @@ final class InspectionService
             return;
         }
 
+        $status = $evaluation['status'] ?? 'not_verified';
+        $values = ['applicability_reason' => $evaluation['reason'] ?? null];
+        if (($parameter->requirement_level ?? '') === 'project' && $center->scheme_id) {
+            $record = ProjectReadinessRecord::query()
+                ->where('scheme_id', $center->scheme_id)
+                ->where('parameter_code', $parameter->code)
+                ->first();
+            if ($record && ! in_array($status, ['not_applicable', 'not_yet_due'], true)) {
+                $status = $record->status ?: $status;
+                $values = array_merge($values, is_array($record->values) ? $record->values : [], ['reused_from_project' => true]);
+            }
+        }
+
         InspectionAnswer::query()->create([
             'inspection_id' => $inspection->id,
             'inspection_parameter_id' => $parameter->id,
             'unit_key' => $unitKey,
             'inspection_batch_id' => $batch?->id,
             'admission_id' => $candidate?->id,
-            'status' => $evaluation['status'] ?? 'not_verified',
+            'status' => $status,
             'auto_status' => in_array($evaluation['status'], ['not_applicable', 'not_yet_due'], true) ? $evaluation['status'] : null,
+            'values' => $values,
+            'required_value' => $this->measurements->requiredValue($parameter, $center),
+            'measurement_unit' => $parameter->measurement_unit,
         ]);
     }
 
     private function createCorrectiveActions(User $user, Inspection $inspection): void
     {
         foreach ($inspection->answers as $answer) {
-            if ($answer->status !== 'non_compliant') {
+            if (! in_array($answer->status, ['non_compliant', 'no', 'partially_available'], true)) {
                 continue;
             }
             $key = 'insp-ca-'.$inspection->id.'-'.$answer->id;
@@ -488,21 +706,38 @@ final class InspectionService
                 'due_date' => $answer->corrective_due_date,
                 'source_reference' => $answer->parameter?->code.' / '.$answer->parameter?->source_clause,
                 'idempotency_key' => $key,
+                'inspection_type' => $inspection->inspection_type ?: InspectionCatalog::TYPE_REGULAR,
+                'parameter_code' => $answer->parameter?->code,
+                'required_standard' => $answer->parameter?->required_standard,
+                'actual_quantity' => $answer->actual_value,
+                'shortfall' => $answer->shortfall,
             ]);
         }
     }
 
-    private function centreCard(Center $center, ?User $user = null): array
+    private function centreCard(Center $center, ?User $user = null, string $type = InspectionCatalog::TYPE_REGULAR): array
     {
-        $draft = Inspection::query()->where('center_id', $center->id)->whereIn('status', ['draft', 'verification_pending'])->latest('id')->first();
-        $submitted = Inspection::query()->where('center_id', $center->id)->where('status', 'submitted')->latest('submitted_at')->first();
+        $typeFilter = function ($query) use ($type): void {
+            $query->where('inspection_type', $type);
+            if ($type === InspectionCatalog::TYPE_REGULAR) {
+                $query->orWhereNull('inspection_type');
+            }
+        };
+        $draft = Inspection::query()->where('center_id', $center->id)->where($typeFilter)->whereIn('status', ['draft', 'verification_pending', 'returned_for_correction', 'pending_qa_verification', 'pending_coordinator_review'])->latest('id')->first();
+        $submitted = Inspection::query()->with('inspector')->where('center_id', $center->id)->where($typeFilter)->whereIn('status', InspectionCatalog::finalizedStatuses())->where('scope', 'full_centre')->latest('submitted_at')->first();
+        $latestAny = Inspection::query()->with('inspector')->where('center_id', $center->id)->where($typeFilter)->whereIn('status', InspectionCatalog::finalizedStatuses())->latest('submitted_at')->first();
         $score = $submitted?->scores()->where('score_scope', 'overall_centre')->latest('id')->first();
         $stage = $center->centre_stage ?: 'pre_opening_inspection';
         $canInspect = $user instanceof User && $this->access->canInspect($user);
+        $hasCompleted = $submitted instanceof Inspection || $latestAny instanceof Inspection;
         $complianceLabel = 'Not Inspected';
         if ($submitted instanceof Inspection) {
             $complianceLabel = $score?->scorable ? $score->compliance_percentage.'%' : 'Not Scorable';
+        } elseif ($latestAny instanceof Inspection) {
+            $complianceLabel = 'Partial inspection recorded';
         }
+        $report = $submitted ?? $latestAny;
+        $inspector = $report?->inspector;
 
         return [
             'id' => $center->id,
@@ -516,15 +751,20 @@ final class InspectionService
             'compliance_label' => $complianceLabel,
             'compliance_name' => 'DDU-GKY 2.0 Maharashtra Compliance',
             'open_observations' => InspectionCorrectiveAction::query()->where('center_id', $center->id)->where('status', '!=', 'resolved')->count(),
-            'last_inspection_date' => optional($submitted?->submitted_at)?->format('d F Y'),
-            'last_inspection_id' => $submitted?->id,
+            'last_inspection_date' => optional($report?->submitted_at)?->format('d F Y'),
+            'last_inspection_id' => $report?->id,
+            'last_inspector_name' => $inspector?->name,
+            'last_inspector_role' => $report?->inspector_designation,
             'draft_inspection_id' => $draft?->id,
-            'inspection_status' => $draft instanceof Inspection ? 'Inspection in Progress' : ($submitted instanceof Inspection ? 'Completed' : 'Not Inspected'),
-            'scope' => $submitted?->scope,
+            'inspection_type' => $type,
+            'inspection_type_label' => InspectionCatalog::typeLabel($type),
+            'inspection_status' => $draft instanceof Inspection ? InspectionCatalog::statusLabel($draft->status) : ($hasCompleted ? 'Finalized' : 'Not Inspected'),
+            'can_continue' => $canInspect && $draft instanceof Inspection && in_array($draft->status, ['draft', 'verification_pending', 'returned_for_correction'], true),
+            'scope' => $report?->scope,
             'can_start' => $canInspect && ! $draft instanceof Inspection,
-            'can_continue' => $canInspect && $draft instanceof Inspection,
-            'can_view_report' => $submitted instanceof Inspection && $user instanceof User && $this->access->canViewReports($user),
-            'can_share_pdf' => $submitted instanceof Inspection && $user instanceof User && $this->access->canViewReports($user),
+            'can_view_report' => $report instanceof Inspection && $user instanceof User && $this->access->canViewReports($user),
+            'can_share_pdf' => $report instanceof Inspection && $user instanceof User && $this->access->canViewReports($user),
+            'start_label' => $hasCompleted ? 'Start New Inspection' : 'Start Inspection',
         ];
     }
 
@@ -548,7 +788,7 @@ final class InspectionService
     {
         $scheme = $center->scheme;
         $manager = $center->primaryCenterManager ?: $center->centerManagers->first();
-        $previous = Inspection::query()->where('center_id', $center->id)->where('status', 'submitted')->latest('submitted_at')->first();
+        $previous = Inspection::query()->where('center_id', $center->id)->whereIn('status', InspectionCatalog::finalizedStatuses())->latest('submitted_at')->first();
         $missing = [];
         foreach ([
             'pia_legal_name' => $scheme?->pia_legal_name,
@@ -598,10 +838,10 @@ final class InspectionService
 
     private function inspectionSummary(Inspection $inspection): array
     {
-        $inspection->loadMissing(['center', 'inspector', 'scores', 'answers.batch']);
+        $inspection->loadMissing(['center', 'inspector', 'scores', 'answers.batch', 'qaVerifier', 'coordinatorReviewer', 'finalizer']);
         $score = $inspection->scores->firstWhere('score_scope', 'overall_centre')
             ?? $inspection->scores()->where('score_scope', 'overall_centre')->latest('id')->first();
-        $completed = $inspection->status === 'submitted';
+        $completed = $inspection->isFinalized();
         $frozenStage = $completed ? ($inspection->basic_details['centre_stage'] ?? null) : null;
         $batchStages = collect($inspection->basic_details['batches'] ?? [])->pluck('batch_stage')->filter()->unique()->values()->all();
         if ($batchStages === []) {
@@ -612,10 +852,16 @@ final class InspectionService
             'id' => $inspection->id,
             'reference_number' => $inspection->reference_number,
             'checklist_code' => $inspection->checklist_code,
+            'inspection_type' => $inspection->inspection_type ?: InspectionCatalog::TYPE_REGULAR,
+            'inspection_type_label' => InspectionCatalog::typeLabel($inspection->inspection_type ?: InspectionCatalog::TYPE_REGULAR),
             'status' => $inspection->status,
-            'status_label' => $completed ? 'Completed' : 'Inspection in Progress',
+            'status_label' => InspectionCatalog::statusLabel($inspection->status),
             'scope' => $inspection->scope,
-            'scope_label' => $inspection->scope === 'selected_batch' ? 'Selected Batch Inspection' : 'Full Centre Inspection',
+            'scope_label' => match ($inspection->scope) {
+                'selected_batch' => 'Individual Batch Inspection',
+                'common_centre' => 'Common Centre Inspection',
+                default => 'Complete Centre Inspection',
+            },
             'center_id' => $inspection->center_id,
             'centre_name' => $inspection->basic_details['centre_name'] ?? $inspection->center?->name,
             'centre_stage' => $inspection->center?->centre_stage,
@@ -627,7 +873,9 @@ final class InspectionService
             'submitted_at' => optional($inspection->submitted_at)?->toDateTimeString(),
             'inspection_date' => optional($inspection->submitted_at ?? $inspection->started_at)?->format('d F Y'),
             'compliance_percentage' => $completed ? $score?->compliance_percentage : null,
-            'compliance_label' => $completed ? ($score?->scorable ? $score->compliance_percentage.'%' : 'Not Scorable') : 'Inspection in Progress',
+            'compliance_label' => $completed ? ($score?->scorable ? $score->compliance_percentage.'%' : 'Not Scorable') : InspectionCatalog::statusLabel($inspection->status),
+            'reviewed_by' => $inspection->coordinatorReviewer?->name ?? $inspection->finalizer?->name,
+            'qa_verified_by' => $inspection->qaVerifier?->name,
             'compliance_name' => 'DDU-GKY 2.0 Maharashtra Compliance',
             'is_full_centre' => $inspection->scope !== 'selected_batch',
             'template_version' => $inspection->version?->version,
@@ -639,9 +887,9 @@ final class InspectionService
         $parameter = $answer->parameter;
         $assist = null;
         $snapshot = is_array($answer->values) ? ($answer->values['asset_assist_snapshot'] ?? null) : null;
-        if ($inspection && $inspection->status === 'submitted' && is_array($snapshot)) {
+        if ($inspection && $inspection->isFinalized() && is_array($snapshot)) {
             $assist = $snapshot;
-        } elseif ($inspection && $inspection->status !== 'submitted' && in_array($parameter?->answer_type, ['quantity', 'compliance', 'candidate'], true)) {
+        } elseif ($inspection && ! $inspection->isFinalized() && in_array($parameter?->answer_type, ['quantity', 'compliance', 'candidate', 'measurement'], true)) {
             $category = match ($parameter?->code) {
                 'B07' => 'IT',
                 'B04' => 'FUR',
@@ -665,8 +913,22 @@ final class InspectionService
             'source_status' => $parameter?->source_status,
             'scope' => $parameter?->scope,
             'answer_type' => $parameter?->answer_type,
+            'answer_mode' => $parameter?->isMeasurable() ? 'measurable' : 'qualitative',
+            'description_mr' => $parameter?->description_mr ?: $parameter?->question_mr,
+            'description_en' => $parameter?->description_en ?: $parameter?->question_en,
+            'required_standard' => $parameter?->required_standard,
+            'required_value' => $answer->required_value ?? ($inspection?->center ? $this->measurements->requiredValue($parameter, $inspection->center) : $parameter?->required_measurement),
+            'actual_value' => $answer->actual_value,
+            'shortfall' => $answer->shortfall,
+            'measurement_unit' => $answer->measurement_unit ?: $parameter?->measurement_unit,
+            'fulfillment_percentage' => $answer->fulfillment_percentage,
+            'mandatory_readiness' => (bool) $parameter?->mandatory_readiness,
+            'verification_status' => $parameter?->verification_status,
+            'source_document' => $parameter?->source_document,
+            'source_page' => $parameter?->source_page,
             'asset_assist' => $assist,
             'status' => $answer->status,
+            'status_label' => InspectionCatalog::answerStatuses()[$answer->status]['label_en'] ?? $answer->status,
             'auto_status' => $answer->auto_status,
             'batch_name' => $answer->batch?->name,
             'trade_name' => $answer->batch?->trade_name,
@@ -678,13 +940,15 @@ final class InspectionService
             'responsible_user_id' => $answer->responsible_user_id,
             'corrective_due_date' => optional($answer->corrective_due_date)?->toDateString(),
             'values' => $answer->values,
+            'applicability_reason' => is_array($answer->values) ? ($answer->values['applicability_reason'] ?? $answer->override_reason) : $answer->override_reason,
+            'excluded' => in_array($answer->status, ['not_applicable', 'not_yet_due'], true),
         ];
     }
 
     private function erpAssist(Inspection $inspection): array
     {
-        if ($inspection->status === 'submitted') {
-            return ['frozen' => true, 'note' => 'Submitted inspection snapshots are not replaced by later student, batch or asset changes.'];
+        if ($inspection->isFinalized()) {
+            return ['frozen' => true, 'note' => 'Finalized inspection snapshots are not replaced by later student, batch or asset changes.'];
         }
 
         $batches = InspectionBatch::query()->whereIn('id', $inspection->selected_batch_ids ?: [])->with('trainers')->get();
@@ -736,8 +1000,17 @@ final class InspectionService
     public function saveDocumentVerification(User $user, Inspection $inspection, array $input): InspectionDocumentVerification
     {
         $this->access->assertCanInspectCenter($user, (int) $inspection->center_id);
-        abort_unless($inspection->status !== 'submitted' || $user->isAdmin(), 422);
-        $this->seedDocumentVerifications($inspection);
+        abort_unless(! $inspection->isFinalized() || $user->isAdmin(), 422);
+        if (! $inspection->isFinalized()) {
+            $inspection->loadMissing('center');
+            $batchIds = array_values(array_filter(array_map('intval', $inspection->selected_batch_ids ?? [])));
+            $batches = InspectionBatch::query()->where('center_id', $inspection->center_id)
+                ->when($batchIds !== [], fn ($query) => $query->whereIn('id', $batchIds))
+                ->get();
+            if ($inspection->center instanceof Center) {
+                $this->seedDocumentVerifications($inspection, $inspection->center, $batches);
+            }
+        }
 
         $verification = InspectionDocumentVerification::query()
             ->where('inspection_id', $inspection->id)
@@ -795,24 +1068,49 @@ final class InspectionService
         $this->access->assertCanViewInspection($user, $inspection);
         abort_unless((int) $verification->inspection_id === (int) $inspection->id, 404);
         abort_unless(filled($verification->reuse_path), 404);
+        $verification->loadMissing('type');
+        if (in_array($verification->type?->code, ['DOC05', 'DOC06'], true)) {
+            abort_unless($this->access->canInspect($user) || $user->isAdmin() || $user->isCenterManager(), 403);
+        }
 
         return Storage::disk('local')->download($verification->reuse_path, basename((string) $verification->reuse_path));
     }
 
-    private function seedDocumentVerifications(Inspection $inspection): void
+    private function seedDocumentVerifications(Inspection $inspection, Center $center, $batches): void
     {
         $this->master->ensureSeeded();
+        $hasPrevious = Inspection::query()->where('center_id', $center->id)->whereIn('status', InspectionCatalog::finalizedStatuses())->where('id', '!=', $inspection->id)->exists();
+
         foreach (InspectionDocumentType::query()->orderBy('sort_order')->get() as $type) {
-            InspectionDocumentVerification::query()->firstOrCreate(
-                [
-                    'inspection_id' => $inspection->id,
-                    'inspection_document_type_id' => $type->id,
-                    'inspection_batch_id' => null,
-                    'admission_id' => null,
-                ],
-                ['status' => 'not_verified'],
-            );
+            $scope = $this->applicability->documentScope((string) $type->code);
+            if ($scope === 'batch') {
+                foreach ($batches as $batch) {
+                    $this->createDocumentUnit($inspection, $type, $center, $batch, $hasPrevious);
+                }
+                continue;
+            }
+
+            $this->createDocumentUnit($inspection, $type, $center, null, $hasPrevious);
         }
+    }
+
+    private function createDocumentUnit(Inspection $inspection, InspectionDocumentType $type, Center $center, ?InspectionBatch $batch, bool $hasPrevious): void
+    {
+        $evaluation = $this->applicability->evaluateDocument((string) $type->code, $center, $batch, $hasPrevious);
+        InspectionDocumentVerification::query()->firstOrCreate(
+            [
+                'inspection_id' => $inspection->id,
+                'inspection_document_type_id' => $type->id,
+                'inspection_batch_id' => $batch?->id,
+                'admission_id' => null,
+            ],
+            [
+                'status' => $evaluation['status'],
+                'auto_status' => in_array($evaluation['status'], ['not_applicable', 'not_yet_due'], true) ? $evaluation['status'] : null,
+                'applicability_reason' => $evaluation['reason'],
+                'applicability_scope' => $evaluation['scope'],
+            ],
+        );
     }
 
     /**
@@ -828,6 +1126,12 @@ final class InspectionService
                 'name_en' => $row->type?->name_en,
                 'label_mr' => $row->type?->label_mr,
                 'status' => $row->status,
+                'auto_status' => $row->auto_status,
+                'applicability_reason' => $row->applicability_reason,
+                'applicability_scope' => $row->applicability_scope ?: ($row->inspection_batch_id ? 'batch' : 'centre'),
+                'batch_id' => $row->inspection_batch_id,
+                'batch_name' => $row->batch?->name,
+                'batch_stage_label' => $row->batch ? InspectionCatalog::batchStageLabel($row->batch->batch_stage) : null,
                 'reference_number' => $row->reference_number,
                 'issue_date' => optional($row->issue_date)?->toDateString(),
                 'expiry_date' => optional($row->expiry_date)?->toDateString(),
@@ -837,6 +1141,7 @@ final class InspectionService
                 'remarks_mr' => $row->remarks_mr,
                 'has_document' => filled($row->reuse_path),
                 'confidential' => in_array($row->type?->code, ['DOC05', 'DOC06'], true),
+                'excluded' => in_array($row->status, ['not_applicable', 'not_yet_due'], true),
             ];
         })->values()->all();
     }
@@ -911,6 +1216,97 @@ final class InspectionService
             'source_reference' => $action->source_reference,
             'task_id' => $action->task_id,
         ];
+    }
+
+    private function normalizeType(mixed $type): ?string
+    {
+        $value = strtolower(trim((string) $type));
+
+        return in_array($value, [InspectionCatalog::TYPE_PRE_TRAINING, InspectionCatalog::TYPE_REGULAR], true) ? $value : null;
+    }
+
+    private function assertCanEditAnswers(User $user, Inspection $inspection): void
+    {
+        $this->access->assertCanViewCenter($user, (int) $inspection->center_id);
+        if ($this->access->canInspect($user) && ($inspection->isOpenForInspection() || ($inspection->status === 'pending_qa_verification' && $user->isQaTeam()))) {
+            return;
+        }
+        if ($this->access->canReviewInspection($user) && $inspection->status === 'pending_coordinator_review') {
+            return;
+        }
+
+        abort(403);
+    }
+
+    /** @return array<string, mixed> */
+    private function moduleSummary(User $user, string $type): array
+    {
+        return [
+            'inspection_type' => $type,
+            'label' => InspectionCatalog::typeLabel($type),
+            'centres' => $this->access->centerQuery($user)->orderBy('name')->get()->map(fn (Center $center) => $this->centreCard($center, $user, $type))->values()->all(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function reviewQueue(User $user): array
+    {
+        $ids = $this->access->centerQuery($user)->pluck('id');
+        $base = Inspection::query()->whereIn('center_id', $ids);
+
+        return [
+            'pending_readiness_reviews' => (clone $base)->where('inspection_type', InspectionCatalog::TYPE_PRE_TRAINING)->where('status', 'pending_coordinator_review')->count(),
+            'pending_regular_reviews' => (clone $base)->where(function ($query): void {
+                $query->where('inspection_type', InspectionCatalog::TYPE_REGULAR)->orWhereNull('inspection_type');
+            })->where('status', 'pending_coordinator_review')->count(),
+            'pending_qa_verifications' => (clone $base)->where('status', 'pending_qa_verification')->count(),
+            'returned_inspections' => (clone $base)->where('status', 'returned_for_correction')->count(),
+            'finalized_scorecards' => (clone $base)->whereIn('status', InspectionCatalog::finalizedStatuses())->count(),
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function officialApprovals(Inspection $inspection): array
+    {
+        return InspectionOfficialApproval::query()
+            ->where(function ($query) use ($inspection): void {
+                $query->where('center_id', $inspection->center_id)
+                    ->orWhere('scheme_id', $inspection->scheme_id);
+            })
+            ->latest('id')
+            ->get()
+            ->map(fn (InspectionOfficialApproval $row) => [
+                'approval_type' => $row->approval_type,
+                'status' => $row->status,
+                'reference_number' => $row->reference_number,
+                'approving_authority' => $row->approving_authority,
+                'approval_date' => optional($row->approval_date)?->toDateString(),
+            ])
+            ->all();
+    }
+
+    private function syncProjectReadiness(Inspection $inspection): void
+    {
+        if ($inspection->inspection_type !== InspectionCatalog::TYPE_PRE_TRAINING || ! $inspection->scheme_id) {
+            return;
+        }
+
+        foreach ($inspection->answers as $answer) {
+            if (($answer->parameter?->requirement_level ?? '') !== 'project') {
+                continue;
+            }
+            ProjectReadinessRecord::query()->updateOrCreate(
+                ['scheme_id' => $inspection->scheme_id, 'parameter_code' => $answer->parameter?->code],
+                [
+                    'status' => $answer->status,
+                    'values' => $answer->values,
+                    'remarks' => $answer->remarks_mr,
+                    'verified_by_user_id' => $inspection->inspector_user_id,
+                    'verified_at' => now(),
+                    'master_version' => $answer->parameter?->master_version,
+                ],
+            );
+        }
     }
 
     private function audit(Inspection $inspection, User $user, string $action, array $context): void

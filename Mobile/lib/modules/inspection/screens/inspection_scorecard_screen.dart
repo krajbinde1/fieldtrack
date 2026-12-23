@@ -29,8 +29,8 @@ class _InspectionScorecardScreenState extends State<InspectionScorecardScreen> {
 
   String? _busy;
 
-  Future<void> _pdf({required bool share}) async {
-    setState(() => _busy = share ? 'Preparing PDF' : 'Downloading PDF');
+  Future<void> _pdf({required bool share, bool viewOnly = false}) async {
+    setState(() => _busy = share ? 'Preparing PDF' : (viewOnly ? 'Opening PDF' : 'Downloading PDF'));
     try {
       final file = await InspectionApi(widget.auth).downloadPdf(widget.inspectionId);
       if (share) {
@@ -49,7 +49,7 @@ class _InspectionScorecardScreenState extends State<InspectionScorecardScreen> {
   @override
   Widget build(BuildContext context) {
     return PgPageScaffold(
-      title: 'DDU-GKY 2.0 Maharashtra Compliance',
+      title: 'Centre Inspection',
       showBack: true,
       body: SafeArea(
         child: FutureBuilder<Map<String, dynamic>>(
@@ -66,20 +66,26 @@ class _InspectionScorecardScreenState extends State<InspectionScorecardScreen> {
             final common = Map<String, dynamic>.from(scores['common'] as Map);
             final details = Map<String, dynamic>.from(data['basic_details'] as Map? ?? {});
             final batches = (scores['batches'] as List? ?? const []);
+            final sections = (scores['sections'] as List? ?? const []);
             final actions = (data['corrective_actions'] as List? ?? const []);
             final documents = (data['documents'] as List? ?? const []);
             final stage = InspectionTheme.centreStages[inspection['centre_stage']] ?? InspectionTheme.centreStages['pre_opening_inspection']!;
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                const Text('DDU-GKY 2.0 Maharashtra Compliance', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, height: 1.35)),
+                Text('${inspection['inspection_type_label'] ?? 'DDU-GKY 2.0 Maharashtra Compliance'}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, height: 1.35)),
+                const Text('DDU-GKY 2.0 Maharashtra Compliance', style: TextStyle(fontWeight: FontWeight.w700)),
+                Text('Status: ${inspection['status_label'] ?? inspection['status']}'),
+                if (overall['mandatory_total'] != null) Text('Mandatory Checks Passed / Total: ${overall['mandatory_passed']} / ${overall['mandatory_total']}'),
+                if (overall['readiness_status'] != null) Text('Readiness Status: ${overall['readiness_status']}'),
                 const SizedBox(height: 8),
                 Text('${inspection['centre_name']}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, height: 1.35)),
                 const SizedBox(height: 8),
-                StageBadge(label: stage.$1, background: stage.$2, color: stage.$3, icon: stage.$4, prominent: true),
+                StageBadge(label: '${inspection['centre_stage_label'] ?? stage.$1}', background: stage.$2, color: stage.$3, icon: stage.$4, prominent: true),
                 const SizedBox(height: 12),
                 Text('Inspection Date: ${inspection['inspection_date']}'),
                 Text('${inspection['inspector_name']} · ${inspection['inspector_designation']}'),
+                Text('Scope: ${inspection['scope_label'] ?? ''}'),
                 const SizedBox(height: 12),
                 ComplianceRing(label: '${overall['display']}'),
                 const SizedBox(height: 8),
@@ -87,14 +93,34 @@ class _InspectionScorecardScreenState extends State<InspectionScorecardScreen> {
                 Text('Applicable ${overall['applicable_count']} · Compliant ${overall['compliant_count']} · Non-Compliant ${overall['non_compliant_count']}'),
                 Text('Not Applicable ${overall['not_applicable_count']} · Not Yet Due ${overall['not_yet_due_count']}'),
                 Text('PIA: ${details['pia_legal_name'] ?? '—'}'),
+                const SizedBox(height: 8),
+                const Text('This compliance percentage is calculated by the application and is not a government-issued grade.'),
                 const SizedBox(height: 12),
                 if (_busy != null) Text(_busy!),
-                Wrap(spacing: 8, children: [
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  OutlinedButton(onPressed: _busy == null ? () => _pdf(share: false, viewOnly: true) : null, child: const Text('View PDF')),
                   OutlinedButton(onPressed: _busy == null ? () => _pdf(share: false) : null, child: const Text('Download PDF')),
                   FilledButton(onPressed: _busy == null ? () => _pdf(share: true) : null, child: const Text('Share PDF')),
                 ]),
                 TextButton(onPressed: () => context.push('/inspections/corrective-actions?center_id=${inspection['center_id']}'), child: const Text('Corrective Actions')),
+                if ((data['permissions'] as Map?)?['can_qa_verify'] == true)
+                  FilledButton(onPressed: () async { await InspectionApi(widget.auth).qaVerify(widget.inspectionId); setState(() => _future = InspectionApi(widget.auth).show(widget.inspectionId)); }, child: const Text('Complete QA Verification')),
+                if ((data['permissions'] as Map?)?['can_finalize'] == true)
+                  FilledButton(onPressed: () async { await InspectionApi(widget.auth).finalize(widget.inspectionId); setState(() => _future = InspectionApi(widget.auth).show(widget.inspectionId)); }, child: const Text('Finalize Internal Inspection')),
+                if ((data['permissions'] as Map?)?['can_review'] == true && inspection['status'] == 'pending_coordinator_review')
+                  OutlinedButton(onPressed: () async { await InspectionApi(widget.auth).returnInspection(widget.inspectionId, 'Returned for correction'); setState(() => _future = InspectionApi(widget.auth).show(widget.inspectionId)); }, child: const Text('Return for Correction')),
                 const SizedBox(height: 16),
+                const Text('Section-wise Scores', style: TextStyle(fontWeight: FontWeight.w700)),
+                ...sections.map((raw) {
+                  final section = Map<String, dynamic>.from(raw as Map);
+                  final score = Map<String, dynamic>.from(section['score'] as Map? ?? {});
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('${section['section']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', height: 1.4)),
+                    subtitle: Text('${score['display'] ?? ''}'),
+                  );
+                }),
+                const SizedBox(height: 12),
                 ...batches.map((raw) {
                   final batch = Map<String, dynamic>.from(raw as Map);
                   final batchStage = InspectionTheme.batchStages[batch['batch_stage']] ?? InspectionTheme.batchStages['admission_enrollment']!;
@@ -119,7 +145,10 @@ class _InspectionScorecardScreenState extends State<InspectionScorecardScreen> {
                 const Text('Document Verification', style: TextStyle(fontWeight: FontWeight.w700)),
                 ...documents.map((raw) {
                   final document = Map<String, dynamic>.from(raw as Map);
-                  return ListTile(title: Text('${document['code']} · ${document['name_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari')), subtitle: Text('${document['status']}'));
+                  return ListTile(
+                    title: Text('${document['code']} · ${document['name_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari')),
+                    subtitle: Text('${document['batch_name'] ?? 'Centre'} · ${InspectionTheme.answers[document['status']]?.$1 ?? document['status']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari')),
+                  );
                 }),
               ],
             );

@@ -72,7 +72,7 @@ class _InspectionHistoryScreenState extends State<InspectionHistoryScreen> {
                         Text('${row['inspection_date'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
                         Text('${row['centre_name'] ?? ''}'),
                         Text('${row['scope_label'] ?? row['scope']}'),
-                        Text('${row['inspector_name'] ?? ''}'),
+                        Text('${row['inspector_name'] ?? ''} · ${row['inspector_designation'] ?? ''}'),
                         Text('${row['centre_stage_label'] ?? ''}'),
                         if (batchStages.isNotEmpty) Text(batchStages),
                         Text('${row['compliance_label']} · DDU-GKY 2.0 Maharashtra Compliance'),

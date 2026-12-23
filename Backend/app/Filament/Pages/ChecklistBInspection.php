@@ -28,15 +28,15 @@ class ChecklistBInspection extends Page
 
     public static function canAccess(): bool
     {
-        $user = auth()->user();
-
-        return $user instanceof User && app(InspectionAccessService::class)->canViewReports($user);
+        return false;
     }
 
     public static function shouldRegisterNavigation(): bool
     {
         return false;
     }
+
+    protected static bool $isDiscovered = false;
 
     public function mount(): void
     {

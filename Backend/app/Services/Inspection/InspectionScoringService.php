@@ -25,7 +25,11 @@ final class InspectionScoringService
 
         foreach ($answers as $answer) {
             $status = $answer->status;
-            if (isset($counts[$status])) {
+            if (in_array($status, ['yes', 'compliant'], true)) {
+                $counts['compliant']++;
+            } elseif (in_array($status, ['no', 'non_compliant', 'partially_available'], true)) {
+                $counts['non_compliant']++;
+            } elseif (isset($counts[$status])) {
                 $counts[$status]++;
             }
         }
@@ -62,12 +66,20 @@ final class InspectionScoringService
      */
     public function scoreInspection(Inspection $inspection): array
     {
-        $inspection->loadMissing(['answers.parameter', 'answers.batch']);
+        $inspection->loadMissing(['answers.parameter.section', 'answers.batch']);
         $answers = $inspection->answers;
         $inactive = 0;
 
         $common = $answers->filter(fn (InspectionAnswer $answer) => $answer->inspection_batch_id === null);
         $commonScore = $this->scoreAnswers($common, $inactive);
+
+        $sections = [];
+        foreach ($answers->groupBy(fn (InspectionAnswer $answer) => $answer->parameter?->section?->name_mr ?: $answer->parameter?->section?->name_en ?: 'Section') as $sectionName => $sectionAnswers) {
+            $sections[] = [
+                'section' => (string) $sectionName,
+                'score' => $this->scoreAnswers($sectionAnswers),
+            ];
+        }
 
         $batchScores = [];
         foreach ($answers->whereNotNull('inspection_batch_id')->groupBy('inspection_batch_id') as $batchId => $batchAnswers) {
@@ -87,12 +99,19 @@ final class InspectionScoringService
         }
 
         $overallUnits = $answers->filter(function (InspectionAnswer $answer) {
-            return in_array($answer->status, ['compliant', 'non_compliant'], true);
+            return in_array($answer->status, ['compliant', 'non_compliant', 'yes', 'no', 'partially_available'], true);
         });
         $overall = $this->scoreAnswers($answers, $inactive);
         $overall['applicable_count'] = $overallUnits->count();
-        $overall['compliant_count'] = $overallUnits->where('status', 'compliant')->count();
-        $overall['non_compliant_count'] = $overallUnits->where('status', 'non_compliant')->count();
+        $overall['compliant_count'] = $overallUnits->filter(fn (InspectionAnswer $answer) => in_array($answer->status, ['compliant', 'yes'], true))->count();
+        $overall['non_compliant_count'] = $overallUnits->filter(fn (InspectionAnswer $answer) => in_array($answer->status, ['non_compliant', 'no', 'partially_available'], true))->count();
+        $mandatory = $answers->filter(fn (InspectionAnswer $answer) => (bool) $answer->parameter?->mandatory_readiness && ! in_array($answer->status, ['not_applicable', 'not_yet_due'], true));
+        $mandatoryPassed = $mandatory->filter(fn (InspectionAnswer $answer) => in_array($answer->status, ['compliant', 'yes'], true))->count();
+        $overall['mandatory_total'] = $mandatory->unique(fn (InspectionAnswer $answer) => $answer->parameter?->code)->count();
+        $overall['mandatory_passed'] = $mandatory->filter(fn (InspectionAnswer $answer) => in_array($answer->status, ['compliant', 'yes'], true))->unique(fn (InspectionAnswer $answer) => $answer->parameter?->code)->count();
+        $overall['mandatory_failed'] = $overall['mandatory_total'] - $overall['mandatory_passed'];
+        $overall['readiness_status'] = $overall['mandatory_total'] > 0 && $overall['mandatory_failed'] > 0 ? 'NOT READY' : ($overall['mandatory_total'] > 0 ? 'READY FOR INTERNAL REVIEW' : null);
+        unset($mandatoryPassed);
         if ($overall['applicable_count'] > 0) {
             $overall['compliance_percentage'] = round(($overall['compliant_count'] / $overall['applicable_count']) * 100, 2);
             $overall['scorable'] = true;
@@ -102,6 +121,7 @@ final class InspectionScoringService
         return [
             'common' => $commonScore,
             'batches' => $batchScores,
+            'sections' => $sections,
             'overall' => $overall,
         ];
     }
@@ -111,11 +131,23 @@ final class InspectionScoringService
      */
     public function frozenScores(Inspection $inspection): array
     {
-        $inspection->loadMissing(['scores', 'answers.batch']);
+        $inspection->loadMissing(['scores', 'answers.parameter.section', 'answers.batch']);
         $overall = $inspection->scores->firstWhere('score_scope', 'overall_centre');
         $common = $inspection->scores->firstWhere('score_scope', 'common_centre');
         if (! $overall instanceof InspectionScoreSnapshot) {
             return $this->scoreInspection($inspection);
+        }
+
+        $live = $this->scoreInspection($inspection);
+        $sections = [];
+        foreach ($inspection->scores->where('score_scope', 'section') as $snapshot) {
+            $sections[] = [
+                'section' => (string) ($snapshot->stage_code ?: 'Section'),
+                'score' => $this->snapshotScore($snapshot),
+            ];
+        }
+        if ($sections === []) {
+            $sections = $live['sections'] ?? [];
         }
 
         $batches = [];
@@ -138,6 +170,7 @@ final class InspectionScoringService
         return [
             'common' => $common instanceof InspectionScoreSnapshot ? $this->snapshotScore($common) : $this->scoreAnswers(collect()),
             'batches' => $batches,
+            'sections' => $sections,
             'overall' => $this->snapshotScore($overall),
             'frozen' => true,
         ];
@@ -178,6 +211,9 @@ final class InspectionScoringService
         InspectionScoreSnapshot::query()->where('inspection_id', $inspection->id)->delete();
 
         $this->store($inspection, 'common_centre', null, $inspection->center?->centre_stage, $scores['common'], $now);
+        foreach ($scores['sections'] ?? [] as $sectionScore) {
+            $this->store($inspection, 'section', null, (string) $sectionScore['section'], $sectionScore['score'], $now);
+        }
         foreach ($scores['batches'] as $batchScore) {
             $this->store($inspection, 'batch', $batchScore['batch_id'], $batchScore['batch_stage'], $batchScore['score'], $now);
             foreach ($batchScore['stage_scores'] as $rule => $stageScore) {

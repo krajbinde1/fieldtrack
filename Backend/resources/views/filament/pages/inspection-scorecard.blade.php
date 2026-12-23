@@ -23,10 +23,42 @@
         <p>{{ $details['centre_stage'] ?? $inspection['centre_stage_label'] }}</p>
         <p>Inspection Date: {{ $inspection['inspection_date'] }}</p>
         <p>{{ $inspection['inspector_name'] }} · {{ $inspection['inspector_designation'] }}</p>
+        <p>Scope: {{ $inspection['scope_label'] }}</p>
         <p><strong>{{ $scores['overall']['display'] }}</strong></p>
         <p>Common Centre Inspection Score: {{ $scores['common']['display'] }}</p>
         <p>Applicable {{ $scores['overall']['applicable_count'] }} · Compliant {{ $scores['overall']['compliant_count'] }} · Non-Compliant {{ $scores['overall']['non_compliant_count'] }} · Not Applicable {{ $scores['overall']['not_applicable_count'] }} · Not Yet Due {{ $scores['overall']['not_yet_due_count'] }}</p>
-        <p><a href="{{ route('admin.inspection.pdf', $inspection['id']) }}" target="_blank">Download PDF</a></p>
+        <p>
+            <a href="{{ route('admin.inspection.pdf', $inspection['id']) }}" target="_blank">View PDF</a>
+            ·
+            <a href="{{ route('admin.inspection.pdf', $inspection['id']) }}">Download PDF</a>
+        </p>
+        <p>This compliance percentage is calculated by the application and is not a government-issued grade.</p>
+        @if (!empty($permissions['can_qa_verify']))
+            <form method="post" action="{{ route('admin.inspection.qa-verify', $inspection['id']) }}">
+                @csrf
+                <button type="submit">Complete QA Verification</button>
+            </form>
+        @endif
+        @if (!empty($permissions['can_finalize']))
+            <form method="post" action="{{ route('admin.inspection.finalize', $inspection['id']) }}">
+                @csrf
+                <button type="submit">Finalize Internal Inspection</button>
+            </form>
+            <form method="post" action="{{ route('admin.inspection.return', $inspection['id']) }}">
+                @csrf
+                <input type="text" name="reason" placeholder="Return reason" required>
+                <button type="submit">Return for Correction</button>
+            </form>
+        @endif
+        @if (!empty($permissions['can_review']) && ($inspection['status'] ?? '') === 'pending_coordinator_review')
+            <p><a href="{{ url('/admin/centre-inspection/conduct/'.$inspection['id']) }}">Review and correct answers</a></p>
+        @endif
+    </div>
+    <div class="card">
+        <h2>Section-wise Scores</h2>
+        @foreach (($scores['sections'] ?? []) as $section)
+            <p>{{ $section['section'] }} · {{ $section['score']['display'] ?? '' }}</p>
+        @endforeach
     </div>
     @foreach ($scores['batches'] as $batch)
         <div class="card">
@@ -66,7 +98,7 @@
     <div class="card">
         <h2>Document Verification</h2>
         @foreach ($payload['documents'] as $document)
-            <p>{{ $document['code'] }} · {{ $document['name_mr'] }} · {{ $document['status'] }} · {{ $document['verified_by_name'] ?? '—' }} · {{ $document['verified_at'] ?? '—' }} · {{ $document['remarks_mr'] }}</p>
+            <p>{{ $document['code'] }} · {{ $document['name_mr'] }} · {{ $document['batch_name'] ?? 'Centre' }} · {{ $document['status'] }} · {{ $document['verified_by_name'] ?? '—' }} · {{ $document['verified_at'] ?? '—' }} · {{ $document['remarks_mr'] }}</p>
         @endforeach
     </div>
 </body>

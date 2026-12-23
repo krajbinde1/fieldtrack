@@ -43,7 +43,7 @@ it('lists every mobile login role except admin, including registered and unregis
     Livewire::actingAs($org['admin'])
         ->test(DeviceManagement::class)
         ->assertSuccessful()
-        ->assertSee('Center Coordinator, Center Manager, Finance Team, and Employee')
+        ->assertSee('Center Coordinator, Center Manager, QA Team, Finance Team, and Employee')
         ->assertCanSeeTableRecords([
             $org['director'],
             $org['projectHead'],

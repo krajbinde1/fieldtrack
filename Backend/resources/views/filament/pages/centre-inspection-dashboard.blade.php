@@ -17,6 +17,11 @@
         .ci-name { margin: 0 0 8px; white-space: normal; overflow-wrap: anywhere; }
     </style>
     <div class="ci-wrap">
+        <div class="ci-actions" style="margin-bottom: 16px;">
+            <a class="{{ ($data['inspection_type'] ?? 'regular') === 'pre_training' ? 'ci-primary' : 'ci-secondary' }}" href="{{ url('/admin/centre-inspection/pre-training') }}">Pre-Training Readiness</a>
+            <a class="{{ ($data['inspection_type'] ?? 'regular') === 'regular' ? 'ci-primary' : 'ci-secondary' }}" href="{{ url('/admin/centre-inspection') }}">Regular Centre Inspection</a>
+        </div>
+        <p>DDU-GKY 2.0 Maharashtra Compliance</p>
         <div class="ci-grid">
             @forelse ($centres as $centre)
                 <div class="ci-card">
@@ -25,23 +30,32 @@
                     <div class="ci-score">
                         <div class="ci-ring">{{ $centre['latest_compliance'] !== null ? rtrim(rtrim(number_format((float) $centre['latest_compliance'], 2, '.', ''), '0'), '.').'%' : '—' }}</div>
                         <div>
-                            @if (in_array($centre['compliance_label'], ['Not Inspected', 'Not Scorable'], true))
+                            @if (($centre['inspection_status'] ?? '') === 'Not Inspected')
+                                <strong>Not Inspected</strong>
+                            @elseif (in_array($centre['compliance_label'], ['Not Scorable', 'Partial inspection recorded'], true))
                                 <strong>{{ $centre['compliance_label'] }}</strong>
                             @endif
                             <div>DDU-GKY 2.0 Maharashtra Compliance</div>
                         </div>
                     </div>
-                    <p>Last Inspection: {{ $centre['last_inspection_date'] ?? 'Not Inspected' }}</p>
-                    <p>{{ $centre['inspection_status'] }}</p>
+                    <p>{{ $centre['inspection_type_label'] ?? 'Regular Centre Inspection' }}</p>
+                    <p>Last Inspection: {{ $centre['last_inspection_date'] ?? '—' }}</p>
+                    @if (!empty($centre['last_inspector_name']))
+                        <p>Inspector: {{ $centre['last_inspector_name'] }} · {{ $centre['last_inspector_role'] }}</p>
+                    @endif
+                    @if (($centre['inspection_status'] ?? '') !== 'Not Inspected')
+                        <p>{{ $centre['inspection_status'] }}</p>
+                    @endif
                     <div class="ci-actions">
                         @if (!empty($centre['can_view_report']))
                             <a class="ci-secondary" href="{{ url('/admin/centre-inspection/scorecard/'.$centre['last_inspection_id']) }}">View Report</a>
-                            <a class="ci-secondary" href="{{ route('admin.inspection.pdf', $centre['last_inspection_id']) }}" target="_blank">Share PDF</a>
+                            <a class="ci-secondary" href="{{ route('admin.inspection.pdf', $centre['last_inspection_id']) }}" target="_blank">View PDF</a>
+                            <a class="ci-secondary" href="{{ route('admin.inspection.pdf', $centre['last_inspection_id']) }}">Download PDF</a>
                         @endif
                         @if (!empty($centre['can_continue']))
                             <a class="ci-primary" href="{{ url('/admin/centre-inspection/conduct/'.$centre['draft_inspection_id']) }}">Continue Inspection</a>
                         @elseif (!empty($centre['can_start']))
-                            <a class="ci-primary" href="{{ url('/admin/centre-inspection/start/'.$centre['id']) }}">Start New Inspection</a>
+                            <a class="ci-primary" href="{{ url('/admin/centre-inspection/start/'.$centre['id'].'?inspection_type='.($centre['inspection_type'] ?? 'regular')) }}">{{ $centre['start_label'] ?? 'Start Inspection' }}</a>
                         @endif
                         <a class="ci-secondary" href="{{ url('/admin/centre-inspection/history?center_id='.$centre['id']) }}">Inspection History</a>
                     </div>

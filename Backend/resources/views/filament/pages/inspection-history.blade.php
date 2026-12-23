@@ -7,7 +7,7 @@
             @endphp
             <div style="background:#fff;border:1px solid #E4E8EC;border-radius:16px;padding:16px;">
                 <strong>{{ $inspection->center?->name }}</strong>
-                <p>{{ optional($inspection->submitted_at ?? $inspection->started_at)?->format('d F Y') }} · {{ $inspection->scope === 'selected_batch' ? 'Selected Batch Inspection' : 'Full Centre Inspection' }}</p>
+                <p>{{ optional($inspection->submitted_at ?? $inspection->started_at)?->format('d F Y') }} · {{ $inspection->scope === 'selected_batch' ? 'Individual Batch Inspection' : ($inspection->scope === 'common_centre' ? 'Common Centre Inspection' : 'Complete Centre Inspection') }}</p>
                 <p>{{ $inspection->inspector?->name }} · {{ $inspection->inspector_designation }}</p>
                 <p>{{ $inspection->basic_details['centre_stage'] ?? $inspection->center?->centre_stage }}</p>
                 <p>{{ $completed ? ($score?->scorable ? $score->compliance_percentage.'%' : 'Not Scorable') : 'Inspection in Progress' }} · DDU-GKY 2.0 Maharashtra Compliance</p>

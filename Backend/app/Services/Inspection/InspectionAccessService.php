@@ -21,14 +21,23 @@ final class InspectionAccessService
             || $user->isProjectHead()
             || $user->isCenterCoordinator()
             || $user->isCenterManager()
+            || $user->isQaTeam()
             || $user->isEmployeeUser();
     }
 
     public function canInspect(User $user): bool
     {
-        return $user->isDirector()
-            || $user->isProjectHead()
-            || $user->isCenterCoordinator();
+        return $user->isCenterManager() || $user->isQaTeam();
+    }
+
+    public function canReviewInspection(User $user): bool
+    {
+        return $user->isCenterCoordinator();
+    }
+
+    public function canQaVerify(User $user): bool
+    {
+        return $user->isQaTeam();
     }
 
     public function canManageTemplates(User $user): bool
@@ -42,7 +51,8 @@ final class InspectionAccessService
             || $user->isDirector()
             || $user->isProjectHead()
             || $user->isCenterCoordinator()
-            || $user->isCenterManager();
+            || $user->isCenterManager()
+            || $user->isQaTeam();
     }
 
     public function canSubmitRectification(User $user): bool
@@ -52,7 +62,15 @@ final class InspectionAccessService
 
     public function canReviewCorrectiveAction(User $user): bool
     {
-        return $this->canInspect($user);
+        return $user->isQaTeam() || $user->isCenterCoordinator();
+    }
+
+    public function canChangeStage(User $user): bool
+    {
+        return $user->isAdmin()
+            || $user->isDirector()
+            || $user->isProjectHead()
+            || $user->isCenterCoordinator();
     }
 
     public function centerQuery(User $user): Builder

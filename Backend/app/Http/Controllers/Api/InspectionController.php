@@ -128,7 +128,7 @@ class InspectionController extends Controller
 
     public function reviewCorrectiveAction(Request $request, InspectionCorrectiveAction $action): JsonResponse
     {
-        abort_if($request->user()->isCenterManager(), 403);
+        abort_unless($this->access->canReviewCorrectiveAction($request->user()), 403);
 
         return response()->json(['data' => $this->inspections->reviewCorrectiveAction(
             $request->user(),
@@ -138,6 +138,27 @@ class InspectionController extends Controller
         )]);
     }
 
+    public function qaVerify(Request $request, Inspection $inspection): JsonResponse
+    {
+        $inspection = $this->inspections->qaVerify($request->user(), $inspection, $request->all());
+
+        return response()->json(['data' => $this->inspections->show($request->user(), $inspection)]);
+    }
+
+    public function returnInspection(Request $request, Inspection $inspection): JsonResponse
+    {
+        $inspection = $this->inspections->returnForCorrection($request->user(), $inspection, (string) $request->input('reason', ''));
+
+        return response()->json(['data' => $this->inspections->show($request->user(), $inspection)]);
+    }
+
+    public function finalize(Request $request, Inspection $inspection): JsonResponse
+    {
+        $inspection = $this->inspections->finalize($request->user(), $inspection);
+
+        return response()->json(['data' => $this->inspections->show($request->user(), $inspection)]);
+    }
+
     public function catalog(): JsonResponse
     {
         return response()->json(['data' => [
@@ -145,7 +166,12 @@ class InspectionController extends Controller
             'batch_stages' => InspectionCatalog::batchStages(),
             'answers' => InspectionCatalog::answerStatuses(),
             'parameters' => InspectionCatalog::checklistB()['parameters'] ?? [],
+            'pre_training_parameters' => InspectionCatalog::preTraining()['parameters'] ?? [],
             'documents' => InspectionCatalog::checklistB()['documents'] ?? [],
+            'inspection_types' => [
+                ['code' => 'pre_training', 'label' => 'Pre-Training Readiness'],
+                ['code' => 'regular', 'label' => 'Regular Centre Inspection'],
+            ],
             'compliance_name' => 'DDU-GKY 2.0 Maharashtra Compliance',
         ]]);
     }

@@ -9,6 +9,7 @@ enum UserRole: string
     case CenterCoordinator = 'center_coordinator';
     case ProjectHead = 'project_head';
     case CenterManager = 'center_manager';
+    case QaTeam = 'qa_team';
     case FinanceTeam = 'finance_team';
     case Employee = 'employee';
 
@@ -20,6 +21,7 @@ enum UserRole: string
             self::CenterCoordinator => 'Center Coordinator',
             self::ProjectHead => 'Project Manager',
             self::CenterManager => 'Center Manager',
+            self::QaTeam => 'QA Team',
             self::FinanceTeam => 'Finance Team',
             self::Employee => 'Employee',
         };
@@ -94,6 +96,7 @@ enum UserRole: string
             self::ProjectHead->value,
             self::CenterCoordinator->value,
             self::CenterManager->value,
+            self::QaTeam->value,
             self::FinanceTeam->value,
         ];
     }
@@ -120,6 +123,7 @@ enum UserRole: string
             self::ProjectHead,
             self::CenterCoordinator,
             self::CenterManager,
+            self::QaTeam,
             self::FinanceTeam,
         ], true);
     }
@@ -160,6 +164,11 @@ enum UserRole: string
                 'expense_manage_center',
                 'admission_review_center',
                 'admission_target_manage_center',
+            ],
+            self::QaTeam => [
+                'qa_team_dashboard',
+                'inspection_perform_assigned',
+                'inspection_qa_verify_assigned',
             ],
             self::ProjectHead => [
                 'project_manager_dashboard',
