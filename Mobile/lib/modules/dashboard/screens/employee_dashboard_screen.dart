@@ -115,6 +115,9 @@ class _EmployeeDashboardScreenState
           showAdmissions: employeeStaffRoleShowsAdmissions(
             widget.auth.session?.employee.staffRole,
           ),
+          showStudentBatches: const {'trainer', 'mis'}.contains(
+            widget.auth.session?.employee.staffRole,
+          ),
           onPreset: (value) {
             setState(() => _preset = value);
             _load();
@@ -144,6 +147,7 @@ class EmployeeDashboardView extends StatelessWidget {
     this.summary,
     this.error,
     this.showAdmissions = true,
+    this.showStudentBatches = false,
   });
 
   final String name;
@@ -157,6 +161,7 @@ class EmployeeDashboardView extends StatelessWidget {
   final bool loading;
   final Object? error;
   final bool showAdmissions;
+  final bool showStudentBatches;
   final ValueChanged<String> onPreset;
   final VoidCallback onRetry;
   final ValueChanged<String> onOpen;
@@ -203,6 +208,20 @@ class EmployeeDashboardView extends StatelessWidget {
       subtitle: 'Assigned corrective tasks',
       color: Color(0xFF18374D),
       path: '/inspections',
+    ),
+    _EmployeeModule(
+      icon: Icon(Icons.groups_outlined),
+      label: 'Student & Batch Management',
+      subtitle: 'Assigned batch students and attendance',
+      color: Color(0xFF18374D),
+      path: '/student-batches',
+    ),
+    _EmployeeModule(
+      icon: Icon(Icons.inventory_2_outlined),
+      label: 'Asset & Equipment Management',
+      subtitle: 'Own allocated assets and QR scan',
+      color: Color(0xFF287D80),
+      path: '/assets',
     ),
     _EmployeeModule(
       icon: Icon(Icons.payments_outlined),
@@ -271,11 +290,15 @@ class EmployeeDashboardView extends StatelessWidget {
                   const SizedBox(height: 12),
                 ],
                 _EmployeeModuleGrid(
-                  modules: showAdmissions
-                      ? _modules
-                      : _modules
-                          .where((module) => !module.path.startsWith('/admissions'))
-                          .toList(),
+                  modules: _modules.where((module) {
+                    if (!showAdmissions && module.path.startsWith('/admissions')) {
+                      return false;
+                    }
+                    if (!showStudentBatches && module.path.startsWith('/student-batches')) {
+                      return false;
+                    }
+                    return true;
+                  }).toList(),
                   onOpen: onOpen,
                 ),
               ],

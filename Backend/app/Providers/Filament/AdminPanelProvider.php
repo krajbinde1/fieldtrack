@@ -66,6 +66,8 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('Leave'),
                 NavigationGroup::make('Tasks')->collapsible(false),
                 NavigationGroup::make('Centre Inspection')->collapsible(false),
+                NavigationGroup::make('Student & Batch Management')->collapsible(false),
+                NavigationGroup::make('Asset & Equipment Management')->collapsible(false),
                 NavigationGroup::make('Reports'),
             ])
             ->navigation(fn (): bool => ! request()->routeIs('filament.admin.resources.employee-routes.view'))

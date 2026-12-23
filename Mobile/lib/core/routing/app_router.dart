@@ -73,6 +73,14 @@ import '../../modules/tasks/screens/team_wise_tasks_screen.dart';
 import '../../modules/inspection/screens/inspection_conduct_screen.dart';
 import '../../modules/inspection/screens/inspection_hub_screen.dart';
 import '../../modules/inspection/screens/inspection_static_screens.dart';
+import '../../modules/student_batch/screens/batch_detail_screen.dart';
+import '../../modules/student_batch/screens/student_batch_hub_screen.dart';
+import '../../modules/student_batch/screens/student_batch_list_screen.dart';
+import '../../modules/student_batch/screens/student_batch_records_screen.dart';
+import '../../modules/student_batch/screens/student_profile_screen.dart';
+import '../../modules/assets/screens/asset_hub_screen.dart';
+import '../../modules/assets/screens/asset_records_screen.dart';
+import '../../modules/assets/screens/asset_scan_screen.dart';
 import '../../modules/updates/screens/force_update_screen.dart';
 import '../../modules/wallets/screens/add_funds_screen.dart';
 import '../../modules/wallets/screens/fund_return_screen.dart';
@@ -848,6 +856,82 @@ GoRouter createRouter(
         GoRoute(
           path: '/tasks',
           builder: (_, _) => TaskHubScreen(auth: auth),
+        ),
+        GoRoute(
+          path: '/student-batches',
+          builder: (_, _) => StudentBatchHubScreen(auth: auth),
+        ),
+        GoRoute(
+          path: '/student-batches/students',
+          builder: (_, _) => StudentBatchListScreen(auth: auth, title: 'Students', endpoint: '/student-batches/students', kind: 'student'),
+        ),
+        GoRoute(
+          path: '/student-batches/batches',
+          builder: (_, _) => StudentBatchListScreen(auth: auth, title: 'Batches', endpoint: '/student-batches/batches', kind: 'batch'),
+        ),
+        GoRoute(
+          path: '/student-batches/students/:id',
+          builder: (_, state) => StudentProfileScreen(auth: auth, admissionId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0),
+        ),
+        GoRoute(
+          path: '/student-batches/batches/:id',
+          builder: (_, state) => BatchDetailScreen(auth: auth, batchId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0),
+        ),
+        GoRoute(
+          path: '/student-batches/attendance',
+          builder: (_, _) => StudentBatchRecordsScreen(auth: auth, title: 'Student Attendance', endpoint: '/student-batches/attendance', note: 'Student attendance is separate from employee attendance. Internally recorded attendance is labelled Internal. Official biometric systems are not replaced.'),
+        ),
+        GoRoute(
+          path: '/student-batches/entitlements',
+          builder: (_, _) => StudentBatchRecordsScreen(auth: auth, title: 'Student Entitlements', endpoint: '/student-batches/entitlements', note: 'Select Batch, Entitlement and Students, then confirm distribution. Tablet distribution uses Asset Allocation.'),
+        ),
+        GoRoute(
+          path: '/student-batches/ojt',
+          builder: (_, _) => StudentBatchRecordsScreen(auth: auth, title: 'On-the-Job Training', endpoint: '/student-batches/ojt', note: 'OJT records follow verified course conditions and the approved schedule.'),
+        ),
+        GoRoute(
+          path: '/student-batches/assessment',
+          builder: (_, _) => StudentBatchRecordsScreen(auth: auth, title: 'Assessment & Certification', endpoint: '/student-batches/assessments', note: 'Assessment and reassessment history is retained. Training completion does not automatically mark a student certified.'),
+        ),
+        GoRoute(
+          path: '/student-batches/placement',
+          builder: (_, _) => StudentBatchRecordsScreen(auth: auth, title: 'Placement & Retention', endpoint: '/student-batches/placements', note: 'Employment and retention history is maintained against verified project rules.'),
+        ),
+        GoRoute(
+          path: '/student-batches/reports',
+          builder: (_, _) => StudentBatchRecordsScreen(auth: auth, title: 'Student Reports', endpoint: '/student-batches/students', note: 'Centre-wise, batch-wise, attendance, entitlement, OJT, assessment, certification, placement, retention, dropout and pending document reports respect assigned-centre permissions.'),
+        ),
+        GoRoute(
+          path: '/assets',
+          builder: (_, _) => AssetHubScreen(auth: auth),
+        ),
+        GoRoute(
+          path: '/assets/register',
+          builder: (_, _) => AssetRecordsScreen(auth: auth, title: 'Asset Register', endpoint: '/assets', note: 'Individually tracked assets keep a stable Unique Asset ID. Bulk quantity assets keep registered and available quantities.'),
+        ),
+        GoRoute(
+          path: '/assets/allocation',
+          builder: (_, _) => AssetRecordsScreen(auth: auth, title: 'Asset Allocation', endpoint: '/assets/allocations', note: 'Assets can be allocated to a student or employee. An individually tracked asset cannot have two active allocations.'),
+        ),
+        GoRoute(
+          path: '/assets/transfer',
+          builder: (_, _) => AssetRecordsScreen(auth: auth, title: 'Asset Transfer', endpoint: '/assets/transfers', note: 'Transfer workflow: request, approval, dispatch, in transit and destination receipt.'),
+        ),
+        GoRoute(
+          path: '/assets/repair',
+          builder: (_, _) => AssetRecordsScreen(auth: auth, title: 'Repair & Maintenance', endpoint: '/assets/repairs', note: 'Repair expenses use the existing Expenses approval workflow.'),
+        ),
+        GoRoute(
+          path: '/assets/verification',
+          builder: (_, _) => AssetRecordsScreen(auth: auth, title: 'Stock Verification', endpoint: '/assets/verifications', note: 'Physical verification does not silently overwrite asset records. Allocated stock may also be Working.'),
+        ),
+        GoRoute(
+          path: '/assets/scan',
+          builder: (_, _) => AssetScanScreen(auth: auth),
+        ),
+        GoRoute(
+          path: '/assets/reports',
+          builder: (_, _) => AssetRecordsScreen(auth: auth, title: 'Asset Reports', endpoint: '/assets', note: 'Asset reports follow assigned-centre permissions and keep condition separate from allocation.'),
         ),
         GoRoute(
           path: '/inspections',

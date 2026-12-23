@@ -108,6 +108,22 @@ it('opens the main admin dashboard across all authorized centers', function () {
             'Compliance Scorecards',
             'Corrective Actions',
             'Inspection Reports',
+            'Student Dashboard',
+            'Students',
+            'Batches',
+            'Student Attendance',
+            'Student Entitlements',
+            'On-the-Job Training',
+            'Assessment & Certification',
+            'Placement & Retention',
+            'Student Reports',
+            'Asset Dashboard',
+            'Asset Register',
+            'Asset Allocation',
+            'Asset Transfer',
+            'Repair & Maintenance',
+            'Stock Verification',
+            'Asset Reports',
         ])
         ->and(CenterResource::getNavigationLabel())->toBe('Center Dashboard')
         ->and(CenterResource::shouldRegisterNavigation())->toBeFalse()
@@ -121,7 +137,9 @@ it('opens the main admin dashboard across all authorized centers', function () {
         filament()->getNavigation(),
     );
     expect($groupLabels)->not->toContain('Monitoring')
-        ->and($groupLabels[array_key_last($groupLabels)])->toBe('Centre Inspection');
+        ->and($groupLabels)->toContain('Centre Inspection')
+        ->and($groupLabels)->toContain('Student & Batch Management')
+        ->and($groupLabels)->toContain('Asset & Equipment Management');
 
     $this->actingAs($org['admin'])->get('/admin/users')->assertOk()->assertSee('Team Management');
 
@@ -305,6 +323,22 @@ it('persists the selected center and scopes lists, filters, and direct urls', fu
             'Compliance Scorecards',
             'Corrective Actions',
             'Inspection Reports',
+            'Student Dashboard',
+            'Students',
+            'Batches',
+            'Student Attendance',
+            'Student Entitlements',
+            'On-the-Job Training',
+            'Assessment & Certification',
+            'Placement & Retention',
+            'Student Reports',
+            'Asset Dashboard',
+            'Asset Register',
+            'Asset Allocation',
+            'Asset Transfer',
+            'Repair & Maintenance',
+            'Stock Verification',
+            'Asset Reports',
     ]);
 
     $this->actingAs($org['admin'])
@@ -604,7 +638,23 @@ it('does not force center selection on a center manager', function () {
             'Inspection History',
             'Compliance Scorecards',
             'Corrective Actions',
-            'Inspection Reports'])
+            'Inspection Reports',
+            'Student Dashboard',
+            'Students',
+            'Batches',
+            'Student Attendance',
+            'Student Entitlements',
+            'On-the-Job Training',
+            'Assessment & Certification',
+            'Placement & Retention',
+            'Student Reports',
+            'Asset Dashboard',
+            'Asset Register',
+            'Asset Allocation',
+            'Asset Transfer',
+            'Repair & Maintenance',
+            'Stock Verification',
+            'Asset Reports'])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard');
 
     $this->actingAs($org['centerManager'])->get('/admin/attendances')->assertRedirect('/admin/centers');
@@ -656,7 +706,23 @@ it('does not force center selection on a director', function () {
             'Inspection History',
             'Compliance Scorecards',
             'Corrective Actions',
-            'Inspection Reports'])
+            'Inspection Reports',
+            'Student Dashboard',
+            'Students',
+            'Batches',
+            'Student Attendance',
+            'Student Entitlements',
+            'On-the-Job Training',
+            'Assessment & Certification',
+            'Placement & Retention',
+            'Student Reports',
+            'Asset Dashboard',
+            'Asset Register',
+            'Asset Allocation',
+            'Asset Transfer',
+            'Repair & Maintenance',
+            'Stock Verification',
+            'Asset Reports'])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard');
 
     expect(OrgUserResource::shouldRegisterNavigation())->toBeTrue();

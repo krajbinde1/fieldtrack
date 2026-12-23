@@ -12,7 +12,9 @@ use App\Models\InspectionCorrectiveAction;
 use App\Models\InspectionEvidence;
 use App\Models\InspectionParameter;
 use App\Models\User;
+use App\Services\Assets\AssetService;
 use App\Services\Notifications\WalletNotifier;
+use App\Services\StudentBatch\StudentBatchService;
 use App\Services\Tasks\TaskService;
 use App\Support\Inspection\InspectionCatalog;
 use Illuminate\Http\UploadedFile;
@@ -28,6 +30,8 @@ final class InspectionService
         private readonly InspectionScoringService $scoring,
         private readonly TaskService $tasks,
         private readonly WalletNotifier $notifier,
+        private readonly StudentBatchService $studentBatches,
+        private readonly AssetService $assets,
     ) {}
 
     public function dashboard(User $user, array $filters = []): array
@@ -158,7 +162,8 @@ final class InspectionService
         return [
             'inspection' => $this->inspectionSummary($inspection),
             'basic_details' => $inspection->basic_details,
-            'answers' => $inspection->answers->map(fn (InspectionAnswer $answer) => $this->answerPayload($answer))->values()->all(),
+            'answers' => $inspection->answers->map(fn (InspectionAnswer $answer) => $this->answerPayload($answer, $inspection))->values()->all(),
+            'erp_assist' => $this->erpAssist($inspection),
             'scores' => $inspection->status === 'submitted' ? $this->scoring->scoreInspection($inspection) : $this->scoring->scoreInspection($inspection),
             'answers_meta' => InspectionCatalog::answerStatuses(),
             'language' => 'mr',
@@ -224,6 +229,27 @@ final class InspectionService
         }
 
         return DB::transaction(function () use ($user, $inspection) {
+            $inspection->load(['answers.parameter']);
+            foreach ($inspection->answers as $answer) {
+                $parameter = $answer->parameter;
+                if (! in_array($parameter?->answer_type, ['quantity', 'compliance', 'candidate'], true)) {
+                    continue;
+                }
+                $category = match ($parameter?->code) {
+                    'B07' => 'IT',
+                    'B04' => 'FUR',
+                    'B62' => 'TAB',
+                    default => null,
+                };
+                if (! $category && $parameter?->answer_type !== 'quantity') {
+                    continue;
+                }
+                $values = is_array($answer->values) ? $answer->values : [];
+                $values['asset_assist_snapshot'] = $this->assets->inspectionAssist((int) $inspection->center_id, $category, $answer->inspection_batch_id);
+                $values['asset_assist_snapshot']['required_quantity'] = $parameter?->required_quantity;
+                $values['asset_assist_snapshot']['physically_verified_working_quantity'] = $values['physically_verified_working_quantity'] ?? null;
+                $answer->forceFill(['values' => $values])->save();
+            }
             $inspection->forceFill([
                 'status' => 'submitted',
                 'submitted_at' => now(),
@@ -546,9 +572,26 @@ final class InspectionService
         ];
     }
 
-    private function answerPayload(InspectionAnswer $answer): array
+    private function answerPayload(InspectionAnswer $answer, ?Inspection $inspection = null): array
     {
         $parameter = $answer->parameter;
+        $assist = null;
+        $snapshot = is_array($answer->values) ? ($answer->values['asset_assist_snapshot'] ?? null) : null;
+        if ($inspection && $inspection->status === 'submitted' && is_array($snapshot)) {
+            $assist = $snapshot;
+        } elseif ($inspection && $inspection->status !== 'submitted' && in_array($parameter?->answer_type, ['quantity', 'compliance', 'candidate'], true)) {
+            $category = match ($parameter?->code) {
+                'B07' => 'IT',
+                'B04' => 'FUR',
+                'B62' => 'TAB',
+                default => null,
+            };
+            if ($category || in_array($parameter?->answer_type, ['quantity'], true)) {
+                $assist = $this->assets->inspectionAssist((int) $inspection->center_id, $category, $answer->inspection_batch_id);
+                $assist['required_quantity'] = $parameter?->required_quantity;
+                $assist['physically_verified_working_quantity'] = is_array($answer->values) ? ($answer->values['physically_verified_working_quantity'] ?? null) : null;
+            }
+        }
 
         return [
             'id' => $answer->id,
@@ -560,6 +603,7 @@ final class InspectionService
             'source_status' => $parameter?->source_status,
             'scope' => $parameter?->scope,
             'answer_type' => $parameter?->answer_type,
+            'asset_assist' => $assist,
             'status' => $answer->status,
             'auto_status' => $answer->auto_status,
             'batch_name' => $answer->batch?->name,
@@ -568,6 +612,22 @@ final class InspectionService
             'observation_mr' => $answer->observation_mr,
             'corrective_action_mr' => $answer->corrective_action_mr,
             'values' => $answer->values,
+        ];
+    }
+
+    private function erpAssist(Inspection $inspection): array
+    {
+        if ($inspection->status === 'submitted') {
+            return ['frozen' => true, 'note' => 'Submitted inspection snapshots are not replaced by later student, batch or asset changes.'];
+        }
+
+        $batches = InspectionBatch::query()->whereIn('id', $inspection->selected_batch_ids ?: [])->with('trainers')->get();
+
+        return [
+            'frozen' => false,
+            'batches' => $batches->map(fn (InspectionBatch $batch) => $this->studentBatches->inspectionAssist($batch))->all(),
+            'centre_assets' => $this->assets->inspectionAssist((int) $inspection->center_id),
+            'note' => 'ERP data assists verification. It does not mark a requirement Compliant.',
         ];
     }
 

@@ -35,6 +35,17 @@ class Admission extends Model
         'reviewed_by_user_id',
         'reviewed_at',
         'confirmed_at',
+        'date_of_birth',
+        'mobile',
+        'parent_name',
+        'parent_mobile',
+        'address',
+        'education',
+        'photo_path',
+        'admission_number',
+        'trade_name',
+        'student_status',
+        'is_residential',
     ];
 
     protected function casts(): array
@@ -45,6 +56,8 @@ class Admission extends Model
             'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',
             'confirmed_at' => 'datetime',
+            'date_of_birth' => 'date',
+            'is_residential' => 'boolean',
         ];
     }
 
@@ -94,6 +107,18 @@ class Admission extends Model
     public function documents(): HasMany
     {
         return $this->hasMany(AdmissionDocument::class);
+    }
+
+    public function studentProfile(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(StudentProfile::class);
+    }
+
+    public function inspectionBatches(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(InspectionBatch::class, 'inspection_batch_candidates')
+            ->withPivot(['is_residential', 'progress_stage', 'enrollment_status', 'status_reason', 'enrolled_at', 'exited_at'])
+            ->withTimestamps();
     }
 
     public function isDraft(): bool

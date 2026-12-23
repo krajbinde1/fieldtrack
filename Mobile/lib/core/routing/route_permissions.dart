@@ -79,6 +79,24 @@ class RoutePermissions {
       return false;
     }
 
+    if (path == '/student-batches' || path.startsWith('/student-batches/')) {
+      return role.isAdmin ||
+          role.isDirector ||
+          role.isProjectHead ||
+          role.isCenterCoordinator ||
+          role.isCenterManager ||
+          role.isEmployee;
+    }
+
+    if (path == '/assets' || path.startsWith('/assets/')) {
+      return role.isAdmin ||
+          role.isDirector ||
+          role.isProjectHead ||
+          role.isCenterCoordinator ||
+          role.isCenterManager ||
+          role.isEmployee;
+    }
+
     if (path == '/inspections' || path.startsWith('/inspections/')) {
       return role.isAdmin ||
           role.isDirector ||

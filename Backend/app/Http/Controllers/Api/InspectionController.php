@@ -8,9 +8,11 @@ use App\Models\Inspection;
 use App\Models\InspectionBatch;
 use App\Models\InspectionCorrectiveAction;
 use App\Models\InspectionEvidence;
+use App\Services\Assets\AssetService;
 use App\Services\Inspection\InspectionAccessService;
 use App\Services\Inspection\InspectionPdfService;
 use App\Services\Inspection\InspectionService;
+use App\Services\StudentBatch\StudentBatchService;
 use App\Support\Inspection\InspectionCatalog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,6 +24,8 @@ class InspectionController extends Controller
         private readonly InspectionService $inspections,
         private readonly InspectionAccessService $access,
         private readonly InspectionPdfService $pdf,
+        private readonly StudentBatchService $batches,
+        private readonly AssetService $assets,
     ) {}
 
     public function dashboard(Request $request): JsonResponse
@@ -99,11 +103,7 @@ class InspectionController extends Controller
             'has_ojt' => ['nullable', 'boolean'],
             'candidate_strength' => ['nullable', 'integer', 'min:0'],
         ]);
-        $batch = InspectionBatch::query()->create($data + [
-            'center_id' => $center->id,
-            'scheme_id' => $center->scheme_id,
-            'batch_stage' => 'admission_enrollment',
-        ]);
+        $batch = $this->batches->createBatch($request->user(), $data + ['center_id' => $center->id]);
 
         return response()->json(['data' => $batch], 201);
     }

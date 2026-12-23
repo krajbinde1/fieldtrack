@@ -413,6 +413,61 @@ Route::middleware(['auth:sanctum', 'role:admin,director,center_manager'])->prefi
     Route::get('employee-routes/{attendance}', [AdminEmployeeRouteController::class, 'show']);
 });
 
+Route::middleware(['auth:sanctum', 'mobile.session'])->prefix('student-batches')->group(function () {
+    Route::get('dashboard', [\App\Http\Controllers\Api\StudentBatchController::class, 'dashboard']);
+    Route::get('students', [\App\Http\Controllers\Api\StudentBatchController::class, 'students']);
+    Route::get('attendance', [\App\Http\Controllers\Api\StudentBatchController::class, 'attendanceIndex']);
+    Route::get('entitlements', [\App\Http\Controllers\Api\StudentBatchController::class, 'entitlementIndex']);
+    Route::get('ojt', [\App\Http\Controllers\Api\StudentBatchController::class, 'ojtIndex']);
+    Route::get('assessments', [\App\Http\Controllers\Api\StudentBatchController::class, 'assessmentIndex']);
+    Route::get('placements', [\App\Http\Controllers\Api\StudentBatchController::class, 'placementIndex']);
+    Route::get('students/{admission}', [\App\Http\Controllers\Api\StudentBatchController::class, 'profile'])->whereNumber('admission');
+    Route::post('students/{admission}', [\App\Http\Controllers\Api\StudentBatchController::class, 'updateProfile'])->whereNumber('admission');
+    Route::post('students/{admission}/documents', [\App\Http\Controllers\Api\StudentBatchController::class, 'verifyDocument'])->whereNumber('admission');
+    Route::get('batches', [\App\Http\Controllers\Api\StudentBatchController::class, 'batches']);
+    Route::post('batches', [\App\Http\Controllers\Api\StudentBatchController::class, 'storeBatch']);
+    Route::get('batches/{batch}', [\App\Http\Controllers\Api\StudentBatchController::class, 'batch'])->whereNumber('batch');
+    Route::post('batches/{batch}/students', [\App\Http\Controllers\Api\StudentBatchController::class, 'assign'])->whereNumber('batch');
+    Route::post('batches/{batch}/stage', [\App\Http\Controllers\Api\StudentBatchController::class, 'stage'])->whereNumber('batch');
+    Route::post('batches/{batch}/students/{admission}/status', [\App\Http\Controllers\Api\StudentBatchController::class, 'studentStatus'])->whereNumber('batch')->whereNumber('admission');
+    Route::post('attendance', [\App\Http\Controllers\Api\StudentBatchController::class, 'attendance']);
+    Route::post('entitlements', [\App\Http\Controllers\Api\StudentBatchController::class, 'entitlements']);
+    Route::post('ojt', [\App\Http\Controllers\Api\StudentBatchController::class, 'ojt']);
+    Route::post('assessments', [\App\Http\Controllers\Api\StudentBatchController::class, 'assessment']);
+    Route::post('certifications', [\App\Http\Controllers\Api\StudentBatchController::class, 'certification']);
+    Route::post('placements', [\App\Http\Controllers\Api\StudentBatchController::class, 'placement']);
+    Route::post('retention', [\App\Http\Controllers\Api\StudentBatchController::class, 'retention']);
+    Route::get('export', [\App\Http\Controllers\Api\StudentBatchController::class, 'export']);
+});
+
+Route::middleware(['auth:sanctum', 'mobile.session'])->prefix('assets')->group(function () {
+    Route::get('dashboard', [\App\Http\Controllers\Api\AssetController::class, 'dashboard']);
+    Route::get('/', [\App\Http\Controllers\Api\AssetController::class, 'index']);
+    Route::post('/', [\App\Http\Controllers\Api\AssetController::class, 'store']);
+    Route::get('scan', [\App\Http\Controllers\Api\AssetController::class, 'scan']);
+    Route::get('alerts', [\App\Http\Controllers\Api\AssetController::class, 'alerts']);
+    Route::get('export', [\App\Http\Controllers\Api\AssetController::class, 'export']);
+    Route::get('allocations', [\App\Http\Controllers\Api\AssetController::class, 'allocationIndex']);
+    Route::get('transfers', [\App\Http\Controllers\Api\AssetController::class, 'transferIndex']);
+    Route::get('repairs', [\App\Http\Controllers\Api\AssetController::class, 'repairIndex']);
+    Route::get('verifications', [\App\Http\Controllers\Api\AssetController::class, 'verificationIndex']);
+    Route::post('allocate', [\App\Http\Controllers\Api\AssetController::class, 'allocate']);
+    Route::post('disposals/{disposal}/approve', [\App\Http\Controllers\Api\AssetController::class, 'approveDisposal'])->whereNumber('disposal');
+    Route::post('allocations/{allocation}/return', [\App\Http\Controllers\Api\AssetController::class, 'returnAllocation'])->whereNumber('allocation');
+    Route::post('transfers', [\App\Http\Controllers\Api\AssetController::class, 'transfer']);
+    Route::post('transfers/{transfer}/review', [\App\Http\Controllers\Api\AssetController::class, 'reviewTransfer'])->whereNumber('transfer');
+    Route::post('transfers/{transfer}/dispatch', [\App\Http\Controllers\Api\AssetController::class, 'dispatchTransfer'])->whereNumber('transfer');
+    Route::post('transfers/{transfer}/receive', [\App\Http\Controllers\Api\AssetController::class, 'receiveTransfer'])->whereNumber('transfer');
+    Route::post('transfers/{transfer}/cancel', [\App\Http\Controllers\Api\AssetController::class, 'cancelTransfer'])->whereNumber('transfer');
+    Route::post('repairs', [\App\Http\Controllers\Api\AssetController::class, 'repair']);
+    Route::post('repairs/{repair}', [\App\Http\Controllers\Api\AssetController::class, 'advanceRepair'])->whereNumber('repair');
+    Route::post('verifications', [\App\Http\Controllers\Api\AssetController::class, 'verify']);
+    Route::post('categories', [\App\Http\Controllers\Api\AssetController::class, 'category']);
+    Route::post('types', [\App\Http\Controllers\Api\AssetController::class, 'type']);
+    Route::get('{asset}', [\App\Http\Controllers\Api\AssetController::class, 'show'])->whereNumber('asset');
+    Route::post('{asset}/dispose', [\App\Http\Controllers\Api\AssetController::class, 'dispose'])->whereNumber('asset');
+});
+
 Route::middleware(['auth:sanctum', 'mobile.session'])->prefix('inspections')->group(function () {
     Route::get('dashboard', [InspectionController::class, 'dashboard']);
     Route::get('catalog', [InspectionController::class, 'catalog']);

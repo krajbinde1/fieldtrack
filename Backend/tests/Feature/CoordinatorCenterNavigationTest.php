@@ -54,6 +54,34 @@ function inspectionSidebarLabels(): array
     ];
 }
 
+function studentBatchSidebarLabels(): array
+{
+    return [
+        'Student Dashboard',
+        'Students',
+        'Batches',
+        'Student Attendance',
+        'Student Entitlements',
+        'On-the-Job Training',
+        'Assessment & Certification',
+        'Placement & Retention',
+        'Student Reports',
+    ];
+}
+
+function assetSidebarLabels(): array
+{
+    return [
+        'Asset Dashboard',
+        'Asset Register',
+        'Asset Allocation',
+        'Asset Transfer',
+        'Repair & Maintenance',
+        'Stock Verification',
+        'Asset Reports',
+    ];
+}
+
 function coordinatorSidebarLabels(): array
 {
     app()->forgetInstance(NavigationManager::class);
@@ -148,7 +176,7 @@ function adminMainSidebarLabels(): array
         'Device Management',
         'Account Deletion Requests',
         ...adminTaskSidebarLabels(),
-        ...inspectionSidebarLabels(),
+        ...inspectionSidebarLabels(), ...studentBatchSidebarLabels(), ...assetSidebarLabels(),
     ];
 }
 
@@ -162,7 +190,7 @@ function adminCenterSidebarLabels(): array
         'Device Management',
         'Account Deletion Requests',
         ...adminTaskSidebarLabels(),
-        ...inspectionSidebarLabels(),
+        ...inspectionSidebarLabels(), ...studentBatchSidebarLabels(), ...assetSidebarLabels(),
     ];
 }
 
@@ -244,7 +272,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         ->assertDontSee('Center modules', false)
         ->assertDontSee('ft-coord-modules', false);
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels()])
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels(), ...studentBatchSidebarLabels(), ...assetSidebarLabels()])
         ->and(AppUpdateSettings::shouldRegisterNavigation())->toBeFalse()
         ->and(DeviceManagement::shouldRegisterNavigation())->toBeFalse()
         ->and(AttendanceResource::canAccess())->toBeTrue()
@@ -271,7 +299,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
 
     expect($centerPage->getContent())->toMatch('/<li[^>]*fi-active[^>]*>[\s\S]*?href="[^"]*\/admin\/attendances"/');
     expect(session(AdminCenterContext::SESSION_KEY))->toBe($org['centerA']->id);
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels()])
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels(), ...studentBatchSidebarLabels(), ...assetSidebarLabels()])
         ->and(array_values(array_intersect(mainSidebarLabels(), coordinatorSidebarLabels())))->toBe([
             'Main Dashboard',
             'Expenses',
@@ -287,7 +315,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
 
     $this->actingAs($coordinator)->get('/admin')->assertOk();
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels()]);
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels(), ...studentBatchSidebarLabels(), ...assetSidebarLabels()]);
 
     $this->flushSession();
     $this->actingAs($org['admin'])->get('/admin')->assertOk();
@@ -334,7 +362,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
     $this->flushSession();
     $this->actingAs($org['director'])->get('/admin')->assertOk();
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), ...financeReportSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels()])
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), ...financeReportSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels(), ...studentBatchSidebarLabels(), ...assetSidebarLabels()])
         ->and(array_values(array_intersect($removed, coordinatorSidebarLabels())))->toBe([])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard')
         ->and(CenterDashboard::canAccess())->toBeTrue()
@@ -356,7 +384,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         ->assertSee('Back to All Centers', false)
         ->assertDontSee('ft-coord-modules', false);
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...financeReportSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels()]);
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...financeReportSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels(), ...studentBatchSidebarLabels(), ...assetSidebarLabels()]);
 
     expect(fn () => app(AdminCenterContext::class)->select($org['director'], 999999))
         ->toThrow(ValidationException::class);
@@ -374,7 +402,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         'Payroll Reports',
         'Center Wallet',
         ...taskSidebarLabels(),
-        ...inspectionSidebarLabels(),
+        ...inspectionSidebarLabels(), ...studentBatchSidebarLabels(), ...assetSidebarLabels(),
     ])
         ->and(array_values(array_intersect(array_merge(['Team Management'], $removed), coordinatorSidebarLabels())))->toBe([])
         ->and(EmployeeResource::getNavigationLabel())->toBe('Users')
@@ -396,7 +424,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         ->assertSee('Back to All Centers', false)
         ->assertSee($org['centerA']->name, false);
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels()])
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels(), ...studentBatchSidebarLabels(), ...assetSidebarLabels()])
         ->and(coordinatorSidebarLabels())->not->toContain('Users', 'Team Management');
 
     $this->actingAs($org['centerManager'])
@@ -416,7 +444,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         'Payroll Reports',
         'Center Wallet',
         ...taskSidebarLabels(),
-        ...inspectionSidebarLabels(),
+        ...inspectionSidebarLabels(), ...studentBatchSidebarLabels(), ...assetSidebarLabels(),
     ]);
 });
 
@@ -498,7 +526,7 @@ it('scopes coordinator modules to the selected center and can switch assigned ce
         ->assertSee('Back to All Centers', false)
         ->assertDontSee('Back to Center Dashboard', false);
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels()]);
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels(), ...studentBatchSidebarLabels(), ...assetSidebarLabels()]);
 
     foreach ([
         AttendanceResource::getUrl(),

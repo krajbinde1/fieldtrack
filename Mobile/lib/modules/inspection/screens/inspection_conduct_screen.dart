@@ -98,6 +98,14 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
                         const SizedBox(height: 8),
                         Text('Reference: ${current['source_clause'] ?? ''}'),
                         if ((current['batch_name'] ?? '').toString().isNotEmpty) Text('Batch: ${current['batch_name']}'),
+                        if (current['asset_assist'] is Map) ...[
+                          const SizedBox(height: 12),
+                          Text('Registered quantity: ${current['asset_assist']['registered_quantity'] ?? '—'}'),
+                          Text('Recorded working quantity: ${current['asset_assist']['working_quantity'] ?? '—'}'),
+                          Text('Recorded under repair: ${current['asset_assist']['under_repair_quantity'] ?? '—'}'),
+                          Text('Verified required quantity: ${current['asset_assist']['required_quantity'] ?? 'Not assumed'}'),
+                          const Text('Physically Verified Working Quantity must be entered by the inspecting officer. ERP records do not mark this requirement Compliant.'),
+                        ],
                         const SizedBox(height: 16),
                         ...InspectionTheme.answers.entries.map((entry) {
                           final selected = current['status'] == entry.key;

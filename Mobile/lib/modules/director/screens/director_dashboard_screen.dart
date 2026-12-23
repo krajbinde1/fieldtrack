@@ -260,6 +260,22 @@ class DirectorDashboardView extends StatelessWidget {
         background: const Color(0xFFE8EEF2),
       ),
       _DirectorTile(
+        icon: const Icon(Icons.groups_outlined),
+        label: 'Student & Batch Management',
+        subtitle: 'Assigned centre students and batches',
+        path: '/student-batches',
+        color: const Color(0xFF18374D),
+        background: const Color(0xFFE8EEF2),
+      ),
+      _DirectorTile(
+        icon: const Icon(Icons.inventory_2_outlined),
+        label: 'Asset & Equipment Management',
+        subtitle: 'Assigned centre assets and approvals',
+        path: '/assets',
+        color: const Color(0xFF287D80),
+        background: const Color(0xFFE5F3F3),
+      ),
+      _DirectorTile(
         icon: const Icon(Icons.payments_outlined),
         label: 'Payroll',
         subtitle: 'Manage salary',

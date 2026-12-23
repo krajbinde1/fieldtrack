@@ -1,0 +1,86 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Models\User;
+use App\Services\Assets\AssetAccessService;
+use App\Services\Assets\AssetService;
+use BackedEnum;
+use Filament\Pages\Page;
+use Filament\Support\Icons\Heroicon;
+
+class AssetStockVerificationPage extends Page
+{
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
+
+    protected static string|\UnitEnum|null $navigationGroup = 'Asset & Equipment Management';
+
+    protected static ?int $navigationSort = 5;
+
+    protected static ?string $navigationLabel = 'Stock Verification';
+
+    protected static ?string $title = 'Stock Verification';
+
+    protected static ?string $slug = 'assets/verification';
+
+    protected string $view = 'filament.pages.assets-verification';
+
+    public ?int $asset_id = null;
+
+    public int $physical_quantity = 0;
+
+    public int $working_quantity = 0;
+
+    public int $non_working_quantity = 0;
+
+    public int $under_repair_quantity = 0;
+
+    public string $remarks = '';
+
+    public ?string $message = null;
+
+    public static function canAccess(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && app(AssetAccessService::class)->canViewModule($user) && ! $user->isFinanceTeam();
+    }
+
+    public function verifyStock(): void
+    {
+        $user = auth()->user();
+        abort_unless($user instanceof User, 403);
+        try {
+            app(AssetService::class)->verifyStock($user, [
+                'asset_id' => $this->asset_id,
+                'physical_quantity' => $this->physical_quantity,
+                'working_quantity' => $this->working_quantity,
+                'non_working_quantity' => $this->non_working_quantity,
+                'under_repair_quantity' => $this->under_repair_quantity,
+                'remarks' => $this->remarks ?: null,
+            ]);
+            $this->message = 'Stock verification recorded. Asset quantities were not overwritten.';
+        } catch (\Throwable $exception) {
+            $this->message = $exception->getMessage();
+        }
+    }
+
+    /** @return array<string, mixed> */
+    public function payload(): array
+    {
+        $user = auth()->user();
+        if (! $user instanceof User) {
+            return [];
+        }
+
+        $service = app(AssetService::class);
+
+        return [
+            'metrics' => $service->dashboard($user)['metrics'] ?? [],
+            'records' => $service->verifications($user),
+            'assets' => $service->records($user),
+            'can_manage' => app(AssetAccessService::class)->canManageRegister($user),
+            'note' => 'Stock verification does not silently overwrite asset records. Allocated stock may also be Working.',
+        ];
+    }
+}
