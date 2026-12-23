@@ -21,6 +21,11 @@ final class ProfilePhotoFields
             ->directory('employees/profile-photos')
             ->visibility('public')
             ->nullable()
-            ->helperText('Optional. JPG, JPEG or PNG, up to 5 MB. The preview is cropped to a square avatar.');
+            ->imagePreviewHeight('96')
+            ->panelLayout('compact circle')
+            ->idleLabel('Upload photo')
+            ->extraAttributes(['class' => 'sn-user-photo-upload'])
+            ->helperText('JPG, JPEG or PNG, up to 5 MB. Upload, replace, or remove the photo. A default user icon is shown until a photo is saved.')
+            ->columnSpanFull();
     }
 }

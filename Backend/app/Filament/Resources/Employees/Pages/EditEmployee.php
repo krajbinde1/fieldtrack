@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Employees\Pages;
 
 use App\Enums\CenterStaffRole;
+use App\Filament\Concerns\ConfiguresUserFormPage;
 use App\Filament\Resources\Employees\EmployeeResource;
 use App\Filament\Resources\OrgUsers\OrgUserResource;
 use App\Models\Center;
@@ -20,6 +21,8 @@ use Illuminate\Validation\ValidationException;
 
 class EditEmployee extends EditRecord
 {
+    use ConfiguresUserFormPage;
+
     protected static string $resource = EmployeeResource::class;
 
     /** @var array<string, string> */

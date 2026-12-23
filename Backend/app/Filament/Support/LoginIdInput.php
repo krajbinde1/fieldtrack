@@ -27,6 +27,12 @@ final class LoginIdInput
         return TextInput::make('login_id')
             ->label('Login ID')
             ->maxLength(255)
+            ->autocomplete('off')
+            ->extraInputAttributes([
+                'autocomplete' => 'off',
+                'data-lpignore' => 'true',
+                'data-1p-ignore' => 'true',
+            ])
             ->helperText('Defaults to Email. You can enter a custom Login ID. Must be unique.')
             ->rules(function ($record): array {
                 return self::uniqueRules($record, 255);
@@ -36,10 +42,16 @@ final class LoginIdInput
     public static function emailWithLoginIdSync(): TextInput
     {
         return TextInput::make('email')
-            ->label('Email')
+            ->label('Email Address')
             ->email()
             ->required()
             ->unique(ignoreRecord: true)
+            ->autocomplete('off')
+            ->extraInputAttributes([
+                'autocomplete' => 'off',
+                'data-lpignore' => 'true',
+                'data-1p-ignore' => 'true',
+            ])
             ->live(onBlur: true)
             ->afterStateUpdated(function (?string $state, Set $set, Get $get, mixed $old): void {
                 $loginId = trim((string) $get('login_id'));

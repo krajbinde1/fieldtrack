@@ -11,6 +11,7 @@ use App\Filament\Support\CenterAssignmentSelect;
 use App\Filament\Support\LoginIdInput;
 use App\Filament\Support\ProfilePhotoFields;
 use App\Filament\Support\SalaryFormFields;
+use App\Filament\Support\UserFormLayout;
 use App\Models\Employee;
 use App\Models\User;
 use App\Services\AdminCenterContext;
@@ -153,72 +154,94 @@ class OrgUserResource extends Resource
             $roleOptions[$role] = UserRole::tryFromMixed($role)->label();
         }
 
-        return $schema->components([
-            ProfilePhotoFields::upload(),
-            Select::make('role')
-                ->label('Login Role')
-                ->options(function (?User $record) use ($roleOptions): array {
-                    if ($record instanceof User && $record->role === UserRole::ProjectHead->value) {
-                        $roleOptions[UserRole::ProjectHead->value] = UserRole::ProjectHead->label();
-                    }
+        return UserFormLayout::configure($schema)->components([
+            UserFormLayout::styles(),
+            UserFormLayout::personalInformation([
+                ProfilePhotoFields::upload(),
+                TextInput::make('name')
+                    ->label('Full Name')
+                    ->required()
+                    ->maxLength(255)
+                    ->autocomplete('off')
+                    ->extraInputAttributes(['autocomplete' => 'off']),
+                LoginIdInput::emailWithLoginIdSync(),
+            ]),
+            UserFormLayout::loginAccess([
+                Select::make('role')
+                    ->label('Login Role')
+                    ->options(function (?User $record) use ($roleOptions): array {
+                        if ($record instanceof User && $record->role === UserRole::ProjectHead->value) {
+                            $roleOptions[UserRole::ProjectHead->value] = UserRole::ProjectHead->label();
+                        }
 
-                    return $roleOptions;
-                })
-                ->required()
-                ->live()
-                ->disabled(fn (string $operation): bool => $operation === 'edit' && ! (auth()->user()?->isAdminOrDirector() ?? false)),
-            TextInput::make('name')->required()->maxLength(255),
-            LoginIdInput::emailWithLoginIdSync(),
-            LoginIdInput::fromEmail(),
-            TextInput::make('password')
-                ->password()
-                ->revealable()
-                ->dehydrated(fn ($state) => filled($state))
-                ->required(fn (string $operation): bool => $operation === 'create')
-                ->dehydrateStateUsing(fn (?string $state) => filled($state) ? Hash::make($state) : null),
-            CenterAssignmentSelect::make('directedCenters')
-                ->label('Assign Centers')
-                ->helperText('This Director can view and manage only these centers. Choose one center, several centers, or every center.')
-                ->required(false)
-                ->visible(fn ($get): bool => $get('role') === UserRole::Director->value && auth()->user()?->isAdmin() === true)
-                ->saveRelationshipsUsing(function (User $record, $state): void {
-                    abort_unless(auth()->user()?->isAdmin() === true, 403);
-                    if (! $record->isDirector()) {
-                        return;
-                    }
+                        return $roleOptions;
+                    })
+                    ->required()
+                    ->live()
+                    ->native(false)
+                    ->disabled(fn (string $operation): bool => $operation === 'edit' && ! (auth()->user()?->isAdminOrDirector() ?? false)),
+                LoginIdInput::fromEmail(),
+                TextInput::make('password')
+                    ->label('Password')
+                    ->password()
+                    ->revealable()
+                    ->autocomplete('new-password')
+                    ->extraInputAttributes([
+                        'autocomplete' => 'new-password',
+                        'data-lpignore' => 'true',
+                        'data-1p-ignore' => 'true',
+                    ])
+                    ->dehydrated(fn ($state) => filled($state))
+                    ->required(fn (string $operation): bool => $operation === 'create')
+                    ->placeholder(fn (string $operation): ?string => $operation === 'edit' ? 'Leave blank to keep the current password' : null)
+                    ->helperText(fn (string $operation): ?string => $operation === 'edit' ? 'Leave blank to keep the existing password.' : null)
+                    ->dehydrateStateUsing(fn (?string $state) => filled($state) ? Hash::make($state) : null),
+                CenterAssignmentSelect::make('directedCenters')
+                    ->label('Assigned Centers')
+                    ->helperText('This Director can view and manage only these centers. Choose one center, several centers, or every center.')
+                    ->required(false)
+                    ->visible(fn ($get): bool => $get('role') === UserRole::Director->value && auth()->user()?->isAdmin() === true)
+                    ->saveRelationshipsUsing(function (User $record, $state): void {
+                        abort_unless(auth()->user()?->isAdmin() === true, 403);
+                        if (! $record->isDirector()) {
+                            return;
+                        }
 
-                    $ids = array_values(array_unique(array_map(
-                        fn ($id): int => (int) $id,
-                        is_array($state) ? $state : [],
-                    )));
-                    $record->directedCenters()->sync($ids);
-                }),
-            Select::make('headedSchemes')
-                ->label('Assigned Projects')
-                ->multiple()
-                ->relationship(
-                    'headedSchemes',
-                    'name',
-                    fn (Builder $query) => $query->orderBy('name'),
-                )
-                ->preload()
-                ->visible(fn ($get): bool => $get('role') === UserRole::ProjectHead->value),
-            CenterAssignmentSelect::make('headedCenters')
-                ->label('Assigned Centers')
-                ->helperText('Centers this Project Manager can access within authorized projects.')
-                ->visible(fn ($get): bool => $get('role') === UserRole::ProjectHead->value),
-            CenterAssignmentSelect::make('coordinatedCenters')
-                ->label('Assigned Centers')
-                ->helperText('This Center Coordinator can view only these centers. A center can have more than one coordinator.')
-                ->visible(fn ($get): bool => $get('role') === UserRole::CenterCoordinator->value),
-            CenterAssignmentSelect::make('managedCenters')
-                ->visible(fn ($get): bool => $get('role') === UserRole::CenterManager->value),
-            CenterAssignmentSelect::make('financeCenters')
-                ->label('Assigned Centers')
-                ->helperText('This Finance Team user can record payments only for these centers. A center can have more than one Finance Team user.')
-                ->visible(fn ($get): bool => $get('role') === UserRole::FinanceTeam->value),
-            Toggle::make('is_active')->label('Active')->default(true),
-            Toggle::make('must_change_password')->default(true),
+                        $ids = array_values(array_unique(array_map(
+                            fn ($id): int => (int) $id,
+                            is_array($state) ? $state : [],
+                        )));
+                        $record->directedCenters()->sync($ids);
+                    }),
+                Select::make('headedSchemes')
+                    ->label('Assigned Project')
+                    ->multiple()
+                    ->relationship(
+                        'headedSchemes',
+                        'name',
+                        fn (Builder $query) => $query->orderBy('name'),
+                    )
+                    ->preload()
+                    ->visible(fn ($get): bool => $get('role') === UserRole::ProjectHead->value),
+                CenterAssignmentSelect::make('headedCenters')
+                    ->label('Assigned Centers')
+                    ->helperText('Centers this Project Manager can access within authorized projects.')
+                    ->visible(fn ($get): bool => $get('role') === UserRole::ProjectHead->value),
+                CenterAssignmentSelect::make('coordinatedCenters')
+                    ->label('Assigned Centers')
+                    ->helperText('This Center Coordinator can view only these centers. A center can have more than one coordinator.')
+                    ->visible(fn ($get): bool => $get('role') === UserRole::CenterCoordinator->value),
+                CenterAssignmentSelect::make('managedCenters')
+                    ->visible(fn ($get): bool => $get('role') === UserRole::CenterManager->value),
+                CenterAssignmentSelect::make('financeCenters')
+                    ->label('Assigned Centers')
+                    ->helperText('This Finance Team user can record payments only for these centers. A center can have more than one Finance Team user.')
+                    ->visible(fn ($get): bool => $get('role') === UserRole::FinanceTeam->value),
+            ]),
+            UserFormLayout::accountSettings([
+                Toggle::make('is_active')->label('Active Account')->default(true),
+                Toggle::make('must_change_password')->label('Must Change Password')->default(true),
+            ]),
             ...SalaryFormFields::schema(false),
         ]);
     }

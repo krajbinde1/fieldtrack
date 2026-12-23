@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\OrgUsers\Pages;
 
 use App\Enums\UserRole;
+use App\Filament\Concerns\ConfiguresUserFormPage;
 use App\Filament\Resources\OrgUsers\OrgUserResource;
 use App\Models\User;
 use App\Services\OrganizationAccessService;
@@ -13,6 +14,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class CreateOrgUser extends CreateRecord
 {
+    use ConfiguresUserFormPage;
+
     protected static string $resource = OrgUserResource::class;
 
     protected bool $reusedExisting = false;
@@ -50,7 +53,7 @@ class CreateOrgUser extends CreateRecord
         );
         $data['must_change_password'] = $data['must_change_password'] ?? true;
         $this->pendingPhoto = $data['profile_photo_path'] ?? null;
-        $this->pendingSalary = [];
+        $this->pendingSalary = app(\App\Services\Payroll\SalaryStructureForm::class)->extract($data);
         unset($data['is_center_login'], $data['profile_photo_path'], $data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions']);
 
         return $data;

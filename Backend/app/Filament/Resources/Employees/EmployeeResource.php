@@ -10,6 +10,7 @@ use App\Filament\Resources\Employees\Pages\EditEmployee;
 use App\Filament\Resources\Employees\Pages\ListEmployees;
 use App\Filament\Support\ProfilePhotoFields;
 use App\Filament\Support\SalaryFormFields;
+use App\Filament\Support\UserFormLayout;
 use App\Models\Employee;
 use App\Models\User;
 use App\Services\AdminCenterContext;
@@ -21,13 +22,13 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Navigation\NavigationItem;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
-use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -202,87 +203,115 @@ class EmployeeResource extends Resource
             ? $requestedCenter
             : ($singleCenter ? $centerIds[0] : null);
 
-        return $schema->components([
-            ProfilePhotoFields::upload(),
-            Select::make('center_id')
-                ->label('Center')
-                ->options(fn (): array => $user
-                    ? $access->centerQuery($user)->orderBy('name')->pluck('name', 'id')->all()
-                    : [])
-                ->required()
-                ->preload()
-                ->searchable()
-                ->default($defaultCenter)
-                ->disabled($singleCenter)
-                ->dehydrated(),
-            TextInput::make('full_name')
-                ->label('Name')
-                ->required()
-                ->maxLength(255)
-                ->rule(fn (Get $get, ?Employee $record): \Closure => self::identityRule($get, $record)),
-            TextInput::make('mobile')
-                ->label('Mobile Number')
-                ->required()
-                ->length(10)
-                ->regex('/^[6-9][0-9]{9}$/')
-                ->rule(fn (Get $get, ?Employee $record): \Closure => self::identityRule($get, $record))
-                ->helperText(fn (string $operation): string => $operation === 'create'
-                    ? 'Login ID will be this number. Default password is the last 4 digits. You do not need to enter a Login ID or Password.'
-                    : 'Changing this number does not change the password. Use Reset Password to set it to the last 4 digits.'),
-            TextInput::make('email')->label('Email (optional)')->email()->nullable(),
-            TextInput::make('login_id')
-                ->label('Login ID')
-                ->maxLength(255)
-                ->visible(fn (): bool => auth()->user()?->isAdmin() === true)
-                ->required(fn (): bool => auth()->user()?->isAdmin() === true)
-                ->dehydrated(fn (): bool => auth()->user()?->isAdmin() === true),
-            Select::make('staff_role')
-                ->label('Login Role')
-                ->options(function (string $operation): array {
-                    $options = CenterStaffRole::options();
-                    $actor = auth()->user();
-                    if ($operation === 'create' && $actor instanceof User && $actor->isCenterCoordinator()) {
-                        return [UserRole::CenterManager->value => UserRole::CenterManager->label()] + $options;
-                    }
+        return UserFormLayout::configure($schema)->components([
+            UserFormLayout::styles(),
+            UserFormLayout::personalInformation([
+                ProfilePhotoFields::upload(),
+                TextInput::make('full_name')
+                    ->label('Full Name')
+                    ->required()
+                    ->maxLength(255)
+                    ->autocomplete('off')
+                    ->extraInputAttributes(['autocomplete' => 'off'])
+                    ->rule(fn (Get $get, ?Employee $record): \Closure => self::identityRule($get, $record)),
+                TextInput::make('email')
+                    ->label('Email Address')
+                    ->email()
+                    ->nullable()
+                    ->autocomplete('off')
+                    ->extraInputAttributes(['autocomplete' => 'off']),
+                TextInput::make('mobile')
+                    ->label('Mobile Number')
+                    ->required()
+                    ->length(10)
+                    ->regex('/^[6-9][0-9]{9}$/')
+                    ->autocomplete('off')
+                    ->extraInputAttributes(['autocomplete' => 'off'])
+                    ->rule(fn (Get $get, ?Employee $record): \Closure => self::identityRule($get, $record))
+                    ->helperText(fn (string $operation): string => $operation === 'create'
+                        ? 'Login ID will be this number. Default password is the last 4 digits. You do not need to enter a Login ID or Password.'
+                        : 'Changing this number does not change the password. Use Reset Password to set it to the last 4 digits.'),
+            ]),
+            UserFormLayout::loginAccess([
+                Select::make('center_id')
+                    ->label('Assigned Centers')
+                    ->options(fn (): array => $user
+                        ? $access->centerQuery($user)->orderBy('name')->pluck('name', 'id')->all()
+                        : [])
+                    ->required()
+                    ->preload()
+                    ->searchable()
+                    ->native(false)
+                    ->default($defaultCenter)
+                    ->disabled($singleCenter)
+                    ->dehydrated(),
+                Select::make('staff_role')
+                    ->label('Login Role')
+                    ->options(function (string $operation): array {
+                        $options = CenterStaffRole::options();
+                        $actor = auth()->user();
+                        if ($operation === 'create' && $actor instanceof User && $actor->isCenterCoordinator()) {
+                            return [UserRole::CenterManager->value => UserRole::CenterManager->label()] + $options;
+                        }
 
-                    return $options;
-                })
-                ->required()
-                ->live()
-                ->native(false),
-            TextInput::make('travel_km_rate')
-                ->label('Travelling KM Rate (₹ per KM)')
-                ->numeric()
-                ->nullable()
-                ->rule(fn (Get $get): \Closure => self::mobilizerMeasureRule($get, 0.01, 9999))
-                ->required(fn (Get $get, string $operation): bool => $operation === 'create' && $get('staff_role') === CenterStaffRole::Mobilizer->value)
-                ->visible(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value)
-                ->dehydrated(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value),
-            TextInput::make('monthly_km_limit')
-                ->label('Monthly Allowed KM Limit')
-                ->numeric()
-                ->nullable()
-                ->rule(fn (Get $get): \Closure => self::mobilizerMeasureRule($get, 0.01, 99999))
-                ->required(fn (Get $get, string $operation): bool => $operation === 'create' && $get('staff_role') === CenterStaffRole::Mobilizer->value)
-                ->visible(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value)
-                ->dehydrated(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value),
-            Toggle::make('status')->label('Active')->default(true),
+                        return $options;
+                    })
+                    ->required()
+                    ->live()
+                    ->native(false),
+                Placeholder::make('designation_display')
+                    ->label('Designation')
+                    ->content(function (Get $get): string {
+                        $role = (string) $get('staff_role');
+                        if ($role === UserRole::CenterManager->value) {
+                            return UserRole::CenterManager->label();
+                        }
+
+                        return $role !== '' ? CenterStaffRole::tryFromMixed($role)->label() : 'Select a Login Role';
+                    }),
+                TextInput::make('login_id')
+                    ->label('Login ID')
+                    ->maxLength(255)
+                    ->autocomplete('off')
+                    ->extraInputAttributes([
+                        'autocomplete' => 'off',
+                        'data-lpignore' => 'true',
+                        'data-1p-ignore' => 'true',
+                    ])
+                    ->visible(fn (): bool => auth()->user()?->isAdmin() === true)
+                    ->required(fn (): bool => auth()->user()?->isAdmin() === true)
+                    ->dehydrated(fn (): bool => auth()->user()?->isAdmin() === true),
+                TextInput::make('travel_km_rate')
+                    ->label('Travelling KM Rate (₹ per KM)')
+                    ->numeric()
+                    ->nullable()
+                    ->rule(fn (Get $get): \Closure => self::mobilizerMeasureRule($get, 0.01, 9999))
+                    ->required(fn (Get $get, string $operation): bool => $operation === 'create' && $get('staff_role') === CenterStaffRole::Mobilizer->value)
+                    ->visible(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value)
+                    ->dehydrated(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value),
+                TextInput::make('monthly_km_limit')
+                    ->label('Monthly Allowed KM Limit')
+                    ->numeric()
+                    ->nullable()
+                    ->rule(fn (Get $get): \Closure => self::mobilizerMeasureRule($get, 0.01, 99999))
+                    ->required(fn (Get $get, string $operation): bool => $operation === 'create' && $get('staff_role') === CenterStaffRole::Mobilizer->value)
+                    ->visible(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value)
+                    ->dehydrated(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value),
+            ]),
+            UserFormLayout::accountSettings([
+                Toggle::make('status')->label('Active Account')->default(true),
+            ]),
             ...SalaryFormFields::schema(forEmployeeForm: true),
-            Section::make('Organization')
-                ->description('Linked automatically from the Center Manager assignment.')
-                ->schema([
-                    TextInput::make('scheme_name')
-                        ->label('Scheme / Project')
-                        ->disabled()
-                        ->dehydrated(false),
-                    TextInput::make('center_manager_name')
-                        ->label('Center Manager')
-                        ->disabled()
-                        ->dehydrated(false),
-                ])
-                ->visibleOn('edit')
-                ->columns(2)
-                ->collapsed(),
+            UserFormLayout::organization([
+                TextInput::make('scheme_name')
+                    ->label('Scheme / Project')
+                    ->disabled()
+                    ->dehydrated(false),
+                TextInput::make('center_manager_name')
+                    ->label('Center Manager')
+                    ->disabled()
+                    ->dehydrated(false),
+            ])->visibleOn('edit'),
         ]);
     }
 

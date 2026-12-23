@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\OrgUsers\Pages;
 
+use App\Filament\Concerns\ConfiguresUserFormPage;
 use App\Filament\Resources\OrgUsers\OrgUserResource;
 use App\Models\User;
 use App\Services\OrganizationAccessService;
@@ -11,6 +12,8 @@ use Filament\Resources\Pages\EditRecord;
 
 class EditOrgUser extends EditRecord
 {
+    use ConfiguresUserFormPage;
+
     protected static string $resource = OrgUserResource::class;
 
     /** @var array<string, int|string> */
@@ -38,6 +41,7 @@ class EditOrgUser extends EditRecord
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $record = $this->getRecord();
+        unset($data['password']);
         if ($record instanceof User) {
             $data['profile_photo_path'] = $record->employee?->profile_photo_path ?: $record->profile_photo_path;
             if ($record->employee) {

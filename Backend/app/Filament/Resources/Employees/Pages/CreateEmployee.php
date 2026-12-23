@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Employees\Pages;
 
 use App\Enums\CenterStaffRole;
 use App\Enums\UserRole;
+use App\Filament\Concerns\ConfiguresUserFormPage;
 use App\Filament\Resources\Employees\EmployeeResource;
 use App\Models\Center;
 use App\Models\User;
@@ -17,6 +18,8 @@ use Illuminate\Validation\ValidationException;
 
 class CreateEmployee extends CreateRecord
 {
+    use ConfiguresUserFormPage;
+
     protected static string $resource = EmployeeResource::class;
 
     public static function authorizeResourceAccess(): void
