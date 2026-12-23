@@ -39,7 +39,7 @@ class _InspectionCorrectiveScreenState extends State<InspectionCorrectiveScreen>
   Widget build(BuildContext context) {
     final role = widget.auth.userRole;
     final canRectify = role.isCenterManager;
-    final canReview = role.isDirector || role.isProjectHead || role.isCenterCoordinator;
+    final canReview = role.isQaTeam || role.isCenterCoordinator;
     return PgPageScaffold(
       title: 'Corrective Actions',
       showBack: true,

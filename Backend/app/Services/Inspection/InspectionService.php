@@ -738,6 +738,8 @@ final class InspectionService
         }
         $report = $submitted ?? $latestAny;
         $inspector = $report?->inspector;
+        $pendingReview = $draft instanceof Inspection && in_array($draft->status, ['pending_qa_verification', 'pending_coordinator_review'], true);
+        $canViewReports = $user instanceof User && $this->access->canViewReports($user);
 
         return [
             'id' => $center->id,
@@ -756,14 +758,19 @@ final class InspectionService
             'last_inspector_name' => $inspector?->name,
             'last_inspector_role' => $report?->inspector_designation,
             'draft_inspection_id' => $draft?->id,
+            'review_inspection_id' => $pendingReview ? $draft->id : null,
             'inspection_type' => $type,
             'inspection_type_label' => InspectionCatalog::typeLabel($type),
             'inspection_status' => $draft instanceof Inspection ? InspectionCatalog::statusLabel($draft->status) : ($hasCompleted ? 'Finalized' : 'Not Inspected'),
-            'can_continue' => $canInspect && $draft instanceof Inspection && in_array($draft->status, ['draft', 'verification_pending', 'returned_for_correction'], true),
+            'can_continue' => $canInspect && $draft instanceof Inspection && (
+                in_array($draft->status, ['draft', 'verification_pending', 'returned_for_correction'], true)
+                || ($user instanceof User && $user->isQaTeam() && $draft->status === 'pending_qa_verification')
+            ),
             'scope' => $report?->scope,
             'can_start' => $canInspect && ! $draft instanceof Inspection,
-            'can_view_report' => $report instanceof Inspection && $user instanceof User && $this->access->canViewReports($user),
-            'can_share_pdf' => $report instanceof Inspection && $user instanceof User && $this->access->canViewReports($user),
+            'can_view_report' => $report instanceof Inspection && $canViewReports,
+            'can_share_pdf' => $report instanceof Inspection && $canViewReports,
+            'can_open_review' => $pendingReview && $canViewReports,
             'start_label' => $hasCompleted ? 'Start New Inspection' : 'Start Inspection',
         ];
     }

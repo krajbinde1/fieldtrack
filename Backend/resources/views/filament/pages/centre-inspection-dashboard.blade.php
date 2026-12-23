@@ -47,6 +47,9 @@
                         <p>{{ $centre['inspection_status'] }}</p>
                     @endif
                     <div class="ci-actions">
+                        @if (!empty($centre['can_open_review']))
+                            <a class="ci-primary" href="{{ url('/admin/centre-inspection/scorecard/'.$centre['review_inspection_id']) }}">Open Review</a>
+                        @endif
                         @if (!empty($centre['can_view_report']))
                             <a class="ci-secondary" href="{{ url('/admin/centre-inspection/scorecard/'.$centre['last_inspection_id']) }}">View Report</a>
                             <a class="ci-secondary" href="{{ route('admin.inspection.pdf', $centre['last_inspection_id']) }}" target="_blank">View PDF</a>

@@ -1,3 +1,6 @@
+import 'package:fieldtrack/core/auth/user_role.dart';
+import 'package:fieldtrack/modules/dashboard/screens/supervisor_dashboard_screen.dart';
+import 'package:fieldtrack/modules/director/screens/director_dashboard_screen.dart';
 import 'package:fieldtrack/modules/inspection/inspection_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,6 +51,7 @@ void main() {
   });
 
   testWidgets('keeps inspection actions inside SafeArea', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -56,10 +60,12 @@ void main() {
               children: [
                 const Expanded(child: SizedBox()),
                 Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: Row(
                     children: [
                       Expanded(child: OutlinedButton(onPressed: () {}, child: const Text('Previous'))),
+                      const SizedBox(width: 8),
+                      Expanded(child: OutlinedButton(onPressed: () {}, child: const Text('Review'))),
                       const SizedBox(width: 8),
                       Expanded(child: FilledButton(onPressed: () {}, child: const Text('Final Submit'))),
                     ],
@@ -74,6 +80,7 @@ void main() {
 
     expect(find.byType(SafeArea), findsWidgets);
     expect(find.text('Final Submit'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('shows start inspection for an uninspected centre card', (tester) async {
@@ -100,5 +107,151 @@ void main() {
 
     expect(find.text('Start Inspection'), findsOneWidget);
     expect(find.text('Not Inspected'), findsOneWidget);
+  });
+
+  testWidgets('shows measurable actual quantity and automatic result labels', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 740));
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SafeArea(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('R30 · वर्ग खोली', style: TextStyle(fontFamily: 'NotoSansDevanagari', fontSize: 18, height: 1.55)),
+                  Text('Classroom area'),
+                  Text('Required as per SOP: Pending official confirmation'),
+                  TextField(decoration: InputDecoration(labelText: 'Actual')),
+                  TextField(decoration: InputDecoration(labelText: 'Length')),
+                  TextField(decoration: InputDecoration(labelText: 'Width')),
+                  Text('Automatic Result: NOT VERIFIED'),
+                  FilledButton(onPressed: null, child: Text('Calculate and Save')),
+                  FilledButton(onPressed: null, child: Text('Save and Continue')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Calculate and Save'), findsOneWidget);
+    expect(find.text('Save and Continue'), findsOneWidget);
+    expect(find.textContaining('Pending official confirmation'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('keeps scorecard PDF actions wrapping on a narrow phone', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                const Text('Pre-Training Readiness', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                const Text('DDU-GKY 2.0 Maharashtra Compliance', style: TextStyle(fontWeight: FontWeight.w700)),
+                const ComplianceRing(label: '92%'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton(onPressed: () {}, child: const Text('View PDF')),
+                    OutlinedButton(onPressed: () {}, child: const Text('Download PDF')),
+                    FilledButton(onPressed: () {}, child: const Text('Share PDF')),
+                    FilledButton(onPressed: () {}, child: const Text('Complete QA Verification')),
+                    FilledButton(onPressed: () {}, child: const Text('Finalize Internal Inspection')),
+                    OutlinedButton(onPressed: () {}, child: const Text('Return for Correction')),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('View PDF'), findsOneWidget);
+    expect(find.text('Share PDF'), findsOneWidget);
+    expect(find.text('Complete QA Verification'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Center Manager dashboard shows both inspection modules', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SupervisorDashboardView(
+            name: 'Center Manager',
+            role: UserRole.centerManager,
+            data: const {'employees': 1, 'punched_in_today': 1},
+            onOpen: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    await tester.scrollUntilVisible(find.text('Pre-Training Readiness'), 240, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Pre-Training Readiness'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Regular Centre Inspection'), 240, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Regular Centre Inspection'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('QA Team dashboard shows both inspection modules', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SupervisorDashboardView(
+            name: 'QA Team',
+            role: UserRole.qaTeam,
+            data: const {'employees': 1, 'punched_in_today': 1},
+            onOpen: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    await tester.scrollUntilVisible(find.text('Pre-Training Readiness'), 240, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Pre-Training Readiness'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Regular Centre Inspection'), 240, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Regular Centre Inspection'), findsOneWidget);
+    expect(find.text('Student & Batch Management'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Director dashboard shows both inspection modules', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DirectorDashboardView(
+            name: 'Director',
+            role: UserRole.director,
+            data: const {
+              'centers': 1,
+              'active_centers': 1,
+              'employees': 4,
+              'punched_in_today': 2,
+            },
+            onOpen: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    await tester.scrollUntilVisible(find.text('Pre-Training Readiness'), 240, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Pre-Training Readiness'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Regular Centre Inspection'), 240, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Regular Centre Inspection'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

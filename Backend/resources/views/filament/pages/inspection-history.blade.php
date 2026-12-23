@@ -3,7 +3,8 @@
         @forelse ($this->records() as $inspection)
             @php
                 $score = $inspection->scores->firstWhere('score_scope', 'overall_centre');
-                $completed = $inspection->status === 'submitted';
+                $completed = $inspection->isFinalized();
+                $canOpenScorecard = $completed || in_array($inspection->status, ['pending_qa_verification', 'pending_coordinator_review'], true);
             @endphp
             <div style="background:#fff;border:1px solid #E4E8EC;border-radius:16px;padding:16px;">
                 <strong>{{ $inspection->center?->name }}</strong>
@@ -11,11 +12,13 @@
                 <p>{{ $inspection->inspector?->name }} · {{ $inspection->inspector_designation }}</p>
                 <p>{{ $inspection->basic_details['centre_stage'] ?? $inspection->center?->centre_stage }}</p>
                 <p>{{ $completed ? ($score?->scorable ? $score->compliance_percentage.'%' : 'Not Scorable') : 'Inspection in Progress' }} · DDU-GKY 2.0 Maharashtra Compliance</p>
-                <p>{{ $completed ? 'Completed' : 'Inspection in Progress' }}</p>
-                @if ($completed)
-                    <a href="{{ url('/admin/centre-inspection/scorecard/'.$inspection->id) }}">View Report</a>
-                    ·
-                    <a href="{{ route('admin.inspection.pdf', $inspection) }}" target="_blank">Share PDF</a>
+                <p>{{ $completed ? 'Completed' : ($inspection->status === 'pending_qa_verification' || $inspection->status === 'pending_coordinator_review' ? \App\Support\Inspection\InspectionCatalog::statusLabel($inspection->status) : 'Inspection in Progress') }}</p>
+                @if ($canOpenScorecard)
+                    <a href="{{ url('/admin/centre-inspection/scorecard/'.$inspection->id) }}">{{ $completed ? 'View Report' : 'Open Review' }}</a>
+                    @if ($completed)
+                        ·
+                        <a href="{{ route('admin.inspection.pdf', $inspection) }}" target="_blank">Share PDF</a>
+                    @endif
                 @endif
             </div>
         @empty

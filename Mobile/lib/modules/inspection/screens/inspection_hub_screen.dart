@@ -138,6 +138,8 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
                     onPressed: () => _open('/inspections/centres/${centre['id']}?type=${widget.inspectionType}'),
                     child: Text('${centre['start_label'] ?? (notInspected ? 'Start Inspection' : 'Start New Inspection')}'),
                   ),
+                if (centre['can_open_review'] == true)
+                  FilledButton(onPressed: () => _open('/inspections/${centre['review_inspection_id']}/scorecard'), child: const Text('Open Review')),
                 if (centre['can_view_report'] == true)
                   OutlinedButton(onPressed: () => _open('/inspections/${centre['last_inspection_id']}/scorecard'), child: const Text('View Report')),
                 if (centre['can_share_pdf'] == true)

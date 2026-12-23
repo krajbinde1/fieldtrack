@@ -711,4 +711,47 @@ it('requires coordinator finalization and keeps historical scores immutable', fu
     expect(InspectionScoreSnapshot::query()->where('inspection_id', $inspectionId)->where('score_scope', 'overall_centre')->value('compliance_percentage'))->toBe($original);
 });
 
+it('lets QA and coordinator open pending review inspections from the dashboard and history', function () {
+    $org = inspectionOrg();
+    inspectionBatch($org, ['has_ojt' => false, 'batch_stage' => 'ongoing_classroom_practical']);
+    Sanctum::actingAs($org['centerManager']);
+    $inspectionId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'scope' => 'full_centre',
+    ])->json('data.inspection.id');
+    verifyInspectionAnswers($this, $inspectionId, $org);
+    $this->postJson("/api/inspections/{$inspectionId}/submit")->assertOk()
+        ->assertJsonPath('data.inspection.status', 'pending_qa_verification');
+
+    $qa = inspectionQa($org);
+    Sanctum::actingAs($qa);
+    $qaCard = collect($this->getJson('/api/inspections/dashboard')->json('data.centres'))->firstWhere('id', $org['centerA']->id);
+    expect($qaCard['can_continue'])->toBeTrue()
+        ->and($qaCard['can_open_review'])->toBeTrue()
+        ->and($qaCard['review_inspection_id'])->toBe($inspectionId)
+        ->and($qaCard['can_start'])->toBeFalse();
+
+    $this->getJson('/api/inspections/history?center_id='.$org['centerA']->id)
+        ->assertOk()
+        ->assertJsonFragment(['id' => $inspectionId, 'status' => 'pending_qa_verification']);
+
+    $this->postJson("/api/inspections/{$inspectionId}/qa-verify")->assertOk();
+
+    $coordinator = inspectionCoordinator($org);
+    Sanctum::actingAs($coordinator);
+    $coordDashboard = $this->getJson('/api/inspections/dashboard')->assertOk();
+    $coordCard = collect($coordDashboard->json('data.centres'))->firstWhere('id', $org['centerA']->id);
+    expect($coordDashboard->json('data.permissions.can_inspect'))->toBeFalse()
+        ->and($coordCard['can_open_review'])->toBeTrue()
+        ->and($coordCard['review_inspection_id'])->toBe($inspectionId)
+        ->and($coordCard['can_continue'])->toBeFalse();
+
+    $this->postJson("/api/inspections/{$inspectionId}/finalize")->assertOk();
+    Sanctum::actingAs($org['centerManager']);
+    $finalCard = collect($this->getJson('/api/inspections/dashboard')->json('data.centres'))->firstWhere('id', $org['centerA']->id);
+    expect($finalCard['can_open_review'])->toBeFalse()
+        ->and($finalCard['can_view_report'])->toBeTrue()
+        ->and($finalCard['last_inspection_id'])->toBe($inspectionId);
+});
+
 
