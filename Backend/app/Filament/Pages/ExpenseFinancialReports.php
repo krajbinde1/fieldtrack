@@ -42,6 +42,36 @@ class ExpenseFinancialReports extends Page
 
     public string $category = '';
 
+    public string $categorySearch = '';
+
+    public int $page = 1;
+
+    public int $perPage = 25;
+
+    public function applyFilters(): void
+    {
+        $this->page = 1;
+    }
+
+    public function resetFilters(): void
+    {
+        $this->report = 'item_wise';
+        $this->centerId = null;
+        $this->vendorId = null;
+        $this->from = '';
+        $this->to = '';
+        $this->paymentStatus = '';
+        $this->classification = '';
+        $this->category = '';
+        $this->categorySearch = '';
+        $this->page = 1;
+    }
+
+    public function goToPage(int $page): void
+    {
+        $this->page = max(1, $page);
+    }
+
     public function exportUrl(string $format): string
     {
         return route('admin.expense-financial.report.'.$format, array_filter([
@@ -94,16 +124,72 @@ class ExpenseFinancialReports extends Page
     }
 
     /**
-     * @return array{title: string, columns: list<string>, rows: list<list<string>>, totals: list<string>}
+     * @return array<string, string>
+     */
+    public function categoryOptions(): array
+    {
+        $options = app(ExpenseFinancialReportService::class)->categoryOptions();
+        $search = trim($this->categorySearch);
+        if ($search === '') {
+            return $options;
+        }
+
+        $filtered = array_filter(
+            $options,
+            fn (string $label, string $code): bool => str_contains(mb_strtolower($label), mb_strtolower($search))
+                || str_contains(mb_strtolower($code), mb_strtolower($search)),
+            ARRAY_FILTER_USE_BOTH,
+        );
+
+        if ($this->category !== '' && isset($options[$this->category])) {
+            $filtered[$this->category] = $options[$this->category];
+        }
+
+        return $filtered;
+    }
+
+    /**
+     * @return array{title: string, columns: list<string>, rows: list<list<string>>, totals: list<string>, summary: array{total_expenses: string, paid_amount: string, pending_payment: string, item_count: int}, page: int, pages: int, total_rows: int}
      */
     public function reportData(): array
     {
         $user = auth()->user();
+        $emptySummary = [
+            'total_expenses' => '₹0.00',
+            'paid_amount' => '₹0.00',
+            'pending_payment' => '₹0.00',
+            'item_count' => 0,
+        ];
         if (! $user instanceof User) {
-            return ['title' => '', 'columns' => [], 'rows' => [], 'totals' => []];
+            return ['title' => '', 'columns' => [], 'rows' => [], 'totals' => [], 'summary' => $emptySummary, 'page' => 1, 'pages' => 1, 'total_rows' => 0];
         }
 
-        return app(ExpenseFinancialReportService::class)->build($user, $this->report, [
+        $filters = $this->filters();
+        $service = app(ExpenseFinancialReportService::class);
+        $built = $service->build($user, $this->report, $filters);
+        $totalRows = count($built['rows']);
+        $pages = max(1, (int) ceil($totalRows / $this->perPage));
+        $this->page = min(max(1, $this->page), $pages);
+        $offset = ($this->page - 1) * $this->perPage;
+
+        return [
+            'title' => $built['title'],
+            'columns' => $built['columns'],
+            'rows' => array_slice($built['rows'], $offset, $this->perPage),
+            'totals' => $built['totals'],
+            'summary' => $service->summary($user, $this->report, $filters),
+            'page' => $this->page,
+            'pages' => $pages,
+            'total_rows' => $totalRows,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function filters(): array
+    {
+        return [
             'center_id' => $this->centerId,
             'vendor_id' => $this->vendorId,
             'from' => $this->from !== '' ? $this->from : null,
@@ -111,7 +197,7 @@ class ExpenseFinancialReports extends Page
             'payment_status' => $this->paymentStatus !== '' ? $this->paymentStatus : null,
             'classification' => $this->classification !== '' ? $this->classification : null,
             'category' => $this->category !== '' ? $this->category : null,
-        ]);
+        ];
     }
 
     public static function canAccess(): bool

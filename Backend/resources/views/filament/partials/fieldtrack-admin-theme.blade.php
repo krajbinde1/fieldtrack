@@ -621,7 +621,7 @@
     }
 
     html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-header-logo-ctn a {
-        background: url('/brand/skillnexus-mark-sidebar.png') center / contain no-repeat;
+        background: url('{{ asset('brand/skillnexus-mark-sidebar.png') }}') center / contain no-repeat;
     }
 
     html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) img.fi-logo {
@@ -2585,6 +2585,308 @@
     html.fieldtrack-admin.dark .sn-step.is-current {
         background: #0B2D6B;
         color: #fff;
+    }
+
+    /* Expense Financial Reports. These pages cannot use the app Tailwind bundle:
+       Filament loads only its own stylesheet, and public/build is not part of the panel. */
+    html.fieldtrack-admin .sn-fin-report {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    html.fieldtrack-admin .sn-fin-cards {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.75rem;
+    }
+
+    html.fieldtrack-admin .sn-fin-card {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.9rem;
+        padding: 0.9rem 1rem;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    html.fieldtrack-admin .sn-fin-card span {
+        display: block;
+        color: #64748b;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+    }
+
+    html.fieldtrack-admin .sn-fin-card strong {
+        display: block;
+        margin-top: 0.35rem;
+        color: #0f172a;
+        font-size: 1.25rem;
+        text-align: right;
+    }
+
+    html.fieldtrack-admin .sn-fin-card.is-paid strong { color: #047857; }
+    html.fieldtrack-admin .sn-fin-card.is-pending strong { color: #b45309; }
+
+    html.fieldtrack-admin .sn-fin-filters {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.75rem;
+        padding: 0.9rem;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.9rem;
+    }
+
+    html.fieldtrack-admin .sn-fin-filters label {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+        color: #334155;
+        font-size: 0.78rem;
+        font-weight: 650;
+    }
+
+    html.fieldtrack-admin .sn-fin-category {
+        grid-column: span 2;
+        display: grid;
+        grid-template-columns: minmax(8rem, 0.8fr) minmax(10rem, 1.2fr);
+        gap: 0.4rem 0.5rem;
+    }
+
+    html.fieldtrack-admin .sn-fin-category input,
+    html.fieldtrack-admin .sn-fin-category select {
+        grid-row: 2;
+    }
+
+    html.fieldtrack-admin .sn-fin-control {
+        width: 100%;
+        min-height: 2.35rem;
+        border: 1px solid #cbd5e1;
+        border-radius: 0.55rem;
+        padding: 0.4rem 0.65rem;
+        background: #fff;
+        color: #0f172a;
+        font-size: 0.875rem;
+    }
+
+    html.fieldtrack-admin .sn-fin-filter-actions {
+        display: flex;
+        align-items: end;
+        gap: 0.5rem;
+    }
+
+    html.fieldtrack-admin .sn-fin-btn,
+    html.fieldtrack-admin .sn-fin-export,
+    html.fieldtrack-admin .sn-fin-pager button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4rem;
+        min-height: 2.35rem;
+        border-radius: 0.55rem;
+        padding: 0.4rem 0.85rem;
+        font-size: 0.85rem;
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    html.fieldtrack-admin .sn-fin-btn.is-apply {
+        border: 0;
+        background: #0B2D6B;
+        color: #fff;
+    }
+
+    html.fieldtrack-admin .sn-fin-btn.is-reset,
+    html.fieldtrack-admin .sn-fin-pager button {
+        border: 1px solid #cbd5e1;
+        background: #fff;
+        color: #0f172a;
+    }
+
+    html.fieldtrack-admin .sn-fin-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+    }
+
+    html.fieldtrack-admin .sn-fin-toolbar h2 {
+        margin: 0;
+        color: #0f172a;
+        font-size: 1.05rem;
+    }
+
+    html.fieldtrack-admin .sn-fin-toolbar p {
+        margin: 0.15rem 0 0;
+        color: #64748b;
+        font-size: 0.8rem;
+    }
+
+    html.fieldtrack-admin .sn-fin-exports {
+        display: flex;
+        gap: 0.5rem;
+    }
+
+    html.fieldtrack-admin .sn-fin-export svg {
+        width: 1rem;
+        height: 1rem;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    html.fieldtrack-admin .sn-fin-export.is-pdf {
+        background: #dc2626;
+        color: #fff;
+    }
+
+    html.fieldtrack-admin .sn-fin-export.is-excel {
+        background: #15803d;
+        color: #fff;
+    }
+
+    html.fieldtrack-admin .sn-fin-table-wrap {
+        overflow-x: auto;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.9rem;
+    }
+
+    html.fieldtrack-admin .sn-fin-table {
+        width: 100%;
+        min-width: 64rem;
+        border-collapse: collapse;
+        font-size: 0.84rem;
+    }
+
+    html.fieldtrack-admin .sn-fin-table th,
+    html.fieldtrack-admin .sn-fin-table td {
+        padding: 0.7rem 0.8rem;
+        border-top: 1px solid #eef2f7;
+        text-align: left;
+        vertical-align: top;
+        white-space: nowrap;
+    }
+
+    html.fieldtrack-admin .sn-fin-table th {
+        background: #f8fafc;
+        color: #334155;
+        font-size: 0.74rem;
+        font-weight: 750;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        border-top: 0;
+    }
+
+    html.fieldtrack-admin .sn-fin-table tbody tr:hover {
+        background: #f8fbff;
+    }
+
+    html.fieldtrack-admin .sn-fin-table .is-money {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    html.fieldtrack-admin .sn-fin-table .is-wrap {
+        white-space: normal;
+        min-width: 10rem;
+        max-width: 18rem;
+    }
+
+    html.fieldtrack-admin .sn-fin-table tfoot td {
+        background: #f8fafc;
+        font-weight: 750;
+    }
+
+    html.fieldtrack-admin .sn-fin-empty {
+        text-align: center;
+        color: #64748b;
+        padding: 1.4rem 0.8rem;
+    }
+
+    html.fieldtrack-admin .sn-fin-badge {
+        display: inline-flex;
+        border-radius: 999px;
+        padding: 0.15rem 0.55rem;
+        font-size: 0.74rem;
+        font-weight: 700;
+        background: #e2e8f0;
+        color: #334155;
+    }
+
+    html.fieldtrack-admin .sn-fin-badge.is-paid { background: #dcfce7; color: #166534; }
+    html.fieldtrack-admin .sn-fin-badge.is-pending { background: #ffedd5; color: #9a3412; }
+    html.fieldtrack-admin .sn-fin-badge.is-wallet { background: #e0f2fe; color: #075985; }
+
+    html.fieldtrack-admin .sn-fin-pager {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: #475569;
+        font-size: 0.85rem;
+    }
+
+    html.fieldtrack-admin .sn-fin-pager button:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+
+    @media (max-width: 1100px) {
+        html.fieldtrack-admin .sn-fin-cards,
+        html.fieldtrack-admin .sn-fin-filters {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 700px) {
+        html.fieldtrack-admin .sn-fin-cards,
+        html.fieldtrack-admin .sn-fin-filters,
+        html.fieldtrack-admin .sn-fin-category {
+            grid-template-columns: 1fr;
+            grid-column: auto;
+        }
+
+        html.fieldtrack-admin .sn-fin-toolbar,
+        html.fieldtrack-admin .sn-fin-pager {
+            align-items: stretch;
+            flex-direction: column;
+        }
+    }
+
+    /* Payment Reports uses Tailwind utilities that Filament's stylesheet does not include. */
+    html.fieldtrack-admin .fi-page .mb-4 { margin-bottom: 1rem; }
+    html.fieldtrack-admin .fi-page .mt-3 { margin-top: 0.75rem; }
+    html.fieldtrack-admin .fi-page .mt-4 { margin-top: 1rem; }
+    html.fieldtrack-admin .fi-page .p-4 { padding: 1rem; }
+    html.fieldtrack-admin .fi-page .px-4 { padding-left: 1rem; padding-right: 1rem; }
+    html.fieldtrack-admin .fi-page .py-2 { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+    html.fieldtrack-admin .fi-page .py-3 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+    html.fieldtrack-admin .fi-page .pr-3 { padding-right: 0.75rem; }
+    html.fieldtrack-admin .fi-page .rounded-xl { border-radius: 0.75rem; }
+    html.fieldtrack-admin .fi-page .bg-white { background: #fff; }
+    html.fieldtrack-admin .fi-page .bg-amber-50 { background: #fffbeb; }
+    html.fieldtrack-admin .fi-page .text-sm { font-size: 0.875rem; }
+    html.fieldtrack-admin .fi-page .text-base { font-size: 1rem; }
+    html.fieldtrack-admin .fi-page .font-semibold { font-weight: 650; }
+    html.fieldtrack-admin .fi-page .text-left { text-align: left; }
+    html.fieldtrack-admin .fi-page .text-gray-500 { color: #6b7280; }
+    html.fieldtrack-admin .fi-page .text-amber-800 { color: #92400e; }
+    html.fieldtrack-admin .fi-page .shadow-sm { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06); }
+    html.fieldtrack-admin .fi-page .ring-1 { box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.06); }
+    html.fieldtrack-admin .fi-page .overflow-x-auto { overflow-x: auto; }
+    html.fieldtrack-admin .fi-page .w-full { width: 100%; }
+    html.fieldtrack-admin .fi-page .border-t { border-top: 1px solid #f3f4f6; }
+    html.fieldtrack-admin .fi-page .grid { display: grid; }
+    html.fieldtrack-admin .fi-page .gap-4 { gap: 1rem; }
+    html.fieldtrack-admin .fi-page table.w-full { border-collapse: collapse; }
+    @media (min-width: 1024px) {
+        html.fieldtrack-admin .fi-page .lg\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
 </style>

@@ -2,10 +2,13 @@
 
 namespace App\Services\Expenses;
 
+use App\Enums\CenterExpenseCategory;
 use App\Enums\ExpenseClassification;
 use App\Enums\ExpenseClaimStatus;
 use App\Enums\ExpensePaymentStatus;
 use App\Enums\ExpensePaymentType;
+use App\Enums\ExpenseType;
+use App\Models\ExpenseCategoryCatalog;
 use App\Models\ExpenseClaim;
 use App\Models\ExpenseItem;
 use App\Models\ExpensePayment;
@@ -17,6 +20,9 @@ use Illuminate\Database\Eloquent\Builder;
 
 class ExpenseFinancialReportService
 {
+    /** @var array<string, string>|null */
+    private ?array $categoryOptionCache = null;
+
     public function __construct(
         private readonly OrganizationAccessService $access,
         private readonly VendorLedgerService $vendorLedger,
@@ -54,9 +60,9 @@ class ExpenseFinancialReportService
             (string) ($row['center_name'] ?? '—'),
             (string) ($row['vendor_name'] ?? '—'),
             (string) ($row['expense_classification'] ?? '—'),
-            number_format((float) $row['amount'], 2, '.', ''),
+            $this->inr((float) $row['amount']),
         ])->all();
-        $total = number_format($rows->sum(fn (array $r): float => (float) $r['amount']), 2, '.', '');
+        $total = $this->inr($rows->sum(fn (array $r): float => (float) $r['amount']));
 
         return [
             'title' => 'Vendor Outstanding Report',
@@ -94,12 +100,12 @@ class ExpenseFinancialReportService
             $p->claim?->claimNumber() ?? '—',
             $p->claim?->center?->name ?? '—',
             $p->claim?->vendor?->name ?? '—',
-            $p->paid_on?->toDateString() ?? '—',
-            number_format((float) $p->amount, 2, '.', ''),
+            $p->paid_on?->format('d-m-Y') ?? '—',
+            $this->inr((float) $p->amount),
             (string) ($p->payment_mode ?? '—'),
             (string) ($p->reference_number ?? '—'),
         ])->all();
-        $total = number_format((float) $payments->sum('amount'), 2, '.', '');
+        $total = $this->inr((float) $payments->sum('amount'));
 
         return [
             'title' => 'Vendor Payment History',
@@ -137,9 +143,9 @@ class ExpenseFinancialReportService
                 $claim?->claimNumber() ?? '—',
                 $claim?->center?->name ?? '—',
                 $item->expense_classification?->label() ?? '—',
-                $item->type?->label() ?? (string) $item->type,
-                $item->expense_date?->toDateString() ?? '—',
-                number_format((float) $item->amount, 2, '.', ''),
+                $this->categoryLabel($item),
+                $item->expense_date?->format('d-m-Y') ?? '—',
+                $this->inr((float) $item->amount),
                 (string) $item->description,
                 $claim?->payment_type?->label() ?? '—',
                 $claim?->vendor?->name ?? '—',
@@ -147,7 +153,7 @@ class ExpenseFinancialReportService
             ];
         })->all();
 
-        $total = number_format((float) $items->sum(fn (ExpenseItem $i): float => (float) $i->amount), 2, '.', '');
+        $total = $this->inr((float) $items->sum(fn (ExpenseItem $i): float => (float) $i->amount));
 
         return [
             'title' => $title ?? 'Item-wise Expense Report',
@@ -186,6 +192,110 @@ class ExpenseFinancialReportService
             ->when($filters['to'] ?? null, fn (Builder $q, $d) => $q->whereDate('expense_date', '<=', $d));
 
         return $query;
+    }
+
+    /**
+     * Summary cards use the same filtered rows as the report, counting each item or payment once.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{total_expenses: string, paid_amount: string, pending_payment: string, item_count: int}
+     */
+    public function summary(User $actor, string $report, array $filters): array
+    {
+        if (in_array($report, ['vendor_outstanding', 'vendor_payments'], true)) {
+            $built = $this->build($actor, $report, $filters);
+            $amountIndex = $report === 'vendor_payments' ? 4 : 4;
+            $total = 0.0;
+            foreach ($built['rows'] as $row) {
+                $total += $this->parseInr((string) ($row[$amountIndex] ?? '0'));
+            }
+
+            return [
+                'total_expenses' => $this->inr($total),
+                'paid_amount' => $this->inr($report === 'vendor_payments' ? $total : 0),
+                'pending_payment' => $this->inr($report === 'vendor_outstanding' ? $total : 0),
+                'item_count' => count($built['rows']),
+            ];
+        }
+
+        if ($report === 'asset_expenses') {
+            $filters['classification'] = ExpenseClassification::Asset->value;
+        } elseif ($report === 'operating_expenses') {
+            $filters['classification'] = ExpenseClassification::Operating->value;
+        }
+
+        $items = $this->itemQuery($actor, $filters)
+            ->with(['claim:id,payment_status'])
+            ->get(['id', 'expense_claim_id', 'amount']);
+
+        $paid = 0.0;
+        $pending = 0.0;
+        foreach ($items as $item) {
+            $amount = (float) $item->amount;
+            $status = $item->claim?->payment_status;
+            if ($status === ExpensePaymentStatus::Paid || $status === ExpensePaymentStatus::SettledViaWallet) {
+                $paid += $amount;
+            } else {
+                $pending += $amount;
+            }
+        }
+
+        return [
+            'total_expenses' => $this->inr($paid + $pending),
+            'paid_amount' => $this->inr($paid),
+            'pending_payment' => $this->inr($pending),
+            'item_count' => $items->count(),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function categoryOptions(): array
+    {
+        if ($this->categoryOptionCache !== null) {
+            return $this->categoryOptionCache;
+        }
+
+        $options = [];
+        foreach (ExpenseCategoryCatalog::query()->orderBy('sort_order')->orderBy('label')->get(['code', 'label']) as $category) {
+            $options[(string) $category->code] = (string) $category->label;
+        }
+        foreach (CenterExpenseCategory::options() + ExpenseType::options() as $code => $label) {
+            $options[$code] ??= $label;
+        }
+
+        asort($options, SORT_NATURAL | SORT_FLAG_CASE);
+
+        return $this->categoryOptionCache = $options;
+    }
+
+    private function categoryLabel(ExpenseItem $item): string
+    {
+        if ($item->type instanceof ExpenseType || $item->type instanceof CenterExpenseCategory) {
+            return $item->type->label();
+        }
+
+        $code = (string) ($item->getRawOriginal('type') ?? '');
+        if ($code === '') {
+            return '—';
+        }
+
+        return $this->categoryOptions()[$code] ?? $code;
+    }
+
+    private function inr(float $amount): string
+    {
+        $formatter = new \NumberFormatter('en_IN', \NumberFormatter::DECIMAL);
+        $formatter->setAttribute(\NumberFormatter::MIN_FRACTION_DIGITS, 2);
+        $formatter->setAttribute(\NumberFormatter::MAX_FRACTION_DIGITS, 2);
+
+        return '₹'.$formatter->format($amount);
+    }
+
+    private function parseInr(string $value): float
+    {
+        return (float) str_replace([',', '₹', ' '], '', $value);
     }
 
     /** @return list<int> */
