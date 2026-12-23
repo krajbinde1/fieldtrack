@@ -9,6 +9,7 @@ use App\Http\Controllers\EmployeeRouteLiveController;
 use App\Http\Controllers\ExpenseFinancialReportController;
 use App\Http\Controllers\ExpenseReceiptController;
 use App\Http\Controllers\LatestApkController;
+use App\Http\Controllers\PayrollMonitorController;
 use App\Http\Controllers\PayrollReportController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\PublicStorageController;
@@ -79,6 +80,9 @@ Route::middleware(FilamentAuthenticate::class)->group(function () {
     Route::get('/admin/payroll/runs/{run}/sheet.xlsx', [PayrollController::class, 'sheetExcel'])->whereNumber('run')->name('admin.payroll.sheet.xlsx');
     Route::get('/admin/payroll/runs/{run}/bank.xlsx', [PayrollController::class, 'bankExcel'])->whereNumber('run')->name('admin.payroll.bank.xlsx');
     Route::get('/admin/payroll/slips/{line}/pdf', [PayrollController::class, 'slipPdf'])->whereNumber('line')->name('admin.payroll.slip.pdf');
+    Route::get('/admin/payroll/slips/{line}', [PayrollMonitorController::class, 'slipView'])->whereNumber('line')->name('admin.payroll.slip.view');
+    Route::get('/admin/payroll/ledger.pdf', [PayrollMonitorController::class, 'ledgerPdf'])->name('admin.payroll.ledger.pdf');
+    Route::get('/admin/payroll/ledger.xlsx', [PayrollMonitorController::class, 'ledgerExcel'])->name('admin.payroll.ledger.xlsx');
     Route::get('/admin/payroll/reports/export.pdf', [PayrollReportController::class, 'pdf'])->name('admin.payroll.report.pdf');
     Route::get('/admin/payroll/reports/export.xlsx', [PayrollReportController::class, 'excel'])->name('admin.payroll.report.xlsx');
     Route::get('/admin/expense-financial-reports/export.pdf', [ExpenseFinancialReportController::class, 'pdf'])->name('admin.expense-financial.report.pdf');

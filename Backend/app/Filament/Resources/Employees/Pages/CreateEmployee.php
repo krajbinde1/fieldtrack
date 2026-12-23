@@ -35,6 +35,9 @@ class CreateEmployee extends CreateRecord
     /** @var array<string, mixed> */
     protected array $pendingSalary = [];
 
+    /** @var array<string, mixed> */
+    protected array $pendingBank = [];
+
     protected mixed $pendingPhoto = null;
 
     protected bool $photoSalaryApplied = false;
@@ -64,8 +67,9 @@ class CreateEmployee extends CreateRecord
             $data['account_kind'] = 'center_manager';
             $data['status'] = (bool) ($data['status'] ?? true);
             $this->pendingSalary = app(\App\Services\Payroll\SalaryStructureForm::class)->extract($data);
+            $this->pendingBank = app(\App\Services\Payroll\BankAccountForm::class)->extract($data);
             $this->pendingPhoto = $data['profile_photo_path'] ?? null;
-            unset($data['login_password'], $data['login_id'], $data['scheme_name'], $data['project_name'], $data['center_manager_name'], $data['travel_km_rate'], $data['monthly_km_limit'], $data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions'], $data['profile_photo_path']);
+            unset($data['login_password'], $data['login_id'], $data['scheme_name'], $data['project_name'], $data['center_manager_name'], $data['travel_km_rate'], $data['monthly_km_limit'], $data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions'], $data['profile_photo_path'], $data['bank_account_holder'], $data['bank_name'], $data['bank_account_number'], $data['bank_confirm_account_number'], $data['bank_ifsc'], $data['bank_branch'], $data['bank_account_type'], $data['bank_proof']);
 
             return $data;
         }
@@ -99,8 +103,9 @@ class CreateEmployee extends CreateRecord
 
         unset($data['login_password'], $data['login_id'], $data['scheme_name'], $data['project_name'], $data['center_manager_name']);
         $this->pendingSalary = app(\App\Services\Payroll\SalaryStructureForm::class)->extract($data);
+        $this->pendingBank = app(\App\Services\Payroll\BankAccountForm::class)->extract($data);
         $this->pendingPhoto = $data['profile_photo_path'] ?? null;
-        unset($data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions'], $data['profile_photo_path']);
+        unset($data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions'], $data['profile_photo_path'], $data['bank_account_holder'], $data['bank_name'], $data['bank_account_number'], $data['bank_confirm_account_number'], $data['bank_ifsc'], $data['bank_branch'], $data['bank_account_type'], $data['bank_proof']);
 
         return $data;
     }
@@ -161,6 +166,7 @@ class CreateEmployee extends CreateRecord
 
         if (($this->pendingSalary['salary_type'] ?? null) !== null) {
             app(\App\Services\Payroll\SalaryStructureForm::class)->apply($actor, $employee->fresh(), $this->pendingSalary, true);
+            app(\App\Services\Payroll\BankAccountForm::class)->apply($actor, $employee->fresh(), $this->pendingBank, (string) $this->pendingSalary['salary_type']);
         }
     }
 

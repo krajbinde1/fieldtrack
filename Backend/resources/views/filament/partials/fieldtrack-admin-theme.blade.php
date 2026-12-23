@@ -2932,6 +2932,50 @@
     html.fieldtrack-admin .fi-page .border-t { border-top: 1px solid #f3f4f6; }
     html.fieldtrack-admin .fi-page .grid { display: grid; }
     html.fieldtrack-admin .fi-page .gap-4 { gap: 1rem; }
+    html.fieldtrack-admin .sn-payroll-kpis--monitor {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        margin: 0 0 1rem;
+    }
+    html.fieldtrack-admin .sn-payroll-kpi.is-navy { background: #eef3fb; }
+    html.fieldtrack-admin .sn-payroll-kpi.is-royal { background: #eaf2ff; }
+    html.fieldtrack-admin .sn-payroll-kpi.is-teal { background: #e7faf6; }
+    html.fieldtrack-admin .sn-payroll-kpi.is-amber { background: #fff7e8; }
+    html.fieldtrack-admin .sn-payroll-kpi.is-rose { background: #fdecee; }
+    html.fieldtrack-admin .sn-status--paid { color: #047857; }
+    html.fieldtrack-admin .sn-status--partial { color: #b45309; }
+    html.fieldtrack-admin .sn-status--unpaid { color: #b91c1c; }
+    html.fieldtrack-admin.dark .sn-payroll-kpi,
+    html.fieldtrack-admin.dark .sn-payroll-card,
+    html.fieldtrack-admin.dark .sn-payroll-group,
+    html.fieldtrack-admin.dark .sn-sheet-card {
+        background: #111827;
+        border-color: rgba(148, 163, 184, 0.18);
+        color: #e5e7eb;
+    }
+    html.fieldtrack-admin.dark .sn-payroll-kpi.is-navy,
+    html.fieldtrack-admin.dark .sn-payroll-kpi.is-royal,
+    html.fieldtrack-admin.dark .sn-payroll-kpi.is-teal,
+    html.fieldtrack-admin.dark .sn-payroll-kpi.is-amber,
+    html.fieldtrack-admin.dark .sn-payroll-kpi.is-rose {
+        background: #1f2937;
+    }
+    html.fieldtrack-admin.dark .sn-payroll-kpi-value,
+    html.fieldtrack-admin.dark .sn-payroll-card-title,
+    html.fieldtrack-admin.dark .sn-payroll-group-label {
+        color: #dbeafe;
+    }
+    html.fieldtrack-admin.dark .sn-payroll-link {
+        background: #1f2937;
+        color: #dbeafe;
+        border-color: rgba(148, 163, 184, 0.24);
+    }
+    html.fieldtrack-admin.dark .sn-payroll-control,
+    html.fieldtrack-admin.dark .sn-payroll-field input,
+    html.fieldtrack-admin.dark .sn-payroll-field select {
+        background: #0b1220;
+        color: #e5e7eb;
+        border-color: rgba(148, 163, 184, 0.24);
+    }
     html.fieldtrack-admin .fi-page table.w-full { border-collapse: collapse; }
     @media (min-width: 1024px) {
         html.fieldtrack-admin .fi-page .lg\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

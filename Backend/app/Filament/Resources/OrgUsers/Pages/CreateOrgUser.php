@@ -30,6 +30,9 @@ class CreateOrgUser extends CreateRecord
     /** @var array<string, mixed> */
     protected array $pendingSalary = [];
 
+    /** @var array<string, mixed> */
+    protected array $pendingBank = [];
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $actor = auth()->user();
@@ -54,7 +57,8 @@ class CreateOrgUser extends CreateRecord
         $data['must_change_password'] = $data['must_change_password'] ?? true;
         $this->pendingPhoto = $data['profile_photo_path'] ?? null;
         $this->pendingSalary = app(\App\Services\Payroll\SalaryStructureForm::class)->extract($data);
-        unset($data['is_center_login'], $data['profile_photo_path'], $data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions']);
+        $this->pendingBank = app(\App\Services\Payroll\BankAccountForm::class)->extract($data);
+        unset($data['is_center_login'], $data['profile_photo_path'], $data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions'], $data['bank_account_holder'], $data['bank_name'], $data['bank_account_number'], $data['bank_confirm_account_number'], $data['bank_ifsc'], $data['bank_branch'], $data['bank_account_type'], $data['bank_proof']);
 
         return $data;
     }
@@ -95,6 +99,7 @@ class CreateOrgUser extends CreateRecord
         $actor = auth()->user();
         if ($employee instanceof \App\Models\Employee && $actor instanceof User && ($this->pendingSalary['salary_type'] ?? null)) {
             app(\App\Services\Payroll\SalaryStructureForm::class)->apply($actor, $employee, $this->pendingSalary, true);
+            app(\App\Services\Payroll\BankAccountForm::class)->apply($actor, $employee->fresh(), $this->pendingBank, (string) $this->pendingSalary['salary_type']);
         }
     }
 

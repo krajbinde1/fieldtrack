@@ -10,6 +10,7 @@ use App\Filament\Resources\OrgUsers\Pages\ViewCenterEmployee;
 use App\Filament\Support\CenterAssignmentSelect;
 use App\Filament\Support\LoginIdInput;
 use App\Filament\Support\ProfilePhotoFields;
+use App\Filament\Support\BankAccountFields;
 use App\Filament\Support\SalaryFormFields;
 use App\Filament\Support\UserFormLayout;
 use App\Models\Employee;
@@ -243,6 +244,7 @@ class OrgUserResource extends Resource
                 Toggle::make('must_change_password')->label('Must Change Password')->default(true),
             ]),
             ...SalaryFormFields::schema(false),
+            ...BankAccountFields::schema(),
         ]);
     }
 

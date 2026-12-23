@@ -9,6 +9,7 @@ use App\Filament\Resources\Employees\Pages\CreateEmployee;
 use App\Filament\Resources\Employees\Pages\EditEmployee;
 use App\Filament\Resources\Employees\Pages\ListEmployees;
 use App\Filament\Support\ProfilePhotoFields;
+use App\Filament\Support\BankAccountFields;
 use App\Filament\Support\SalaryFormFields;
 use App\Filament\Support\UserFormLayout;
 use App\Models\Employee;
@@ -302,6 +303,7 @@ class EmployeeResource extends Resource
                 Toggle::make('status')->label('Active Account')->default(true),
             ]),
             ...SalaryFormFields::schema(forEmployeeForm: true),
+            ...BankAccountFields::schema(forEmployeeForm: true),
             UserFormLayout::organization([
                 TextInput::make('scheme_name')
                     ->label('Scheme / Project')
@@ -318,7 +320,7 @@ class EmployeeResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with(['center', 'assignedCenters', 'user']))
+            ->modifyQueryUsing(fn ($query) => $query->with(['center', 'assignedCenters', 'user', 'bankDetails']))
             ->columns([
                 \Filament\Tables\Columns\ImageColumn::make('profile_photo_path')
                     ->label('')
@@ -330,6 +332,10 @@ class EmployeeResource extends Resource
                 TextColumn::make('mobile')->label('Mobile'),
                 TextColumn::make('email')->toggleable(),
                 TextColumn::make('user.login_id')->label('Login ID')->searchable(),
+                TextColumn::make('bank_account')
+                    ->label('Bank Account')
+                    ->state(fn (Employee $record): string => $record->bankDetails->firstWhere('is_current', true)?->maskedAccount() ?? '—')
+                    ->toggleable(),
                 TextColumn::make('staff_role')
                     ->label('Login Role')
                     ->formatStateUsing(fn (?string $state): string => CenterStaffRole::tryFromMixed($state)->label())

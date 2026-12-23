@@ -256,6 +256,7 @@ it('runs the payroll approval, payment, advance and settlement workflow without 
     expect($run->fresh()->status)->toBe(PayrollRun::APPROVED);
     expect(fn () => $service->generate($org['centerManager'], $org['centerA']->id, 2026, 3))->toThrow(PayrollException::class);
 
+    seedEmployeeBank($org['admin'], $org['empA']);
     $service->payLine($finance, $line->fresh(), [
         'amount' => $line->fresh()->net_payable,
         'payment_mode' => 'neft',
@@ -349,6 +350,7 @@ it('records bulk salary payments, reopening and reversals without deleting the o
         'employer_name' => 'Demonstration Employer',
     ]);
     foreach ([$org['empA'], $empC] as $employee) {
+        seedEmployeeBank($org['admin'], $employee);
         $service->saveSalary($org['director'], $employee, [
             'monthly_gross' => '31000',
             'effective_from' => '2026-04-01',
@@ -739,6 +741,9 @@ it('runs monthly payroll through finance payment and filters employees by the pa
     foreach ($run->fresh('lines')->lines as $line) {
         if (! in_array($line->payment_status, ['unpaid', 'partial'], true)) {
             continue;
+        }
+        if ($line->employee) {
+            seedEmployeeBank($org['admin'], $line->employee);
         }
         $service->payLine($finance, $line, [
             'amount' => $line->net_payable,

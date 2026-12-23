@@ -190,9 +190,15 @@ class PayrollService
      */
     public function saveBank(User $actor, Employee $employee, array $data): EmployeeBankDetail
     {
-        $this->assert($this->access->canConfigure($actor), 'Only an admin or director can change bank details.');
+        $this->assert($this->access->canManageBank($actor), 'You cannot change bank details.');
         $centerId = $this->access->resolveCenterId($data, $employee);
         $this->access->assertEmployeeAtCenter($actor, $employee, $centerId);
+        $holder = trim((string) ($data['account_holder_name'] ?? ''));
+        $bankName = trim((string) ($data['bank_name'] ?? ''));
+        $branch = trim((string) ($data['branch_name'] ?? ''));
+        if ($holder === '' || $bankName === '' || $branch === '') {
+            throw new PayrollException('Enter the account holder name, bank name, and branch.');
+        }
         $account = preg_replace('/\s+/', '', (string) ($data['account_number'] ?? '')) ?? '';
         $confirm = preg_replace('/\s+/', '', (string) ($data['confirm_account_number'] ?? '')) ?? '';
         if ($account === '' || $account !== $confirm) {
@@ -205,17 +211,39 @@ class PayrollService
         if (! preg_match('/^[A-Z]{4}0[A-Z0-9]{6}$/', $ifsc)) {
             throw new PayrollException('Enter a valid IFSC code.');
         }
+        $accountType = strtolower(trim((string) ($data['account_type'] ?? 'savings')));
+        if (! in_array($accountType, ['savings', 'current'], true)) {
+            throw new PayrollException('Choose Savings or Current account type.');
+        }
+        $proof = $data['proof_path'] ?? ($data['bank_proof'] ?? null);
+        if ($proof instanceof \Illuminate\Http\UploadedFile) {
+            $proof = $this->storePrivateFile($proof, 'payroll/bank-proofs');
+        }
+        $proof = is_string($proof) && $proof !== '' ? $proof : null;
 
-        return DB::transaction(function () use ($actor, $employee, $centerId, $data, $account, $ifsc): EmployeeBankDetail {
+        return DB::transaction(function () use ($actor, $employee, $centerId, $holder, $bankName, $branch, $account, $ifsc, $accountType, $proof): EmployeeBankDetail {
             $previous = EmployeeBankDetail::query()->where('employee_id', $employee->id)->where('is_current', true)->first();
+            if ($previous instanceof EmployeeBankDetail
+                && $previous->account_holder_name === $holder
+                && $previous->bank_name === $bankName
+                && $previous->account_number === $account
+                && $previous->ifsc_code === $ifsc
+                && $previous->branch_name === $branch
+                && (string) ($previous->account_type ?: 'savings') === $accountType
+                && ($proof === null || $proof === $previous->proof_path)
+            ) {
+                return $previous;
+            }
             EmployeeBankDetail::query()->where('employee_id', $employee->id)->update(['is_current' => false]);
             $row = EmployeeBankDetail::query()->create([
                 'employee_id' => $employee->id,
-                'account_holder_name' => trim((string) $data['account_holder_name']),
-                'bank_name' => trim((string) $data['bank_name']),
+                'account_holder_name' => $holder,
+                'bank_name' => $bankName,
                 'account_number' => $account,
                 'ifsc_code' => $ifsc,
-                'branch_name' => trim((string) $data['branch_name']),
+                'branch_name' => $branch,
+                'account_type' => $accountType,
+                'proof_path' => $proof ?? $previous?->proof_path,
                 'is_current' => true,
                 'created_by' => $actor->id,
             ]);
@@ -249,7 +277,27 @@ class PayrollService
             'masked_account_number' => $bank->maskedAccount(),
             'ifsc_code' => $bank->ifsc_code,
             'branch_name' => $bank->branch_name,
+            'account_type' => $bank->account_type ?: 'savings',
+            'has_proof' => filled($bank->proof_path),
+            'complete' => $bank->isComplete(),
         ];
+    }
+
+    public function currentBank(Employee $employee): ?EmployeeBankDetail
+    {
+        return EmployeeBankDetail::query()->where('employee_id', $employee->id)->where('is_current', true)->first();
+    }
+
+    public function assertPayableBank(PayrollEmployeeLine $line, string $mode): void
+    {
+        if (! in_array($mode, self::BANK_MODES, true)) {
+            return;
+        }
+        $employee = Employee::query()->find($line->employee_id);
+        $bank = $employee ? $this->currentBank($employee) : null;
+        if (! $bank instanceof EmployeeBankDetail || ! $bank->isComplete()) {
+            throw new PayrollException('Complete and valid bank details are required before this salary can be paid by bank transfer.');
+        }
     }
 
     /**
@@ -765,6 +813,7 @@ class PayrollService
                 throw new PayrollException('The payment amount must be within the outstanding payable salary.');
             }
             $mode = $this->paymentMode($data['payment_mode'] ?? '');
+            $this->assertPayableBank($locked, $mode);
             $reference = $this->paymentReference($mode, $data['reference_number'] ?? null);
             $key = (string) ($data['idempotency_key'] ?? ('salary:'.$locked->id.':'.$reference.':'.$amount));
             $payment = $this->storePayment($actor, [

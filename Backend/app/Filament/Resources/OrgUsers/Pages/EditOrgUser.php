@@ -24,6 +24,9 @@ class EditOrgUser extends EditRecord
     /** @var array<string, mixed> */
     private array $pendingSalary = [];
 
+    /** @var array<string, mixed> */
+    private array $pendingBank = [];
+
     public function mount(int|string $record): void
     {
         parent::mount($record);
@@ -46,6 +49,7 @@ class EditOrgUser extends EditRecord
             $data['profile_photo_path'] = $record->employee?->profile_photo_path ?: $record->profile_photo_path;
             if ($record->employee) {
                 $data = array_merge($data, app(\App\Services\Payroll\SalaryStructureForm::class)->fill($record->employee));
+                $data = array_merge($data, app(\App\Services\Payroll\BankAccountForm::class)->fill($record->employee));
             }
         }
 
@@ -59,7 +63,10 @@ class EditOrgUser extends EditRecord
         $this->pendingSalary = $record instanceof User && $record->employee
             ? app(\App\Services\Payroll\SalaryStructureForm::class)->extract($data)
             : [];
-        unset($data['is_center_login'], $data['profile_photo_path'], $data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions']);
+        $this->pendingBank = $record instanceof User && $record->employee
+            ? app(\App\Services\Payroll\BankAccountForm::class)->extract($data)
+            : [];
+        unset($data['is_center_login'], $data['profile_photo_path'], $data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions'], $data['bank_account_holder'], $data['bank_name'], $data['bank_account_number'], $data['bank_confirm_account_number'], $data['bank_ifsc'], $data['bank_branch'], $data['bank_account_type'], $data['bank_proof']);
 
         $actor = auth()->user();
         $record = $this->getRecord();
@@ -104,6 +111,7 @@ class EditOrgUser extends EditRecord
         $actor = auth()->user();
         if ($employee instanceof \App\Models\Employee && $actor instanceof User && ($this->pendingSalary['salary_type'] ?? null)) {
             app(\App\Services\Payroll\SalaryStructureForm::class)->apply($actor, $employee, $this->pendingSalary, false);
+            app(\App\Services\Payroll\BankAccountForm::class)->apply($actor, $employee->fresh(), $this->pendingBank, (string) ($this->pendingSalary['salary_type'] ?? $employee->salary_type));
         }
     }
 

@@ -1,4 +1,7 @@
 <x-filament-panels::page>
+    @if($this->isAdminMonitor())
+        @include('filament.pages.partials.admin-payroll-monitor')
+    @else
     @php
         $payrollGroups = [
             'Payroll' => ['dashboard', 'generate', 'corrections', 'advances', 'tracking', 'approvals', 'history', 'reports'],
@@ -595,4 +598,5 @@
             @endforeach
         @endif
     </div>
+    @endif
 </x-filament-panels::page>

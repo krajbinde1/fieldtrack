@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Services\Payroll\PayrollAccess;
 use App\Services\Payroll\PayrollCalculator;
 use App\Services\Payroll\PayrollException;
+use App\Services\Payroll\PayrollMonitorService;
 use App\Services\Payroll\PayrollService;
 use App\Support\AttendanceCalendar;
 use App\Support\Money;
@@ -52,9 +53,17 @@ class PayrollPage extends Page
 
     public int $year;
 
+    public $projectId = null;
+
     public $centerId = null;
 
     public $employeeId = null;
+
+    public string $historyPaymentStatus = 'paid';
+
+    public $financialYear = null;
+
+    public ?int $detailLineId = null;
 
     public string $employeeScope = 'active';
 
@@ -175,8 +184,11 @@ class PayrollPage extends Page
         $today = AttendanceCalendar::today();
         $this->month = (int) request('month', $today->month);
         $this->year = (int) request('year', $today->year);
+        $this->projectId = request()->filled('project') ? (int) request('project') : null;
         $this->centerId = request()->filled('center') ? (int) request('center') : null;
         $this->employeeId = request()->filled('employee') ? (int) request('employee') : null;
+        $this->historyPaymentStatus = (string) request('payment_status', 'paid');
+        $this->financialYear = $this->month >= 4 ? $this->year : $this->year - 1;
         $user = auth()->user();
         $this->section = (string) request('section', $user instanceof User && $user->isFinanceTeam() ? 'payments' : 'dashboard');
         $allowed = collect($this->sections())->pluck('id')->all();
@@ -218,18 +230,26 @@ class PayrollPage extends Page
         if (! $user instanceof User) {
             return [];
         }
+        if ($user->isAdmin()) {
+            return [
+                ['id' => 'dashboard', 'label' => 'Payroll Dashboard'],
+                ['id' => 'history', 'label' => 'Salary History'],
+                ['id' => 'slips', 'label' => 'Salary Slips'],
+                ['id' => 'ledger', 'label' => 'Employee Salary Ledger'],
+            ];
+        }
         $approver = $user->isCenterCoordinator() || $user->isProjectHead() || $user->isDirector();
         $items = [
             ['id' => 'dashboard', 'label' => 'Payroll Dashboard', 'show' => ! $user->isFinanceTeam()],
-            ['id' => 'generate', 'label' => 'Generate Salary', 'show' => $user->isCenterManager() || $user->isAdmin()],
+            ['id' => 'generate', 'label' => 'Generate Salary', 'show' => $user->isCenterManager()],
             ['id' => 'corrections', 'label' => 'Attendance Correction', 'show' => ! $user->isFinanceTeam()],
             ['id' => 'advances', 'label' => 'Salary Advance', 'show' => true],
             ['id' => 'tracking', 'label' => 'Approval Tracking', 'show' => $user->isCenterManager()],
-            ['id' => 'approvals', 'label' => 'Salary Approvals', 'show' => $approver || $user->isAdmin()],
+            ['id' => 'approvals', 'label' => 'Salary Approvals', 'show' => $approver],
             ['id' => 'history', 'label' => $approver ? 'Approval History' : 'Salary History', 'show' => ! $user->isFinanceTeam()],
             ['id' => 'reports', 'label' => 'Payroll Reports', 'show' => true],
-            ['id' => 'bank', 'label' => 'Bank Details', 'show' => $user->isAdminOrDirector() || $user->isFinanceTeam()],
-            ['id' => 'payments', 'label' => 'Salary Payments', 'show' => $user->isFinanceTeam() || $user->isAdmin() || $user->isDirector()],
+            ['id' => 'bank', 'label' => 'Bank Details', 'show' => $user->isDirector() || $user->isFinanceTeam()],
+            ['id' => 'payments', 'label' => 'Salary Payments', 'show' => $user->isFinanceTeam() || $user->isDirector()],
             ['id' => 'bulk', 'label' => 'Bulk Salary Payment', 'show' => $user->isFinanceTeam()],
             ['id' => 'reopen', 'label' => 'Reopen Payroll', 'show' => $user->isDirector()],
             ['id' => 'reversals', 'label' => 'Financial Reversal', 'show' => $user->isFinanceTeam() || $user->isDirector()],
@@ -240,9 +260,17 @@ class PayrollPage extends Page
 
     public function open(string $section): void
     {
-        $this->section = $section;
+        $allowed = collect($this->sections())->pluck('id')->all();
+        $this->section = in_array($section, $allowed, true) ? $section : 'dashboard';
         $this->notice = null;
         $this->error = null;
+        $this->detailLineId = null;
+    }
+
+    public function updatedProjectId(): void
+    {
+        $this->centerId = null;
+        $this->employeeId = null;
     }
 
     public function saveSettings(): void
@@ -507,14 +535,125 @@ class PayrollPage extends Page
     /**
      * @return array<string, mixed>
      */
+    public function isAdminMonitor(): bool
+    {
+        return auth()->user()?->isAdmin() === true;
+    }
+
+    public function getTitle(): string
+    {
+        return $this->isAdminMonitor() ? 'Payroll Monitoring' : (static::$title ?? 'Payroll Management');
+    }
+
     public function summary(): array
     {
         $user = auth()->user();
         if (! $user instanceof User) {
             return [];
         }
+        if ($user->isAdmin()) {
+            return app(PayrollMonitorService::class)->kpis($user, $this->monitorFilters());
+        }
 
         return app(PayrollService::class)->dashboard($user, $this->year, $this->month);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function monitorFilters(): array
+    {
+        return [
+            'project_id' => $this->projectId ?: null,
+            'center_id' => $this->centerId ?: null,
+            'employee_id' => $this->employeeId ?: null,
+            'month' => $this->month,
+            'year' => $this->year,
+            'status' => $this->payrollStatus,
+            'payment_status' => $this->historyPaymentStatus,
+            'financial_year' => $this->financialYear,
+        ];
+    }
+
+    /**
+     * @return Collection<int, \App\Models\Scheme>
+     */
+    public function projects()
+    {
+        $centerIds = $this->centers()->pluck('scheme_id')->filter()->unique()->all();
+
+        return \App\Models\Scheme::query()->whereIn('id', $centerIds)->orderBy('name')->get();
+    }
+
+    /**
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function historyRows()
+    {
+        $user = auth()->user();
+        if (! $user instanceof User) {
+            return collect();
+        }
+
+        return app(PayrollMonitorService::class)->history($user, $this->monitorFilters());
+    }
+
+    /**
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function slipRows()
+    {
+        $user = auth()->user();
+        if (! $user instanceof User) {
+            return collect();
+        }
+
+        return app(PayrollMonitorService::class)->slips($user, $this->monitorFilters());
+    }
+
+    /**
+     * @return array{employee: mixed, opening: string, closing: string, rows: list<array<string, mixed>>}
+     */
+    public function ledgerData(): array
+    {
+        $user = auth()->user();
+        if (! $user instanceof User) {
+            return ['employee' => null, 'opening' => '0.00', 'closing' => '0.00', 'rows' => []];
+        }
+
+        return app(PayrollMonitorService::class)->ledger($user, $this->monitorFilters());
+    }
+
+    public function ledgerExportUrl(string $format): string
+    {
+        return route($format === 'pdf' ? 'admin.payroll.ledger.pdf' : 'admin.payroll.ledger.xlsx', array_filter([
+            'employee_id' => $this->employeeId,
+            'month' => $this->month,
+            'year' => $this->year,
+            'financial_year' => $this->financialYear,
+            'center_id' => $this->centerId,
+            'project_id' => $this->projectId,
+        ], fn ($value) => $value !== null && $value !== ''));
+    }
+
+    public function showLine(int $lineId): void
+    {
+        $this->detailLineId = $lineId;
+        $this->section = 'history';
+    }
+
+    public function detailLine(): ?PayrollEmployeeLine
+    {
+        if ($this->detailLineId === null) {
+            return null;
+        }
+        $line = PayrollEmployeeLine::query()->with('run.center', 'payments')->find($this->detailLineId);
+        $user = auth()->user();
+        if (! $line instanceof PayrollEmployeeLine || ! $user instanceof User || ! app(PayrollAccess::class)->canViewLine($user, $line)) {
+            return null;
+        }
+
+        return $line;
     }
 
     /**
@@ -528,7 +667,11 @@ class PayrollPage extends Page
         }
         $ids = app(PayrollAccess::class)->centerIds($user);
 
-        return Center::query()->when($ids !== null, fn ($query) => $query->whereIn('id', $ids))->orderBy('name')->get();
+        return Center::query()
+            ->when($ids !== null, fn ($query) => $query->whereIn('id', $ids))
+            ->when($this->projectId, fn ($query) => $query->where('scheme_id', $this->projectId))
+            ->orderBy('name')
+            ->get();
     }
 
     /**
@@ -536,15 +679,35 @@ class PayrollPage extends Page
      */
     public function employees()
     {
-        if ($this->employeeSelectDisabled()) {
-            return collect();
-        }
         $user = auth()->user();
         if (! $user instanceof User) {
             return collect();
         }
+        if ($this->isAdminMonitor() && ($this->centerId === null || $this->centerId === '')) {
+            $centerIds = app(PayrollMonitorService::class)->centerIds($user, $this->monitorFilters());
+
+            return Employee::query()
+                ->whereIn('center_id', $centerIds)
+                ->when($this->employeeScope === 'active', fn ($query) => $query->where('status', true))
+                ->when($this->employeeScope === 'former', fn ($query) => $query->where('status', false))
+                ->orderBy('full_name')
+                ->limit(300)
+                ->get();
+        }
+        if ($this->employeeSelectDisabled()) {
+            return collect();
+        }
 
         return app(PayrollAccess::class)->employeesForCenter($user, (int) $this->centerId, 200, $this->employeeScope);
+    }
+
+    public function employeeSelectDisabled(): bool
+    {
+        if ($this->isAdminMonitor()) {
+            return false;
+        }
+
+        return $this->centerId === null || $this->centerId === '';
     }
 
     public function employeeSelectPlaceholder(): string
@@ -901,6 +1064,12 @@ class PayrollPage extends Page
         $user = auth()->user();
         if (! $user instanceof User) {
             $this->error = 'You are not signed in.';
+
+            return;
+        }
+
+        if ($user->isAdmin()) {
+            $this->error = 'Admin payroll is monitoring and reporting only.';
 
             return;
         }

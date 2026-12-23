@@ -78,6 +78,11 @@ final class PayrollAccess
         return $user->isAdmin() || $user->isDirector();
     }
 
+    public function canManageBank(User $user): bool
+    {
+        return $user->isAdmin() || $user->isDirector() || $user->isCenterManager();
+    }
+
     public function canGenerate(User $user): bool
     {
         return $user->isCenterManager();

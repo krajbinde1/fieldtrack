@@ -139,6 +139,20 @@ function seedOrg(): array
     return compact('admin', 'director', 'projectHead', 'centerManager', 'empA', 'empB', 'userA', 'centerA', 'centerB', 'projectA', 'projectB');
 }
 
+function seedEmployeeBank($actor, $employee): void
+{
+    app(\App\Services\Payroll\PayrollService::class)->saveBank($actor, $employee, [
+        'center_id' => $employee->center_id,
+        'account_holder_name' => $employee->full_name,
+        'bank_name' => 'Test Bank',
+        'account_number' => '1234567890'.$employee->id,
+        'confirm_account_number' => '1234567890'.$employee->id,
+        'ifsc_code' => 'HDFC0001234',
+        'branch_name' => 'Main Branch',
+        'account_type' => 'savings',
+    ]);
+}
+
 function expenseCoordinator(array $org, string $login, string $name = 'Coordinator'): User
 {
     $coordinator = User::query()->create([
