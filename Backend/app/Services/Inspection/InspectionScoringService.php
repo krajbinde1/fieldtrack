@@ -51,8 +51,8 @@ final class InspectionScoringService
                 'formula' => 'Compliant Applicable Parameters / Total Applicable Parameters × 100',
                 'numerator' => $counts['compliant'],
                 'denominator' => $applicable,
-                'excluded' => ['not_applicable', 'not_yet_due', 'inactive_unconfirmed'],
-                'note' => 'Internal Compliance Percentage (DDU-GKY 2.0 Compliance Monitoring). This is not an official government grade.',
+                'excluded' => ['not_applicable', 'not_yet_due'],
+                'note' => 'Internal Compliance Score (DDU-GKY 2.0 Compliance Monitoring). This is not an official government-issued grade.',
             ],
         ];
     }
@@ -64,7 +64,7 @@ final class InspectionScoringService
     {
         $inspection->loadMissing(['answers.parameter', 'answers.batch']);
         $answers = $inspection->answers;
-        $inactive = $inspection->version?->parameters()->where('enabled', false)->count() ?? 0;
+        $inactive = 0;
 
         $common = $answers->filter(fn (InspectionAnswer $answer) => $answer->inspection_batch_id === null);
         $commonScore = $this->scoreAnswers($common, $inactive);

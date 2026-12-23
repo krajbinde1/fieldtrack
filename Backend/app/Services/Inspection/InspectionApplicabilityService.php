@@ -39,8 +39,8 @@ final class InspectionApplicabilityService
     ): array {
         $today ??= now();
 
-        if (! $parameter->enabled || $parameter->source_status === 'draft_sop_confirmation_pending') {
-            return ['status' => null, 'applicable' => false, 'inactive' => true, 'reason' => 'inactive_unconfirmed'];
+        if (! $parameter->enabled) {
+            return ['status' => null, 'applicable' => false, 'inactive' => true, 'reason' => 'disabled_by_admin'];
         }
 
         $rule = $parameter->applicability_rule;

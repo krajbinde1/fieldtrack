@@ -56,7 +56,7 @@ final class InspectionService
                 'inspections_completed' => $completed,
                 'inspections_pending' => $pending,
                 'current_overall_compliance' => $overall,
-                'current_overall_compliance_note' => 'Average of latest verified centre compliance percentages. Common requirements are counted once inside each centre score.',
+                'current_overall_compliance_note' => 'Average of latest verified Internal Compliance Scores. Common requirements are counted once inside each centre score. This is not an official government-issued grade.',
                 'open_corrective_actions' => $openActions,
                 'overdue_corrective_actions' => $overdue,
             ],
@@ -150,6 +150,9 @@ final class InspectionService
     public function show(User $user, Inspection $inspection): array
     {
         $this->access->assertCanViewInspection($user, $inspection);
+        if ($inspection->status !== 'submitted') {
+            $this->ensureAnswers($inspection);
+        }
         $inspection->load(['answers.parameter.section', 'answers.batch', 'center.scheme', 'inspector', 'scores', 'correctiveActions', 'version.template']);
 
         return [
@@ -213,6 +216,7 @@ final class InspectionService
         $this->access->assertCanInspectCenter($user, (int) $inspection->center_id);
         abort_unless($inspection->status !== 'submitted', 422);
 
+        $this->ensureAnswers($inspection);
         $pending = $inspection->answers()->where('status', 'not_verified')->whereHas('parameter', fn ($query) => $query->where('enabled', true))->count();
         if ($pending > 0) {
             $inspection->forceFill(['status' => 'verification_pending'])->save();
@@ -314,6 +318,21 @@ final class InspectionService
         return $center->fresh();
     }
 
+    private function ensureAnswers(Inspection $inspection): void
+    {
+        $inspection->loadMissing('center');
+        $center = $inspection->center;
+        if (! $center instanceof Center) {
+            return;
+        }
+
+        $batchIds = array_values(array_filter(array_map('intval', $inspection->selected_batch_ids ?? [])));
+        $batches = InspectionBatch::query()->where('center_id', $center->id)->where('is_active', true)
+            ->when($batchIds !== [], fn ($query) => $query->whereIn('id', $batchIds))
+            ->get();
+        $this->seedAnswers($inspection, $center, $batches);
+    }
+
     private function seedAnswers(Inspection $inspection, Center $center, $batches): void
     {
         $hasPrevious = Inspection::query()->where('center_id', $center->id)->where('status', 'submitted')->exists();
@@ -350,6 +369,15 @@ final class InspectionService
     {
         $evaluation = $this->applicability->evaluate($parameter, $center, $batch, $hasPrevious);
         if ($evaluation['inactive']) {
+            return;
+        }
+
+        $exists = InspectionAnswer::query()
+            ->where('inspection_id', $inspection->id)
+            ->where('inspection_parameter_id', $parameter->id)
+            ->where('unit_key', $unitKey)
+            ->exists();
+        if ($exists) {
             return;
         }
 

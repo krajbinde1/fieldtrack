@@ -66,8 +66,9 @@ it('seeds checklist B master data with 132 parameters and 23 document types', fu
 
     $version = InspectionTemplateVersion::query()->where('version', 'B-1.0')->firstOrFail();
     expect($version->parameters()->count())->toBe(132)
-        ->and($version->parameters()->where('enabled', true)->count())->toBe(72)
-        ->and($version->parameters()->where('source_status', 'draft_sop_confirmation_pending')->count())->toBe(60);
+        ->and($version->parameters()->where('enabled', true)->count())->toBe(132)
+        ->and($version->parameters()->where('source_status', 'draft_sop_confirmation_pending')->count())->toBe(60)
+        ->and($version->parameters()->where('code', 'D01')->value('verification_status'))->toBe('pending_activation');
 });
 
 it('keeps checklist A structure without inventing questions', function () {
@@ -105,7 +106,7 @@ it('starts a common centre inspection and counts common questions once', functio
     ])->assertCreated()->assertJsonPath('data.inspection.id', $inspectionId);
 });
 
-it('excludes draft SOP, not applicable and not yet due from scoring and blocks unverified submit', function () {
+it('includes unified checklist B parameters and excludes not applicable and not yet due from scoring', function () {
     $org = inspectionOrg();
     $batch = inspectionBatch($org, ['batch_stage' => 'admission_enrollment', 'has_ojt' => false, 'placement_due_on' => now()->addMonth()->toDateString()]);
 
@@ -118,10 +119,15 @@ it('excludes draft SOP, not applicable and not yet due from scoring and blocks u
     ])->json('data.inspection.id');
 
     $inspection = Inspection::query()->findOrFail($inspectionId);
-    expect($inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'like', 'D%'))->count())->toBe(0);
+    expect($inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'like', 'D%'))->count())->toBeGreaterThan(0)
+        ->and($inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'D02'))->first()?->status)->toBe('not_verified')
+        ->and($inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'D01'))->first()?->status)->toBe('not_applicable');
 
     $hostel = $inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'B65'))->first();
     expect($hostel?->status)->toBe('not_applicable');
+
+    $residentialDraft = $inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'D39'))->first();
+    expect($residentialDraft?->status)->toBe('not_applicable');
 
     $ojt = $inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'B67'))->first();
     expect($ojt?->status)->toBe('not_applicable');

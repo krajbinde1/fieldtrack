@@ -864,7 +864,7 @@ GoRouter createRouter(
           path: '/inspections/checklist-b',
           builder: (_, _) => const InspectionStaticScreen(
             title: 'Checklist B',
-            body: 'DDU-GKY 2.0 Maharashtra Compliance Inspection. मराठी प्रश्नसूची डीफॉल्ट आहे. Draft SOP parameters remain confirmation pending.',
+            body: 'DDU-GKY 2.0 Maharashtra Compliance Inspection. मराठी प्रश्नसूची डीफॉल्ट आहे. सर्व 132 लागू मापदंड एका एकत्रित तपासणीत उपलब्ध आहेत. Internal Compliance Score is not an official government-issued grade.',
           ),
         ),
         GoRoute(
@@ -873,7 +873,7 @@ GoRouter createRouter(
         ),
         GoRoute(
           path: '/inspections/scorecards',
-          builder: (_, _) => const InspectionStaticScreen(title: 'Compliance Scorecards', body: 'Internal Compliance Percentage. This is not an official government-issued grade.'),
+          builder: (_, _) => const InspectionStaticScreen(title: 'Compliance Scorecards', body: 'Internal Compliance Score. This is not an official government-issued grade.'),
         ),
         GoRoute(
           path: '/inspections/corrective-actions',

@@ -46,6 +46,8 @@ final class InspectionMasterService
 
             if ($version->parameters()->count() === 0) {
                 $this->seedChecklistB($version, $master);
+            } else {
+                $this->enableUnifiedChecklistB($version);
             }
 
             foreach ($master['documents'] ?? [] as $document) {
@@ -116,11 +118,24 @@ final class InspectionMasterService
                 'source_url' => $parameter['source_url'] ?? null,
                 'effective_date' => $parameter['effective_date'] ?? null,
                 'verification_status' => $parameter['verification_status'] ?? null,
-                'enabled' => (bool) ($parameter['enabled'] ?? false),
+                'enabled' => true,
                 'sort_order' => $parameter['sort_order'] ?? 0,
             ]);
         }
 
         $version->forceFill(['snapshot' => $master])->save();
+    }
+
+    private function enableUnifiedChecklistB(InspectionTemplateVersion $version): void
+    {
+        InspectionParameter::query()
+            ->where('inspection_template_version_id', $version->id)
+            ->where('enabled', false)
+            ->update(['enabled' => true]);
+
+        $master = InspectionCatalog::checklistB();
+        if ($master !== []) {
+            $version->forceFill(['snapshot' => $master])->save();
+        }
     }
 }

@@ -19,7 +19,7 @@
 <body>
     <h1>DDU-GKY 2.0 MAHARASHTRA</h1>
     <h2>प्रशिक्षण केंद्र अनुपालन निरीक्षण अहवाल</h2>
-    <p class="muted">Internal Compliance Monitoring Report. This is not an official government-issued grade.</p>
+    <p class="muted">Internal Compliance Score. This is not an official government-issued grade.</p>
     <p><strong>PIA:</strong> {{ $inspection->basic_details['pia_legal_name'] ?? 'माहिती उपलब्ध नाही' }}</p>
     <p><strong>Project:</strong> {{ $inspection->center?->scheme?->name }} · <strong>Sanction:</strong> {{ $inspection->basic_details['sanction_number'] ?? '—' }}</p>
     <p><strong>Centre:</strong> {{ $inspection->center?->name }} · {{ $inspection->center?->address }}</p>
@@ -62,9 +62,16 @@
     @endforeach
 
     <h3>3. टप्प्यानुसार अनुपालन गुणपत्रक</h3>
+    @foreach ($scores['batches'] as $batchScore)
+        <p><strong>{{ $batchScore['batch_name'] }}</strong> · Individual Batch Score: {{ $batchScore['score']['display'] }} ({{ $batchScore['score']['compliant_count'] }}/{{ $batchScore['score']['applicable_count'] }})</p>
+        @foreach ($batchScore['stage_scores'] as $rule => $stageScore)
+            <p>{{ $rule }}: {{ $stageScore['display'] }} ({{ $stageScore['compliant_count'] }}/{{ $stageScore['applicable_count'] }})</p>
+        @endforeach
+    @endforeach
+
     <h3>4. एकत्रित सेंटर अनुपालन गुणपत्रक</h3>
-    <p>Common Centre: {{ $scores['common']['display'] }} ({{ $scores['common']['compliant_count'] }}/{{ $scores['common']['applicable_count'] }})</p>
-    <p>Overall Centre: {{ $scores['overall']['display'] }} ({{ $scores['overall']['compliant_count'] }}/{{ $scores['overall']['applicable_count'] }})</p>
+    <p>Common Centre Inspection Score: {{ $scores['common']['display'] }} ({{ $scores['common']['compliant_count'] }}/{{ $scores['common']['applicable_count'] }})</p>
+    <p>Internal Compliance Score: {{ $scores['overall']['display'] }} ({{ $scores['overall']['compliant_count'] }}/{{ $scores['overall']['applicable_count'] }})</p>
     <p class="muted">{{ $scores['overall']['calculation']['formula'] }}</p>
 
     <h3>5. निरीक्षणामध्ये आढळलेल्या त्रुटी</h3>
@@ -83,6 +90,6 @@
     <h3>8. निरीक्षकाची माहिती आणि स्वाक्षरी</h3>
     <p>{{ $inspection->inspector?->name }} · {{ $inspection->inspector_designation }}</p>
     <p>स्वाक्षरी: ______________________</p>
-    <div class="decl">Internal Compliance Monitoring Report. This is not an official government-issued grade.</div>
+    <div class="decl">Internal Compliance Score. This is not an official government-issued grade.</div>
 </body>
 </html>

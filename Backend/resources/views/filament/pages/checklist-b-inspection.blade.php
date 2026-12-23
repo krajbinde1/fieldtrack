@@ -8,8 +8,8 @@
     <div class="cb-wrap">
         <div class="cb-card">
             <p>DDU-GKY 2.0 Maharashtra Compliance Inspection · Version {{ $master['version'] }}</p>
-            <p>Master parameters: {{ $master['total'] }} · Active verified: {{ $master['active'] }} · Draft SOP confirmation pending: {{ $master['draft'] }}</p>
-            <p>132 is the ERP master parameter count, not an official government-prescribed question count. Draft SOP parameters remain inactive until applicability is confirmed.</p>
+            <p>Unified Checklist B · {{ $master['total'] }} Marathi parameters · one inspection · one Internal Compliance Score</p>
+            <p>All applicable parameters are available for internal inspection. Source references and verification status remain in the backend master for administrative records. This is not an official government-issued grade.</p>
         </div>
         @foreach ($master['parameters'] as $parameter)
             <div class="cb-card">
@@ -17,7 +17,7 @@
                 <span>{{ $parameter->section?->name_mr }}</span>
                 <p class="cb-q">{{ $parameter->question_mr }}</p>
                 <p class="cb-q" style="color:#64748B;">{{ $parameter->question_en }}</p>
-                <p>{{ $parameter->source_clause }} · {{ $parameter->source_status }} · {{ $parameter->enabled ? 'Enabled' : 'Disabled' }}</p>
+                <p>{{ $parameter->source_clause }} · {{ $parameter->source_status }}</p>
             </div>
         @endforeach
     </div>

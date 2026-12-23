@@ -193,7 +193,7 @@ def source_for(code: str, section: str) -> dict:
         url = "https://cdnbbsr.s3waas.gov.in/s3e9412ee564384b987d086df32d4ce6b7/uploads/2025/06/20250625108042813.pdf"
         notification = None
         notification_date = None
-        enabled = False
+        enabled = True
     elif eoi:
         status = "verified_maharashtra_direction"
         document = "Maharashtra EOI EOI/DDUGKY/2025-26/01"

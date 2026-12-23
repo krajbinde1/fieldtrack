@@ -62,7 +62,7 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
               children: [
                 const Text('Centre Inspection', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
                 const SizedBox(height: 8),
-                const Text('Internal Compliance Monitoring. This is not an official government-issued grade.', style: TextStyle(color: InspectionTheme.slate, height: 1.4)),
+                const Text('Internal Compliance Score. This is not an official government-issued grade.', style: TextStyle(color: InspectionTheme.slate, height: 1.4)),
                 if ((checklistA['message'] ?? '').toString().isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Text(checklistA['message'].toString(), style: const TextStyle(height: 1.4)),
@@ -75,7 +75,7 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
                     _metric('Total Centres', '${metrics['total_centres'] ?? 0}'),
                     _metric('Inspections Completed', '${metrics['inspections_completed'] ?? 0}'),
                     _metric('Inspections Pending', '${metrics['inspections_pending'] ?? 0}'),
-                    _metric('Current Overall Compliance', metrics['current_overall_compliance'] == null ? 'Not Inspected' : '${metrics['current_overall_compliance']}%'),
+                    _metric('Internal Compliance Score', metrics['current_overall_compliance'] == null ? 'Not Inspected' : '${metrics['current_overall_compliance']}%'),
                     _metric('Open Corrective Actions', '${metrics['open_corrective_actions'] ?? 0}'),
                     _metric('Overdue Corrective Actions', '${metrics['overdue_corrective_actions'] ?? 0}'),
                   ],
