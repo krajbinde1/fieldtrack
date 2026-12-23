@@ -104,6 +104,18 @@
                     </div>
 
                     <div class="ft-centers-staff">
+                        <h3>Project Managers</h3>
+                        @if (($center['projectManagers'] ?? []) === [])
+                            <p class="ft-centers-empty">No Project Manager is assigned to this center.</p>
+                        @else
+                            @include('filament.employees.center-team-table', [
+                                'people' => $center['projectManagers'],
+                                'centerId' => $center['id'],
+                            ])
+                        @endif
+                    </div>
+
+                    <div class="ft-centers-staff">
                         <h3>Team Members</h3>
                         @if ($center['employees'] === [])
                             <p class="ft-centers-empty">No other team members are assigned to this center.</p>

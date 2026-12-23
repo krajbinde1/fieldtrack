@@ -2,18 +2,18 @@
 
 namespace App\Filament\Resources\ProjectHeads\Pages;
 
-use App\Filament\Concerns\ResolvesOptionalLoginId;
+use App\Filament\Resources\OrgUsers\OrgUserResource;
 use App\Filament\Resources\ProjectHeads\ProjectHeadResource;
 use Filament\Resources\Pages\EditRecord;
 
 class EditProjectHead extends EditRecord
 {
-    use ResolvesOptionalLoginId;
-
     protected static string $resource = ProjectHeadResource::class;
 
-    protected function mutateFormDataBeforeSave(array $data): array
+    public function mount(int|string $record): void
     {
-        return $this->resolveLoginIdForSave($data);
+        parent::mount($record);
+
+        $this->redirect(OrgUserResource::getUrl('edit', ['record' => $this->getRecord()]));
     }
 }

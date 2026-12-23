@@ -82,7 +82,6 @@ it('opens the main admin dashboard across all authorized centers', function () {
         ->and(centerContextNavLabels())->toEqualCanonicalizing([
             'Main Dashboard',
             'Team Management',
-            'Project Managers',
             'Expenses',
             'Payment Reports',
             'Expense Financial Reports',
@@ -274,7 +273,6 @@ it('persists the selected center and scopes lists, filters, and direct urls', fu
         'Payroll',
         'Payroll Reports',
         'Center Wallet',
-        'Project Managers',
         'App Update Settings',
         'Device Management',
         'Account Deletion Requests',
@@ -615,7 +613,7 @@ it('does not force center selection on a director', function () {
 
     $this->actingAs($org['director'])->get('/admin/center-dashboard')->assertRedirect('/admin/centers');
     expect(CenterDashboard::canAccess())->toBeTrue()
-        ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Team Management', 'Project Managers', 'Expenses', 'Payment Reports', 'Expense Financial Reports', 'Vendors', 'Expense Categories', 'Payroll', 'Payroll Reports', 'Center Wallet', 'My Tasks', 'Assign Task', 'Assigned Tasks'])
+        ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Team Management', 'Expenses', 'Payment Reports', 'Expense Financial Reports', 'Vendors', 'Expense Categories', 'Payroll', 'Payroll Reports', 'Center Wallet', 'My Tasks', 'Assign Task', 'Assigned Tasks'])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard');
 
     expect(OrgUserResource::shouldRegisterNavigation())->toBeTrue();

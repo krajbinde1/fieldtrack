@@ -20,7 +20,7 @@ class ExpenseFinancialReports extends Page
 
     protected static ?string $title = 'Expense Financial Reports';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 2;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentChartBar;
 
@@ -215,6 +215,6 @@ class ExpenseFinancialReports extends Page
 
     public static function getNavigationGroup(): ?string
     {
-        return 'Finance';
+        return 'Finance & Expenses';
     }
 }

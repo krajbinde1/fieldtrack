@@ -18,7 +18,7 @@ use Illuminate\Support\Collection;
 final class TeamCenterDirectory
 {
     /**
-     * @return list<array{center: Center, manager: ?User, employees: Collection<int, Employee>}>
+     * @return list<array{center: Center, manager: ?User, projectHeads: Collection<int, User>, employees: Collection<int, Employee>}>
      */
     public function grouped(User $actor): array
     {
@@ -33,6 +33,10 @@ final class TeamCenterDirectory
                             $inner->where('users.is_center_login', false)
                                 ->orWhereNull('users.is_center_login');
                         })
+                        ->orderBy('users.name');
+                },
+                'projectHeads' => function ($relation): void {
+                    $relation->where('users.role', UserRole::ProjectHead->value)
                         ->orderBy('users.name');
                 },
             ])
@@ -74,6 +78,9 @@ final class TeamCenterDirectory
             $groups[] = [
                 'center' => $center,
                 'manager' => $manager,
+                'projectHeads' => $center->projectHeads
+                    ->filter(fn (User $user): bool => $user->isProjectHead())
+                    ->values(),
                 'employees' => $members,
             ];
         }

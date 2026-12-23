@@ -60,7 +60,8 @@ it('shows coordinators only Team Management and scopes the existing user list', 
         ->assertSee('Team Management')
         ->assertSee('/admin/center-users');
 
-    expect(coordinatorPeopleLabels())->toContain('Team Management', 'Project Managers')
+    expect(coordinatorPeopleLabels())->toContain('Team Management')
+        ->and(coordinatorPeopleLabels())->not->toContain('Project Managers')
         ->and(EmployeeResource::getNavigationLabel())->toBe('Team Management')
         ->and(EmployeeResource::getPluralModelLabel())->toBe('Team Management')
         ->and(EmployeeResource::shouldRegisterNavigation())->toBeTrue()
@@ -148,7 +149,8 @@ it('keeps admin and center manager people menus unchanged', function () {
 
     $this->actingAs($org['admin'])->get('/admin')->assertOk();
 
-    expect(coordinatorPeopleLabels())->toContain('Team Management', 'Project Managers')
+    expect(coordinatorPeopleLabels())->toContain('Team Management')
+        ->and(coordinatorPeopleLabels())->not->toContain('Project Managers')
         ->and(OrgUserResource::getNavigationLabel())->toBe('Team Management')
         ->and(OrgUserResource::shouldRegisterNavigation())->toBeTrue()
         ->and(EmployeeResource::canAccess())->toBeTrue()
@@ -158,7 +160,8 @@ it('keeps admin and center manager people menus unchanged', function () {
     $this->flushSession();
     $this->actingAs($org['director'])->get('/admin')->assertOk();
 
-    expect(coordinatorPeopleLabels())->toContain('Team Management', 'Project Managers')
+    expect(coordinatorPeopleLabels())->toContain('Team Management')
+        ->and(coordinatorPeopleLabels())->not->toContain('Project Managers')
         ->and(OrgUserResource::shouldRegisterNavigation())->toBeTrue()
         ->and(EmployeeResource::canAccess())->toBeFalse();
 

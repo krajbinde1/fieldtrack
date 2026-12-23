@@ -22,9 +22,9 @@ class ExpenseCategoryCatalogResource extends Resource
 {
     protected static ?string $model = ExpenseCategoryCatalog::class;
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Finance';
+    protected static string|\UnitEnum|null $navigationGroup = 'Finance & Expenses';
 
-    protected static ?int $navigationSort = 13;
+    protected static ?int $navigationSort = 5;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTag;
 

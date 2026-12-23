@@ -19,7 +19,7 @@ class FinancePaymentReports extends Page
 
     protected static ?string $navigationLabel = 'Payment Reports';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 3;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChartBar;
 
@@ -40,9 +40,7 @@ class FinancePaymentReports extends Page
 
     public static function getNavigationGroup(): string|\UnitEnum|null
     {
-        $user = auth()->user();
-
-        return $user instanceof User && $user->isFinanceTeam() ? null : 'Expenses';
+        return 'Finance & Expenses';
     }
 
     /**

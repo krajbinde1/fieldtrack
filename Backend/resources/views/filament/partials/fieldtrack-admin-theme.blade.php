@@ -222,7 +222,8 @@
         width: 100%;
     }
 
-    html.fieldtrack-admin .fi-sidebar img.fi-logo {
+    html.fieldtrack-admin .fi-sidebar img.fi-logo,
+    html.fieldtrack-admin .fi-sidebar img.sn-sidebar-logo {
         display: block !important;
         height: auto !important;
         width: 100% !important;
@@ -235,7 +236,16 @@
         padding: 0 !important;
         object-fit: contain;
         box-shadow: none !important;
-        opacity: 1;
+        opacity: 0.9;
+        filter: drop-shadow(0 1px 1px rgba(6, 20, 48, 0.18));
+    }
+
+    html.fieldtrack-admin .fi-sidebar .fi-logo:has(img.sn-sidebar-logo) {
+        display: flex !important;
+        justify-content: center;
+        width: 100%;
+        height: auto !important;
+        background: transparent !important;
     }
 
     html.fieldtrack-admin .fi-sidebar .fi-logo,
@@ -624,7 +634,9 @@
         background: url('{{ asset('brand/skillnexus-mark-sidebar.png') }}') center / contain no-repeat;
     }
 
-    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) img.fi-logo {
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) img.fi-logo,
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) img.sn-sidebar-logo,
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .fi-logo:has(img.sn-sidebar-logo) {
         width: 2.55rem !important;
         height: 2.55rem !important;
         max-width: 2.55rem;

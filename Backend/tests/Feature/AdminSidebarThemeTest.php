@@ -13,6 +13,7 @@ it('serves the navy-to-ocean sidebar theme on the admin panel without changing t
         ->toContain('--ft-sidebar-indicator: #2DD4BF')
         ->toContain('fi-sidebar-item-badge-ctn')
         ->toContain('/brand/skillnexus-logo-sidebar.png')
+        ->toContain('sn-sidebar-logo')
         ->toContain('skillnexus-mark-sidebar.png')
         ->toContain('background: transparent !important;')
         ->not->toContain('box-shadow: 0 6px 16px rgba(6, 20, 48, 0.22);')

@@ -266,30 +266,30 @@ it('lets admin create a director from the people users module', function () {
         ->and($created->directedProjects()->count())->toBe(0);
 });
 
-it('does not let admin create a project manager login', function () {
+it('lets admin create a project manager login from team management', function () {
     $admin = User::query()->where('login_id', 'admin')->firstOrFail();
     $demoCenter = Center::query()->where('code', 'C1')->firstOrFail();
     $otherCenter = Center::query()->where('code', 'C9')->firstOrFail();
 
     expect(UserRole::options())->not->toHaveKey(UserRole::ProjectHead->value);
 
-    try {
-        Livewire::actingAs($admin)
-            ->test(CreateOrgUser::class)
-            ->set('data.role', UserRole::ProjectHead->value)
-            ->set('data.name', 'PH Across Centers')
-            ->set('data.login_id', 'phcenters')
-            ->set('data.email', 'phcenters@fieldtrack.local')
-            ->set('data.password', 'ProjectHead@123')
-            ->set('data.managedCenters', [(string) $demoCenter->id, (string) $otherCenter->id])
-            ->set('data.is_active', true)
-            ->set('data.must_change_password', true)
-            ->call('create');
-    } catch (Throwable $exception) {
-        expect($exception)->toBeInstanceOf(Throwable::class);
-    }
+    Livewire::actingAs($admin)
+        ->test(CreateOrgUser::class)
+        ->set('data.role', UserRole::ProjectHead->value)
+        ->set('data.name', 'PH Across Centers')
+        ->set('data.login_id', 'phcenters')
+        ->set('data.email', 'phcenters@fieldtrack.local')
+        ->set('data.password', 'ProjectHead@123')
+        ->set('data.headedCenters', [(string) $demoCenter->id, (string) $otherCenter->id])
+        ->set('data.is_active', true)
+        ->set('data.must_change_password', true)
+        ->call('create')
+        ->assertHasNoFormErrors();
 
-    expect(User::query()->where('login_id', 'phcenters')->exists())->toBeFalse();
+    $created = User::query()->where('login_id', 'phcenters')->first();
+    expect($created)->not->toBeNull()
+        ->and($created->role)->toBe(UserRole::ProjectHead->value)
+        ->and($created->headedCenters()->pluck('centers.id')->all())->toEqualCanonicalizing([$demoCenter->id, $otherCenter->id]);
 });
 
 it('uses email as login id when admin leaves login id blank for a director', function () {

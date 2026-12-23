@@ -46,6 +46,9 @@ final class CenterAssignmentSelect
             )
             ->saveRelationshipsUsing(function (User $record, $state) use ($access, $user, $name): void {
                 $actor = auth()->user();
+                if ($name === 'headedCenters') {
+                    abort_unless($actor instanceof User && $access->canManageProjectHeads($actor), 403);
+                }
                 if ($name === 'managedCenters' && $actor instanceof User && $actor->isCenterCoordinator()) {
                     app(CenterManagerAccountService::class)->syncVisibleAssignments(
                         $actor,

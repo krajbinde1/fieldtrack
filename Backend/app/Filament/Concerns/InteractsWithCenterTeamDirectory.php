@@ -147,11 +147,15 @@ trait InteractsWithCenterTeamDirectory
             $manager = $group['manager'] instanceof User
                 ? $this->managerCard($actor, $access, $group['manager'], $centerId)
                 : null;
+            $projectManagers = collect($group['projectHeads'] ?? [])
+                ->map(fn (User $projectHead): array => $this->projectManagerCard($actor, $access, $projectHead, $centerId))
+                ->values()
+                ->all();
             $employees = $group['employees']
                 ->map(fn (Employee $employee): array => $this->employeeCard($actor, $access, $employee, $centerId))
                 ->values()
                 ->all();
-            $people = array_values(array_filter([$manager, ...$employees]));
+            $people = array_values(array_filter([$manager, ...$projectManagers, ...$employees]));
             $activeCount = count(array_filter($people, fn (array $person): bool => $person['active'] === true));
             $centerText = Str::lower(trim($center->name.' '.($center->scheme?->name ?? '')));
             $centerTextHit = $needle !== '' && str_contains($centerText, $needle);
@@ -197,6 +201,10 @@ trait InteractsWithCenterTeamDirectory
                 'canAdd' => $canAdd,
                 'addUrl' => $canAdd ? EmployeeResource::getUrl('create').'?center_id='.$centerId : null,
                 'manager' => $this->shownPerson($shown, 'manager'),
+                'projectManagers' => array_values(array_filter(
+                    $shown,
+                    fn (array $person): bool => $person['kind'] === 'project_head',
+                )),
                 'employees' => array_values(array_filter(
                     $shown,
                     fn (array $person): bool => $person['kind'] === 'employee',
@@ -420,13 +428,42 @@ trait InteractsWithCenterTeamDirectory
      */
     public function teamRoleOptions(): array
     {
-        $options = [UserRole::CenterManager->value => UserRole::CenterManager->label()];
+        $options = [
+            UserRole::CenterManager->value => UserRole::CenterManager->label(),
+            UserRole::ProjectHead->value => UserRole::ProjectHead->label(),
+        ];
 
         foreach (CenterStaffRole::cases() as $role) {
             $options[$role->value] = $role->label();
         }
 
         return $options;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function projectManagerCard(User $actor, OrganizationAccessService $access, User $projectHead, int $centerId): array
+    {
+        $canManage = $access->canManageOrgUser($actor, $projectHead);
+
+        return [
+            'kind' => 'project_head',
+            'id' => (int) $projectHead->id,
+            'name' => $projectHead->name,
+            'mobile' => '—',
+            'email' => filled($projectHead->email) ? (string) $projectHead->email : '—',
+            'login_id' => filled($projectHead->login_id) ? (string) $projectHead->login_id : '—',
+            'role' => UserRole::ProjectHead->label(),
+            'role_key' => UserRole::ProjectHead->value,
+            'meta' => 'Project Manager',
+            'active' => (bool) $projectHead->is_active,
+            'editUrl' => $canManage ? $this->scopedEditUrl(OrgUserResource::getUrl('edit', ['record' => $projectHead]), $centerId) : null,
+            'canReset' => false,
+            'canDelete' => false,
+            'deleteMode' => 'standard',
+            'canToggle' => false,
+        ];
     }
 
     /**
@@ -765,7 +802,7 @@ trait InteractsWithCenterTeamDirectory
     private function selectedTeamRole(): string
     {
         $role = $this->teamRole;
-        if ($role === UserRole::CenterManager->value) {
+        if (in_array($role, [UserRole::CenterManager->value, UserRole::ProjectHead->value], true)) {
             return $role;
         }
 

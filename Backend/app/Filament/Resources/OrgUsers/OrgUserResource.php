@@ -123,7 +123,7 @@ class OrgUserResource extends Resource
                 : self::constrainUsersByCenterId($query, $centerId);
         }
 
-        if ($user->isDirector()) {
+        if ($user->isDirector() || $user->isCenterCoordinator()) {
             $centerIds = $access->visibleCenterIds($user) ?? [];
 
             return $query->where(function (Builder $inner) use ($centerIds): void {
@@ -244,11 +244,14 @@ class OrgUserResource extends Resource
                 IconColumn::make('is_active')->boolean()->label('Active'),
             ])
             ->filters([
-                SelectFilter::make('role')->options([
-                    UserRole::Director->value => UserRole::Director->label(),
-                    UserRole::CenterCoordinator->value => UserRole::CenterCoordinator->label(),
-                    UserRole::CenterManager->value => UserRole::CenterManager->label(),
-                ]),
+                SelectFilter::make('role')->options(function () use ($access, $user): array {
+                    $options = [];
+                    foreach ($user ? $access->visibleOrgUserRoles($user) : [] as $role) {
+                        $options[$role] = UserRole::tryFromMixed($role)->label();
+                    }
+
+                    return $options;
+                }),
                 SelectFilter::make('center')
                     ->label('Center')
                     ->options(function () use ($access, $user): array {

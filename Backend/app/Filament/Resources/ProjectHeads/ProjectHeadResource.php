@@ -43,14 +43,14 @@ class ProjectHeadResource extends Resource
 
     public static function shouldRegisterNavigation(): bool
     {
-        $user = auth()->user();
-
-        return $user instanceof User && app(OrganizationAccessService::class)->canManageProjectHeads($user);
+        return false;
     }
 
     public static function canAccess(): bool
     {
-        return static::shouldRegisterNavigation();
+        $user = auth()->user();
+
+        return $user instanceof User && app(OrganizationAccessService::class)->canManageProjectHeads($user);
     }
 
     public static function getEloquentQuery(): Builder
@@ -58,11 +58,7 @@ class ProjectHeadResource extends Resource
         $query = parent::getEloquentQuery()->where('role', UserRole::ProjectHead->value);
         $user = auth()->user();
 
-        if ($user === null) {
-            return $query->whereRaw('1 = 0');
-        }
-
-        if ($user->isAdmin()) {
+        if ($user === null || $user->isAdmin()) {
             return $query;
         }
 

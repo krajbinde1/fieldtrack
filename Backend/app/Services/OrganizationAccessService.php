@@ -772,7 +772,10 @@ final class OrganizationAccessService
         }
 
         if ($user->isCenterCoordinator()) {
-            return [UserRole::CenterManager->value];
+            return [
+                UserRole::ProjectHead->value,
+                UserRole::CenterManager->value,
+            ];
         }
 
         return [];
@@ -869,6 +872,20 @@ final class OrganizationAccessService
             return $managed !== [] && array_diff($managed, $centerIds) === [];
         }
 
+        if ($actor->isCenterCoordinator() && $record->isProjectHead()) {
+            $centerIds = $this->visibleCenterIds($actor) ?? [];
+            if ($centerIds === []) {
+                return false;
+            }
+
+            $headed = $record->headedCenters()
+                ->pluck('centers.id')
+                ->map(fn ($id): int => (int) $id)
+                ->all();
+
+            return $headed !== [] && array_diff($headed, $centerIds) === [];
+        }
+
         return false;
     }
 
@@ -897,7 +914,10 @@ final class OrganizationAccessService
         }
 
         if ($user->isCenterCoordinator()) {
-            return [UserRole::CenterManager->value];
+            return [
+                UserRole::ProjectHead->value,
+                UserRole::CenterManager->value,
+            ];
         }
 
         return [];

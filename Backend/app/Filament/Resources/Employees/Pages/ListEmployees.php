@@ -80,6 +80,12 @@ class ListEmployees extends ListRecords
                 ->color(fn (): string => $this->teamLayout === 'hierarchy' ? 'primary' : 'gray')
                 ->action(fn () => $this->setLayout('hierarchy')),
             CreateAction::make(),
+            Action::make('createProjectManager')
+                ->label('Add Project Manager')
+                ->url(fn (): string => \App\Filament\Resources\OrgUsers\OrgUserResource::getUrl('create'))
+                ->visible(fn (): bool => auth()->user() instanceof User
+                    && app(OrganizationAccessService::class)->canManageProjectHeads(auth()->user())
+                    && in_array(\App\Enums\UserRole::ProjectHead->value, app(OrganizationAccessService::class)->creatableOrgUserRoles(auth()->user()), true)),
         ];
     }
 

@@ -42,7 +42,7 @@ class AdminPanelProvider extends PanelProvider
             ->login(Login::class)
             ->profile(EditProfile::class, isSimple: false)
             ->brandName(config('brand.product_name'))
-            ->brandLogo(asset('brand/skillnexus-logo-sidebar.png'))
+            ->brandLogo(fn () => view('filament.partials.skillnexus-sidebar-logo'))
             ->brandLogoHeight('8.5rem')
             ->favicon(asset('brand/favicon.ico'))
             ->maxContentWidth(Width::Full)
@@ -55,19 +55,17 @@ class AdminPanelProvider extends PanelProvider
                 'orange' => Color::Orange,
             ])
             ->navigationGroups([
-                NavigationGroup::make('Organization'),
                 NavigationGroup::make('People'),
+                NavigationGroup::make('Finance & Expenses')->collapsible(false),
+                NavigationGroup::make('Center Wallets')->collapsible(false),
+                NavigationGroup::make('Payroll Management')->collapsible(false),
+                NavigationGroup::make('System'),
+                NavigationGroup::make('Organization'),
                 NavigationGroup::make('Field Operations'),
                 NavigationGroup::make('Admissions'),
                 NavigationGroup::make('Leave'),
-                // One child shares this label. A collapsible group can be stored
-                // as collapsed and then hide the only Expenses link.
                 NavigationGroup::make('Tasks')->collapsible(false),
-                NavigationGroup::make('Expenses')->collapsible(false),
-                NavigationGroup::make('Center Wallets')->collapsible(false),
-                NavigationGroup::make('Payroll Management')->collapsible(false),
                 NavigationGroup::make('Reports'),
-                NavigationGroup::make('System'),
             ])
             ->navigation(fn (): bool => ! request()->routeIs('filament.admin.resources.employee-routes.view'))
             ->topbar(fn (): bool => ! request()->routeIs('filament.admin.resources.employee-routes.view'))

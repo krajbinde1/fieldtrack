@@ -71,7 +71,6 @@ function centerSidebarLabels(): array
         'Admissions',
         'Admission Targets',
         'Leave Requests',
-        'Project Managers',
         'Reports',
         'Expenses',
         'Payroll',
@@ -93,7 +92,6 @@ function mainSidebarLabels(): array
 {
     return [
         'Main Dashboard',
-        'Project Managers',
         'Team Management',
         'Expenses',
         'Payroll',
@@ -163,15 +161,15 @@ function assertExpensesSidebar(TestResponse $response): void
     $link = expenseSidebarLink();
 
     expect($link)->not->toBeNull()
-        ->and($link['group'])->toBe('Expenses')
+        ->and($link['group'])->toBe('Finance & Expenses')
         ->and($link['collapsible'])->toBeFalse()
         ->and($link['url'])->toContain('/admin/expense-claims');
 
     $html = $response->getContent();
 
-    expect($html)->toMatch('/<nav class="fi-sidebar-nav">[\s\S]*data-group-label="Expenses"[\s\S]*href="[^"]*\/admin\/expense-claims"[\s\S]*<\/nav>/');
+    expect($html)->toMatch('/<nav class="fi-sidebar-nav">[\s\S]*data-group-label="Finance &amp; Expenses"[\s\S]*href="[^"]*\/admin\/expense-claims"[\s\S]*<\/nav>/');
 
-    preg_match('/<li\b[^>]*data-group-label="Expenses"[^>]*>/', $html, $group);
+    preg_match('/<li\b[^>]*data-group-label="Finance &amp; Expenses"[^>]*>/', $html, $group);
 
     expect($group[0] ?? '')->not->toContain('fi-collapsible')
         ->and($group[0] ?? '')->toContain('fi-sidebar-group');
@@ -242,7 +240,6 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
     expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels()])
         ->and(array_values(array_intersect(mainSidebarLabels(), coordinatorSidebarLabels())))->toBe([
             'Main Dashboard',
-            'Project Managers',
             'Expenses',
             'Payroll',
             'Payroll Reports',
@@ -364,12 +361,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         ->assertSee('Back to All Centers', false)
         ->assertSee($org['centerA']->name, false);
 
-    $centerManagerSidebar = array_values(array_filter(
-        centerSidebarLabels(),
-        fn (string $label): bool => $label !== 'Project Managers',
-    ));
-
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...$centerManagerSidebar, ...taskSidebarLabels()])
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels()])
         ->and(coordinatorSidebarLabels())->not->toContain('Users', 'Team Management');
 
     $this->actingAs($org['centerManager'])
