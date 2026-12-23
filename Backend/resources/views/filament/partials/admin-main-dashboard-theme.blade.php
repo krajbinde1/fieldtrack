@@ -93,10 +93,6 @@
         gap: 16px;
         align-items: end;
     }
-    html.fieldtrack-admin .sn-cctv-page .sn-admin-filters {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        margin-bottom: 16px;
-    }
     html.fieldtrack-admin .sn-admin-filters label {
         display: flex;
         flex-direction: column;
@@ -147,9 +143,20 @@
     html.fieldtrack-admin .sn-admin-kpi-grid,
     html.fieldtrack-admin .sn-admin-finance-grid {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 16px;
         align-items: stretch;
+    }
+    html.fieldtrack-admin .sn-admin-kpi-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+    html.fieldtrack-admin .sn-admin-kpi-grid > :nth-child(-n+3) {
+        grid-column: span 2;
+    }
+    html.fieldtrack-admin .sn-admin-kpi-grid > :nth-child(n+4) {
+        grid-column: span 3;
+    }
+    html.fieldtrack-admin .sn-admin-finance-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
     html.fieldtrack-admin .sn-admin-kpi,
     html.fieldtrack-admin button.sn-admin-kpi,
@@ -534,8 +541,7 @@
         padding: 0;
     }
     html.fieldtrack-admin .sn-admin-pager { display: flex; gap: 0.6rem; align-items: center; margin-top: 0.75rem; font-size: 0.8rem; }
-    html.fieldtrack-admin .sn-admin-pager button,
-    html.fieldtrack-admin .sn-cctv-grid-options button {
+    html.fieldtrack-admin .sn-admin-pager button {
         min-height: 36px;
         border: 0;
         border-radius: 10px;
@@ -583,28 +589,6 @@
         flex: 0 0 auto;
     }
     html.fieldtrack-admin .sn-admin-action-icon svg { width: 18px; height: 18px; }
-    html.fieldtrack-admin .sn-cctv-grid-options { display: flex; gap: 0.35rem; }
-    html.fieldtrack-admin .sn-cctv-grid-options button { background: #e2e8f0; color: #15336B; }
-    html.fieldtrack-admin .sn-cctv-grid-options button.is-active { background: #15336B; color: #fff; }
-    html.fieldtrack-admin .sn-cctv-grid { display: grid; gap: 0.5rem; margin: 0.8rem 0; }
-    html.fieldtrack-admin .sn-cctv-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    html.fieldtrack-admin .sn-cctv-grid--9 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    html.fieldtrack-admin .sn-cctv-grid--16 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    html.fieldtrack-admin .sn-cctv-tile {
-        min-height: 5.5rem;
-        border-radius: 12px;
-        background: #e2e8f0;
-        border: 1px dashed #94a3b8;
-    }
-    html.fieldtrack-admin .sn-cctv-empty {
-        text-align: center;
-        padding: 1.2rem;
-        border-radius: 14px;
-        background: #f8fafc;
-        color: #0f172a;
-    }
-    html.fieldtrack-admin .sn-cctv-empty h2 { margin: 0.6rem 0 0.25rem; font-size: 1rem; }
-    html.fieldtrack-admin .sn-cctv-empty p { margin: 0; color: #64748b; font-size: 0.85rem; }
     html.fieldtrack-admin body.sn-admin-dash-page .fi-header { display: none; }
 
     html.fieldtrack-admin.dark body.sn-admin-dash-page { background: #0b1220; }
@@ -635,11 +619,12 @@
         html.fieldtrack-admin .sn-admin-kpi-grid,
         html.fieldtrack-admin .sn-admin-finance-grid,
         html.fieldtrack-admin .sn-admin-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        html.fieldtrack-admin .sn-admin-kpi-grid > :nth-child(-n+3),
+        html.fieldtrack-admin .sn-admin-kpi-grid > :nth-child(n+4) { grid-column: auto; }
+        html.fieldtrack-admin .sn-admin-kpi-grid > :last-child { grid-column: 1 / -1; }
         html.fieldtrack-admin .sn-admin-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         html.fieldtrack-admin .sn-admin-reset { width: auto; justify-self: start; }
         html.fieldtrack-admin .sn-admin-split { grid-template-columns: 1fr; }
-        html.fieldtrack-admin .sn-cctv-grid--9,
-        html.fieldtrack-admin .sn-cctv-grid--16 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         html.fieldtrack-admin .sn-admin-kpi { height: auto; min-height: 155px; }
     }
     @media (max-width: 640px) {
@@ -649,6 +634,7 @@
         html.fieldtrack-admin .sn-admin-trend,
         html.fieldtrack-admin .sn-admin-actions,
         html.fieldtrack-admin .sn-admin-donut-wrap { grid-template-columns: 1fr; }
+        html.fieldtrack-admin .sn-admin-kpi-grid > :last-child { grid-column: auto; }
         html.fieldtrack-admin .sn-admin-table-head { flex-direction: column; align-items: stretch; }
         html.fieldtrack-admin .sn-admin-table-head input { max-width: none; }
         html.fieldtrack-admin .sn-admin-kpi-value { font-size: 28px; line-height: 1.3; }

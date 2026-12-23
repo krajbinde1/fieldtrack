@@ -82,9 +82,23 @@ function centerSidebarLabels(): array
 function taskSidebarLabels(): array
 {
     return [
-        'My Tasks',
+        'Task Dashboard',
         'Assign Task',
-        'Assigned Tasks',
+        'My Tasks',
+        'All Team Tasks',
+        'Center-wise Tasks',
+        'Team-wise Tasks',
+    ];
+}
+
+function adminTaskSidebarLabels(): array
+{
+    return [
+        'Task Dashboard',
+        'My Tasks',
+        'All Team Tasks',
+        'Center-wise Tasks',
+        'Team-wise Tasks',
     ];
 }
 
@@ -119,7 +133,7 @@ function adminMainSidebarLabels(): array
         'App Update Settings',
         'Device Management',
         'Account Deletion Requests',
-        'CCTV Monitoring',
+        ...adminTaskSidebarLabels(),
     ];
 }
 
@@ -132,7 +146,7 @@ function adminCenterSidebarLabels(): array
         'App Update Settings',
         'Device Management',
         'Account Deletion Requests',
-        'CCTV Monitoring',
+        ...adminTaskSidebarLabels(),
     ];
 }
 

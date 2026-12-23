@@ -11,7 +11,6 @@ use App\Filament\Pages\AdminTodayAttendance;
 use App\Filament\Pages\AppUpdateSettings;
 use App\Filament\Pages\CenterDashboard;
 use App\Filament\Pages\CenterWalletOverview;
-use App\Filament\Pages\CctvMonitoring;
 use App\Filament\Pages\DeviceManagement;
 use App\Filament\Pages\ExpenseFinancialReports;
 use App\Filament\Pages\PayrollPage;
@@ -551,15 +550,6 @@ final class AdminDashboardService
                 'tone' => 'mint',
                 'icon' => 'attendance',
                 'progress' => $attendance['percent'],
-            ],
-            [
-                'key' => 'cctv',
-                'label' => 'Live CCTV Monitoring',
-                'value' => 'Not Configured',
-                'hint' => 'Setup Pending',
-                'url' => CctvMonitoring::getUrl(),
-                'tone' => 'slate',
-                'icon' => 'cctv',
             ],
         ];
     }

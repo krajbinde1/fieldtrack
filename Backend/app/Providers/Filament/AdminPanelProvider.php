@@ -59,7 +59,6 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('Finance & Expenses')->collapsible(false),
                 NavigationGroup::make('Center Wallets')->collapsible(false),
                 NavigationGroup::make('Payroll Management')->collapsible(false),
-                NavigationGroup::make('Monitoring'),
                 NavigationGroup::make('System'),
                 NavigationGroup::make('Organization'),
                 NavigationGroup::make('Field Operations'),

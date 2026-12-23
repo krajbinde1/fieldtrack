@@ -4,7 +4,6 @@ use App\Enums\AdmissionStatus;
 use App\Enums\ExpenseClaimStatus;
 use App\Enums\ExpensePaymentStatus;
 use App\Enums\FieldActivityType;
-use App\Filament\Pages\CctvMonitoring;
 use App\Filament\Widgets\AdminMainDashboardWidget;
 use App\Filament\Widgets\DirectorAdminStatsWidget;
 use App\Models\Admission;
@@ -67,9 +66,9 @@ it('renders the redesigned main admin dashboard with live organization data', fu
         ->assertSee('Active Students')
         ->assertSee("Today's Activity")
         ->assertSee("Today's Attendance")
-        ->assertSee('Live CCTV Monitoring')
-        ->assertSee('Not Configured')
-        ->assertSee('Setup Pending')
+        ->assertDontSee('Live CCTV Monitoring')
+        ->assertDontSee('CCTV Monitoring')
+        ->assertDontSee('Setup Pending')
         ->assertSee('Financial Overview')
         ->assertSee('Pending Actions')
         ->assertSee('Attendance Overview')
@@ -80,11 +79,11 @@ it('renders the redesigned main admin dashboard with live organization data', fu
         ->assertSee('Monthly Expense Trend')
         ->assertSee('Center-wise Performance')
         ->assertSee('Quick Actions')
-        ->assertSee('CCTV Monitoring')
         ->assertSee('SkillNexus ERP')
         ->assertSee('Everything in One Ecosystem')
         ->assertSee('sn-admin-kpi-value', false)
         ->assertSee('min-height: 155px', false)
+        ->assertSee('grid-template-columns: repeat(6, minmax(0, 1fr))', false)
         ->assertSee('overflow: visible', false)
         ->assertSee('Pending: 1')
         ->assertSee('has-exact', false)
@@ -98,7 +97,9 @@ it('renders the redesigned main admin dashboard with live organization data', fu
     $overview = app(AdminDashboardService::class)->overview($org['admin'], []);
     $kpis = collect($overview['kpis'])->keyBy('key');
 
-    expect($kpis['centers']['value'])->toBe('2')
+    expect($overview['kpis'])->toHaveCount(5)
+        ->and(collect($overview['kpis'])->pluck('key')->all())->toBe(['centers', 'employees', 'students', 'activity', 'attendance'])
+        ->and($kpis['centers']['value'])->toBe('2')
         ->and($kpis['employees']['value'])->toBe('2')
         ->and($kpis['students']['value'])->toBe('1')
         ->and($kpis['activity']['value'])->toBe('1')
@@ -238,29 +239,29 @@ it('uses approved expense items and payroll records for financial cards', functi
         ->and($finance['Pending Salary Payment']['value'])->toBe('₹6K');
 });
 
-it('keeps CCTV monitoring as an admin-only placeholder without camera connectivity', function () {
+it('removes CCTV monitoring from admin navigation, dashboard, and routes', function () {
     $org = seedOrg();
 
     $this->actingAs($org['admin'])
-        ->get('/admin/cctv-monitoring')
+        ->get('/admin')
         ->assertOk()
-        ->assertSee('Live CCTV Monitoring')
-        ->assertSee('CCTV cameras are not configured for this center.')
-        ->assertSee('Camera integration will be available in a future update.')
-        ->assertDontSee('RTSP')
-        ->assertDontSee('online cameras');
+        ->assertDontSee('Live CCTV Monitoring')
+        ->assertDontSee('CCTV Monitoring')
+        ->assertDontSee('Not Configured')
+        ->assertDontSee('Setup Pending');
 
-    expect($this->actingAs($org['director'])->get('/admin/cctv-monitoring')->status())->toBeIn([302, 403]);
-    expect($this->actingAs($org['centerManager'])->get('/admin/cctv-monitoring')->status())->toBeIn([302, 403]);
+    $groupLabels = array_map(
+        fn ($group) => $group->getLabel(),
+        filament()->getNavigation(),
+    );
+    expect($groupLabels)->not->toContain('Monitoring');
 
-    $this->actingAs($org['director']);
-    expect(CctvMonitoring::canAccess())->toBeFalse();
+    $this->actingAs($org['admin'])
+        ->get('/admin/cctv-monitoring')
+        ->assertNotFound();
 
-    Livewire::actingAs($org['admin'])
-        ->test(CctvMonitoring::class)
-        ->assertSee('All Projects')
-        ->call('setGrid', 9)
-        ->assertSet('grid', 9);
+    expect($this->actingAs($org['director'])->get('/admin/cctv-monitoring')->status())->toBeIn([302, 403, 404]);
+    expect($this->actingAs($org['centerManager'])->get('/admin/cctv-monitoring')->status())->toBeIn([302, 403, 404]);
 });
 
 it('opens center-wise activity and attendance detail pages for admin only', function () {

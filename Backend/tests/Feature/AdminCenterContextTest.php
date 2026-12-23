@@ -95,7 +95,11 @@ it('opens the main admin dashboard across all authorized centers', function () {
             'App Update Settings',
             'Device Management',
             'Account Deletion Requests',
-            'CCTV Monitoring',
+            'Task Dashboard',
+            'My Tasks',
+            'All Team Tasks',
+            'Center-wise Tasks',
+            'Team-wise Tasks',
         ])
         ->and(CenterResource::getNavigationLabel())->toBe('Center Dashboard')
         ->and(CenterResource::shouldRegisterNavigation())->toBeFalse()
@@ -108,7 +112,8 @@ it('opens the main admin dashboard across all authorized centers', function () {
         fn ($group) => $group->getLabel(),
         filament()->getNavigation(),
     );
-    expect($groupLabels[array_key_last($groupLabels)])->toBe('System');
+    expect($groupLabels)->not->toContain('Monitoring')
+        ->and($groupLabels[array_key_last($groupLabels)])->toBe('Tasks');
 
     $this->actingAs($org['admin'])->get('/admin/users')->assertOk()->assertSee('Team Management');
 
@@ -280,7 +285,11 @@ it('persists the selected center and scopes lists, filters, and direct urls', fu
         'App Update Settings',
         'Device Management',
         'Account Deletion Requests',
-        'CCTV Monitoring',
+        'Task Dashboard',
+        'My Tasks',
+        'All Team Tasks',
+        'Center-wise Tasks',
+        'Team-wise Tasks',
     ]);
 
     $this->actingAs($org['admin'])
@@ -573,7 +582,7 @@ it('does not force center selection on a center manager', function () {
         ->assertSee('/admin/expense-claims', false);
 
     $this->actingAs($org['centerManager'])->get('/admin/center-dashboard')->assertRedirect('/admin/centers');
-    expect(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Users', 'Expenses', 'Payroll', 'Payroll Reports', 'Center Wallet', 'My Tasks', 'Assign Task', 'Assigned Tasks'])
+    expect(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Users', 'Expenses', 'Payroll', 'Payroll Reports', 'Center Wallet', 'Task Dashboard', 'Assign Task', 'My Tasks', 'All Team Tasks', 'Center-wise Tasks', 'Team-wise Tasks'])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard');
 
     $this->actingAs($org['centerManager'])->get('/admin/attendances')->assertRedirect('/admin/centers');
@@ -618,7 +627,7 @@ it('does not force center selection on a director', function () {
 
     $this->actingAs($org['director'])->get('/admin/center-dashboard')->assertRedirect('/admin/centers');
     expect(CenterDashboard::canAccess())->toBeTrue()
-        ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Team Management', 'Expenses', 'Payment Reports', 'Expense Financial Reports', 'Vendors', 'Expense Categories', 'Payroll', 'Payroll Reports', 'Center Wallet', 'My Tasks', 'Assign Task', 'Assigned Tasks'])
+        ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Team Management', 'Expenses', 'Payment Reports', 'Expense Financial Reports', 'Vendors', 'Expense Categories', 'Payroll', 'Payroll Reports', 'Center Wallet', 'Task Dashboard', 'Assign Task', 'My Tasks', 'All Team Tasks', 'Center-wise Tasks', 'Team-wise Tasks'])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard');
 
     expect(OrgUserResource::shouldRegisterNavigation())->toBeTrue();
