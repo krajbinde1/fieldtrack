@@ -47,6 +47,12 @@
                                 @if ($person['canReset'])
                                     <button type="button" class="is-reset" wire:click="resetHierarchyPassword('{{ $person['kind'] }}', {{ $person['id'] }})" wire:confirm="This sets the password to the last 4 digits of the current mobile number. The Login ID is not changed.">Reset Password</button>
                                 @endif
+                                @if (auth()->user()?->isAdmin() && ! empty($person['userId']))
+                                    <button type="button" class="is-reset" wire:click="startPasswordManagement({{ $person['userId'] }})" title="Password Management">Password Management</button>
+                                    <button type="button" class="{{ ($person['deviceRegistrationRequired'] ?? true) ? 'is-device-on' : 'is-device-off' }}" wire:click="toggleAdminDeviceRegistration({{ $person['userId'] }})" wire:confirm="Change device registration for this user only?">
+                                        {{ ($person['deviceRegistrationRequired'] ?? true) ? 'ON – Device Registration Required' : 'OFF – Device Registration Not Required' }}
+                                    </button>
+                                @endif
                                 @if ($person['canDelete'])
                                     @if (($person['deleteMode'] ?? 'standard') === 'admin')
                                         <button type="button" class="is-danger" wire:click="reviewTeamDeletion('{{ $person['kind'] }}', {{ $person['id'] }})">Delete</button>

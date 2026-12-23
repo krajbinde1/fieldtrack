@@ -41,7 +41,9 @@ final class MobileSessionService
             /** @var User $locked */
             $locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->shouldLockMobileDevice()) {
+            $lockDevice = $locked->shouldLockMobileDevice();
+            $policyOff = $locked->device_registration_enabled === false && $locked->is_play_review !== true;
+            if ($lockDevice) {
                 if ($deviceId === null || $deviceId === '') {
                     throw ValidationException::withMessages([
                         'device_id' => 'Device ID is required.',
@@ -61,23 +63,29 @@ final class MobileSessionService
             $plainText = $newToken->plainTextToken;
             $tokenId = (int) $newToken->accessToken->id;
 
+            $nextDeviceId = $policyOff
+                ? $locked->active_mobile_device_id
+                : ($deviceId ?? $locked->active_mobile_device_id);
+
             $locked->forceFill([
                 'active_mobile_session_id' => $sessionId,
-                'active_mobile_device_id' => $deviceId ?? $locked->active_mobile_device_id,
+                'active_mobile_device_id' => $nextDeviceId,
                 'active_mobile_token_id' => $tokenId,
                 'active_mobile_login_at' => now(),
             ])->save();
 
-            DeviceToken::query()
-                ->where('user_id', $locked->id)
-                ->when(
-                    $deviceId !== null,
-                    fn ($q) => $q->where(function ($inner) use ($deviceId): void {
-                        $inner->whereNull('installation_id')
-                            ->orWhere('installation_id', '!=', $deviceId);
-                    }),
-                )
-                ->delete();
+            if (! $policyOff) {
+                DeviceToken::query()
+                    ->where('user_id', $locked->id)
+                    ->when(
+                        $deviceId !== null,
+                        fn ($q) => $q->where(function ($inner) use ($deviceId): void {
+                            $inner->whereNull('installation_id')
+                                ->orWhere('installation_id', '!=', $deviceId);
+                        }),
+                    )
+                    ->delete();
+            }
 
             return [
                 'token' => $plainText,

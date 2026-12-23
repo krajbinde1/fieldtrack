@@ -3,7 +3,10 @@
 namespace App\Filament\Resources\OrgUsers\Pages;
 
 use App\Filament\Concerns\ConfiguresUserFormPage;
+use App\Filament\Concerns\RevealsTemporaryPassword;
 use App\Filament\Resources\OrgUsers\OrgUserResource;
+use App\Filament\Support\AdminUserSecurityActions;
+use App\Services\Auth\UserDevicePolicyService;
 use App\Models\User;
 use App\Services\OrganizationAccessService;
 use App\Support\LoginId;
@@ -13,6 +16,7 @@ use Filament\Resources\Pages\EditRecord;
 class EditOrgUser extends EditRecord
 {
     use ConfiguresUserFormPage;
+    use RevealsTemporaryPassword;
 
     protected static string $resource = OrgUserResource::class;
 
@@ -45,6 +49,8 @@ class EditOrgUser extends EditRecord
     {
         $record = $this->getRecord();
         unset($data['password']);
+        $data['device_registration_enabled'] = $record instanceof User ? $record->deviceRegistrationRequired() : true;
+        $data['confirm_device_registration_change'] = false;
         if ($record instanceof User) {
             $data['profile_photo_path'] = $record->employee?->profile_photo_path ?: $record->profile_photo_path;
             if ($record->employee) {
@@ -66,7 +72,19 @@ class EditOrgUser extends EditRecord
         $this->pendingBank = $record instanceof User && $record->employee
             ? app(\App\Services\Payroll\BankAccountForm::class)->extract($data)
             : [];
-        unset($data['is_center_login'], $data['profile_photo_path'], $data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions'], $data['bank_account_holder'], $data['bank_name'], $data['bank_account_number'], $data['bank_confirm_account_number'], $data['bank_ifsc'], $data['bank_branch'], $data['bank_account_type'], $data['bank_proof']);
+        unset($data['is_center_login'], $data['profile_photo_path'], $data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions'], $data['bank_account_holder'], $data['bank_name'], $data['bank_account_number'], $data['bank_confirm_account_number'], $data['bank_ifsc'], $data['bank_branch'], $data['bank_account_type'], $data['bank_proof'], $data['confirm_device_registration_change']);
+
+        $actor = auth()->user();
+        if (! $actor instanceof User || ! $actor->isAdmin()) {
+            unset($data['device_registration_enabled']);
+        } elseif ($record instanceof User) {
+            $next = (bool) ($data['device_registration_enabled'] ?? $record->deviceRegistrationRequired());
+            if ($next !== $record->deviceRegistrationRequired()) {
+                $confirmed = (bool) ($this->data['confirm_device_registration_change'] ?? false);
+                app(UserDevicePolicyService::class)->set($actor, $record, $next, $confirmed);
+            }
+            unset($data['device_registration_enabled']);
+        }
 
         $actor = auth()->user();
         $record = $this->getRecord();
@@ -113,6 +131,26 @@ class EditOrgUser extends EditRecord
             app(\App\Services\Payroll\SalaryStructureForm::class)->apply($actor, $employee, $this->pendingSalary, false);
             app(\App\Services\Payroll\BankAccountForm::class)->apply($actor, $employee->fresh(), $this->pendingBank, (string) ($this->pendingSalary['salary_type'] ?? $employee->salary_type));
         }
+    }
+
+    protected function getHeaderActions(): array
+    {
+        $record = $this->getRecord();
+
+        return $record instanceof User
+            ? [
+                AdminUserSecurityActions::passwordManagement()->record($record),
+                AdminUserSecurityActions::deviceRegistration()->record($record),
+            ]
+            : [];
+    }
+
+    public function content(\Filament\Schemas\Schema $schema): \Filament\Schemas\Schema
+    {
+        return $schema->components([
+            \Filament\Schemas\Components\View::make('filament.partials.temporary-password-once'),
+            ...parent::content($schema)->getComponents(),
+        ]);
     }
 
     protected function getRedirectUrl(): ?string

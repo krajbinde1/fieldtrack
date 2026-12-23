@@ -220,6 +220,7 @@ final class PlayReviewDemoProvisioner
             'role' => $account['role']->value,
             'is_active' => true,
             'is_play_review' => true,
+            'device_registration_enabled' => false,
             'must_change_password' => false,
             'is_center_login' => false,
         ];

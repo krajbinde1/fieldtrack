@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\OrgUsers\Pages;
 
 use App\Filament\Concerns\InteractsWithCenterTeamDirectory;
+use App\Filament\Concerns\RevealsTemporaryPassword;
 use App\Filament\Resources\OrgUsers\OrgUserResource;
 use App\Models\Employee;
 use App\Models\User;
@@ -26,6 +27,7 @@ use Livewire\Attributes\Url;
 class ListOrgUsers extends ListRecords
 {
     use InteractsWithCenterTeamDirectory;
+    use RevealsTemporaryPassword;
 
     protected static string $resource = OrgUserResource::class;
 
@@ -53,10 +55,14 @@ class ListOrgUsers extends ListRecords
     public function content(Schema $schema): Schema
     {
         if ($this->centerEmployeeQuery() !== null || ! $this->showsCenterTeamDirectory()) {
-            return parent::content($schema);
+            return parent::content($schema)->components([
+                View::make('filament.partials.temporary-password-once'),
+                ...parent::content($schema)->getComponents(),
+            ]);
         }
 
         return $schema->components([
+            View::make('filament.partials.temporary-password-once'),
             View::make('filament.employees.center-teams')
                 ->viewData(fn (): array => ['directory' => $this->centerTeamCards()]),
             $this->getTabsContentComponent(),

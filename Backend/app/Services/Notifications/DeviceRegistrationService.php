@@ -64,7 +64,8 @@ final class DeviceRegistrationService
             ]);
         }
 
-        if ($user->shouldLockMobileDevice()
+        if ($user->deviceRegistrationRequired()
+            && $user->shouldLockMobileDevice()
             && filled($user->active_mobile_device_id)
             && ! hash_equals((string) $user->active_mobile_device_id, $installationId)
         ) {

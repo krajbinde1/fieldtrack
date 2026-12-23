@@ -218,6 +218,8 @@
     }
     .ft-centers-actions a, .ft-centers-actions .is-edit { color: #5b21b6; }
     .ft-centers-actions .is-reset { color: #b45309; }
+    .ft-centers-actions .is-device-on { background: #DCEFE7; color: #276D59; }
+    .ft-centers-actions .is-device-off { background: #E8EDF0; color: #566773; }
     .ft-centers-manager-panel .ft-centers-actions a, .ft-centers-manager-panel .ft-centers-actions button { background: rgba(255, 255, 255, 0.8); }
     .ft-centers-actions a:hover, .ft-centers-actions button:hover { background: #eef2ff; }
     .ft-centers-actions .is-danger { color: #dc2626; }

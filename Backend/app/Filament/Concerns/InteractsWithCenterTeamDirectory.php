@@ -230,6 +230,28 @@ trait InteractsWithCenterTeamDirectory
         ];
     }
 
+    public function manageAdminPassword(int $userId, string $adminPassword, bool $confirmed): void
+    {
+        $actor = auth()->user();
+        abort_unless($actor instanceof User && $actor->isAdmin(), 403);
+        $target = User::query()->findOrFail($userId);
+        $temporary = app(\App\Services\Auth\AdminPasswordManagementService::class)->reset($actor, $target, $adminPassword, $confirmed);
+        if (method_exists($this, 'revealTemporaryPassword')) {
+            $this->revealTemporaryPassword($temporary);
+        }
+        Notification::make()->title('Temporary password generated. Copy it now. It will not be shown again.')->success()->send();
+    }
+
+    public function toggleAdminDeviceRegistration(int $userId): void
+    {
+        $actor = auth()->user();
+        abort_unless($actor instanceof User && $actor->isAdmin(), 403);
+        $target = User::query()->findOrFail($userId);
+        $next = ! $target->deviceRegistrationRequired();
+        app(\App\Services\Auth\UserDevicePolicyService::class)->set($actor, $target, $next, true);
+        Notification::make()->title(app(\App\Services\Auth\UserDevicePolicyService::class)->label($next))->success()->send();
+    }
+
     public function resetHierarchyPassword(string $kind, int $id): void
     {
         if ($kind === 'employee') {
@@ -471,6 +493,8 @@ trait InteractsWithCenterTeamDirectory
             'active' => (bool) $projectHead->is_active,
             'editUrl' => $canManage ? $this->scopedEditUrl(OrgUserResource::getUrl('edit', ['record' => $projectHead]), $centerId) : null,
             'canReset' => false,
+            'userId' => (int) $projectHead->id,
+            'deviceRegistrationRequired' => $projectHead->deviceRegistrationRequired(),
             'canDelete' => false,
             'deleteMode' => 'standard',
             'canToggle' => false,
@@ -505,6 +529,8 @@ trait InteractsWithCenterTeamDirectory
             'active' => (bool) $manager->is_active,
             'editUrl' => $canManage ? $this->scopedEditUrl(OrgUserResource::getUrl('edit', ['record' => $manager]), $centerId) : null,
             'canReset' => $canManage && $mobile !== null,
+            'userId' => (int) $manager->id,
+            'deviceRegistrationRequired' => $manager->deviceRegistrationRequired(),
             'canDelete' => $adminDelete,
             'deleteMode' => $actor->isAdmin() ? 'admin' : 'standard',
             'canToggle' => $canManage,
@@ -540,6 +566,8 @@ trait InteractsWithCenterTeamDirectory
             'active' => (bool) $employee->status,
             'editUrl' => $canManage ? $this->scopedEditUrl(EmployeeResource::getUrl('edit', ['record' => $employee]), $centerId) : null,
             'canReset' => $canManage && $employee->user !== null && filled($employee->mobile),
+            'userId' => (int) ($employee->user?->id ?? 0),
+            'deviceRegistrationRequired' => $employee->user?->deviceRegistrationRequired() ?? true,
             'canDelete' => $canManage && ! $self && ($actor->isAdmin() || EmployeeResource::canDelete($employee)),
             'deleteMode' => $actor->isAdmin() ? 'admin' : 'standard',
             'canToggle' => $canManage && ! $self,

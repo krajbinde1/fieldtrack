@@ -55,6 +55,19 @@ class CreateOrgUser extends CreateRecord
             attribute: 'login_id',
         );
         $data['must_change_password'] = $data['must_change_password'] ?? true;
+        if (! $actor->isAdmin()) {
+            unset($data['device_registration_enabled']);
+        } else {
+            $data['device_registration_enabled'] = array_key_exists('device_registration_enabled', $data)
+                ? (bool) $data['device_registration_enabled']
+                : true;
+            if ($data['device_registration_enabled'] === false && ! (bool) ($this->data['confirm_device_registration_change'] ?? false)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'confirm_device_registration_change' => 'Confirm the device registration change before continuing.',
+                ]);
+            }
+        }
+        unset($data['confirm_device_registration_change']);
         $this->pendingPhoto = $data['profile_photo_path'] ?? null;
         $this->pendingSalary = app(\App\Services\Payroll\SalaryStructureForm::class)->extract($data);
         $this->pendingBank = app(\App\Services\Payroll\BankAccountForm::class)->extract($data);
@@ -93,6 +106,17 @@ class CreateOrgUser extends CreateRecord
 
         if ($this->record instanceof User && $this->pendingPhoto) {
             app(\App\Services\ProfilePhotoPersister::class)->applyToUser($this->record->fresh(['employee']), $this->pendingPhoto);
+        }
+
+        $actor = auth()->user();
+        if ($this->record instanceof User && $actor instanceof User && $actor->isAdmin() && $this->record->device_registration_enabled === false) {
+            \App\Models\UserDevicePolicyAudit::query()->create([
+                'user_id' => $this->record->id,
+                'previous_enabled' => true,
+                'new_enabled' => false,
+                'changed_by' => $actor->id,
+                'changed_at' => now(),
+            ]);
         }
 
         $employee = $this->record instanceof User ? $this->record->fresh(['employee'])?->employee : null;

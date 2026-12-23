@@ -46,7 +46,8 @@ class EnsureActiveMobileSession
         }
 
         $deviceId = $request->header('X-Device-Id');
-        if (filled($deviceId)
+        if ($user->deviceRegistrationRequired()
+            && filled($deviceId)
             && filled($user->active_mobile_device_id)
             && ! hash_equals((string) $user->active_mobile_device_id, trim((string) $deviceId))
         ) {

@@ -4,6 +4,14 @@
         @if ($menu) <span>Edit</span> @endif
     </a>
 @endif
+@if (auth()->user()?->isAdmin() && ! empty($person['userId']))
+    <button type="button" title="Password Management" wire:click="startPasswordManagement({{ $person['userId'] }})">
+        @if ($menu) <span>Password Management</span> @endif
+    </button>
+    <button type="button" title="{{ ($person['deviceRegistrationRequired'] ?? true) ? 'ON – Device Registration Required' : 'OFF – Device Registration Not Required' }}" wire:click="toggleAdminDeviceRegistration({{ $person['userId'] }})" wire:confirm="Change device registration for this user only?">
+        @if ($menu) <span>{{ ($person['deviceRegistrationRequired'] ?? true) ? 'Device Registration ON' : 'Device Registration OFF' }}</span> @endif
+    </button>
+@endif
 @if ($person['canReset'])
     <button type="button" title="Reset Password" wire:click="resetHierarchyPassword('{{ $person['kind'] }}', {{ $person['id'] }})" wire:confirm="Reset the password to the last 4 digits of the registered mobile number?">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15.75 5.25a4.5 4.5 0 11-6.36 6.36L4.5 16.5V19.5H7.5l4.89-4.89"/></svg>

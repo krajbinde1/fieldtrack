@@ -4,6 +4,8 @@ namespace App\Filament\Resources\Employees\Pages;
 
 use App\Enums\CenterStaffRole;
 use App\Filament\Concerns\ConfiguresUserFormPage;
+use App\Filament\Concerns\RevealsTemporaryPassword;
+use App\Filament\Support\AdminUserSecurityActions;
 use App\Filament\Resources\Employees\EmployeeResource;
 use App\Filament\Resources\OrgUsers\OrgUserResource;
 use App\Models\Center;
@@ -22,6 +24,7 @@ use Illuminate\Validation\ValidationException;
 class EditEmployee extends EditRecord
 {
     use ConfiguresUserFormPage;
+    use RevealsTemporaryPassword;
 
     protected static string $resource = EmployeeResource::class;
 
@@ -152,9 +155,25 @@ class EditEmployee extends EditRecord
 
     protected function getHeaderActions(): array
     {
-        return [
+        $actions = [
             EmployeeResource::resetPasswordAction(),
         ];
+
+        $user = $this->record instanceof Employee ? $this->record->user : null;
+        if ($user instanceof User && auth()->user()?->isAdmin() === true) {
+            $actions[] = AdminUserSecurityActions::passwordManagement()->record($user);
+            $actions[] = AdminUserSecurityActions::deviceRegistration()->record($user);
+        }
+
+        return $actions;
+    }
+
+    public function content(\Filament\Schemas\Schema $schema): \Filament\Schemas\Schema
+    {
+        return $schema->components([
+            \Filament\Schemas\Components\View::make('filament.partials.temporary-password-once'),
+            ...parent::content($schema)->getComponents(),
+        ]);
     }
 
     protected function afterSave(): void

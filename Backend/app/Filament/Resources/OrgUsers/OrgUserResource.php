@@ -12,6 +12,7 @@ use App\Filament\Support\LoginIdInput;
 use App\Filament\Support\ProfilePhotoFields;
 use App\Filament\Support\BankAccountFields;
 use App\Filament\Support\SalaryFormFields;
+use App\Filament\Support\AdminUserSecurityActions;
 use App\Filament\Support\UserFormLayout;
 use App\Models\Employee;
 use App\Models\User;
@@ -195,7 +196,7 @@ class OrgUserResource extends Resource
                     ->dehydrated(fn ($state) => filled($state))
                     ->required(fn (string $operation): bool => $operation === 'create')
                     ->placeholder(fn (string $operation): ?string => $operation === 'edit' ? 'Leave blank to keep the current password' : null)
-                    ->helperText(fn (string $operation): ?string => $operation === 'edit' ? 'Leave blank to keep the existing password.' : null)
+                    ->helperText(fn (string $operation): ?string => $operation === 'edit' ? 'Leave blank to keep the existing password. The current password cannot be retrieved.' : null)
                     ->dehydrateStateUsing(fn (?string $state) => filled($state) ? Hash::make($state) : null),
                 CenterAssignmentSelect::make('directedCenters')
                     ->label('Assigned Centers')
@@ -242,6 +243,22 @@ class OrgUserResource extends Resource
             UserFormLayout::accountSettings([
                 Toggle::make('is_active')->label('Active Account')->default(true),
                 Toggle::make('must_change_password')->label('Must Change Password')->default(true),
+                Toggle::make('device_registration_enabled')
+                    ->label('Device Registration')
+                    ->helperText(fn ($state): string => $state
+                        ? 'ON – Device Registration Required'
+                        : 'OFF – Device Registration Not Required')
+                    ->default(true)
+                    ->live()
+                    ->onColor('success')
+                    ->offColor('gray')
+                    ->visible(fn (): bool => auth()->user()?->isAdmin() === true)
+                    ->dehydrated(fn (): bool => auth()->user()?->isAdmin() === true),
+                \Filament\Forms\Components\Checkbox::make('confirm_device_registration_change')
+                    ->label('Confirm device registration setting')
+                    ->helperText('Required when changing Device Registration ON/OFF.')
+                    ->visible(fn (): bool => auth()->user()?->isAdmin() === true)
+                    ->dehydrated(false),
             ]),
             ...SalaryFormFields::schema(false),
             ...BankAccountFields::schema(),
@@ -277,6 +294,14 @@ class OrgUserResource extends Resource
                 TextColumn::make('login_id')->label('Login ID')->searchable(),
                 TextColumn::make('email')->toggleable(),
                 IconColumn::make('is_active')->boolean()->label('Active'),
+                TextColumn::make('device_registration_enabled')
+                    ->label('Device Registration')
+                    ->badge()
+                    ->formatStateUsing(fn ($state): string => $state === false
+                        ? 'OFF – Device Registration Not Required'
+                        : 'ON – Device Registration Required')
+                    ->color(fn ($state): string => $state === false ? 'gray' : 'success')
+                    ->visible(fn (): bool => auth()->user()?->isAdmin() === true),
             ])
             ->filters([
                 SelectFilter::make('role')->options(function () use ($access, $user): array {
@@ -314,6 +339,8 @@ class OrgUserResource extends Resource
             ->recordActions([
                 EditAction::make()
                     ->visible(fn (User $record): bool => static::canEdit($record)),
+                AdminUserSecurityActions::passwordManagement(),
+                AdminUserSecurityActions::deviceRegistration(),
                 DeleteAction::make()
                     ->visible(fn (User $record): bool => static::canDelete($record))
                     ->before(function (User $record): void {

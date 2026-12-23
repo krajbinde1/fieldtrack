@@ -35,6 +35,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
         'profile_photo_path',
         'is_active',
         'is_play_review',
+        'device_registration_enabled',
         'is_center_login',
         'active_mobile_session_id',
         'active_mobile_device_id',
@@ -58,6 +59,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
             'must_change_password' => 'boolean',
             'is_active' => 'boolean',
             'is_play_review' => 'boolean',
+            'device_registration_enabled' => 'boolean',
             'is_center_login' => 'boolean',
             'active_mobile_login_at' => 'datetime',
         ];
@@ -220,9 +222,14 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
      * Mobile roles that bind to a single registered device.
      * Admin web login is never device-locked.
      */
+    public function deviceRegistrationRequired(): bool
+    {
+        return $this->device_registration_enabled !== false;
+    }
+
     public function shouldLockMobileDevice(): bool
     {
-        if ($this->is_play_review) {
+        if ($this->is_play_review || ! $this->deviceRegistrationRequired()) {
             return false;
         }
 
