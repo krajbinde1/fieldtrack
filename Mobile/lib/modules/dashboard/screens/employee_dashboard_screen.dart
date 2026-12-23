@@ -198,6 +198,13 @@ class EmployeeDashboardView extends StatelessWidget {
       path: '/tasks',
     ),
     _EmployeeModule(
+      icon: Icon(Icons.fact_check_outlined),
+      label: 'Centre Inspection',
+      subtitle: 'Assigned corrective tasks',
+      color: Color(0xFF18374D),
+      path: '/inspections',
+    ),
+    _EmployeeModule(
       icon: Icon(Icons.payments_outlined),
       label: 'My Salary',
       subtitle: 'Slips, advance and ledger',

@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\EmployeeFieldActivityController;
 use App\Http\Controllers\Api\EmployeeLeaveController;
 use App\Http\Controllers\Api\EmployeeRoutePointController;
 use App\Http\Controllers\Api\ExpenseApprovalController;
+use App\Http\Controllers\Api\InspectionController;
 use App\Http\Controllers\Api\ExpenseCatalogController;
 use App\Http\Controllers\Api\FinanceMobileController;
 use App\Http\Controllers\Api\Manager\ManagerAdmissionTargetController;
@@ -410,4 +411,21 @@ Route::middleware(['auth:sanctum', 'role:employee'])->prefix('leaves')->group(fu
 
 Route::middleware(['auth:sanctum', 'role:admin,director,center_manager'])->prefix('admin')->group(function () {
     Route::get('employee-routes/{attendance}', [AdminEmployeeRouteController::class, 'show']);
+});
+
+Route::middleware(['auth:sanctum', 'mobile.session'])->prefix('inspections')->group(function () {
+    Route::get('dashboard', [InspectionController::class, 'dashboard']);
+    Route::get('catalog', [InspectionController::class, 'catalog']);
+    Route::get('centres/{center}', [InspectionController::class, 'centre'])->whereNumber('center');
+    Route::post('centres/{center}/batches', [InspectionController::class, 'storeBatch'])->whereNumber('center');
+    Route::post('centres/{center}/stage', [InspectionController::class, 'changeCentreStage'])->whereNumber('center');
+    Route::post('/', [InspectionController::class, 'start']);
+    Route::get('{inspection}', [InspectionController::class, 'show'])->whereNumber('inspection');
+    Route::post('{inspection}/answers', [InspectionController::class, 'saveAnswer'])->whereNumber('inspection');
+    Route::post('{inspection}/submit', [InspectionController::class, 'submit'])->whereNumber('inspection');
+    Route::post('{inspection}/evidence', [InspectionController::class, 'evidence'])->whereNumber('inspection');
+    Route::get('{inspection}/evidence/{evidence}', [InspectionController::class, 'downloadEvidence'])->whereNumber('inspection')->whereNumber('evidence');
+    Route::get('{inspection}/pdf', [InspectionController::class, 'pdf'])->whereNumber('inspection');
+    Route::post('corrective-actions/{action}/rectify', [InspectionController::class, 'submitRectification'])->whereNumber('action');
+    Route::post('corrective-actions/{action}/review', [InspectionController::class, 'reviewCorrectiveAction'])->whereNumber('action');
 });

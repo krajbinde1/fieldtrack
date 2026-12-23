@@ -8,6 +8,7 @@ use App\Http\Controllers\CenterIncomeDocumentController;
 use App\Http\Controllers\EmployeeRouteLiveController;
 use App\Http\Controllers\ExpenseFinancialReportController;
 use App\Http\Controllers\ExpenseReceiptController;
+use App\Http\Controllers\InspectionReportController;
 use App\Http\Controllers\LatestApkController;
 use App\Http\Controllers\PayrollMonitorController;
 use App\Http\Controllers\PayrollReportController;
@@ -112,4 +113,7 @@ Route::middleware(FilamentAuthenticate::class)->group(function () {
         ->whereNumber('income')
         ->where('document', '[0-9a-fA-F-]{36}')
         ->name('admin.center-income-documents.download');
+    Route::get('/admin/centre-inspection/{inspection}/pdf', [InspectionReportController::class, 'pdf'])
+        ->whereNumber('inspection')
+        ->name('admin.inspection.pdf');
 });

@@ -1,0 +1,9 @@
+<?php
+namespace App\Models;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+class InspectionDocumentVerification extends Model {
+    protected $fillable = ['inspection_id','inspection_document_type_id','inspection_batch_id','admission_id','status','reference_number','issue_date','expiry_date','verified_by_user_id','verified_at','remarks_mr','reuse_path'];
+    protected function casts(): array { return ['issue_date'=>'date','expiry_date'=>'date','verified_at'=>'datetime']; }
+    public function type(): BelongsTo { return $this->belongsTo(InspectionDocumentType::class, 'inspection_document_type_id'); }
+}

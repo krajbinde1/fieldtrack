@@ -70,6 +70,9 @@ import '../../modules/tasks/screens/task_details_screen.dart';
 import '../../modules/tasks/screens/task_hub_screen.dart';
 import '../../modules/tasks/screens/task_list_screen.dart';
 import '../../modules/tasks/screens/team_wise_tasks_screen.dart';
+import '../../modules/inspection/screens/inspection_conduct_screen.dart';
+import '../../modules/inspection/screens/inspection_hub_screen.dart';
+import '../../modules/inspection/screens/inspection_static_screens.dart';
 import '../../modules/updates/screens/force_update_screen.dart';
 import '../../modules/wallets/screens/add_funds_screen.dart';
 import '../../modules/wallets/screens/fund_return_screen.dart';
@@ -845,6 +848,54 @@ GoRouter createRouter(
         GoRoute(
           path: '/tasks',
           builder: (_, _) => TaskHubScreen(auth: auth),
+        ),
+        GoRoute(
+          path: '/inspections',
+          builder: (_, _) => InspectionHubScreen(auth: auth),
+        ),
+        GoRoute(
+          path: '/inspections/checklist-a',
+          builder: (_, _) => const InspectionStaticScreen(
+            title: 'Checklist A',
+            body: 'Checklist A – Internal Quality Inspection uses a separately approved 100-mark structure. Approved Checklist A master questions and marks were not found. Questions and weightages were not invented. Approved Checklist A master data is required.',
+          ),
+        ),
+        GoRoute(
+          path: '/inspections/checklist-b',
+          builder: (_, _) => const InspectionStaticScreen(
+            title: 'Checklist B',
+            body: 'DDU-GKY 2.0 Maharashtra Compliance Inspection. मराठी प्रश्नसूची डीफॉल्ट आहे. Draft SOP parameters remain confirmation pending.',
+          ),
+        ),
+        GoRoute(
+          path: '/inspections/history',
+          builder: (_, _) => const InspectionStaticScreen(title: 'Inspection History', body: 'Inspection history is loaded from authorised centre records.'),
+        ),
+        GoRoute(
+          path: '/inspections/scorecards',
+          builder: (_, _) => const InspectionStaticScreen(title: 'Compliance Scorecards', body: 'Internal Compliance Percentage. This is not an official government-issued grade.'),
+        ),
+        GoRoute(
+          path: '/inspections/corrective-actions',
+          builder: (_, _) => const InspectionStaticScreen(title: 'Corrective Actions', body: 'Corrective actions use the existing Task Management workflow.'),
+        ),
+        GoRoute(
+          path: '/inspections/reports',
+          builder: (_, _) => const InspectionStaticScreen(title: 'Inspection Reports', body: 'प्रशिक्षण केंद्र अनुपालन निरीक्षण अहवाल'),
+        ),
+        GoRoute(
+          path: '/inspections/centres/:id',
+          builder: (_, state) => InspectionCentreScreen(
+            auth: auth,
+            centerId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+          ),
+        ),
+        GoRoute(
+          path: '/inspections/:id',
+          builder: (_, state) => InspectionConductScreen(
+            auth: auth,
+            inspectionId: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+          ),
         ),
         GoRoute(
           path: '/director/reports',

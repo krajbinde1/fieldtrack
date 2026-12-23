@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Services\Inspection;
+
+use App\Models\Inspection;
+use App\Models\InspectionAnswer;
+use App\Models\InspectionScoreSnapshot;
+use Illuminate\Support\Collection;
+
+final class InspectionScoringService
+{
+    /**
+     * @param  Collection<int, InspectionAnswer>  $answers
+     * @return array<string, mixed>
+     */
+    public function scoreAnswers(Collection $answers, int $inactiveCount = 0): array
+    {
+        $counts = [
+            'compliant' => 0,
+            'non_compliant' => 0,
+            'not_applicable' => 0,
+            'not_yet_due' => 0,
+            'not_verified' => 0,
+        ];
+
+        foreach ($answers as $answer) {
+            $status = $answer->status;
+            if (isset($counts[$status])) {
+                $counts[$status]++;
+            }
+        }
+
+        $applicable = $counts['compliant'] + $counts['non_compliant'];
+        $scorable = $applicable > 0;
+        $percentage = $scorable ? round(($counts['compliant'] / $applicable) * 100, 2) : null;
+
+        return [
+            'applicable_count' => $applicable,
+            'compliant_count' => $counts['compliant'],
+            'non_compliant_count' => $counts['non_compliant'],
+            'not_applicable_count' => $counts['not_applicable'],
+            'not_yet_due_count' => $counts['not_yet_due'],
+            'not_verified_count' => $counts['not_verified'],
+            'inactive_count' => $inactiveCount,
+            'compliance_percentage' => $percentage,
+            'scorable' => $scorable,
+            'display' => $counts['not_verified'] > 0
+                ? 'Verification Pending'
+                : ($scorable ? $percentage.'%' : 'Not Scorable'),
+            'calculation' => [
+                'formula' => 'Compliant Applicable Parameters / Total Applicable Parameters × 100',
+                'numerator' => $counts['compliant'],
+                'denominator' => $applicable,
+                'excluded' => ['not_applicable', 'not_yet_due', 'inactive_unconfirmed'],
+                'note' => 'Internal Compliance Percentage (DDU-GKY 2.0 Compliance Monitoring). This is not an official government grade.',
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function scoreInspection(Inspection $inspection): array
+    {
+        $inspection->loadMissing(['answers.parameter', 'answers.batch']);
+        $answers = $inspection->answers;
+        $inactive = $inspection->version?->parameters()->where('enabled', false)->count() ?? 0;
+
+        $common = $answers->filter(fn (InspectionAnswer $answer) => $answer->inspection_batch_id === null);
+        $commonScore = $this->scoreAnswers($common, $inactive);
+
+        $batchScores = [];
+        foreach ($answers->whereNotNull('inspection_batch_id')->groupBy('inspection_batch_id') as $batchId => $batchAnswers) {
+            $batch = $batchAnswers->first()?->batch;
+            $stageScores = [];
+            foreach ($batchAnswers->groupBy(fn (InspectionAnswer $answer) => $answer->parameter?->applicability_rule ?: 'always') as $rule => $ruleAnswers) {
+                $stageScores[$rule] = $this->scoreAnswers($ruleAnswers);
+            }
+            $batchScores[] = [
+                'batch_id' => (int) $batchId,
+                'batch_name' => $batch?->name,
+                'trade_name' => $batch?->trade_name,
+                'batch_stage' => $batch?->batch_stage,
+                'score' => $this->scoreAnswers($batchAnswers),
+                'stage_scores' => $stageScores,
+            ];
+        }
+
+        $overallUnits = $answers->filter(function (InspectionAnswer $answer) {
+            return in_array($answer->status, ['compliant', 'non_compliant'], true);
+        });
+        $overall = $this->scoreAnswers($answers, $inactive);
+        $overall['applicable_count'] = $overallUnits->count();
+        $overall['compliant_count'] = $overallUnits->where('status', 'compliant')->count();
+        $overall['non_compliant_count'] = $overallUnits->where('status', 'non_compliant')->count();
+        if ($overall['applicable_count'] > 0) {
+            $overall['compliance_percentage'] = round(($overall['compliant_count'] / $overall['applicable_count']) * 100, 2);
+            $overall['scorable'] = true;
+            $overall['display'] = $overall['not_verified_count'] > 0 ? 'Verification Pending' : $overall['compliance_percentage'].'%';
+        }
+
+        return [
+            'common' => $commonScore,
+            'batches' => $batchScores,
+            'overall' => $overall,
+        ];
+    }
+
+    public function persistSnapshots(Inspection $inspection): array
+    {
+        $scores = $this->scoreInspection($inspection);
+        $now = now();
+
+        InspectionScoreSnapshot::query()->where('inspection_id', $inspection->id)->delete();
+
+        $this->store($inspection, 'common_centre', null, $inspection->center?->centre_stage, $scores['common'], $now);
+        foreach ($scores['batches'] as $batchScore) {
+            $this->store($inspection, 'batch', $batchScore['batch_id'], $batchScore['batch_stage'], $batchScore['score'], $now);
+            foreach ($batchScore['stage_scores'] as $rule => $stageScore) {
+                $this->store($inspection, 'batch_stage', $batchScore['batch_id'], (string) $rule, $stageScore, $now);
+            }
+        }
+        $this->store($inspection, 'overall_centre', null, $inspection->center?->centre_stage, $scores['overall'], $now);
+
+        return $scores;
+    }
+
+    /**
+     * @param  array<string, mixed>  $score
+     */
+    private function store(Inspection $inspection, string $scope, ?int $batchId, ?string $stage, array $score, $now): void
+    {
+        InspectionScoreSnapshot::query()->create([
+            'inspection_id' => $inspection->id,
+            'score_scope' => $scope,
+            'inspection_batch_id' => $batchId,
+            'stage_code' => $stage,
+            'applicable_count' => $score['applicable_count'],
+            'compliant_count' => $score['compliant_count'],
+            'non_compliant_count' => $score['non_compliant_count'],
+            'not_applicable_count' => $score['not_applicable_count'],
+            'not_yet_due_count' => $score['not_yet_due_count'],
+            'not_verified_count' => $score['not_verified_count'],
+            'inactive_count' => $score['inactive_count'],
+            'compliance_percentage' => $score['compliance_percentage'],
+            'scorable' => $score['scorable'],
+            'calculation' => $score['calculation'],
+            'payload' => $score,
+            'captured_at' => $now,
+        ]);
+    }
+}

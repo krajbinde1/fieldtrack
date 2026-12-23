@@ -79,6 +79,15 @@ class RoutePermissions {
       return false;
     }
 
+    if (path == '/inspections' || path.startsWith('/inspections/')) {
+      return role.isAdmin ||
+          role.isDirector ||
+          role.isProjectHead ||
+          role.isCenterCoordinator ||
+          role.isCenterManager ||
+          role.isEmployee;
+    }
+
     if (path == '/tasks' || path.startsWith('/tasks/')) {
       final assigning = path.startsWith('/tasks/assign');
       final monitoring = path.startsWith('/tasks/centers') ||

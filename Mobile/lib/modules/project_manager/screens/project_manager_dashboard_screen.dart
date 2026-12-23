@@ -156,6 +156,15 @@ class _ProjectManagerDashboardScreenState
               background: const Color(0xFFE8F1FF),
             ),
             _PmTile(
+              icon: Icons.fact_check_outlined,
+              label: 'Centre Inspection',
+              subtitle: 'Internal compliance monitoring',
+              metric: '',
+              path: '/inspections',
+              color: const Color(0xFF18374D),
+              background: const Color(0xFFE8EEF2),
+            ),
+            _PmTile(
               icon: Icons.event_note_rounded,
               label: 'Leave Management',
               subtitle: 'Pending requests',

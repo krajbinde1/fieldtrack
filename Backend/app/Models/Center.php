@@ -23,6 +23,9 @@ class Center extends Model
         'is_play_review',
         'login_id',
         'primary_center_manager_id',
+        'centre_stage',
+        'residential_type',
+        'approved_capacity',
     ];
 
     protected static function booted(): void
@@ -122,6 +125,16 @@ class Center extends Model
     public function admissions(): HasMany
     {
         return $this->hasMany(Admission::class);
+    }
+
+    public function stageHistories(): HasMany
+    {
+        return $this->hasMany(CentreStageHistory::class);
+    }
+
+    public function inspectionBatches(): HasMany
+    {
+        return $this->hasMany(InspectionBatch::class);
     }
 
     public function displayLabel(): string

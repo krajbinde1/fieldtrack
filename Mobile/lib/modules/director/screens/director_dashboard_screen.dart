@@ -252,6 +252,14 @@ class DirectorDashboardView extends StatelessWidget {
       ),
       ..._taskTiles(),
       _DirectorTile(
+        icon: const Icon(Icons.fact_check_outlined),
+        label: 'Centre Inspection',
+        subtitle: 'Internal compliance monitoring',
+        path: '/inspections',
+        color: const Color(0xFF18374D),
+        background: const Color(0xFFE8EEF2),
+      ),
+      _DirectorTile(
         icon: const Icon(Icons.payments_outlined),
         label: 'Payroll',
         subtitle: 'Manage salary',

@@ -20,12 +20,19 @@ class Scheme extends Model
         'code',
         'description',
         'is_active',
+        'pia_legal_name',
+        'prn',
+        'sanction_number',
+        'scheme_version',
+        'commenced_on',
+        'project_type',
     ];
 
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
+            'commenced_on' => 'date',
         ];
     }
 

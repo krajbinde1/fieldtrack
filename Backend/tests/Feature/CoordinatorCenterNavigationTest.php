@@ -40,6 +40,20 @@ function resetFilamentNavigationRequest(): void
     app()->forgetInstance('originalRequest');
 }
 
+
+function inspectionSidebarLabels(): array
+{
+    return [
+        'Inspection Dashboard',
+        'Checklist A – Internal Quality Inspection',
+        'Checklist B – DDU-GKY 2.0 Maharashtra Compliance',
+        'Inspection History',
+        'Compliance Scorecards',
+        'Corrective Actions',
+        'Inspection Reports',
+    ];
+}
+
 function coordinatorSidebarLabels(): array
 {
     app()->forgetInstance(NavigationManager::class);
@@ -134,6 +148,7 @@ function adminMainSidebarLabels(): array
         'Device Management',
         'Account Deletion Requests',
         ...adminTaskSidebarLabels(),
+        ...inspectionSidebarLabels(),
     ];
 }
 
@@ -147,6 +162,7 @@ function adminCenterSidebarLabels(): array
         'Device Management',
         'Account Deletion Requests',
         ...adminTaskSidebarLabels(),
+        ...inspectionSidebarLabels(),
     ];
 }
 
@@ -228,7 +244,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         ->assertDontSee('Center modules', false)
         ->assertDontSee('ft-coord-modules', false);
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), ...taskSidebarLabels()])
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels()])
         ->and(AppUpdateSettings::shouldRegisterNavigation())->toBeFalse()
         ->and(DeviceManagement::shouldRegisterNavigation())->toBeFalse()
         ->and(AttendanceResource::canAccess())->toBeTrue()
@@ -255,7 +271,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
 
     expect($centerPage->getContent())->toMatch('/<li[^>]*fi-active[^>]*>[\s\S]*?href="[^"]*\/admin\/attendances"/');
     expect(session(AdminCenterContext::SESSION_KEY))->toBe($org['centerA']->id);
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels()])
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels()])
         ->and(array_values(array_intersect(mainSidebarLabels(), coordinatorSidebarLabels())))->toBe([
             'Main Dashboard',
             'Expenses',
@@ -271,7 +287,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
 
     $this->actingAs($coordinator)->get('/admin')->assertOk();
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), ...taskSidebarLabels()]);
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels()]);
 
     $this->flushSession();
     $this->actingAs($org['admin'])->get('/admin')->assertOk();
@@ -318,7 +334,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
     $this->flushSession();
     $this->actingAs($org['director'])->get('/admin')->assertOk();
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), ...financeReportSidebarLabels(), ...taskSidebarLabels()])
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...mainSidebarLabels(), ...financeReportSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels()])
         ->and(array_values(array_intersect($removed, coordinatorSidebarLabels())))->toBe([])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard')
         ->and(CenterDashboard::canAccess())->toBeTrue()
@@ -340,7 +356,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         ->assertSee('Back to All Centers', false)
         ->assertDontSee('ft-coord-modules', false);
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...financeReportSidebarLabels(), ...taskSidebarLabels()]);
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...financeReportSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels()]);
 
     expect(fn () => app(AdminCenterContext::class)->select($org['director'], 999999))
         ->toThrow(ValidationException::class);
@@ -358,6 +374,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         'Payroll Reports',
         'Center Wallet',
         ...taskSidebarLabels(),
+        ...inspectionSidebarLabels(),
     ])
         ->and(array_values(array_intersect(array_merge(['Team Management'], $removed), coordinatorSidebarLabels())))->toBe([])
         ->and(EmployeeResource::getNavigationLabel())->toBe('Users')
@@ -379,7 +396,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         ->assertSee('Back to All Centers', false)
         ->assertSee($org['centerA']->name, false);
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels()])
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels()])
         ->and(coordinatorSidebarLabels())->not->toContain('Users', 'Team Management');
 
     $this->actingAs($org['centerManager'])
@@ -399,6 +416,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         'Payroll Reports',
         'Center Wallet',
         ...taskSidebarLabels(),
+        ...inspectionSidebarLabels(),
     ]);
 });
 
@@ -480,7 +498,7 @@ it('scopes coordinator modules to the selected center and can switch assigned ce
         ->assertSee('Back to All Centers', false)
         ->assertDontSee('Back to Center Dashboard', false);
 
-    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels()]);
+    expect(coordinatorSidebarLabels())->toEqualCanonicalizing([...centerSidebarLabels(), ...taskSidebarLabels(), ...inspectionSidebarLabels()]);
 
     foreach ([
         AttendanceResource::getUrl(),

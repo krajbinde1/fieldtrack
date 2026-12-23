@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Models\User;
+use App\Services\Inspection\InspectionAccessService;
+use App\Services\Inspection\InspectionService;
+use BackedEnum;
+use Filament\Pages\Page;
+use Filament\Support\Icons\Heroicon;
+
+class CentreInspectionDashboard extends Page
+{
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentCheck;
+
+    protected static string|\UnitEnum|null $navigationGroup = 'Centre Inspection';
+
+    protected static ?int $navigationSort = 0;
+
+    protected static ?string $navigationLabel = 'Inspection Dashboard';
+
+    protected static ?string $title = 'Centre Inspection';
+
+    protected static ?string $slug = 'centre-inspection';
+
+    protected string $view = 'filament.pages.centre-inspection-dashboard';
+
+    public static function canAccess(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && app(InspectionAccessService::class)->canViewReports($user);
+    }
+
+    /** @return array<string, mixed> */
+    public function dashboard(): array
+    {
+        $user = auth()->user();
+        if (! $user instanceof User) {
+            return [];
+        }
+
+        return app(InspectionService::class)->dashboard($user);
+    }
+}

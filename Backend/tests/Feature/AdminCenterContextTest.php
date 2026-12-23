@@ -40,6 +40,7 @@ function rememberAdminCenter(int $centerId): array
     return [AdminCenterContext::SESSION_KEY => $centerId];
 }
 
+
 function centerContextNavLabels(): array
 {
     app()->forgetInstance(NavigationManager::class);
@@ -100,6 +101,13 @@ it('opens the main admin dashboard across all authorized centers', function () {
             'All Team Tasks',
             'Center-wise Tasks',
             'Team-wise Tasks',
+            'Inspection Dashboard',
+            'Checklist A – Internal Quality Inspection',
+            'Checklist B – DDU-GKY 2.0 Maharashtra Compliance',
+            'Inspection History',
+            'Compliance Scorecards',
+            'Corrective Actions',
+            'Inspection Reports',
         ])
         ->and(CenterResource::getNavigationLabel())->toBe('Center Dashboard')
         ->and(CenterResource::shouldRegisterNavigation())->toBeFalse()
@@ -113,7 +121,7 @@ it('opens the main admin dashboard across all authorized centers', function () {
         filament()->getNavigation(),
     );
     expect($groupLabels)->not->toContain('Monitoring')
-        ->and($groupLabels[array_key_last($groupLabels)])->toBe('Tasks');
+        ->and($groupLabels[array_key_last($groupLabels)])->toBe('Centre Inspection');
 
     $this->actingAs($org['admin'])->get('/admin/users')->assertOk()->assertSee('Team Management');
 
@@ -290,6 +298,13 @@ it('persists the selected center and scopes lists, filters, and direct urls', fu
         'All Team Tasks',
         'Center-wise Tasks',
         'Team-wise Tasks',
+            'Inspection Dashboard',
+            'Checklist A – Internal Quality Inspection',
+            'Checklist B – DDU-GKY 2.0 Maharashtra Compliance',
+            'Inspection History',
+            'Compliance Scorecards',
+            'Corrective Actions',
+            'Inspection Reports',
     ]);
 
     $this->actingAs($org['admin'])
@@ -582,7 +597,14 @@ it('does not force center selection on a center manager', function () {
         ->assertSee('/admin/expense-claims', false);
 
     $this->actingAs($org['centerManager'])->get('/admin/center-dashboard')->assertRedirect('/admin/centers');
-    expect(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Users', 'Expenses', 'Payroll', 'Payroll Reports', 'Center Wallet', 'Task Dashboard', 'Assign Task', 'My Tasks', 'All Team Tasks', 'Center-wise Tasks', 'Team-wise Tasks'])
+    expect(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Users', 'Expenses', 'Payroll', 'Payroll Reports', 'Center Wallet', 'Task Dashboard', 'Assign Task', 'My Tasks', 'All Team Tasks', 'Center-wise Tasks', 'Team-wise Tasks',
+            'Inspection Dashboard',
+            'Checklist A – Internal Quality Inspection',
+            'Checklist B – DDU-GKY 2.0 Maharashtra Compliance',
+            'Inspection History',
+            'Compliance Scorecards',
+            'Corrective Actions',
+            'Inspection Reports'])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard');
 
     $this->actingAs($org['centerManager'])->get('/admin/attendances')->assertRedirect('/admin/centers');
@@ -627,7 +649,14 @@ it('does not force center selection on a director', function () {
 
     $this->actingAs($org['director'])->get('/admin/center-dashboard')->assertRedirect('/admin/centers');
     expect(CenterDashboard::canAccess())->toBeTrue()
-        ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Team Management', 'Expenses', 'Payment Reports', 'Expense Financial Reports', 'Vendors', 'Expense Categories', 'Payroll', 'Payroll Reports', 'Center Wallet', 'Task Dashboard', 'Assign Task', 'My Tasks', 'All Team Tasks', 'Center-wise Tasks', 'Team-wise Tasks'])
+        ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Team Management', 'Expenses', 'Payment Reports', 'Expense Financial Reports', 'Vendors', 'Expense Categories', 'Payroll', 'Payroll Reports', 'Center Wallet', 'Task Dashboard', 'Assign Task', 'My Tasks', 'All Team Tasks', 'Center-wise Tasks', 'Team-wise Tasks',
+            'Inspection Dashboard',
+            'Checklist A – Internal Quality Inspection',
+            'Checklist B – DDU-GKY 2.0 Maharashtra Compliance',
+            'Inspection History',
+            'Compliance Scorecards',
+            'Corrective Actions',
+            'Inspection Reports'])
         ->and(Dashboard::getNavigationLabel())->toBe('Main Dashboard');
 
     expect(OrgUserResource::shouldRegisterNavigation())->toBeTrue();

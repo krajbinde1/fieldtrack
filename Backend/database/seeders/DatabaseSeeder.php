@@ -10,6 +10,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->call(DirectorSeeder::class);
         $this->call(MaharashtraGeoSeeder::class);
+        $this->call(InspectionMasterSeeder::class);
 
         if (! app()->environment('production')) {
             $this->call(DemoOrganizationSeeder::class);

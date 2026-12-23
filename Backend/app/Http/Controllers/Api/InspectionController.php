@@ -1,0 +1,149 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Center;
+use App\Models\Inspection;
+use App\Models\InspectionBatch;
+use App\Models\InspectionCorrectiveAction;
+use App\Models\InspectionEvidence;
+use App\Services\Inspection\InspectionAccessService;
+use App\Services\Inspection\InspectionPdfService;
+use App\Services\Inspection\InspectionService;
+use App\Support\Inspection\InspectionCatalog;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+
+class InspectionController extends Controller
+{
+    public function __construct(
+        private readonly InspectionService $inspections,
+        private readonly InspectionAccessService $access,
+        private readonly InspectionPdfService $pdf,
+    ) {}
+
+    public function dashboard(Request $request): JsonResponse
+    {
+        abort_unless($this->access->canViewModule($request->user()), 403);
+
+        return response()->json(['data' => $this->inspections->dashboard($request->user(), $request->all())]);
+    }
+
+    public function centre(Request $request, Center $center): JsonResponse
+    {
+        return response()->json(['data' => $this->inspections->centreDetail($request->user(), (int) $center->id)]);
+    }
+
+    public function start(Request $request): JsonResponse
+    {
+        $inspection = $this->inspections->start($request->user(), $request->all());
+
+        return response()->json(['data' => $this->inspections->show($request->user(), $inspection)], 201);
+    }
+
+    public function show(Request $request, Inspection $inspection): JsonResponse
+    {
+        return response()->json(['data' => $this->inspections->show($request->user(), $inspection)]);
+    }
+
+    public function saveAnswer(Request $request, Inspection $inspection): JsonResponse
+    {
+        $answer = $this->inspections->saveAnswer($request->user(), $inspection, $request->all());
+
+        return response()->json(['data' => $answer]);
+    }
+
+    public function submit(Request $request, Inspection $inspection): JsonResponse
+    {
+        $inspection = $this->inspections->submit($request->user(), $inspection);
+
+        return response()->json(['data' => $this->inspections->show($request->user(), $inspection)]);
+    }
+
+    public function evidence(Request $request, Inspection $inspection): JsonResponse
+    {
+        $request->validate(['file' => ['required', 'file', 'max:8192']]);
+        $evidence = $this->inspections->storeEvidence($request->user(), $inspection, $request->file('file'), $request->integer('answer_id') ?: null);
+
+        return response()->json(['data' => $evidence], 201);
+    }
+
+    public function downloadEvidence(Request $request, Inspection $inspection, InspectionEvidence $evidence)
+    {
+        $this->access->assertCanViewInspection($request->user(), $inspection);
+        abort_unless((int) $evidence->inspection_id === (int) $inspection->id, 404);
+
+        return Storage::disk($evidence->disk)->download($evidence->path, $evidence->original_name);
+    }
+
+    public function pdf(Request $request, Inspection $inspection)
+    {
+        $this->access->assertCanViewInspection($request->user(), $inspection);
+        abort_unless($this->access->canViewReports($request->user()), 403);
+
+        return $this->pdf->download($inspection, (string) $request->query('type', 'centre'));
+    }
+
+    public function storeBatch(Request $request, Center $center): JsonResponse
+    {
+        $this->access->assertCanInspectCenter($request->user(), (int) $center->id);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:160'],
+            'batch_number' => ['nullable', 'string', 'max:60'],
+            'trade_name' => ['required', 'string', 'max:160'],
+            'qp_code' => ['nullable', 'string', 'max:60'],
+            'start_date' => ['nullable', 'date'],
+            'scheduled_completion_date' => ['nullable', 'date'],
+            'has_ojt' => ['nullable', 'boolean'],
+            'candidate_strength' => ['nullable', 'integer', 'min:0'],
+        ]);
+        $batch = InspectionBatch::query()->create($data + [
+            'center_id' => $center->id,
+            'scheme_id' => $center->scheme_id,
+            'batch_stage' => 'admission_enrollment',
+        ]);
+
+        return response()->json(['data' => $batch], 201);
+    }
+
+    public function changeCentreStage(Request $request, Center $center): JsonResponse
+    {
+        $center = $this->inspections->changeCentreStage(
+            $request->user(),
+            $center,
+            (string) $request->input('stage'),
+            (string) $request->input('reason'),
+        );
+
+        return response()->json(['data' => $center]);
+    }
+
+    public function submitRectification(Request $request, InspectionCorrectiveAction $action): JsonResponse
+    {
+        return response()->json(['data' => $this->inspections->submitRectification($request->user(), $action, $request->all())]);
+    }
+
+    public function reviewCorrectiveAction(Request $request, InspectionCorrectiveAction $action): JsonResponse
+    {
+        abort_if($request->user()->isCenterManager(), 403);
+
+        return response()->json(['data' => $this->inspections->reviewCorrectiveAction(
+            $request->user(),
+            $action,
+            (string) $request->input('result', 'resolved'),
+            $request->input('remarks_mr'),
+        )]);
+    }
+
+    public function catalog(): JsonResponse
+    {
+        return response()->json(['data' => [
+            'centre_stages' => InspectionCatalog::centreStages(),
+            'batch_stages' => InspectionCatalog::batchStages(),
+            'answers' => InspectionCatalog::answerStatuses(),
+            'checklist_b' => InspectionCatalog::checklistB(),
+        ]]);
+    }
+}
