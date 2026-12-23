@@ -119,6 +119,7 @@ function adminMainSidebarLabels(): array
         'App Update Settings',
         'Device Management',
         'Account Deletion Requests',
+        'CCTV Monitoring',
     ];
 }
 
@@ -131,6 +132,7 @@ function adminCenterSidebarLabels(): array
         'App Update Settings',
         'Device Management',
         'Account Deletion Requests',
+        'CCTV Monitoring',
     ];
 }
 

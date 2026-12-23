@@ -48,7 +48,7 @@ it('lets an admin open organization, people, and field-operation pages', functio
         ->assertOk()
         ->assertSee('Main Admin Dashboard')
         ->assertSee('Main Dashboard')
-        ->assertDontSee('Center Dashboard')
+        ->assertSee('Welcome back, Administrator')
         ->assertDontSee('Change Center');
 
     $this->actingAs($admin)
@@ -240,7 +240,7 @@ it('shows a profile menu with logout for every web admin role', function (string
     if ($loginId === 'admin') {
         $response
             ->assertSee('Main Dashboard', false)
-            ->assertDontSee('Center Dashboard', false)
+            ->assertSee('Welcome back, Administrator', false)
             ->assertSee('Main Admin Dashboard', false)
             ->assertSee('System', false)
             ->assertSee('App Update Settings', false)

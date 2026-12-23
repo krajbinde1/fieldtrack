@@ -133,7 +133,7 @@ it('shows the merged finance and expenses group in the requested order', functio
     $this->actingAs($org['admin'])->get('/admin')->assertOk()
         ->assertSee('Finance & Expenses')
         ->assertDontSee('Project Managers')
-        ->assertDontSee('Center Dashboard');
+        ->assertSee('Welcome back, Administrator');
 
     $groups = teamNavGroups();
 

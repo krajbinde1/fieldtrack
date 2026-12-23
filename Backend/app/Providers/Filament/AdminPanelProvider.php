@@ -59,6 +59,7 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('Finance & Expenses')->collapsible(false),
                 NavigationGroup::make('Center Wallets')->collapsible(false),
                 NavigationGroup::make('Payroll Management')->collapsible(false),
+                NavigationGroup::make('Monitoring'),
                 NavigationGroup::make('System'),
                 NavigationGroup::make('Organization'),
                 NavigationGroup::make('Field Operations'),
@@ -137,6 +138,10 @@ class AdminPanelProvider extends PanelProvider
             $panel = $panel->renderHook(
                 constant(PanelsRenderHook::class.'::HEAD_END'),
                 fn () => view('filament.partials.fieldtrack-admin-theme'),
+            );
+            $panel = $panel->renderHook(
+                constant(PanelsRenderHook::class.'::HEAD_END'),
+                fn () => view('filament.partials.admin-main-dashboard-theme'),
             );
         }
 

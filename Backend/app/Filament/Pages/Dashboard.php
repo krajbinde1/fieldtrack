@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Widgets\AdminMainDashboardWidget;
 use App\Filament\Widgets\AdmissionTargetPerformanceWidget;
 use App\Filament\Widgets\CenterManagerDashboardWidget;
 use App\Filament\Widgets\CenterWalletSummaryWidget;
@@ -15,6 +16,7 @@ use App\Services\AdminCenterContext;
 use Filament\Pages\Dashboard as BaseDashboard;
 use Filament\Widgets\Widget;
 use Filament\Widgets\WidgetConfiguration;
+use Illuminate\Contracts\Support\Htmlable;
 
 class Dashboard extends BaseDashboard
 {
@@ -25,9 +27,25 @@ class Dashboard extends BaseDashboard
      */
     public function getExtraBodyAttributes(): array
     {
+        $user = auth()->user();
+        $classes = 'ft-dashboard-page';
+        if ($user instanceof User && $user->isAdmin() && $this->showsOrganizationWideDashboard()) {
+            $classes .= ' sn-admin-dash-page';
+        }
+
         return [
-            'class' => 'ft-dashboard-page',
+            'class' => $classes,
         ];
+    }
+
+    public function getHeading(): string|Htmlable
+    {
+        $user = auth()->user();
+        if ($user instanceof User && $user->isAdmin() && $this->showsOrganizationWideDashboard()) {
+            return '';
+        }
+
+        return parent::getHeading();
     }
 
     public static function getNavigationLabel(): string
@@ -129,6 +147,12 @@ class Dashboard extends BaseDashboard
                 CenterWalletSummaryWidget::class,
                 CenterManagerDashboardWidget::class,
                 ExpensePendingWidget::class,
+            ];
+        }
+
+        if ($user instanceof User && $user->isAdmin() && $this->showsOrganizationWideDashboard()) {
+            return [
+                AdminMainDashboardWidget::class,
             ];
         }
 

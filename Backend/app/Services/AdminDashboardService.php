@@ -1,0 +1,892 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\AdmissionStatus;
+use App\Enums\CenterExpenseCategory;
+use App\Enums\ExpenseClaimStatus;
+use App\Enums\ExpensePaymentStatus;
+use App\Filament\Pages\AdminTodayActivity;
+use App\Filament\Pages\AdminTodayAttendance;
+use App\Filament\Pages\AppUpdateSettings;
+use App\Filament\Pages\CenterDashboard;
+use App\Filament\Pages\CenterWalletOverview;
+use App\Filament\Pages\CctvMonitoring;
+use App\Filament\Pages\DeviceManagement;
+use App\Filament\Pages\ExpenseFinancialReports;
+use App\Filament\Pages\PayrollPage;
+use App\Filament\Pages\PayrollReports;
+use App\Filament\Resources\Admissions\AdmissionResource;
+use App\Filament\Resources\Attendances\AttendanceResource;
+use App\Filament\Resources\Centers\CenterResource;
+use App\Filament\Resources\ExpenseClaims\ExpenseClaimResource;
+use App\Filament\Resources\OrgUsers\OrgUserResource;
+use App\Filament\Resources\TeamActivities\TeamActivityResource;
+use App\Filament\Support\FilamentFilterUrl;
+use App\Models\Admission;
+use App\Models\Attendance;
+use App\Models\AttendanceCorrectionRequest;
+use App\Models\Center;
+use App\Models\CenterHoliday;
+use App\Models\CenterPayrollSetting;
+use App\Models\CenterWallet;
+use App\Models\Employee;
+use App\Models\ExpenseClaim;
+use App\Models\ExpenseItem;
+use App\Models\FieldActivity;
+use App\Models\PayrollEmployeeLine;
+use App\Models\PayrollPayment;
+use App\Models\PayrollRun;
+use App\Models\SalaryAdvanceRequest;
+use App\Models\Scheme;
+use App\Models\User;
+use App\Services\Attendance\AttendanceStatusCalculator;
+use App\Support\AttendanceCalendar;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+
+final class AdminDashboardService
+{
+    public function __construct(
+        private readonly OrganizationAccessService $access,
+        private readonly AttendanceStatusCalculator $attendance,
+    ) {}
+
+    public function assertAdmin(?User $user): User
+    {
+        abort_unless($user instanceof User && $user->isAdmin(), 403);
+
+        return $user;
+    }
+
+    /**
+     * @return array{projects: list<array{id: int, name: string}>, centers: list<array{id: int, name: string, scheme_id: int}>, years: list<int>}
+     */
+    public function filterOptions(User $user, ?int $projectId = null): array
+    {
+        $this->assertAdmin($user);
+
+        $projects = $this->access->schemeQuery($user)
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(fn (Scheme $scheme): array => ['id' => (int) $scheme->id, 'name' => (string) $scheme->name])
+            ->all();
+
+        $centers = $this->centersQuery($user, $projectId, null)
+            ->orderBy('name')
+            ->get(['id', 'name', 'scheme_id'])
+            ->map(fn (Center $center): array => [
+                'id' => (int) $center->id,
+                'name' => (string) $center->name,
+                'scheme_id' => (int) $center->scheme_id,
+            ])
+            ->all();
+
+        $currentYear = (int) AttendanceCalendar::today()->year;
+        $years = range($currentYear - 4, $currentYear + 1);
+
+        return [
+            'projects' => $projects,
+            'centers' => $centers,
+            'years' => $years,
+        ];
+    }
+
+    /**
+     * @param  array{project_id?: int|null, center_id?: int|null, month?: int|null, year?: int|null}  $filters
+     * @return array<string, mixed>
+     */
+    public function overview(User $user, array $filters): array
+    {
+        $this->assertAdmin($user);
+
+        $scope = $this->normalizeFilters($user, $filters);
+        $centers = $this->centersQuery($user, $scope['project_id'], $scope['center_id'])->orderBy('name')->get();
+        $centerIds = $centers->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $today = AttendanceCalendar::today();
+        $employees = $this->activeEmployees($user, $centerIds);
+        $attendance = $this->attendanceSummary($employees, $centers, $today);
+        $activityCount = $this->activityCount($centerIds, $today);
+        $finance = $this->finance($centerIds, $scope['month'], $scope['year']);
+        $pending = $this->pendingActions($user, $centerIds);
+        $trend = $this->expenseTrend($centerIds, $scope['month'], $scope['year']);
+
+        return [
+            'filters' => $scope,
+            'welcome' => [
+                'title' => 'Welcome back, Administrator',
+                'subtitle' => 'Organization Overview',
+                'date' => $today->format('l, d M Y'),
+                'user_name' => (string) $user->name,
+            ],
+            'kpis' => $this->kpiCards($user, $centers, $employees, $attendance, $activityCount, $scope),
+            'finance' => $finance,
+            'pending' => $pending,
+            'attendance' => $attendance,
+            'trend' => $trend,
+            'quick_actions' => $this->quickActions($user),
+            'center_ids' => $centerIds,
+            'centers' => $centers,
+            'employees' => $employees,
+        ];
+    }
+
+    /**
+     * @param  array{project_id?: int|null, center_id?: int|null, month?: int|null, year?: int|null, search?: string, sort?: string, direction?: string, page?: int, per_page?: int}  $filters
+     * @return array{rows: list<array<string, mixed>>, total: int, page: int, per_page: int, last_page: int}
+     */
+    public function centerPerformance(User $user, array $filters): array
+    {
+        $overview = $this->overview($user, $filters);
+        $rows = $this->centerRows(
+            $overview['centers'],
+            $overview['employees'],
+            $overview['filters']['month'],
+            $overview['filters']['year'],
+        );
+
+        $search = trim((string) ($filters['search'] ?? ''));
+        if ($search !== '') {
+            $needle = mb_strtolower($search);
+            $rows = array_values(array_filter(
+                $rows,
+                fn (array $row): bool => str_contains(mb_strtolower((string) $row['name']), $needle),
+            ));
+        }
+
+        $sort = (string) ($filters['sort'] ?? 'name');
+        $direction = strtolower((string) ($filters['direction'] ?? 'asc')) === 'desc' ? 'desc' : 'asc';
+        $allowed = ['name', 'employees', 'attendance', 'students', 'activity', 'expenses', 'pending_expenses'];
+        if (! in_array($sort, $allowed, true)) {
+            $sort = 'name';
+        }
+
+        usort($rows, function (array $left, array $right) use ($sort, $direction): int {
+            $a = $left[$sort] ?? $left['name'];
+            $b = $right[$sort] ?? $right['name'];
+            $cmp = is_numeric($a) && is_numeric($b) ? $a <=> $b : strcasecmp((string) $a, (string) $b);
+
+            return $direction === 'desc' ? -$cmp : $cmp;
+        });
+
+        $perPage = max(5, min(50, (int) ($filters['per_page'] ?? 10)));
+        $total = count($rows);
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $page = max(1, min($lastPage, (int) ($filters['page'] ?? 1)));
+        $slice = array_slice($rows, ($page - 1) * $perPage, $perPage);
+
+        return [
+            'rows' => $slice,
+            'total' => $total,
+            'page' => $page,
+            'per_page' => $perPage,
+            'last_page' => $lastPage,
+        ];
+    }
+
+    /**
+     * @param  array{project_id?: int|null, center_id?: int|null}  $filters
+     * @return list<array<string, mixed>>
+     */
+    public function activityByCenter(User $user, array $filters): array
+    {
+        $this->assertAdmin($user);
+        $scope = $this->normalizeFilters($user, $filters);
+        $centers = $this->centersQuery($user, $scope['project_id'], $scope['center_id'])->orderBy('name')->get();
+        $centerIds = $centers->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $today = AttendanceCalendar::today()->toDateString();
+
+        $counts = $centerIds === []
+            ? collect()
+            : FieldActivity::query()
+                ->selectRaw('center_id, COUNT(*) as total')
+                ->whereIn('center_id', $centerIds)
+                ->whereDate('activity_at', $today)
+                ->groupBy('center_id')
+                ->pluck('total', 'center_id');
+
+        return $centers->map(fn (Center $center): array => [
+            'id' => (int) $center->id,
+            'name' => (string) $center->name,
+            'count' => (int) ($counts[$center->id] ?? 0),
+            'url' => TeamActivityResource::getUrl(),
+        ])->all();
+    }
+
+    /**
+     * @param  array{project_id?: int|null, center_id?: int|null}  $filters
+     * @return list<array<string, mixed>>
+     */
+    public function attendanceByCenter(User $user, array $filters): array
+    {
+        $this->assertAdmin($user);
+        $scope = $this->normalizeFilters($user, $filters);
+        $centers = $this->centersQuery($user, $scope['project_id'], $scope['center_id'])->orderBy('name')->get();
+        $centerIds = $centers->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $employees = $this->activeEmployees($user, $centerIds);
+        $today = AttendanceCalendar::today();
+        $classified = $this->classifyEmployees($employees, $centers, $today);
+
+        return $centers->map(function (Center $center) use ($classified): array {
+            $rows = $classified->where('center_id', (int) $center->id);
+            $eligible = $rows->where('eligible', true);
+            $present = $eligible->where('bucket', 'present')->count();
+            $eligibleCount = $eligible->count();
+
+            return [
+                'id' => (int) $center->id,
+                'name' => (string) $center->name,
+                'present' => $present,
+                'eligible' => $eligibleCount,
+                'absent' => $eligible->where('bucket', 'absent')->count(),
+                'half_day' => $eligible->where('bucket', 'half_day')->count(),
+                'leave' => $eligible->where('bucket', 'leave')->count(),
+                'pending' => $eligible->where('bucket', 'pending')->count(),
+                'label' => $present.'/'.$eligibleCount,
+            ];
+        })->all();
+    }
+
+    public function inr(float|int|string|null $amount): string
+    {
+        $formatter = new \NumberFormatter('en_IN', \NumberFormatter::DECIMAL);
+        $formatter->setAttribute(\NumberFormatter::MIN_FRACTION_DIGITS, 2);
+        $formatter->setAttribute(\NumberFormatter::MAX_FRACTION_DIGITS, 2);
+
+        return '₹'.$formatter->format((float) $amount);
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{project_id: ?int, center_id: ?int, month: int, year: int}
+     */
+    public function normalizeFilters(User $user, array $filters): array
+    {
+        $today = AttendanceCalendar::today();
+        $projectId = isset($filters['project_id']) && (int) $filters['project_id'] > 0 ? (int) $filters['project_id'] : null;
+        $centerId = isset($filters['center_id']) && (int) $filters['center_id'] > 0 ? (int) $filters['center_id'] : null;
+        $month = isset($filters['month']) ? (int) $filters['month'] : (int) $today->month;
+        $year = isset($filters['year']) ? (int) $filters['year'] : (int) $today->year;
+
+        if ($month < 1 || $month > 12) {
+            $month = (int) $today->month;
+        }
+        if ($year < 2000 || $year > ((int) $today->year + 1)) {
+            $year = (int) $today->year;
+        }
+
+        if ($projectId !== null && ! $this->access->schemeQuery($user)->whereKey($projectId)->exists()) {
+            $projectId = null;
+        }
+
+        if ($centerId !== null) {
+            $center = $this->access->centerQuery($user)->whereKey($centerId)->first();
+            if (! $center instanceof Center) {
+                $centerId = null;
+            } elseif ($projectId !== null && (int) $center->scheme_id !== $projectId) {
+                $centerId = null;
+            } elseif ($projectId === null) {
+                $projectId = (int) $center->scheme_id;
+            }
+        }
+
+        return [
+            'project_id' => $projectId,
+            'center_id' => $centerId,
+            'month' => $month,
+            'year' => $year,
+        ];
+    }
+
+    private function centersQuery(User $user, ?int $projectId, ?int $centerId): Builder
+    {
+        return $this->access->centerQuery($user)
+            ->when($projectId, fn (Builder $query) => $query->where('scheme_id', $projectId))
+            ->when($centerId, fn (Builder $query) => $query->whereKey($centerId));
+    }
+
+    /**
+     * @param  list<int>  $centerIds
+     * @return Collection<int, Employee>
+     */
+    private function activeEmployees(User $user, array $centerIds): Collection
+    {
+        if ($centerIds === []) {
+            return collect();
+        }
+
+        $today = AttendanceCalendar::today()->toDateString();
+
+        return $this->access->employeeQuery($user)
+            ->where('status', true)
+            ->whereIn('center_id', $centerIds)
+            ->where(function (Builder $query) use ($today): void {
+                $query->whereNull('joining_date')->orWhereDate('joining_date', '<=', $today);
+            })
+            ->where(function (Builder $query) use ($today): void {
+                $query->whereNull('last_working_date')->orWhereDate('last_working_date', '>=', $today);
+            })
+            ->get(['id', 'center_id', 'full_name', 'joining_date', 'last_working_date', 'status']);
+    }
+
+    /**
+     * @param  Collection<int, Center>  $centers
+     * @param  Collection<int, Employee>  $employees
+     * @return array<string, mixed>
+     */
+    private function attendanceSummary(Collection $employees, Collection $centers, Carbon $today): array
+    {
+        $classified = $this->classifyEmployees($employees, $centers, $today);
+        $eligible = $classified->where('eligible', true);
+        $present = $eligible->where('bucket', 'present')->count();
+        $absent = $eligible->where('bucket', 'absent')->count();
+        $halfDay = $eligible->where('bucket', 'half_day')->count();
+        $leave = $eligible->where('bucket', 'leave')->count();
+        $pending = $eligible->where('bucket', 'pending')->count();
+        $eligibleCount = $eligible->count();
+        $percent = $eligibleCount > 0 ? (int) round(($present / $eligibleCount) * 100) : 0;
+
+        return [
+            'present' => $present,
+            'absent' => $absent,
+            'half_day' => $halfDay,
+            'leave' => $leave,
+            'pending' => $pending,
+            'eligible' => $eligibleCount,
+            'percent' => $percent,
+            'label' => $present.'/'.$eligibleCount,
+            'detail' => 'Present: '.$present.' | Absent: '.$absent,
+            'url' => AdminTodayAttendance::getUrl(),
+            'chart' => [
+                ['key' => 'present', 'label' => 'Present', 'value' => $present, 'color' => '#059669'],
+                ['key' => 'absent', 'label' => 'Absent', 'value' => $absent, 'color' => '#dc2626'],
+                ['key' => 'half_day', 'label' => 'Half Day', 'value' => $halfDay, 'color' => '#d97706'],
+                ['key' => 'leave', 'label' => 'Leave', 'value' => $leave, 'color' => '#2563eb'],
+                ['key' => 'pending', 'label' => 'Pending', 'value' => $pending, 'color' => '#64748b'],
+            ],
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Employee>  $employees
+     * @param  Collection<int, Center>  $centers
+     * @return Collection<int, array{employee_id: int, center_id: int, eligible: bool, bucket: string}>
+     */
+    private function classifyEmployees(Collection $employees, Collection $centers, Carbon $today): Collection
+    {
+        if ($employees->isEmpty()) {
+            return collect();
+        }
+
+        $centerIds = $centers->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $holidayCenterIds = CenterHoliday::query()
+            ->whereIn('center_id', $centerIds === [] ? [-1] : $centerIds)
+            ->whereDate('holiday_date', $today->toDateString())
+            ->where(function (Builder $query): void {
+                $query->whereNull('is_active')->orWhere('is_active', true);
+            })
+            ->pluck('center_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        $weeklyOffs = CenterPayrollSetting::query()
+            ->whereIn('center_id', $centerIds === [] ? [-1] : $centerIds)
+            ->get(['center_id', 'weekly_off_days'])
+            ->mapWithKeys(fn (CenterPayrollSetting $setting): array => [
+                (int) $setting->center_id => array_map('intval', $setting->weekly_off_days ?? [0]),
+            ]);
+
+        $records = Attendance::query()
+            ->whereIn('employee_id', $employees->pluck('id'))
+            ->whereDate('attendance_date', $today->toDateString())
+            ->get()
+            ->groupBy(fn (Attendance $attendance): int => (int) $attendance->employee_id);
+
+        $weekday = (int) $today->dayOfWeek;
+
+        return $employees->map(function (Employee $employee) use ($records, $holidayCenterIds, $weeklyOffs, $weekday, $today): array {
+            $centerId = (int) $employee->center_id;
+            $offs = $weeklyOffs[$centerId] ?? [];
+            $offDay = in_array($centerId, $holidayCenterIds, true) || in_array($weekday, $offs, true);
+            $best = $records->get((int) $employee->id, collect())
+                ->sortByDesc(fn (Attendance $attendance): int => $attendance->workingDurationMinutes() ?? -1)
+                ->first();
+            $status = $this->attendance->classifyWorkingDay($best, $today);
+            $bucket = match ($status) {
+                AttendanceStatusCalculator::STATUS_PRESENT => 'present',
+                AttendanceStatusCalculator::STATUS_HALF_DAY => 'half_day',
+                AttendanceStatusCalculator::STATUS_ABSENT => 'absent',
+                AttendanceStatusCalculator::STATUS_LEAVE => 'leave',
+                AttendanceStatusCalculator::STATUS_WEEKLY_OFF => 'off',
+                default => 'pending',
+            };
+
+            if ($offDay && $bucket !== 'leave') {
+                return [
+                    'employee_id' => (int) $employee->id,
+                    'center_id' => $centerId,
+                    'eligible' => false,
+                    'bucket' => 'off',
+                ];
+            }
+
+            return [
+                'employee_id' => (int) $employee->id,
+                'center_id' => $centerId,
+                'eligible' => $bucket !== 'off',
+                'bucket' => $bucket === 'off' ? 'pending' : $bucket,
+            ];
+        })->values();
+    }
+
+    /**
+     * @param  list<int>  $centerIds
+     */
+    private function activityCount(array $centerIds, Carbon $today): int
+    {
+        if ($centerIds === []) {
+            return 0;
+        }
+
+        return FieldActivity::query()
+            ->whereIn('center_id', $centerIds)
+            ->whereDate('activity_at', $today->toDateString())
+            ->count();
+    }
+
+    /**
+     * @param  Collection<int, Center>  $centers
+     * @param  Collection<int, Employee>  $employees
+     * @param  array<string, mixed>  $attendance
+     * @param  array{project_id: ?int, center_id: ?int, month: int, year: int}  $scope
+     * @return list<array<string, mixed>>
+     */
+    private function kpiCards(User $user, Collection $centers, Collection $employees, array $attendance, int $activityCount, array $scope): array
+    {
+        $centerIds = $centers->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $students = $centerIds === []
+            ? 0
+            : $this->access->admissionQuery($user)
+                ->whereIn('center_id', $centerIds)
+                ->where('status', AdmissionStatus::Confirmed)
+                ->count();
+
+        $employeeUrl = OrgUserResource::getUrl();
+        if ($scope['center_id'] !== null) {
+            $employeeUrl = OrgUserResource::getUrl('index', [
+                'employees' => 1,
+                'center' => $scope['center_id'],
+            ]);
+        }
+
+        $studentFilters = ['status' => ['value' => AdmissionStatus::Confirmed->value]];
+        if ($scope['center_id'] !== null) {
+            $studentFilters['center_id'] = ['value' => $scope['center_id']];
+        }
+
+        return [
+            [
+                'key' => 'centers',
+                'label' => 'Total Centers',
+                'value' => (string) $centers->count(),
+                'hint' => 'Open center list and dashboards',
+                'url' => CenterResource::getUrl(),
+                'tone' => 'navy',
+                'icon' => 'centers',
+            ],
+            [
+                'key' => 'employees',
+                'label' => 'Total Employees',
+                'value' => (string) $employees->count(),
+                'hint' => 'Active employees',
+                'url' => $employeeUrl,
+                'tone' => 'royal',
+                'icon' => 'employees',
+                'select_center' => $scope['center_id'],
+            ],
+            [
+                'key' => 'students',
+                'label' => 'Active Students',
+                'value' => (string) $students,
+                'hint' => 'Confirmed admissions',
+                'url' => FilamentFilterUrl::for(AdmissionResource::class, $studentFilters),
+                'tone' => 'teal',
+                'icon' => 'students',
+                'select_center' => $scope['center_id'],
+            ],
+            [
+                'key' => 'activity',
+                'label' => "Today's Activity",
+                'value' => (string) $activityCount,
+                'hint' => 'Activity records for today',
+                'url' => AdminTodayActivity::getUrl(),
+                'tone' => 'sky',
+                'icon' => 'activity',
+            ],
+            [
+                'key' => 'attendance',
+                'label' => "Today's Attendance",
+                'value' => $attendance['label'],
+                'hint' => $attendance['detail'],
+                'url' => $attendance['url'],
+                'tone' => 'mint',
+                'icon' => 'attendance',
+                'progress' => $attendance['percent'],
+            ],
+            [
+                'key' => 'cctv',
+                'label' => 'Live CCTV Monitoring',
+                'value' => 'Not Configured',
+                'hint' => 'Setup Pending',
+                'url' => CctvMonitoring::getUrl(),
+                'tone' => 'slate',
+                'icon' => 'cctv',
+            ],
+        ];
+    }
+
+    /**
+     * @param  list<int>  $centerIds
+     * @return list<array<string, mixed>>
+     */
+    private function finance(array $centerIds, int $month, int $year): array
+    {
+        $from = Carbon::create($year, $month, 1, 0, 0, 0, AttendanceCalendar::TIMEZONE)->startOfMonth();
+        $to = $from->copy()->endOfMonth();
+        $ids = $centerIds === [] ? [-1] : $centerIds;
+
+        $monthlyExpenses = (float) ExpenseItem::query()
+            ->whereHas('claim', function (Builder $claim) use ($ids): void {
+                $claim->whereIn('center_id', $ids)
+                    ->where('status', ExpenseClaimStatus::Approved->value);
+            })
+            ->whereDate('expense_date', '>=', $from->toDateString())
+            ->whereDate('expense_date', '<=', $to->toDateString())
+            ->where(function (Builder $query): void {
+                $query->whereNull('type')
+                    ->orWhere('type', '!=', CenterExpenseCategory::StaffSalary->value);
+            })
+            ->sum('amount');
+
+        $pendingExpenses = (float) ExpenseClaim::query()
+            ->whereIn('center_id', $ids)
+            ->where('status', ExpenseClaimStatus::Approved->value)
+            ->where('payment_status', ExpensePaymentStatus::Unpaid->value)
+            ->sum('total_amount');
+
+        $walletBalance = (float) CenterWallet::query()
+            ->whereIn('center_id', $ids)
+            ->sum('balance');
+
+        $runIds = PayrollRun::query()
+            ->whereIn('center_id', $ids)
+            ->where('month', $month)
+            ->where('year', $year)
+            ->pluck('id');
+
+        $netPayroll = $runIds->isEmpty()
+            ? 0.0
+            : (float) PayrollEmployeeLine::query()->whereIn('payroll_run_id', $runIds)->sum('net_payable');
+
+        $salaryPaid = (float) PayrollPayment::query()
+            ->whereIn('center_id', $ids)
+            ->where('kind', 'salary')
+            ->whereDate('payment_date', '>=', $from->toDateString())
+            ->whereDate('payment_date', '<=', $to->toDateString())
+            ->sum('amount');
+
+        $payableRunIds = PayrollRun::query()
+            ->whereIn('center_id', $ids)
+            ->where('month', $month)
+            ->where('year', $year)
+            ->whereIn('status', [PayrollRun::APPROVED, PayrollRun::PARTIALLY_PAID, PayrollRun::PAID])
+            ->pluck('id');
+
+        $pendingSalary = 0.0;
+        if ($payableRunIds->isNotEmpty()) {
+            $pendingSalary = (float) PayrollEmployeeLine::query()
+                ->whereIn('payroll_run_id', $payableRunIds)
+                ->selectRaw('COALESCE(SUM(CASE WHEN net_payable > paid_amount THEN net_payable - paid_amount ELSE 0 END), 0) as pending')
+                ->value('pending');
+        }
+
+        $monthStart = $from->toDateString();
+        $monthEnd = $to->toDateString();
+
+        return [
+            [
+                'label' => 'Monthly Expenses',
+                'value' => $this->inr($monthlyExpenses),
+                'raw' => $monthlyExpenses,
+                'url' => ExpenseFinancialReports::getUrl().'?from='.$monthStart.'&to='.$monthEnd,
+                'tone' => 'peach',
+            ],
+            [
+                'label' => 'Pending Expense Payments',
+                'value' => $this->inr($pendingExpenses),
+                'raw' => $pendingExpenses,
+                'url' => ExpenseClaimResource::getUrl().'?tab=pending',
+                'tone' => 'amber',
+            ],
+            [
+                'label' => 'Total Center Wallet Balance',
+                'value' => $this->inr($walletBalance),
+                'raw' => $walletBalance,
+                'url' => CenterWalletOverview::getUrl(),
+                'tone' => 'teal',
+            ],
+            [
+                'label' => 'Monthly Net Payroll',
+                'value' => $this->inr($netPayroll),
+                'raw' => $netPayroll,
+                'url' => PayrollPage::getUrl().'?section=history&month='.$month.'&year='.$year,
+                'tone' => 'navy',
+            ],
+            [
+                'label' => 'Salary Paid',
+                'value' => $this->inr($salaryPaid),
+                'raw' => $salaryPaid,
+                'url' => PayrollPage::getUrl().'?section=payments&month='.$month.'&year='.$year,
+                'tone' => 'mint',
+            ],
+            [
+                'label' => 'Pending Salary Payment',
+                'value' => $this->inr($pendingSalary),
+                'raw' => $pendingSalary,
+                'url' => PayrollPage::getUrl().'?section=payments&month='.$month.'&year='.$year,
+                'tone' => 'royal',
+            ],
+        ];
+    }
+
+    /**
+     * @param  list<int>  $centerIds
+     * @return list<array<string, mixed>>
+     */
+    private function pendingActions(User $user, array $centerIds): array
+    {
+        $ids = $centerIds === [] ? [-1] : $centerIds;
+
+        $expenseApprovals = ExpenseClaim::query()
+            ->whereIn('center_id', $ids)
+            ->whereIn('status', [
+                ExpenseClaimStatus::PendingCenterManager->value,
+                ExpenseClaimStatus::PendingCenterCoordinator->value,
+                ExpenseClaimStatus::PendingDirector->value,
+                ExpenseClaimStatus::PendingFinal->value,
+                ExpenseClaimStatus::NeedsResolution->value,
+            ])
+            ->count();
+
+        $salaryApprovals = PayrollRun::query()
+            ->whereIn('center_id', $ids)
+            ->whereIn('status', [PayrollRun::PENDING_COORDINATOR, PayrollRun::PENDING_DIRECTOR])
+            ->count();
+
+        $corrections = AttendanceCorrectionRequest::query()
+            ->whereIn('center_id', $ids)
+            ->whereIn('status', ['pending_coordinator', 'pending_director', 'pending_manager'])
+            ->count();
+
+        $advances = SalaryAdvanceRequest::query()
+            ->whereIn('center_id', $ids)
+            ->whereIn('status', [
+                SalaryAdvanceRequest::PENDING_MANAGER,
+                SalaryAdvanceRequest::PENDING_COORDINATOR,
+                SalaryAdvanceRequest::PENDING_DIRECTOR,
+            ])
+            ->count();
+
+        $admissions = $this->access->admissionQuery($user)
+            ->whereIn('center_id', $ids)
+            ->where('status', AdmissionStatus::Submitted)
+            ->count();
+
+        return [
+            [
+                'label' => 'Expense Approvals',
+                'count' => $expenseApprovals,
+                'url' => ExpenseClaimResource::getUrl().'?tab=pending',
+            ],
+            [
+                'label' => 'Salary Approvals',
+                'count' => $salaryApprovals,
+                'url' => PayrollPage::getUrl().'?section=approvals',
+            ],
+            [
+                'label' => 'Attendance Corrections',
+                'count' => $corrections,
+                'url' => PayrollPage::getUrl().'?section=corrections',
+            ],
+            [
+                'label' => 'Salary Advance Requests',
+                'count' => $advances,
+                'url' => PayrollPage::getUrl().'?section=advances',
+            ],
+            [
+                'label' => 'Pending Admissions',
+                'count' => $admissions,
+                'url' => FilamentFilterUrl::for(AdmissionResource::class, [
+                    'status' => ['value' => AdmissionStatus::Submitted->value],
+                ]),
+            ],
+        ];
+    }
+
+    /**
+     * @param  list<int>  $centerIds
+     * @return array{labels: list<string>, values: list<float>, formatted: list<string>, max: float}
+     */
+    private function expenseTrend(array $centerIds, int $month, int $year): array
+    {
+        $end = Carbon::create($year, $month, 1, 0, 0, 0, AttendanceCalendar::TIMEZONE)->startOfMonth();
+        $ids = $centerIds === [] ? [-1] : $centerIds;
+        $labels = [];
+        $values = [];
+        $formatted = [];
+
+        for ($i = 5; $i >= 0; $i--) {
+            $cursor = $end->copy()->subMonths($i);
+            $amount = (float) ExpenseItem::query()
+                ->whereHas('claim', function (Builder $claim) use ($ids): void {
+                    $claim->whereIn('center_id', $ids)
+                        ->where('status', ExpenseClaimStatus::Approved->value);
+                })
+                ->whereDate('expense_date', '>=', $cursor->copy()->startOfMonth()->toDateString())
+                ->whereDate('expense_date', '<=', $cursor->copy()->endOfMonth()->toDateString())
+                ->where(function (Builder $query): void {
+                    $query->whereNull('type')
+                        ->orWhere('type', '!=', CenterExpenseCategory::StaffSalary->value);
+                })
+                ->sum('amount');
+            $labels[] = $cursor->format('M Y');
+            $values[] = $amount;
+            $formatted[] = $this->inr($amount);
+        }
+
+        return [
+            'labels' => $labels,
+            'values' => $values,
+            'formatted' => $formatted,
+            'max' => max(1, ...$values),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Center>  $centers
+     * @param  Collection<int, Employee>  $employees
+     * @return list<array<string, mixed>>
+     */
+    private function centerRows(Collection $centers, Collection $employees, int $month, int $year): array
+    {
+        $centerIds = $centers->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        if ($centerIds === []) {
+            return [];
+        }
+
+        $today = AttendanceCalendar::today();
+        $classified = $this->classifyEmployees($employees, $centers, $today);
+        $activity = FieldActivity::query()
+            ->selectRaw('center_id, COUNT(*) as total')
+            ->whereIn('center_id', $centerIds)
+            ->whereDate('activity_at', $today->toDateString())
+            ->groupBy('center_id')
+            ->pluck('total', 'center_id');
+        $students = Admission::query()
+            ->selectRaw('center_id, COUNT(*) as total')
+            ->whereIn('center_id', $centerIds)
+            ->where('status', AdmissionStatus::Confirmed)
+            ->groupBy('center_id')
+            ->pluck('total', 'center_id');
+
+        $from = Carbon::create($year, $month, 1, 0, 0, 0, AttendanceCalendar::TIMEZONE)->startOfMonth();
+        $to = $from->copy()->endOfMonth();
+        $expenses = ExpenseItem::query()
+            ->selectRaw('expense_claims.center_id as center_id, COALESCE(SUM(expense_items.amount), 0) as total')
+            ->join('expense_claims', 'expense_claims.id', '=', 'expense_items.expense_claim_id')
+            ->whereIn('expense_claims.center_id', $centerIds)
+            ->where('expense_claims.status', ExpenseClaimStatus::Approved->value)
+            ->whereDate('expense_items.expense_date', '>=', $from->toDateString())
+            ->whereDate('expense_items.expense_date', '<=', $to->toDateString())
+            ->where(function (Builder $query): void {
+                $query->whereNull('expense_items.type')
+                    ->orWhere('expense_items.type', '!=', CenterExpenseCategory::StaffSalary->value);
+            })
+            ->groupBy('expense_claims.center_id')
+            ->pluck('total', 'center_id');
+        $pending = ExpenseClaim::query()
+            ->selectRaw('center_id, COALESCE(SUM(total_amount), 0) as total')
+            ->whereIn('center_id', $centerIds)
+            ->where('status', ExpenseClaimStatus::Approved->value)
+            ->where('payment_status', ExpensePaymentStatus::Unpaid->value)
+            ->groupBy('center_id')
+            ->pluck('total', 'center_id');
+
+        $employeeCounts = $employees->groupBy('center_id')->map->count();
+
+        return $centers->map(function (Center $center) use ($classified, $activity, $students, $expenses, $pending, $employeeCounts): array {
+            $eligible = $classified->where('center_id', (int) $center->id)->where('eligible', true);
+            $present = $eligible->where('bucket', 'present')->count();
+            $eligibleCount = $eligible->count();
+            $expenseTotal = (float) ($expenses[$center->id] ?? 0);
+            $pendingTotal = (float) ($pending[$center->id] ?? 0);
+
+            return [
+                'id' => (int) $center->id,
+                'name' => (string) $center->name,
+                'employees' => (int) ($employeeCounts[$center->id] ?? 0),
+                'attendance' => $present,
+                'attendance_label' => $present.'/'.$eligibleCount,
+                'students' => (int) ($students[$center->id] ?? 0),
+                'activity' => (int) ($activity[$center->id] ?? 0),
+                'expenses' => $expenseTotal,
+                'expenses_label' => $this->inr($expenseTotal),
+                'pending_expenses' => $pendingTotal,
+                'pending_expenses_label' => $this->inr($pendingTotal),
+            ];
+        })->all();
+    }
+
+    /**
+     * @return list<array{label: string, url: string}>
+     */
+    private function quickActions(User $user): array
+    {
+        $actions = [];
+
+        if (CenterResource::canCreate()) {
+            $actions[] = ['label' => 'Create Center', 'url' => CenterResource::getUrl('create')];
+        }
+        if (OrgUserResource::canCreate()) {
+            $actions[] = ['label' => 'Create User', 'url' => OrgUserResource::getUrl('create')];
+        }
+        if (DeviceManagement::canAccess()) {
+            $actions[] = ['label' => 'Device Management', 'url' => DeviceManagement::getUrl()];
+        }
+        if (ExpenseFinancialReports::canAccess()) {
+            $actions[] = ['label' => 'Financial Reports', 'url' => ExpenseFinancialReports::getUrl()];
+        }
+        if (PayrollReports::canAccess()) {
+            $actions[] = ['label' => 'Payroll Reports', 'url' => PayrollReports::getUrl()];
+        }
+        if (AppUpdateSettings::canAccess()) {
+            $actions[] = ['label' => 'App Update Settings', 'url' => AppUpdateSettings::getUrl()];
+        }
+
+        return $actions;
+    }
+
+    public function openCenterUrl(User $user, int $centerId, string $target): string
+    {
+        $this->assertAdmin($user);
+        app(AdminCenterContext::class)->select($user, $centerId);
+
+        return match ($target) {
+            'activity' => TeamActivityResource::getUrl(),
+            'attendance' => AttendanceResource::getUrl(),
+            'admissions' => AdmissionResource::getUrl(),
+            default => CenterDashboard::getUrl(),
+        };
+    }
+}

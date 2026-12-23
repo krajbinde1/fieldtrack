@@ -68,7 +68,8 @@ it('opens the main admin dashboard across all authorized centers', function () {
         ->assertOk()
         ->assertSee('Main Admin Dashboard')
         ->assertSee('Main Dashboard')
-        ->assertDontSee('Center Dashboard')
+        ->assertSee('Welcome back, Administrator')
+        ->assertDontSee('Change Center')
         ->assertSee('Centers')
         ->assertSee('Team Management')
         ->assertSee('System')
@@ -94,6 +95,7 @@ it('opens the main admin dashboard across all authorized centers', function () {
             'App Update Settings',
             'Device Management',
             'Account Deletion Requests',
+            'CCTV Monitoring',
         ])
         ->and(CenterResource::getNavigationLabel())->toBe('Center Dashboard')
         ->and(CenterResource::shouldRegisterNavigation())->toBeFalse()
@@ -278,6 +280,7 @@ it('persists the selected center and scopes lists, filters, and direct urls', fu
         'App Update Settings',
         'Device Management',
         'Account Deletion Requests',
+        'CCTV Monitoring',
     ]);
 
     $this->actingAs($org['admin'])
