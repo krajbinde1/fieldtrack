@@ -9,6 +9,8 @@ use App\Filament\Resources\OrgUsers\Pages\ListOrgUsers;
 use App\Filament\Resources\OrgUsers\Pages\ViewCenterEmployee;
 use App\Filament\Support\CenterAssignmentSelect;
 use App\Filament\Support\LoginIdInput;
+use App\Filament\Support\ProfilePhotoFields;
+use App\Filament\Support\SalaryFormFields;
 use App\Models\Employee;
 use App\Models\User;
 use App\Services\AdminCenterContext;
@@ -152,6 +154,7 @@ class OrgUserResource extends Resource
         }
 
         return $schema->components([
+            ProfilePhotoFields::upload(),
             Select::make('role')
                 ->label('Login Role')
                 ->options(function (?User $record) use ($roleOptions): array {
@@ -216,6 +219,7 @@ class OrgUserResource extends Resource
                 ->visible(fn ($get): bool => $get('role') === UserRole::FinanceTeam->value),
             Toggle::make('is_active')->label('Active')->default(true),
             Toggle::make('must_change_password')->default(true),
+            ...SalaryFormFields::schema(false),
         ]);
     }
 
@@ -226,6 +230,12 @@ class OrgUserResource extends Resource
 
         return $table
             ->columns([
+                \Filament\Tables\Columns\ImageColumn::make('profile_photo_path')
+                    ->label('')
+                    ->circular()
+                    ->disk('public')
+                    ->getStateUsing(fn (User $record): ?string => $record->employee?->profile_photo_path ?: $record->profile_photo_path)
+                    ->defaultImageUrl(fn (User $record): string => 'data:image/svg+xml,'.rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="32" fill="#15336B"/><text x="32" y="40" text-anchor="middle" fill="#fff" font-size="22" font-family="sans-serif">'.e(app(\App\Services\ProfilePhotoService::class)->initials($record->name)).'</text></svg>')),
                 TextColumn::make('name')->searchable(),
                 TextColumn::make('role')
                     ->label('Login Role')

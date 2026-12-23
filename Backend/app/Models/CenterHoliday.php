@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class CenterHoliday extends Model
 {
     protected $fillable = [
-        'center_id', 'name', 'holiday_date', 'is_paid', 'is_active', 'created_by',
+        'center_id', 'scheme_id', 'scope', 'state', 'name', 'holiday_date', 'is_paid', 'is_active', 'created_by',
     ];
 
     protected function casts(): array

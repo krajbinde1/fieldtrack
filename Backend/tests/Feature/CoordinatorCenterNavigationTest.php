@@ -115,6 +115,7 @@ function adminMainSidebarLabels(): array
     return [
         ...mainSidebarLabels(),
         ...financeReportSidebarLabels(),
+        'Holiday Master',
         'App Update Settings',
         'Device Management',
         'Account Deletion Requests',
@@ -126,6 +127,7 @@ function adminCenterSidebarLabels(): array
     return [
         ...centerSidebarLabels(),
         ...financeReportSidebarLabels(),
+        'Holiday Master',
         'App Update Settings',
         'Device Management',
         'Account Deletion Requests',

@@ -47,7 +47,7 @@ it('scopes a center coordinator to assigned centers and keeps them read-only', f
         ->and($access->isReadOnlyCenterViewer($coordinator))->toBeTrue()
         ->and($access->canManageCenters($coordinator))->toBeFalse()
         ->and($access->canManageEmployees($coordinator))->toBeFalse()
-        ->and($access->creatableOrgUserRoles($coordinator))->toBe(['center_manager'])
+        ->and($access->creatableOrgUserRoles($coordinator))->toBe([UserRole::ProjectHead->value, UserRole::CenterManager->value])
         ->and($access->canManageCenterManagers($coordinator, $org['centerA']))->toBeTrue()
         ->and($access->canManageCenterManagers($coordinator, $org['centerB']))->toBeFalse();
 

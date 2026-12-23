@@ -11,6 +11,8 @@ use App\Models\Employee;
 use App\Models\User;
 use App\Services\CenterStaffCredentialService;
 use App\Services\OrganizationAccessService;
+use App\Services\ProfilePhotoPersister;
+use App\Services\ProfilePhotoService;
 use App\Services\TeamCenterDirectory;
 use App\Services\TeamMemberDeletionGuard;
 use App\Support\LoginId;
@@ -18,10 +20,19 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Livewire\WithFileUploads;
 
 trait InteractsWithCenterTeamDirectory
 {
+    use WithFileUploads;
+
     public string $teamSearch = '';
+
+    public string $photoKind = '';
+
+    public int $photoId = 0;
+
+    public $teamPhoto = null;
 
     public string $teamCenterId = '';
 
@@ -463,6 +474,9 @@ trait InteractsWithCenterTeamDirectory
             'canDelete' => false,
             'deleteMode' => 'standard',
             'canToggle' => false,
+            'photoUrl' => app(ProfilePhotoService::class)->userUrl($projectHead),
+            'initials' => app(ProfilePhotoService::class)->initials($projectHead->name),
+            'canPhoto' => $canManage,
         ];
     }
 
@@ -494,6 +508,9 @@ trait InteractsWithCenterTeamDirectory
             'canDelete' => $adminDelete,
             'deleteMode' => $actor->isAdmin() ? 'admin' : 'standard',
             'canToggle' => $canManage,
+            'photoUrl' => app(ProfilePhotoService::class)->userUrl($manager),
+            'initials' => app(ProfilePhotoService::class)->initials($manager->name),
+            'canPhoto' => $canManage,
         ];
     }
 
@@ -526,7 +543,89 @@ trait InteractsWithCenterTeamDirectory
             'canDelete' => $canManage && ! $self && ($actor->isAdmin() || EmployeeResource::canDelete($employee)),
             'deleteMode' => $actor->isAdmin() ? 'admin' : 'standard',
             'canToggle' => $canManage && ! $self,
+            'photoUrl' => app(ProfilePhotoService::class)->employeeUrl($employee),
+            'initials' => app(ProfilePhotoService::class)->initials($employee->full_name),
+            'canPhoto' => $canManage,
         ];
+    }
+
+    public function startPhotoUpdate(string $kind, int $id): void
+    {
+        $this->authorizePhotoTarget($kind, $id);
+        $this->photoKind = $kind;
+        $this->photoId = $id;
+        $this->teamPhoto = null;
+    }
+
+    public function cancelPhotoUpdate(): void
+    {
+        $this->photoKind = '';
+        $this->photoId = 0;
+        $this->teamPhoto = null;
+    }
+
+    public function saveTeamPhoto(): void
+    {
+        $this->authorizePhotoTarget($this->photoKind, $this->photoId);
+        $this->validate([
+            'teamPhoto' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
+        ]);
+
+        $file = $this->teamPhoto;
+        abort_unless($file instanceof \Livewire\Features\SupportFileUploads\TemporaryUploadedFile, 422);
+        $uploaded = new \Illuminate\Http\UploadedFile($file->getRealPath(), $file->getClientOriginalName(), $file->getMimeType(), null, true);
+
+        if ($this->photoKind === 'employee') {
+            app(ProfilePhotoPersister::class)->applyUploadToEmployee($this->authorizedEmployee($this->photoId), $uploaded);
+        } else {
+            $user = $this->photoKind === 'manager'
+                ? $this->authorizedManager($this->photoId)
+                : User::query()->findOrFail($this->photoId);
+            abort_unless(app(\App\Services\OrganizationAccessService::class)->canManageOrgUser(auth()->user(), $user), 403);
+            app(ProfilePhotoPersister::class)->applyUploadToUser($user, $uploaded);
+        }
+
+        $this->cancelPhotoUpdate();
+        Notification::make()->title('Profile photo updated.')->success()->send();
+    }
+
+    public function removeTeamPhoto(): void
+    {
+        $this->authorizePhotoTarget($this->photoKind, $this->photoId);
+        if ($this->photoKind === 'employee') {
+            app(ProfilePhotoPersister::class)->removeFromEmployee($this->authorizedEmployee($this->photoId));
+        } else {
+            $user = $this->photoKind === 'manager'
+                ? $this->authorizedManager($this->photoId)
+                : User::query()->findOrFail($this->photoId);
+            abort_unless(app(\App\Services\OrganizationAccessService::class)->canManageOrgUser(auth()->user(), $user), 403);
+            app(ProfilePhotoPersister::class)->removeFromUser($user);
+        }
+
+        $this->cancelPhotoUpdate();
+        Notification::make()->title('Profile photo removed.')->success()->send();
+    }
+
+    private function authorizePhotoTarget(string $kind, int $id): void
+    {
+        abort_unless(in_array($kind, ['employee', 'manager', 'project_head'], true) && $id > 0, 403);
+        if ($kind === 'employee') {
+            $this->authorizedEmployee($id);
+
+            return;
+        }
+        if ($kind === 'manager') {
+            $this->authorizedManager($id);
+
+            return;
+        }
+
+        $user = User::query()->find($id);
+        abort_unless(
+            $user instanceof User
+            && app(\App\Services\OrganizationAccessService::class)->canManageOrgUser(auth()->user(), $user),
+            403,
+        );
     }
 
     /**

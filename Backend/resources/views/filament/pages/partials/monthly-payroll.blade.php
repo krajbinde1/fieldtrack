@@ -2,7 +2,7 @@
 @php($cards = $this->monthlyCards())
 @php($user = auth()->user())
 <section class="sn-payroll-card">
-    <h2 class="sn-payroll-card-title">Monthly payroll</h2>
+    <h2 class="sn-payroll-card-title">Generate Salary</h2>
     <p class="sn-payroll-card-desc">{{ $run?->statusLabel() ?? 'Select a center and load the month.' }} · {{ $run?->responsibleRole() ?? 'Center Manager' }} · {{ $run?->nextAction() ?? 'Load the eligible employees for this center and month.' }}</p>
     <ol class="sn-steps">
         @foreach($this->workflowSteps() as $step)
@@ -86,18 +86,28 @@
 
     @if($run->lines->isNotEmpty())
         <section class="sn-payroll-card">
-            <h2 class="sn-payroll-card-title">Salary</h2>
+            <h2 class="sn-payroll-card-title">Salary sheet</h2>
             <div class="sn-sheet-scroll">
                 <table class="sn-sheet">
                     <thead>
                         <tr>
+                            <th>Photo</th>
                             <th>Employee</th>
+                            <th>Designation</th>
                             <th class="sn-num">Gross</th>
-                            <th class="sn-num">Earnings</th>
+                            <th class="sn-num">Calendar</th>
+                            <th class="sn-num">Present</th>
+                            <th class="sn-num">Half</th>
+                            <th class="sn-num">Sundays</th>
+                            <th class="sn-num">Holidays</th>
+                            <th class="sn-num">Paid leave</th>
+                            <th class="sn-num">Absent</th>
+                            <th class="sn-num">Unpaid leave</th>
+                            <th class="sn-num">Payable</th>
                             <th class="sn-num">Attendance deduction</th>
-                            <th class="sn-num">Advance</th>
-                            <th class="sn-num">Statutory</th>
-                            <th class="sn-num">Other</th>
+                            <th class="sn-num">Fixed deductions</th>
+                            <th class="sn-num">Advance recovery</th>
+                            <th class="sn-num">Adjustments</th>
                             <th class="sn-num">Net</th>
                             <th>Payment</th>
                         </tr>
@@ -106,13 +116,35 @@
                         @foreach($run->lines as $line)
                             @continue($this->employeeId && (int) $line->employee_id !== (int) $this->employeeId)
                             <tr>
-                                <td class="sn-name">{{ $line->employee_name }}@if($label = $this->bankLabel($line))<br><span class="sn-payroll-card-desc">{{ $label }}</span>@endif</td>
+                                <td>
+                                    @if(! empty($line->snapshot['profile_photo_url']))
+                                        <img src="{{ $line->snapshot['profile_photo_url'] }}" alt="" class="ft-centers-avatar">
+                                    @else
+                                        <span class="ft-centers-avatar is-initials">{{ app(\App\Services\ProfilePhotoService::class)->initials($line->employee_name) }}</span>
+                                    @endif
+                                </td>
+                                <td class="sn-name">
+                                    {{ $line->employee_name }}
+                                    @if(! empty($line->snapshot['salary_review_required']) || ! empty($line->snapshot['missing_salary']))
+                                        <br><span class="sn-payroll-card-desc">Salary review required</span>
+                                    @endif
+                                    @if($label = $this->bankLabel($line))<br><span class="sn-payroll-card-desc">{{ $label }}</span>@endif
+                                </td>
+                                <td>{{ $line->designation }}</td>
                                 <td class="sn-num">{{ $line->monthly_gross }}</td>
-                                <td class="sn-num">{{ $line->additional_earnings }}</td>
+                                <td class="sn-num">{{ $line->snapshot['calendar_days'] ?? '' }}</td>
+                                <td class="sn-num">{{ $line->snapshot['present_days'] ?? '' }}</td>
+                                <td class="sn-num">{{ $line->snapshot['half_days'] ?? '' }}</td>
+                                <td class="sn-num">{{ $line->snapshot['weekly_offs'] ?? '' }}</td>
+                                <td class="sn-num">{{ $line->snapshot['paid_holidays'] ?? '' }}</td>
+                                <td class="sn-num">{{ $line->snapshot['paid_leave_days'] ?? '' }}</td>
+                                <td class="sn-num">{{ $line->snapshot['absent_days'] ?? '' }}</td>
+                                <td class="sn-num">{{ $line->snapshot['unpaid_leave_days'] ?? '' }}</td>
+                                <td class="sn-num">{{ $line->snapshot['payable_days'] ?? '' }}</td>
                                 <td class="sn-num">{{ $line->attendance_deduction }}</td>
+                                <td class="sn-num">{{ $line->snapshot['fixed_deductions'] ?? '0.00' }}</td>
                                 <td class="sn-num">{{ $line->advance_recovery }}</td>
-                                <td class="sn-num">{{ $line->statutory_deduction }}</td>
-                                <td class="sn-num">{{ $line->other_deductions }}</td>
+                                <td class="sn-num">{{ $line->additional_earnings }}</td>
                                 <td class="sn-num">{{ $line->net_payable }}</td>
                                 <td>
                                     <span class="sn-status">{{ $line->payment_status }}</span>
@@ -123,6 +155,13 @@
                             </tr>
                         @endforeach
                     </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="17">Totals</td>
+                            <td class="sn-num">{{ $run->totals['net_payable'] ?? '0.00' }}</td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         </section>
@@ -140,7 +179,8 @@
                 <button type="button" wire:click="verifyAttendance" class="sn-payroll-btn is-primary">Verify corrected attendance</button>
             @endif
             @if(in_array($run->status, [\App\Models\PayrollRun::SALARY_CALCULATED, \App\Models\PayrollRun::DRAFT], true))
-                <button type="button" wire:click="submitRun({{ $run->id }})" class="sn-payroll-btn is-primary">Verify and send to coordinator</button>
+                <button type="button" wire:click="calculatePayroll" class="sn-payroll-btn is-secondary">Save Draft</button>
+                <button type="button" wire:click="submitRun({{ $run->id }})" class="sn-payroll-btn is-primary">Submit for Approval</button>
                 <button type="button" wire:click="calculatePayroll" class="sn-payroll-btn is-secondary">Recalculate</button>
             @endif
         @endif

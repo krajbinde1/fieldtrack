@@ -118,6 +118,7 @@ it('lets a coordinator create each additional role only inside an assigned cente
             ->set('data.mobile', $mobile)
             ->set('data.center_id', $org['centerA']->id)
             ->set('data.staff_role', $role)
+            ->set('data.salary_type', 'non_salaried')
             ->set('data.status', true)
             ->call('create')
             ->assertHasNoFormErrors();
@@ -341,7 +342,10 @@ it('shows the additional roles in team management, hierarchy, and the director r
 
     $list = Livewire::actingAs($coordinator)->test(ListEmployees::class);
     expect(array_keys($list->instance()->teamRoleOptions()))->toBe(array_keys(
-        [UserRole::CenterManager->value => 'Center Manager'] + CenterStaffRole::options(),
+        [
+            UserRole::CenterManager->value => UserRole::CenterManager->label(),
+            UserRole::ProjectHead->value => UserRole::ProjectHead->label(),
+        ] + CenterStaffRole::options(),
     ));
 
     $list->set('teamRole', CenterStaffRole::QTeam->value)

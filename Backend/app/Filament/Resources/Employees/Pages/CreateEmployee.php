@@ -29,6 +29,13 @@ class CreateEmployee extends CreateRecord
 
     protected ?string $managerNotice = null;
 
+    /** @var array<string, mixed> */
+    protected array $pendingSalary = [];
+
+    protected mixed $pendingPhoto = null;
+
+    protected bool $photoSalaryApplied = false;
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $actor = auth()->user();
@@ -53,7 +60,9 @@ class CreateEmployee extends CreateRecord
             $data['center_id'] = $centerId;
             $data['account_kind'] = 'center_manager';
             $data['status'] = (bool) ($data['status'] ?? true);
-            unset($data['login_password'], $data['login_id'], $data['scheme_name'], $data['project_name'], $data['center_manager_name'], $data['travel_km_rate'], $data['monthly_km_limit']);
+            $this->pendingSalary = app(\App\Services\Payroll\SalaryStructureForm::class)->extract($data);
+            $this->pendingPhoto = $data['profile_photo_path'] ?? null;
+            unset($data['login_password'], $data['login_id'], $data['scheme_name'], $data['project_name'], $data['center_manager_name'], $data['travel_km_rate'], $data['monthly_km_limit'], $data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions'], $data['profile_photo_path']);
 
             return $data;
         }
@@ -86,6 +95,9 @@ class CreateEmployee extends CreateRecord
         $data['status'] = (bool) ($data['status'] ?? true);
 
         unset($data['login_password'], $data['login_id'], $data['scheme_name'], $data['project_name'], $data['center_manager_name']);
+        $this->pendingSalary = app(\App\Services\Payroll\SalaryStructureForm::class)->extract($data);
+        $this->pendingPhoto = $data['profile_photo_path'] ?? null;
+        unset($data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions'], $data['profile_photo_path']);
 
         return $data;
     }
@@ -116,8 +128,37 @@ class CreateEmployee extends CreateRecord
         $credentials = app(CenterStaffCredentialService::class);
         $employee = $credentials->placeEmployee($data);
         $this->reusedExisting = $credentials->reusedExistingAccount;
+        $this->applyPhotoAndSalary($employee);
 
         return $employee;
+    }
+
+    protected function afterCreate(): void
+    {
+        if ($this->record instanceof \App\Models\Employee) {
+            $this->applyPhotoAndSalary($this->record);
+        }
+    }
+
+    private function applyPhotoAndSalary(\App\Models\Employee $employee): void
+    {
+        if ($this->photoSalaryApplied) {
+            return;
+        }
+        $this->photoSalaryApplied = true;
+
+        $actor = auth()->user();
+        if (! $actor instanceof User) {
+            return;
+        }
+
+        if ($this->pendingPhoto !== null && $this->pendingPhoto !== '') {
+            app(\App\Services\ProfilePhotoPersister::class)->applyToEmployee($employee, $this->pendingPhoto);
+        }
+
+        if (($this->pendingSalary['salary_type'] ?? null) !== null) {
+            app(\App\Services\Payroll\SalaryStructureForm::class)->apply($actor, $employee->fresh(), $this->pendingSalary, true);
+        }
     }
 
     protected function getCreatedNotification(): ?Notification

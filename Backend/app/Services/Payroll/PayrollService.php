@@ -117,11 +117,7 @@ class PayrollService
         $this->access->assertEmployeeAtCenter($actor, $employee, $centerId);
         $effective = Carbon::parse($data['effective_from'])->startOfDay();
         $setting = $this->settingFor($centerId, $effective);
-        if ($setting === null) {
-            throw new PayrollException('Configure this center\'s payroll settings before adding a salary.');
-        }
-
-        $method = $setting->structure_method;
+        $method = $setting->structure_method ?? 'simple';
         $gross = Money::decimal($data['monthly_gross'] ?? 0);
         if (Money::minor($gross) <= 0) {
             throw new PayrollException('Monthly gross salary must be greater than zero.');
@@ -154,14 +150,27 @@ class PayrollService
                 ->whereDate('effective_from', '<', $effective)
                 ->orderByDesc('effective_from')
                 ->value('monthly_gross');
+            $deductions = is_array($data['fixed_deductions'] ?? null)
+                ? $data['fixed_deductions']
+                : (is_array($data['components']['fixed_deductions'] ?? null) ? $data['components']['fixed_deductions'] : []);
+            $deductionTotal = '0.00';
+            foreach ($deductions as $deduction) {
+                $deductionTotal = Money::add($deductionTotal, $deduction['amount'] ?? 0);
+            }
+            $components = is_array($components) ? $components : [];
+            $components['fixed_deductions'] = $deductions;
+            $components['total_deductions'] = $deductionTotal;
+            $components['net_monthly'] = Money::sub($gross, $deductionTotal);
             $row = EmployeeSalaryStructure::query()->updateOrCreate(
                 ['employee_id' => $employee->id, 'effective_from' => $effective->toDateString()],
                 [
                     'center_id' => $centerId,
                     'structure_method' => $method,
                     'monthly_gross' => $gross,
+                    'net_monthly' => $components['net_monthly'],
                     'components' => $components,
-                    'statutory_lines' => $this->statutoryLines($data['statutory_lines'] ?? $setting->statutory_lines ?? []),
+                    'fixed_deductions' => $deductions,
+                    'statutory_lines' => $this->statutoryLines($data['statutory_lines'] ?? $setting?->statutory_lines ?? []),
                     'revision_reason' => $reason !== '' ? $reason : null,
                     'created_by' => $actor->id,
                 ],
@@ -408,10 +417,6 @@ class PayrollService
         if ($start->gt(AttendanceCalendar::today())) {
             throw new PayrollException('Payroll cannot be generated for a future month.');
         }
-        if ($this->settingFor($centerId, $start) === null) {
-            throw new PayrollException('Configure payroll settings for this center before generating payroll.');
-        }
-
         return DB::transaction(function () use ($actor, $centerId, $year, $month, $start): PayrollRun {
             $run = PayrollRun::query()->where('center_id', $centerId)->where('year', $year)->where('month', $month)->lockForUpdate()->first();
             if ($run !== null) {
@@ -429,9 +434,9 @@ class PayrollService
                 'year' => $year,
                 'month' => $month,
                 'status' => PayrollRun::ATTENDANCE_PENDING,
-                'structure_method' => $setting->structure_method,
+                'structure_method' => $setting->structure_method ?? 'simple',
                 'calendar_days' => $start->daysInMonth,
-                'settings_snapshot' => $this->settingsSnapshot($setting),
+                'settings_snapshot' => $setting ? $this->settingsSnapshot($setting) : $this->defaultSettingsSnapshot(),
                 'totals' => ['eligible_employees' => $employees->count()],
             ]);
             $run->save();
@@ -466,9 +471,6 @@ class PayrollService
         $this->access->assertCenter($actor, (int) $run->center_id);
         $start = Carbon::create($run->year, $run->month, 1)->startOfDay();
         $setting = $this->settingFor((int) $run->center_id, $start);
-        if ($setting === null) {
-            throw new PayrollException('Configure payroll settings for this center before generating payroll.');
-        }
 
         return DB::transaction(function () use ($actor, $run, $start, $setting): PayrollRun {
             $locked = PayrollRun::query()->whereKey($run->id)->lockForUpdate()->firstOrFail();
@@ -482,9 +484,9 @@ class PayrollService
             $previous = $locked->lines()->get()->keyBy('employee_id');
             $locked->fill([
                 'status' => PayrollRun::SALARY_CALCULATED,
-                'structure_method' => $setting->structure_method,
+                'structure_method' => $setting->structure_method ?? 'simple',
                 'calendar_days' => $start->daysInMonth,
-                'settings_snapshot' => $this->settingsSnapshot($setting),
+                'settings_snapshot' => $setting ? $this->settingsSnapshot($setting) : $this->defaultSettingsSnapshot(),
             ]);
             $locked->save();
             $locked->lines()->delete();
@@ -524,13 +526,13 @@ class PayrollService
                 ->whereDate('attendance_date', '>=', $start->toDateString())
                 ->whereDate('attendance_date', '<=', $end->toDateString())
                 ->count();
-            $snapshot = $setting === null ? [] : $this->calculator->calculate([
+            $snapshot = $this->calculator->calculate([
                 'year' => $year,
                 'month' => $month,
                 'today' => AttendanceCalendar::today()->toDateString(),
                 'joining_date' => $employee->joining_date?->toDateString(),
                 'last_working_date' => $employee->last_working_date?->toDateString(),
-                'weekly_off_days' => $setting->weekly_off_days ?? [0],
+                'weekly_off_days' => $setting?->weekly_off_days ?? [0],
                 'holidays' => $this->holidayMap($centerId, $start, $end),
                 'structures' => [],
                 'days' => $this->dayMap($employee, $start, $end),
@@ -1543,6 +1545,10 @@ class PayrollService
 
         return Employee::query()
             ->where('center_id', $centerId)
+            ->where(function ($query): void {
+                $query->whereNull('salary_type')
+                    ->orWhere('salary_type', '!=', 'non_salaried');
+            })
             ->where(function ($query) use ($end): void {
                 $query->whereNull('joining_date')->orWhereDate('joining_date', '<=', $end);
             })
@@ -1592,13 +1598,14 @@ class PayrollService
             ->whereDate('effective_from', '<=', $end)
             ->orderBy('effective_from')
             ->get()
-            ->filter(fn (EmployeeSalaryStructure $row): bool => $setting !== null && $row->structure_method === $setting->structure_method)
+            ->filter(fn (EmployeeSalaryStructure $row): bool => $setting === null || $row->structure_method === $setting->structure_method)
             ->map(fn (EmployeeSalaryStructure $row): array => [
                 'id' => $row->id,
                 'effective_from' => $row->effective_from->toDateString(),
                 'monthly_gross' => (string) $row->monthly_gross,
                 'components' => $row->components ?? [],
-                'statutory_lines' => $row->statutory_lines ?: ($setting->statutory_lines ?? []),
+                'fixed_deductions' => $row->fixed_deductions ?: ($row->components['fixed_deductions'] ?? []),
+                'statutory_lines' => $row->statutory_lines ?: ($setting?->statutory_lines ?? []),
                 'structure_method' => $row->structure_method,
             ])
             ->values()
@@ -1610,7 +1617,7 @@ class PayrollService
             'today' => AttendanceCalendar::today()->toDateString(),
             'joining_date' => $employee->joining_date?->toDateString(),
             'last_working_date' => $employee->last_working_date?->toDateString(),
-            'weekly_off_days' => $setting->weekly_off_days ?? [0],
+            'weekly_off_days' => $setting?->weekly_off_days ?? [0],
             'holidays' => $this->holidayMap((int) $run->center_id, $start, $end),
             'structures' => $structures,
             'days' => $this->dayMap($employee, $start, $end),
@@ -1622,11 +1629,14 @@ class PayrollService
             'advance_scheduled' => $advances['scheduled'],
         ]);
         $snapshot['advance_plan'] = $this->scalePlan($advances['plan'], (string) $snapshot['advance_recovery']);
-        $snapshot['employer_name'] = $setting->employer_name ?? '';
-        $snapshot['employer_address'] = $setting->employer_address ?? '';
-        $snapshot['employer_contact'] = $setting->employer_contact ?? '';
-        $snapshot['employer_registration'] = $setting->employer_registration ?? '';
-        $snapshot['logo_path'] = $setting->logo_path;
+        $snapshot['employer_name'] = $setting?->employer_name ?? '';
+        $snapshot['employer_address'] = $setting?->employer_address ?? '';
+        $snapshot['employer_contact'] = $setting?->employer_contact ?? '';
+        $snapshot['employer_registration'] = $setting?->employer_registration ?? '';
+        $snapshot['logo_path'] = $setting?->logo_path;
+        $snapshot['salary_type'] = $employee->salary_type;
+        $snapshot['salary_review_required'] = (bool) $employee->salary_review_required || (bool) ($snapshot['missing_salary'] ?? false);
+        $snapshot['profile_photo_url'] = app(\App\Services\ProfilePhotoService::class)->employeeUrl($employee);
         $net = $snapshot['net_payable'];
         $line = $existing ?? new PayrollEmployeeLine(['payroll_run_id' => $run->id, 'employee_id' => $employee->id]);
         $line->fill([
@@ -1698,7 +1708,8 @@ class PayrollService
      */
     private function holidayMap(int $centerId, Carbon $start, Carbon $end): array
     {
-        return CenterHoliday::query()
+        $center = \App\Models\Center::query()->find($centerId);
+        $map = CenterHoliday::query()
             ->where('center_id', $centerId)
             ->where('is_active', true)
             ->whereDate('holiday_date', '>=', $start->toDateString())
@@ -1706,6 +1717,25 @@ class PayrollService
             ->get()
             ->mapWithKeys(fn (CenterHoliday $holiday): array => [$holiday->holiday_date->toDateString() => (bool) $holiday->is_paid])
             ->all();
+
+        $masters = \App\Models\HolidayMaster::query()
+            ->where('is_active', true)
+            ->whereDate('holiday_date', '>=', $start->toDateString())
+            ->whereDate('holiday_date', '<=', $end->toDateString())
+            ->get();
+        foreach ($masters as $holiday) {
+            $applies = $holiday->scope === 'organization'
+                || $holiday->scope === 'state'
+                || ((int) $holiday->center_id === $centerId)
+                || ($center !== null && (int) $holiday->scheme_id === (int) $center->scheme_id && $holiday->scope === 'project');
+            if (! $applies) {
+                continue;
+            }
+            $key = $holiday->holiday_date->toDateString();
+            $map[$key] = array_key_exists($key, $map) ? ($map[$key] || (bool) $holiday->is_paid) : (bool) $holiday->is_paid;
+        }
+
+        return $map;
     }
 
     /**
@@ -2336,6 +2366,61 @@ class PayrollService
             'calculation_method' => 'actual_calendar_days',
             'statutory_note' => PayrollCalculator::STATUTORY_NOTE,
             'setting_id' => $setting->id,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function saveHolidayMaster(User $actor, array $data): \App\Models\HolidayMaster
+    {
+        $this->assert($actor->isAdmin(), 'Only an admin can maintain the central holiday master.');
+        $date = Carbon::parse($data['holiday_date'])->toDateString();
+        $scope = (string) ($data['scope'] ?? 'organization');
+        if (! in_array($scope, ['organization', 'state', 'project', 'center'], true)) {
+            throw new PayrollException('Select a valid holiday scope.');
+        }
+
+        $holiday = \App\Models\HolidayMaster::query()->updateOrCreate(
+            [
+                'holiday_date' => $date,
+                'scope' => $scope,
+                'center_id' => $scope === 'center' ? (int) ($data['center_id'] ?? 0) ?: null : null,
+                'scheme_id' => $scope === 'project' ? (int) ($data['scheme_id'] ?? 0) ?: null : null,
+            ],
+            [
+                'name' => trim((string) $data['name']),
+                'is_paid' => (bool) ($data['is_paid'] ?? true),
+                'is_active' => (bool) ($data['is_active'] ?? true),
+                'state' => $scope === 'state' ? trim((string) ($data['state'] ?? '')) ?: null : null,
+                'created_by' => $actor->id,
+            ],
+        );
+        $this->audit($actor, 'holiday_master_saved', $holiday->center_id ? (int) $holiday->center_id : null, null, $holiday, null, [
+            'name' => $holiday->name,
+            'date' => $date,
+            'scope' => $scope,
+        ]);
+
+        return $holiday;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function defaultSettingsSnapshot(): array
+    {
+        return [
+            'employer_name' => '',
+            'employer_address' => '',
+            'employer_contact' => '',
+            'employer_registration' => '',
+            'logo_path' => null,
+            'weekly_off_days' => [0],
+            'structure_method' => 'simple',
+            'calculation_method' => 'actual_calendar_days',
+            'statutory_note' => PayrollCalculator::STATUTORY_NOTE,
+            'setting_id' => null,
         ];
     }
 

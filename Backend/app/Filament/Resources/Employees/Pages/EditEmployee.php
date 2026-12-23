@@ -27,6 +27,11 @@ class EditEmployee extends EditRecord
 
     private ?string $pendingLoginId = null;
 
+    /** @var array<string, mixed> */
+    private array $pendingSalary = [];
+
+    private mixed $pendingPhoto = false;
+
     public function mount(int|string $record): void
     {
         parent::mount($record);
@@ -47,6 +52,7 @@ class EditEmployee extends EditRecord
         $data['center_manager_name'] = $employee->createdByUser?->name
             ?: $employee->center?->centerManagers->pluck('name')->join(', ')
             ?: '—';
+        $data = array_merge($data, app(\App\Services\Payroll\SalaryStructureForm::class)->fill($employee));
 
         return $data;
     }
@@ -111,7 +117,9 @@ class EditEmployee extends EditRecord
             ignoreUserId: $this->record->user?->id,
         );
 
-        unset($data['login_id'], $data['login_password'], $data['scheme_name'], $data['project_name'], $data['center_manager_name']);
+        $this->pendingSalary = app(\App\Services\Payroll\SalaryStructureForm::class)->extract($data);
+        $this->pendingPhoto = array_key_exists('profile_photo_path', $data) ? $data['profile_photo_path'] : false;
+        unset($data['login_id'], $data['login_password'], $data['scheme_name'], $data['project_name'], $data['center_manager_name'], $data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions'], $data['profile_photo_path']);
 
         return $data;
     }
@@ -137,10 +145,6 @@ class EditEmployee extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('salaryDetails')
-                ->label('Salary Details')
-                ->url(fn (): string => url('/admin/payroll?section=salary&employee='.$this->getRecord()->getKey()))
-                ->visible(fn (): bool => auth()->user() instanceof User && auth()->user()->isAdminOrDirector()),
             Action::make('bankDetails')
                 ->label('Bank Details')
                 ->url(fn (): string => url('/admin/payroll?section=bank&employee='.$this->getRecord()->getKey()))
@@ -184,6 +188,15 @@ class EditEmployee extends EditRecord
 
         if (! $employee->status) {
             app(TeamMemberDeletionGuard::class)->revokeAccess($user->fresh());
+        }
+
+        $actor = auth()->user();
+        if ($actor instanceof User && ($this->pendingSalary['salary_type'] ?? null) !== null) {
+            app(\App\Services\Payroll\SalaryStructureForm::class)->apply($actor, $employee, $this->pendingSalary, false);
+        }
+
+        if ($this->pendingPhoto !== false) {
+            app(\App\Services\ProfilePhotoPersister::class)->applyToEmployee($employee->fresh(['user']), $this->pendingPhoto);
         }
     }
 }

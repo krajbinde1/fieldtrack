@@ -15,8 +15,8 @@ void main() {
       }
     });
 
-    test('approver roles share the same four payroll modules', () {
-      const expected = ['Attendance Corrections', 'Salary Approvals', 'Salary Advances', 'Approval History'];
+    test('approver roles share the same payroll modules', () {
+      const expected = ['Attendance Corrections', 'Salary Approvals', 'Salary Advances', 'Approval History', 'Payroll Reports'];
       for (final role in [UserRole.director, UserRole.projectHead, UserRole.centerCoordinator, UserRole.admin]) {
         expect(payrollModulesFor(role).map((m) => m.title).toList(), expected, reason: role.name);
       }
@@ -24,7 +24,7 @@ void main() {
 
     test('center manager gets submit-side modules and no approval module', () {
       final modules = payrollModulesFor(UserRole.centerManager);
-      expect(modules.map((m) => m.title).toList(), ['Attendance Corrections', 'Generate Salary', 'Salary Advance', 'My Requests']);
+      expect(modules.map((m) => m.title).toList(), ['Generate Salary', 'Attendance Correction', 'Salary Advance', 'Approval Tracking', 'Salary History', 'Payroll Reports']);
       expect(modules.any((m) => m.path == '/payroll/approvals'), isFalse);
     });
 

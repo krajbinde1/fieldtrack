@@ -134,6 +134,22 @@
             {{ $directory['hasCenters'] ? 'No centers match your search.' : 'No centers are assigned.' }}
         </p>
     @endforelse
+
+    @if ($this->photoId > 0)
+        <div class="ft-centers-photo-modal" role="dialog" aria-modal="true" aria-labelledby="ft-photo-title">
+            <div class="ft-centers-photo-card">
+                <h3 id="ft-photo-title">Update Photo</h3>
+                <p>JPG, JPEG or PNG, up to 5 MB. The photo is cropped to a square avatar.</p>
+                <input type="file" wire:model="teamPhoto" accept="image/jpeg,image/png">
+                @error('teamPhoto') <p class="ft-centers-photo-error">{{ $message }}</p> @enderror
+                <div class="ft-centers-photo-actions">
+                    <button type="button" wire:click="saveTeamPhoto">Save Photo</button>
+                    <button type="button" wire:click="removeTeamPhoto">Remove Photo</button>
+                    <button type="button" wire:click="cancelPhotoUpdate">Cancel</button>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>
 
 <style>
@@ -178,7 +194,16 @@
     .ft-centers-table th { text-align: left; font-size: 0.68rem; letter-spacing: 0.03em; text-transform: uppercase; color: #64748b; padding: 0.35rem 0.45rem; border-bottom: 1px solid rgba(91, 58, 168, 0.15); }
     .ft-centers-table td { padding: 0.55rem 0.45rem; border-bottom: 1px solid rgba(15, 23, 42, 0.06); font-size: 0.82rem; color: #0f172a; vertical-align: middle; }
     .ft-centers-table tr:last-child td { border-bottom: 0; }
-    .ft-centers-person { font-weight: 700; }
+    .ft-centers-person { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 700; }
+    .ft-centers-avatar { width: 2rem; height: 2rem; border-radius: 999px; object-fit: cover; background: #15336B; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.68rem; font-weight: 800; }
+    .ft-centers-photo-modal { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; z-index: 40; }
+    .ft-centers-photo-card { width: min(24rem, calc(100% - 2rem)); background: #fff; border-radius: 14px; padding: 1rem; display: flex; flex-direction: column; gap: 0.6rem; }
+    .ft-centers-photo-card h3 { margin: 0; font-size: 1rem; }
+    .ft-centers-photo-card p { margin: 0; color: #64748b; font-size: 0.82rem; }
+    .ft-centers-photo-error { color: #b91c1c !important; }
+    .ft-centers-photo-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .ft-centers-photo-actions button { border: 0; border-radius: 8px; background: #0B2D6B; color: #fff; font-size: 0.78rem; font-weight: 800; padding: 0.4rem 0.7rem; cursor: pointer; }
+    .ft-centers-actions .is-photo { color: #0B2D6B; display: inline-flex; align-items: center; }
     .ft-centers-badge { display: inline-flex; border-radius: 999px; padding: 0.12rem 0.45rem; font-size: 0.72rem; font-weight: 800; }
     .ft-centers-badge.is-active { background: #dcfce7; color: #166534; }
     .ft-centers-badge.is-inactive { background: #e2e8f0; color: #475569; }

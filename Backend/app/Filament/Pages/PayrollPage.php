@@ -179,6 +179,10 @@ class PayrollPage extends Page
         $this->employeeId = request()->filled('employee') ? (int) request('employee') : null;
         $user = auth()->user();
         $this->section = (string) request('section', $user instanceof User && $user->isFinanceTeam() ? 'payments' : 'dashboard');
+        $allowed = collect($this->sections())->pluck('id')->all();
+        if (! in_array($this->section, $allowed, true)) {
+            $this->section = $user instanceof User && $user->isFinanceTeam() ? 'payments' : 'dashboard';
+        }
         $this->effectiveFrom = $today->startOfMonth()->toDateString();
         $this->salaryEffective = $today->toDateString();
         $this->paymentDate = $today->toDateString();
@@ -214,24 +218,21 @@ class PayrollPage extends Page
         if (! $user instanceof User) {
             return [];
         }
+        $approver = $user->isCenterCoordinator() || $user->isProjectHead() || $user->isDirector();
         $items = [
             ['id' => 'dashboard', 'label' => 'Payroll Dashboard', 'show' => ! $user->isFinanceTeam()],
-            ['id' => 'settings', 'label' => 'Payroll Settings', 'show' => $user->isAdminOrDirector()],
-            ['id' => 'salary', 'label' => 'Employee Salary', 'show' => $user->isAdminOrDirector()],
-            ['id' => 'bank', 'label' => 'Bank Details', 'show' => $user->isAdminOrDirector() || $user->isFinanceTeam()],
-            ['id' => 'holidays', 'label' => 'Holiday Calendar', 'show' => $user->isAdminOrDirector() || $user->isCenterCoordinator() || $user->isCenterManager()],
+            ['id' => 'generate', 'label' => 'Generate Salary', 'show' => $user->isCenterManager() || $user->isAdmin()],
             ['id' => 'corrections', 'label' => 'Attendance Correction', 'show' => ! $user->isFinanceTeam()],
-            ['id' => 'generate', 'label' => 'Monthly Payroll', 'show' => $user->isCenterManager() || $user->isAdmin() || $user->isCenterCoordinator() || $user->isProjectHead() || $user->isDirector() || $user->isFinanceTeam()],
-            ['id' => 'approvals', 'label' => 'Salary Approvals', 'show' => $user->isCenterCoordinator() || $user->isProjectHead() || $user->isDirector() || $user->isAdmin()],
+            ['id' => 'advances', 'label' => 'Salary Advance', 'show' => true],
+            ['id' => 'tracking', 'label' => 'Approval Tracking', 'show' => $user->isCenterManager()],
+            ['id' => 'approvals', 'label' => 'Salary Approvals', 'show' => $approver || $user->isAdmin()],
+            ['id' => 'history', 'label' => $approver ? 'Approval History' : 'Salary History', 'show' => ! $user->isFinanceTeam()],
+            ['id' => 'reports', 'label' => 'Payroll Reports', 'show' => true],
+            ['id' => 'bank', 'label' => 'Bank Details', 'show' => $user->isAdminOrDirector() || $user->isFinanceTeam()],
             ['id' => 'payments', 'label' => 'Salary Payments', 'show' => $user->isFinanceTeam() || $user->isAdmin() || $user->isDirector()],
             ['id' => 'bulk', 'label' => 'Bulk Salary Payment', 'show' => $user->isFinanceTeam()],
             ['id' => 'reopen', 'label' => 'Reopen Payroll', 'show' => $user->isDirector()],
             ['id' => 'reversals', 'label' => 'Financial Reversal', 'show' => $user->isFinanceTeam() || $user->isDirector()],
-            ['id' => 'advances', 'label' => 'Salary Advance', 'show' => true],
-            ['id' => 'ledger', 'label' => 'Advance Ledger', 'show' => ! $user->isEmployeeUser()],
-            ['id' => 'settlements', 'label' => 'Full & Final Settlement', 'show' => true],
-            ['id' => 'history', 'label' => 'Payroll History', 'show' => ! $user->isFinanceTeam()],
-            ['id' => 'reports', 'label' => 'Payroll Reports', 'show' => true],
         ];
 
         return array_values(array_filter($items, fn (array $item): bool => $item['show']));
@@ -774,6 +775,22 @@ class PayrollPage extends Page
     public function advanceRows()
     {
         return SalaryAdvanceRequest::query()->with('employee')->whereIn('center_id', $this->centers()->pluck('id'))->latest('id')->limit(50)->get();
+    }
+
+    /**
+     * @return array{outstanding: string, recovered: string, remaining: string}
+     */
+    public function advanceLedgerSummary(SalaryAdvanceRequest $advance): array
+    {
+        $employeeId = (int) $advance->employee_id;
+        $recovered = (string) \App\Models\SalaryAdvanceLedger::query()->where('employee_id', $employeeId)->sum('recovery_amount');
+        $outstanding = app(PayrollService::class)->advanceOutstanding($employeeId);
+
+        return [
+            'outstanding' => $outstanding,
+            'recovered' => $recovered !== '' ? $recovered : '0.00',
+            'remaining' => $outstanding,
+        ];
     }
 
     /**

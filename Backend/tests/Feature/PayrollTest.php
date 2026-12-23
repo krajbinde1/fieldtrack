@@ -134,6 +134,17 @@ it('blocks a missing salary and keeps employer contributions out of net pay', fu
         ->and($result['net_payable'])->toBe('29200.00');
 });
 
+it('subtracts configured fixed deductions before statutory and advance recovery', function () {
+    $input = payrollInput(2026, 3);
+    $input['structures'][0]['fixed_deductions'] = [
+        ['type' => 'Canteen', 'reason' => 'Monthly', 'amount' => '1000.00'],
+    ];
+    $result = app(PayrollCalculator::class)->calculate($input);
+
+    expect($result['fixed_deductions'])->toBe('1000.00')
+        ->and($result['net_payable'])->toBe('30000.00');
+});
+
 it('does not produce a negative salary when deductions exceed earnings', function () {
     $result = app(PayrollCalculator::class)->calculate(payrollInput(2026, 3, [
         'other_deduction' => '999999.00',

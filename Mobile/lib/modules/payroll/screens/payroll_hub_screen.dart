@@ -50,10 +50,12 @@ List<PayrollModule> payrollModulesFor(UserRole role) {
   }
   if (role.isCenterManager) {
     return const [
-      PayrollModule(title: 'Attendance Corrections', subtitle: 'Submit and track', path: '/payroll/corrections', icon: Icons.edit_calendar_outlined, color: Color(0xFF7C3AED), background: Color(0xFFEDE9FE)),
       PayrollModule(title: 'Generate Salary', subtitle: 'Draft, review, submit', path: '/payroll/generate', icon: Icons.calculate_outlined, color: Color(0xFF1D4ED8), background: Color(0xFFDBEAFE)),
+      PayrollModule(title: 'Attendance Correction', subtitle: 'Submit and track', path: '/payroll/corrections', icon: Icons.edit_calendar_outlined, color: Color(0xFF7C3AED), background: Color(0xFFEDE9FE)),
       PayrollModule(title: 'Salary Advance', subtitle: 'Request for employees', path: '/payroll/advances', icon: Icons.request_quote_outlined, color: Color(0xFF0F766E), background: Color(0xFFCCFBF1)),
-      PayrollModule(title: 'My Requests', subtitle: 'Approval tracking', path: '/payroll/tracking', icon: Icons.timeline_rounded, color: Color(0xFFB45309), background: Color(0xFFFFF7ED)),
+      PayrollModule(title: 'Approval Tracking', subtitle: 'Track submitted requests', path: '/payroll/tracking', icon: Icons.timeline_rounded, color: Color(0xFFB45309), background: Color(0xFFFFF7ED)),
+      PayrollModule(title: 'Salary History', subtitle: 'Previous salary sheets', path: '/payroll/history', icon: Icons.history_rounded, color: Color(0xFF1D4ED8), background: Color(0xFFDBEAFE)),
+      PayrollModule(title: 'Payroll Reports', subtitle: 'Center salary totals', path: '/payroll/reports', icon: Icons.bar_chart_rounded, color: Color(0xFF0F766E), background: Color(0xFFCCFBF1)),
     ];
   }
   return const [
@@ -61,6 +63,7 @@ List<PayrollModule> payrollModulesFor(UserRole role) {
     PayrollModule(title: 'Salary Approvals', subtitle: 'Submitted salary sheets', path: '/payroll/approvals', icon: Icons.fact_check_outlined, color: Color(0xFF1D4ED8), background: Color(0xFFDBEAFE), countKey: 'runs'),
     PayrollModule(title: 'Salary Advances', subtitle: 'Advance requests', path: '/payroll/advances', icon: Icons.request_quote_outlined, color: Color(0xFF0F766E), background: Color(0xFFCCFBF1), countKey: 'advances'),
     PayrollModule(title: 'Approval History', subtitle: 'Tracking & timeline', path: '/payroll/tracking', icon: Icons.timeline_rounded, color: Color(0xFFB45309), background: Color(0xFFFFF7ED)),
+    PayrollModule(title: 'Payroll Reports', subtitle: 'Center salary totals', path: '/payroll/reports', icon: Icons.bar_chart_rounded, color: Color(0xFF0F766E), background: Color(0xFFCCFBF1)),
   ];
 }
 

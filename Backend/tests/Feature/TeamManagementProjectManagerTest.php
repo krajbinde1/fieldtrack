@@ -150,6 +150,7 @@ it('shows the merged finance and expenses group in the requested order', functio
         ->and($groups['System'] ?? [])->toBe([
             'App Update Settings',
             'Device Management',
+            'Holiday Master',
             'Account Deletion Requests',
         ])
         ->and(array_key_exists('Finance', $groups))->toBeFalse()

@@ -36,7 +36,7 @@ class _PayrollTrackingScreenState extends State<PayrollTrackingScreen> {
     return DefaultTabController(
       length: _tabs.length,
       child: PgPageScaffold(
-        title: _role?.isCenterManager == true ? 'My Requests' : 'Approval History',
+        title: _role?.isCenterManager == true ? 'Approval Tracking' : 'Approval History',
         showBack: true,
         bottom: TabBar(
           isScrollable: true,

@@ -8,6 +8,8 @@ use App\Filament\Concerns\ScopesRecordsByOrganization;
 use App\Filament\Resources\Employees\Pages\CreateEmployee;
 use App\Filament\Resources\Employees\Pages\EditEmployee;
 use App\Filament\Resources\Employees\Pages\ListEmployees;
+use App\Filament\Support\ProfilePhotoFields;
+use App\Filament\Support\SalaryFormFields;
 use App\Models\Employee;
 use App\Models\User;
 use App\Services\AdminCenterContext;
@@ -201,6 +203,7 @@ class EmployeeResource extends Resource
             : ($singleCenter ? $centerIds[0] : null);
 
         return $schema->components([
+            ProfilePhotoFields::upload(),
             Select::make('center_id')
                 ->label('Center')
                 ->options(fn (): array => $user
@@ -264,6 +267,7 @@ class EmployeeResource extends Resource
                 ->visible(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value)
                 ->dehydrated(fn (Get $get): bool => $get('staff_role') === CenterStaffRole::Mobilizer->value),
             Toggle::make('status')->label('Active')->default(true),
+            ...SalaryFormFields::schema(forEmployeeForm: true),
             Section::make('Organization')
                 ->description('Linked automatically from the Center Manager assignment.')
                 ->schema([
@@ -287,6 +291,12 @@ class EmployeeResource extends Resource
         return $table
             ->modifyQueryUsing(fn ($query) => $query->with(['center', 'assignedCenters', 'user']))
             ->columns([
+                \Filament\Tables\Columns\ImageColumn::make('profile_photo_path')
+                    ->label('')
+                    ->circular()
+                    ->disk('public')
+                    ->defaultImageUrl(fn (Employee $record): string => 'data:image/svg+xml,'.rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="32" fill="#15336B"/><text x="32" y="40" text-anchor="middle" fill="#fff" font-size="22" font-family="sans-serif">'.e(app(\App\Services\ProfilePhotoService::class)->initials($record->full_name)).'</text></svg>'))
+                    ->getStateUsing(fn (Employee $record): ?string => $record->profile_photo_path),
                 TextColumn::make('full_name')->label('Name')->searchable()->sortable(),
                 TextColumn::make('mobile')->label('Mobile'),
                 TextColumn::make('email')->toggleable(),
@@ -305,6 +315,7 @@ class EmployeeResource extends Resource
                 SelectFilter::make('staff_role')->label('Login Role')->options(CenterStaffRole::options()),
             ])
             ->recordActions([
+                self::updatePhotoAction(),
                 EditAction::make(),
                 self::resetPasswordAction(),
                 self::deleteUserAction(),
@@ -318,6 +329,23 @@ class EmployeeResource extends Resource
             'create' => CreateEmployee::route('/create'),
             'edit' => EditEmployee::route('/{record}/edit'),
         ];
+    }
+
+    public static function updatePhotoAction(): Action
+    {
+        return Action::make('updatePhoto')
+            ->label('Update Photo')
+            ->icon('heroicon-o-camera')
+            ->schema([
+                ProfilePhotoFields::upload('photo'),
+            ])
+            ->fillForm(fn (Employee $record): array => ['photo' => $record->profile_photo_path])
+            ->action(function (Employee $record, array $data): void {
+                $actor = auth()->user();
+                abort_unless($actor instanceof User && static::canEdit($record), 403);
+                app(\App\Services\ProfilePhotoPersister::class)->applyToEmployee($record, $data['photo'] ?? null);
+                Notification::make()->title('Profile photo updated.')->success()->send();
+            });
     }
 
     public static function resetPasswordAction(): Action

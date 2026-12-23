@@ -22,6 +22,11 @@ class CreateOrgUser extends CreateRecord
 
     protected ?string $preservedRelation = null;
 
+    protected mixed $pendingPhoto = null;
+
+    /** @var array<string, mixed> */
+    protected array $pendingSalary = [];
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $actor = auth()->user();
@@ -44,7 +49,9 @@ class CreateOrgUser extends CreateRecord
             attribute: 'login_id',
         );
         $data['must_change_password'] = $data['must_change_password'] ?? true;
-        unset($data['is_center_login']);
+        $this->pendingPhoto = $data['profile_photo_path'] ?? null;
+        $this->pendingSalary = [];
+        unset($data['is_center_login'], $data['profile_photo_path'], $data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions']);
 
         return $data;
     }
@@ -73,11 +80,19 @@ class CreateOrgUser extends CreateRecord
 
     protected function afterCreate(): void
     {
-        if ($this->preservedRelation === null || $this->preservedCenterIds === []) {
-            return;
+        if ($this->preservedRelation !== null && $this->preservedCenterIds !== []) {
+            $this->record->{$this->preservedRelation}()->syncWithoutDetaching($this->preservedCenterIds);
         }
 
-        $this->record->{$this->preservedRelation}()->syncWithoutDetaching($this->preservedCenterIds);
+        if ($this->record instanceof User && $this->pendingPhoto) {
+            app(\App\Services\ProfilePhotoPersister::class)->applyToUser($this->record->fresh(['employee']), $this->pendingPhoto);
+        }
+
+        $employee = $this->record instanceof User ? $this->record->fresh(['employee'])?->employee : null;
+        $actor = auth()->user();
+        if ($employee instanceof \App\Models\Employee && $actor instanceof User && ($this->pendingSalary['salary_type'] ?? null)) {
+            app(\App\Services\Payroll\SalaryStructureForm::class)->apply($actor, $employee, $this->pendingSalary, true);
+        }
     }
 
     protected function getCreatedNotificationTitle(): ?string

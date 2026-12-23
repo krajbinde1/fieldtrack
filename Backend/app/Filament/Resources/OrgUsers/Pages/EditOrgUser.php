@@ -16,6 +16,11 @@ class EditOrgUser extends EditRecord
     /** @var array<string, int|string> */
     public array $teamReturn = [];
 
+    private mixed $pendingPhoto = false;
+
+    /** @var array<string, mixed> */
+    private array $pendingSalary = [];
+
     public function mount(int|string $record): void
     {
         parent::mount($record);
@@ -30,9 +35,27 @@ class EditOrgUser extends EditRecord
         }
     }
 
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $record = $this->getRecord();
+        if ($record instanceof User) {
+            $data['profile_photo_path'] = $record->employee?->profile_photo_path ?: $record->profile_photo_path;
+            if ($record->employee) {
+                $data = array_merge($data, app(\App\Services\Payroll\SalaryStructureForm::class)->fill($record->employee));
+            }
+        }
+
+        return $data;
+    }
+
     protected function mutateFormDataBeforeSave(array $data): array
     {
-        unset($data['is_center_login']);
+        $record = $this->getRecord();
+        $this->pendingPhoto = array_key_exists('profile_photo_path', $data) ? $data['profile_photo_path'] : false;
+        $this->pendingSalary = $record instanceof User && $record->employee
+            ? app(\App\Services\Payroll\SalaryStructureForm::class)->extract($data)
+            : [];
+        unset($data['is_center_login'], $data['profile_photo_path'], $data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions']);
 
         $actor = auth()->user();
         $record = $this->getRecord();
@@ -60,6 +83,24 @@ class EditOrgUser extends EditRecord
         );
 
         return $data;
+    }
+
+    protected function afterSave(): void
+    {
+        $record = $this->getRecord();
+        if (! $record instanceof User) {
+            return;
+        }
+
+        if ($this->pendingPhoto !== false) {
+            app(\App\Services\ProfilePhotoPersister::class)->applyToUser($record->fresh(['employee']), $this->pendingPhoto);
+        }
+
+        $employee = $record->fresh(['employee'])?->employee;
+        $actor = auth()->user();
+        if ($employee instanceof \App\Models\Employee && $actor instanceof User && ($this->pendingSalary['salary_type'] ?? null)) {
+            app(\App\Services\Payroll\SalaryStructureForm::class)->apply($actor, $employee, $this->pendingSalary, false);
+        }
     }
 
     protected function getRedirectUrl(): ?string

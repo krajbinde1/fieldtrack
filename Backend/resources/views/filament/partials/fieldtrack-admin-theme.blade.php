@@ -1994,6 +1994,24 @@
         white-space: nowrap;
     }
 
+    html.fieldtrack-admin .sn-payroll-module-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 0.75rem;
+        margin: 0 0 1rem;
+    }
+    html.fieldtrack-admin .sn-payroll-module-card {
+        appearance: none;
+        border: 1px solid rgba(11, 45, 107, 0.12);
+        background: #fff;
+        color: #0B2D6B;
+        border-radius: 14px;
+        padding: 1rem;
+        font: 700 0.9rem/1.3 Poppins, "Segoe UI", sans-serif;
+        text-align: left;
+        cursor: pointer;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    }
     html.fieldtrack-admin .sn-payroll-nav {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));

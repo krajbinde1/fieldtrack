@@ -97,6 +97,7 @@ it('shows coordinators only Team Management and scopes the existing user list', 
         ->set('data.full_name', 'Coordinator Hire')
         ->set('data.mobile', '9123456701')
         ->set('data.staff_role', CenterStaffRole::Mobilizer->value)
+        ->set('data.salary_type', 'non_salaried')
         ->set('data.travel_km_rate', 5)
         ->set('data.monthly_km_limit', 300)
         ->set('data.status', true)

@@ -32,6 +32,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
         'password',
         'must_change_password',
         'role',
+        'profile_photo_path',
         'is_active',
         'is_play_review',
         'is_center_login',
@@ -288,7 +289,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
 
     public function getFilamentAvatarUrl(): ?string
     {
-        return null;
+        return app(\App\Services\ProfilePhotoService::class)->userUrl($this->loadMissing('employee'));
     }
 
     public function canAccessPanel(Panel $panel): bool

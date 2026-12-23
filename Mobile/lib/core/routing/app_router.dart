@@ -39,7 +39,9 @@ import '../../modules/payroll/screens/payroll_advances_screen.dart';
 import '../../modules/payroll/screens/payroll_approvals_screen.dart';
 import '../../modules/payroll/screens/payroll_corrections_screen.dart';
 import '../../modules/payroll/screens/payroll_generate_screen.dart';
+import '../../modules/payroll/screens/payroll_history_screen.dart';
 import '../../modules/payroll/screens/payroll_hub_screen.dart';
+import '../../modules/payroll/screens/payroll_reports_screen.dart';
 import '../../modules/payroll/screens/payroll_tracking_screen.dart';
 import '../../modules/field_activities/screens/field_activity_detail_screen.dart';
 import '../../modules/field_activities/screens/field_activity_form_screen.dart';
@@ -776,6 +778,14 @@ GoRouter createRouter(
         GoRoute(
           path: '/payroll/tracking',
           builder: (_, _) => const PayrollTrackingScreen(),
+        ),
+        GoRoute(
+          path: '/payroll/history',
+          builder: (_, _) => const PayrollHistoryScreen(),
+        ),
+        GoRoute(
+          path: '/payroll/reports',
+          builder: (_, _) => const PayrollReportsScreen(),
         ),
         // Full & Final Settlement is web-only now; keep old notification links working.
         GoRoute(

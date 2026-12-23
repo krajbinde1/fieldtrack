@@ -106,6 +106,7 @@ function seedOrg(): array
         'center_id' => $centerA->id,
         'full_name' => 'Emp A',
         'mobile' => '9000000001',
+        'salary_type' => 'salaried',
         'status' => true,
     ]);
     $userA = User::create([
@@ -122,6 +123,7 @@ function seedOrg(): array
         'center_id' => $centerB->id,
         'full_name' => 'Emp B',
         'mobile' => '9000000002',
+        'salary_type' => 'salaried',
         'status' => true,
     ]);
     User::create([

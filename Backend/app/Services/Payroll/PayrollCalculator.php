@@ -100,6 +100,7 @@ final class PayrollCalculator
         $deductionMinor = $applicableMinor - $earnedMinor;
         $latest = $this->structureFor($structures, $end) ?? ($structures[0] ?? null);
         $statutory = $this->statutory((array) ($latest['statutory_lines'] ?? []), $payableHalf, $calendarDays);
+        $fixedDeductions = $this->fixedDeductionTotal($latest);
 
         $incentive = Money::minor($input['incentive'] ?? 0);
         $bonus = Money::minor($input['bonus'] ?? 0);
@@ -109,6 +110,8 @@ final class PayrollCalculator
         $advanceScheduled = Money::minor($input['advance_scheduled'] ?? 0);
 
         $pot = $earnedMinor + $incentive + $bonus + $additional;
+        $fixedApplied = min($fixedDeductions, max(0, $pot));
+        $pot -= $fixedApplied;
         $otherApplied = min($otherRequested, max(0, $pot));
         $pot -= $otherApplied;
         $statutoryApplied = min($statutory['employee_minor'], max(0, $pot));
@@ -139,6 +142,8 @@ final class PayrollCalculator
             'incentive' => Money::fromMinor($incentive),
             'bonus' => Money::fromMinor($bonus),
             'additional_earnings' => Money::fromMinor($additional),
+            'fixed_deductions' => Money::fromMinor($fixedApplied),
+            'fixed_deductions_unapplied' => Money::fromMinor($fixedDeductions - $fixedApplied),
             'other_deductions' => Money::fromMinor($otherApplied),
             'other_deductions_unapplied' => Money::fromMinor($otherRequested - $otherApplied),
             'statutory_deduction' => Money::fromMinor($statutoryApplied),
@@ -263,5 +268,29 @@ final class PayrollCalculator
         }
 
         return ['employee_minor' => $employee, 'employer_minor' => $employer, 'lines' => $shown];
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $structure
+     */
+    private function fixedDeductionTotal(?array $structure): int
+    {
+        if ($structure === null) {
+            return 0;
+        }
+
+        $rows = $structure['fixed_deductions'] ?? ($structure['components']['fixed_deductions'] ?? []);
+        if (! is_array($rows)) {
+            return 0;
+        }
+
+        $total = 0;
+        foreach ($rows as $row) {
+            if (is_array($row)) {
+                $total += Money::minor($row['amount'] ?? 0);
+            }
+        }
+
+        return max(0, $total);
     }
 }

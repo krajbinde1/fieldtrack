@@ -1,11 +1,8 @@
 <x-filament-panels::page>
     @php
         $payrollGroups = [
-            'Overview' => ['dashboard', 'history', 'reports'],
-            'Setup' => ['settings', 'salary', 'bank', 'holidays'],
-            'Attendance' => ['corrections'],
-            'Monthly payroll' => ['generate', 'approvals', 'payments', 'bulk', 'reopen'],
-            'Adjustments' => ['reversals', 'advances', 'ledger', 'settlements'],
+            'Payroll' => ['dashboard', 'generate', 'corrections', 'advances', 'tracking', 'approvals', 'history', 'reports'],
+            'Payments' => ['bank', 'payments', 'bulk', 'reopen', 'reversals'],
         ];
         $payrollSections = collect($this->sections())->keyBy('id');
         $groupedIds = collect($payrollGroups)->flatten();
@@ -96,6 +93,14 @@
 
         @if($section === 'dashboard')
             @php($summary = $this->summary())
+            <div class="sn-payroll-module-grid">
+                @foreach($this->sections() as $item)
+                    @continue($item['id'] === 'dashboard')
+                    <button type="button" wire:click="open('{{ $item['id'] }}')" class="sn-payroll-module-card">
+                        <span>{{ $item['label'] }}</span>
+                    </button>
+                @endforeach
+            </div>
             <div class="sn-payroll-kpis">
                 @foreach(['total_employees' => 'Employees', 'configured_salary_employees' => 'Configured', 'missing_salary_configuration' => 'Missing salary', 'total_net_payable' => 'Net payable', 'pending_attendance_corrections' => 'Pending corrections', 'pending_payroll_approvals' => 'Pending approvals', 'pending_salary_payments' => 'Pending payments', 'outstanding_salary_advances' => 'Outstanding advances'] as $key => $label)
                     <div class="sn-payroll-kpi">
@@ -325,7 +330,7 @@
             @include('filament.pages.partials.monthly-payroll')
         @endif
 
-        @if($section === 'approvals' || $section === 'history' || $section === 'payments' || $section === 'reports')
+        @if($section === 'approvals' || $section === 'history' || $section === 'tracking' || $section === 'payments' || $section === 'reports')
             @foreach($this->runs() as $payrollRun)
                 <div class="sn-sheet-card">
                     <div class="sn-sheet-summary">
@@ -548,10 +553,12 @@
             @endforeach
         @endif
 
-        @if($section === 'advances' || $section === 'ledger')
+        @if($section === 'advances')
             @foreach($this->advanceRows() as $advance)
+                @php($ledger = $this->advanceLedgerSummary($advance))
                 <div class="sn-payroll-panel">
-                    {{ $advance->employee?->full_name }} · requested {{ $advance->requested_amount }} · approved {{ $advance->approved_amount ?? '-' }} · {{ $advance->status }}
+                    <p>{{ $advance->employee?->full_name }} · requested {{ $advance->requested_amount }} · approved {{ $advance->approved_amount ?? '-' }} · {{ $advance->status }}</p>
+                    <p>Payment status: {{ in_array($advance->status, ['advance_paid', 'recovery_in_progress', 'fully_recovered'], true) ? 'Paid' : 'Not paid' }} · Outstanding {{ $ledger['outstanding'] }} · Recovered {{ $ledger['recovered'] }} · Remaining recovery {{ $ledger['remaining'] }}</p>
                     <div class="sn-payroll-actions">
                         <button type="button" wire:click="decideAdvance({{ $advance->id }}, 'approve')" class="sn-payroll-btn is-primary is-sm">Approve</button>
                         <button type="button" wire:click="decideAdvance({{ $advance->id }}, 'reject')" class="sn-payroll-btn is-danger is-sm">Reject</button>
