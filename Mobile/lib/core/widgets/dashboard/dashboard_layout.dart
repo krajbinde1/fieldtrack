@@ -34,7 +34,9 @@ class DashboardModuleGrid extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final columns = width >= 336 ? 2 : 1;
+        // 360dp phones leave 328dp after screen padding and must still get
+        // two columns; only 320dp-class screens fall back to one.
+        final columns = width >= 300 ? 2 : 1;
         const gap = 12.0;
         final textScale =
             MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.35);
