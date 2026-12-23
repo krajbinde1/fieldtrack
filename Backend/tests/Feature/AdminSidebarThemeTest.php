@@ -12,11 +12,16 @@ it('serves the navy-to-ocean sidebar theme on the admin panel without changing t
         ->toContain('--ft-sidebar-bottom: #226DA0')
         ->toContain('--ft-sidebar-indicator: #2DD4BF')
         ->toContain('fi-sidebar-item-badge-ctn')
-        ->toContain('/brand/skillnexus-logo-sidebar.png')
-        ->toContain('sn-sidebar-logo')
-        ->toContain('skillnexus-mark-sidebar.png')
+        ->toContain('sn-sidebar-brand')
+        ->toContain('SkillNexus ERP')
+        ->toContain('Everything in One Ecosystem')
+        ->toContain('font-size: 22px')
+        ->toContain('font-size: 12px')
+        ->toContain('#B9D4F5')
+        ->not->toContain('sn-sidebar-logo')
+        ->not->toContain('/brand/skillnexus-logo-sidebar.png')
+        ->not->toContain('skillnexus-mark-sidebar.png')
         ->toContain('background: transparent !important;')
-        ->toContain('max-width: 13.75rem;')
         ->not->toContain('box-shadow: 0 6px 16px rgba(6, 20, 48, 0.22);')
         ->not->toContain('filter: drop-shadow(0 1px 1px rgba(6, 20, 48, 0.18));')
         ->not->toContain('linear-gradient(180deg, var(--ft-navy) 0%, var(--ft-navy-2) 42%');
@@ -53,5 +58,10 @@ it('keeps the same sidebar navigation for each web login role after the redesign
     }
 
     $html = $this->actingAs($user)->get('/admin')->assertOk()->getContent();
-    expect($html)->toContain('fi-sidebar-nav')->toContain('--ft-sidebar-gradient');
+    expect($html)
+        ->toContain('fi-sidebar-nav')
+        ->toContain('--ft-sidebar-gradient')
+        ->toContain('sn-sidebar-brand')
+        ->toContain('SkillNexus ERP')
+        ->toContain('Everything in One Ecosystem');
 })->with(['admin', 'director', 'center_manager', 'center_coordinator']);

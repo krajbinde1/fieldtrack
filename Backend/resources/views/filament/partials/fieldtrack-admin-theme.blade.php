@@ -222,37 +222,57 @@
         width: 100%;
     }
 
-    html.fieldtrack-admin .fi-sidebar img.fi-logo,
-    html.fieldtrack-admin .fi-sidebar img.sn-sidebar-logo {
-        display: block !important;
-        height: auto !important;
-        width: min(100%, 13.25rem) !important;
-        max-width: 13.75rem;
-        max-height: 9.25rem;
-        margin-inline: auto;
-        background: transparent !important;
-        border: 0 !important;
-        border-radius: 0 !important;
-        padding: 0 !important;
-        object-fit: contain;
-        box-shadow: none !important;
-        opacity: 0.92;
-        filter: none;
-    }
-
-    html.fieldtrack-admin .fi-sidebar .fi-logo:has(img.sn-sidebar-logo) {
+    html.fieldtrack-admin .fi-sidebar .fi-logo,
+    html.fieldtrack-admin .fi-sidebar .sn-sidebar-brand {
         display: flex !important;
+        flex-direction: column;
+        align-items: center;
         justify-content: center;
         width: 100%;
         height: auto !important;
         background: transparent !important;
+        border: 0 !important;
+        box-shadow: none !important;
+        text-align: center;
+        text-decoration: none;
+    }
+
+    html.fieldtrack-admin .sn-sidebar-brand {
+        gap: 0.2rem;
+        padding: 0.15rem 0.35rem 0.1rem;
+    }
+
+    html.fieldtrack-admin .fi-sidebar .sn-sidebar-brand-name,
+    html.fieldtrack-admin .fi-sidebar .sn-sidebar-brand-mark {
+        color: #fff !important;
+        font-family: Poppins, "Segoe UI", sans-serif;
+        font-size: 22px;
+        font-style: italic;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+        text-align: center;
+    }
+
+    html.fieldtrack-admin .fi-sidebar .sn-sidebar-brand-tagline {
+        color: #B9D4F5 !important;
+        font-family: Poppins, "Segoe UI", sans-serif;
+        font-size: 12px;
+        font-style: normal;
+        font-weight: 500;
+        letter-spacing: 0.01em;
+        line-height: 1.3;
+        text-align: center;
+    }
+
+    html.fieldtrack-admin .sn-sidebar-brand-mark {
+        display: none;
     }
 
     html.fieldtrack-admin .fi-sidebar .fi-logo,
     html.fieldtrack-admin .fi-sidebar .fi-logo-text,
     html.fieldtrack-admin .fi-sidebar .fi-brand,
-    html.fieldtrack-admin .fi-sidebar a.fi-logo,
-    html.fieldtrack-admin .fi-sidebar .fi-sidebar-header span {
+    html.fieldtrack-admin .fi-sidebar a.fi-logo {
         color: #fff !important;
         font-weight: 800;
         letter-spacing: -0.02em;
@@ -626,22 +646,19 @@
     html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-header-logo-ctn,
     html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-header-logo-ctn a {
         display: flex !important;
-        width: 2.55rem;
-        height: 2.55rem;
+        width: 100%;
+        height: auto;
+        background: none !important;
     }
 
-    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-header-logo-ctn a {
-        background: url('{{ \App\Support\BrandAssets::sidebarMarkUrl() }}') center / contain no-repeat;
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .sn-sidebar-brand-name,
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .sn-sidebar-brand-tagline {
+        display: none;
     }
 
-    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) img.fi-logo,
-    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) img.sn-sidebar-logo,
-    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .fi-logo:has(img.sn-sidebar-logo) {
-        width: 2.55rem !important;
-        height: 2.55rem !important;
-        max-width: 2.55rem;
-        max-height: 2.55rem;
-        opacity: 0;
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .sn-sidebar-brand-mark {
+        display: block;
+        font-size: 16px;
     }
 
     html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .ft-main-dashboard-label,
