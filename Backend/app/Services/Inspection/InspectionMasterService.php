@@ -51,6 +51,7 @@ final class InspectionMasterService
                 $this->enableUnifiedChecklistB($version);
                 $this->enrichExistingParameters($version, InspectionCatalog::TYPE_REGULAR);
             }
+            $version->forceFill(['status' => 'historical'])->save();
 
             $this->seedCurrentMaster(
                 InspectionCatalog::CHECKLIST_B,
@@ -80,6 +81,7 @@ final class InspectionMasterService
                 $this->enrichExistingParameters($ptrVersion, InspectionCatalog::TYPE_PRE_TRAINING, $ptr);
                 $this->syncMissingParameters($ptrVersion, $ptr, InspectionCatalog::TYPE_PRE_TRAINING);
             }
+            $ptrVersion->forceFill(['status' => 'historical'])->save();
 
             $this->seedCurrentMaster(
                 InspectionCatalog::CHECKLIST_PER,

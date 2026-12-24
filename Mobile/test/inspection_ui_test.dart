@@ -332,4 +332,42 @@ void main() {
     await tester.tap(find.text('Due Diligence of Residential Facilities'));
     expect(opened, ['/inspections?type=per', '/inspections?type=training_centre_dd', '/inspections?type=residential_dd']);
   });
+
+  testWidgets('selected inspection module headings stay distinct', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Project Execution Readiness (PER)'),
+              Text('Question 1 of 85 · 0 answered · 85 master entries'),
+              Text('Due Diligence of Training Centre'),
+              Text('Question 1 of 216 · 0 answered · 216 master entries'),
+              Text('Due Diligence of Residential Facilities'),
+              Text('Question 1 of 94 · 0 answered · 94 master entries'),
+              Text('Regular Centre Inspection'),
+              Text('Question 1 of 170 · 0 answered · 170 master entries'),
+              Text('Required SOP Standard'),
+              Text('Record the corresponding official project/facility information.'),
+              Text('Retake Photo'),
+              Text('Add Photo'),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Project Execution Readiness (PER)'), findsOneWidget);
+    expect(find.text('Question 1 of 85 · 0 answered · 85 master entries'), findsOneWidget);
+    expect(find.text('Due Diligence of Training Centre'), findsOneWidget);
+    expect(find.text('Question 1 of 216 · 0 answered · 216 master entries'), findsOneWidget);
+    expect(find.text('Due Diligence of Residential Facilities'), findsOneWidget);
+    expect(find.text('Question 1 of 94 · 0 answered · 94 master entries'), findsOneWidget);
+    expect(find.text('Regular Centre Inspection'), findsOneWidget);
+    expect(find.text('Question 1 of 170 · 0 answered · 170 master entries'), findsOneWidget);
+    expect(find.text('Retake Photo'), findsOneWidget);
+    expect(find.text('Add Photo'), findsOneWidget);
+    expect(find.text('Required as per SOP'), findsNothing);
+  });
 }

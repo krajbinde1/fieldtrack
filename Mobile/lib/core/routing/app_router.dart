@@ -949,6 +949,7 @@ GoRouter createRouter(
         ),
         GoRoute(
           path: '/inspections',
+          redirect: (_, state) => state.uri.queryParameters['type'] == 'pre_training' ? '/inspections/pre-training' : null,
           builder: (_, state) => InspectionHubScreen(
             auth: auth,
             inspectionType: state.uri.queryParameters['type'] ?? 'regular',

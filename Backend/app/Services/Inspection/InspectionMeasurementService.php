@@ -17,6 +17,9 @@ final class InspectionMeasurementService
     public function evaluate(InspectionParameter $parameter, Center $center, array $values, ?string $manualStatus = null): array
     {
         $required = $this->requiredValue($parameter, $center);
+        if ($required === null && isset($values['required']) && is_numeric($values['required'])) {
+            $required = (float) $values['required'];
+        }
         $actual = $this->actualValue($parameter, $values);
         $unit = $parameter->measurement_unit;
         $comparator = $parameter->comparator ?: 'minimum';

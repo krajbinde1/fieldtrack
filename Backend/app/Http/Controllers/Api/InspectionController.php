@@ -78,7 +78,7 @@ class InspectionController extends Controller
             $inspection,
             $request->file('file'),
             $request->integer('answer_id') ?: null,
-            $request->only(['latitude', 'longitude', 'location_accuracy', 'captured_at', 'client_upload_id']),
+            $request->only(['latitude', 'longitude', 'location_accuracy', 'captured_at', 'client_upload_id', 'replace_evidence_id']),
         );
 
         return response()->json(['data' => $evidence], 201);

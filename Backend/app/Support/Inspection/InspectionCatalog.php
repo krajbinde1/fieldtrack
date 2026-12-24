@@ -100,6 +100,22 @@ final class InspectionCatalog
         ];
     }
 
+    public static function currentVersionForType(string $type): ?string
+    {
+        return match ($type) {
+            self::TYPE_PER => self::VERSION_PER,
+            self::TYPE_TRAINING_CENTRE_DD => self::VERSION_TC,
+            self::TYPE_RESIDENTIAL_DD => self::VERSION_RF,
+            self::TYPE_REGULAR => self::VERSION_B2,
+            default => null,
+        };
+    }
+
+    public static function isCurrentExcelType(?string $type): bool
+    {
+        return in_array($type, [self::TYPE_PER, self::TYPE_TRAINING_CENTRE_DD, self::TYPE_RESIDENTIAL_DD, self::TYPE_REGULAR], true);
+    }
+
     public static function checklistForType(string $type): string
     {
         return match ($type) {

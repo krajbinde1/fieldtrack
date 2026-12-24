@@ -166,9 +166,15 @@ final class InspectionService
                 InspectionCatalog::CHECKLIST_RF => InspectionCatalog::TYPE_RESIDENTIAL_DD,
                 default => InspectionCatalog::TYPE_REGULAR,
             };
+        if ($type === InspectionCatalog::TYPE_PRE_TRAINING || $requestedChecklist === InspectionCatalog::CHECKLIST_PTR) {
+            throw ValidationException::withMessages(['inspection_type' => 'Select Project Execution Readiness (PER), Due Diligence of Training Centre, or Due Diligence of Residential Facilities.']);
+        }
         $checklist = InspectionCatalog::checklistForType($type);
         if ($requestedChecklist === 'A') {
             throw ValidationException::withMessages(['checklist' => 'Checklist A is no longer available. Use Pre-Training Readiness or Regular Centre Inspection.']);
+        }
+        if (! InspectionCatalog::isCurrentExcelType($type)) {
+            throw ValidationException::withMessages(['inspection_type' => 'Select a current Excel inspection module.']);
         }
         if ($type === InspectionCatalog::TYPE_RESIDENTIAL_DD && ! in_array($center->residential_type, ['residential', 'hybrid'], true)) {
             throw ValidationException::withMessages(['center_id' => 'Residential due diligence is available only for centres with a residential facility.']);
@@ -179,14 +185,11 @@ final class InspectionService
             throw ValidationException::withMessages(['center_id' => 'This project is not evaluated under DDU-GKY 2.0 until the applicable scheme version is confirmed.']);
         }
 
+        $currentVersion = InspectionCatalog::currentVersionForType($type);
         $existingDraft = Inspection::query()
             ->where('center_id', $center->id)
-            ->where(function ($query) use ($type): void {
-                $query->where('inspection_type', $type);
-                if ($type === InspectionCatalog::TYPE_REGULAR) {
-                    $query->orWhereNull('inspection_type');
-                }
-            })
+            ->where('inspection_type', $type)
+            ->whereHas('version', fn ($query) => $query->where('version', $currentVersion))
             ->whereIn('status', ['draft', 'verification_pending', 'returned_for_correction'])
             ->latest('id')
             ->first();
@@ -667,8 +670,12 @@ final class InspectionService
 
         $answer = $answerId ? InspectionAnswer::query()->with('parameter')->where('inspection_id', $inspection->id)->whereKey($answerId)->first() : null;
         $path = $file->store('inspections/'.$inspection->id, 'local');
+        $replaceId = (int) ($meta['replace_evidence_id'] ?? 0);
+        $replaced = $replaceId > 0
+            ? InspectionEvidence::query()->where('inspection_id', $inspection->id)->whereKey($replaceId)->first()
+            : null;
 
-        return InspectionEvidence::query()->create([
+        $created = InspectionEvidence::query()->create([
             'inspection_id' => $inspection->id,
             'inspection_answer_id' => $answerId,
             'disk' => 'local',
@@ -686,6 +693,13 @@ final class InspectionService
             'center_id' => $inspection->center_id,
             'question_code' => $answer?->parameter?->code,
         ]);
+
+        if ($replaced instanceof InspectionEvidence && (int) $replaced->id !== (int) $created->id) {
+            Storage::disk($replaced->disk)->delete($replaced->path);
+            $replaced->delete();
+        }
+
+        return $created;
     }
 
     public function deleteEvidence(User $user, Inspection $inspection, InspectionEvidence $evidence): void
@@ -885,7 +899,13 @@ final class InspectionService
                 $query->orWhereNull('inspection_type');
             }
         };
-        $draft = Inspection::query()->where('center_id', $center->id)->where($typeFilter)->whereIn('status', ['draft', 'verification_pending', 'returned_for_correction', 'pending_qa_verification', 'pending_coordinator_review'])->latest('id')->first();
+        $currentVersion = InspectionCatalog::currentVersionForType($type);
+        $draftVersions = $currentVersion !== null
+            ? [$currentVersion]
+            : [InspectionCatalog::VERSION_PER, InspectionCatalog::VERSION_TC, InspectionCatalog::VERSION_RF, InspectionCatalog::VERSION_B2];
+        $draft = Inspection::query()->where('center_id', $center->id)->where($typeFilter)
+            ->whereHas('version', fn ($version) => $version->whereIn('version', $draftVersions))
+            ->whereIn('status', ['draft', 'verification_pending', 'returned_for_correction', 'pending_qa_verification', 'pending_coordinator_review'])->latest('id')->first();
         $submitted = Inspection::query()->with('inspector')->where('center_id', $center->id)->where($typeFilter)->whereIn('status', InspectionCatalog::finalizedStatuses())->where('scope', 'full_centre')->latest('submitted_at')->first();
         $latestAny = Inspection::query()->with('inspector')->where('center_id', $center->id)->where($typeFilter)->whereIn('status', InspectionCatalog::finalizedStatuses())->latest('submitted_at')->first();
         $score = $submitted?->scores()->where('score_scope', 'overall_centre')->latest('id')->first();
@@ -1023,6 +1043,8 @@ final class InspectionService
             'checklist_code' => $inspection->checklist_code,
             'inspection_type' => $inspection->inspection_type ?: InspectionCatalog::TYPE_REGULAR,
             'inspection_type_label' => InspectionCatalog::typeLabel($inspection->inspection_type ?: InspectionCatalog::TYPE_REGULAR),
+            'master_entry_count' => $inspection->version?->parameters()->count(),
+            'template_version' => $inspection->version?->version,
             'status' => $inspection->status,
             'status_label' => InspectionCatalog::statusLabel($inspection->status),
             'scope' => $inspection->scope,
@@ -1050,7 +1072,6 @@ final class InspectionService
             'qa_verified_by' => $inspection->qaVerifier?->name,
             'compliance_name' => 'DDU-GKY 2.0 Maharashtra Compliance',
             'is_full_centre' => $inspection->scope !== 'selected_batch',
-            'template_version' => $inspection->version?->version,
         ];
     }
 

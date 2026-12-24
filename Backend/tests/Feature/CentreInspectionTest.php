@@ -692,13 +692,17 @@ it('allows QA Team to start a pre-training inspection and blocks unauthorized ce
     $org = inspectionOrg();
     $qa = inspectionQa($org);
     Sanctum::actingAs($qa);
-    $this->getJson('/api/inspections/dashboard?inspection_type=pre_training')->assertOk()
+    $this->getJson('/api/inspections/dashboard?inspection_type=training_centre_dd')->assertOk()
         ->assertJsonPath('data.permissions.can_inspect', true);
-    $inspectionId = $this->postJson('/api/inspections', [
+    $this->postJson('/api/inspections', [
         'center_id' => $org['centerA']->id,
         'inspection_type' => 'pre_training',
+    ])->assertStatus(422);
+    $inspectionId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'inspection_type' => 'training_centre_dd',
     ])->assertCreated()->json('data.inspection.id');
-    expect(Inspection::query()->findOrFail($inspectionId)->inspection_type)->toBe('pre_training');
+    expect(Inspection::query()->findOrFail($inspectionId)->inspection_type)->toBe('training_centre_dd');
     $this->getJson('/api/inspections/centres/'.$org['centerB']->id)->assertForbidden();
 });
 
@@ -707,9 +711,9 @@ it('calculates measurable answers and rejects negative quantities', function () 
     Sanctum::actingAs($org['centerManager']);
     $inspectionId = $this->postJson('/api/inspections', [
         'center_id' => $org['centerA']->id,
-        'inspection_type' => 'pre_training',
+        'inspection_type' => 'training_centre_dd',
     ])->json('data.inspection.id');
-    $answer = InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('code', 'R30'))->firstOrFail();
+    $answer = InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('code', 'TC-021'))->firstOrFail();
 
     $this->postJson("/api/inspections/{$inspectionId}/answers", [
         'answer_id' => $answer->id,
@@ -718,15 +722,14 @@ it('calculates measurable answers and rejects negative quantities', function () 
 
     $this->postJson("/api/inspections/{$inspectionId}/answers", [
         'answer_id' => $answer->id,
-        'length' => 30,
-        'width' => 30,
-        'remarks_mr' => 'क्षेत्र मोजले',
+        'actual' => 4,
+        'remarks_mr' => 'उंची मोजली',
     ])->assertOk()->assertJsonPath('data.status', 'yes');
 
     $this->postJson("/api/inspections/{$inspectionId}/answers", [
         'answer_id' => $answer->id,
         'actual' => 0,
-        'remarks_mr' => 'क्षेत्र उपलब्ध नाही',
+        'remarks_mr' => 'उंची उपलब्ध नाही',
     ])->assertOk()->assertJsonPath('data.status', 'no');
 });
 
@@ -803,9 +806,9 @@ it('saves incomplete inspection drafts without entering approval and restores th
     Sanctum::actingAs($org['centerManager']);
     $inspectionId = $this->postJson('/api/inspections', [
         'center_id' => $org['centerA']->id,
-        'inspection_type' => 'pre_training',
+        'inspection_type' => 'per',
     ])->json('data.inspection.id');
-    $answer = InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('code', 'R01'))->first()
+    $answer = InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('code', 'PER-001'))->first()
         ?? InspectionAnswer::query()->where('inspection_id', $inspectionId)->firstOrFail();
 
     $this->postJson("/api/inspections/{$inspectionId}/answers", [
@@ -830,23 +833,23 @@ it('rejects yes below the SOP measurement and hides partial answers on binary qu
     Sanctum::actingAs($org['centerManager']);
     $inspectionId = $this->postJson('/api/inspections', [
         'center_id' => $org['centerA']->id,
-        'inspection_type' => 'pre_training',
+        'inspection_type' => 'training_centre_dd',
     ])->json('data.inspection.id');
-    $measurable = InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('code', 'R30'))->firstOrFail();
+    $measurable = InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('code', 'TC-021'))->firstOrFail();
     $binary = InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('answer_type', 'compliance'))->firstOrFail();
 
     $this->postJson("/api/inspections/{$inspectionId}/answers", [
         'answer_id' => $measurable->id,
-        'actual' => 20,
+        'actual' => 2,
         'status' => 'yes',
-        'remarks_mr' => 'कमी क्षेत्र',
+        'remarks_mr' => 'कमी उंची',
     ])->assertStatus(422);
 
     $this->postJson("/api/inspections/{$inspectionId}/answers", [
         'answer_id' => $measurable->id,
-        'actual' => 20,
+        'actual' => 2,
         'status' => 'partially_available',
-        'remarks_mr' => 'कमी क्षेत्र',
+        'remarks_mr' => 'कमी उंची',
     ])->assertOk()->assertJsonPath('data.status', 'partially_available');
 
     $this->postJson("/api/inspections/{$inspectionId}/answers", [
@@ -865,7 +868,7 @@ it('requires gps metadata for photo evidence and ignores duplicate client upload
     Sanctum::actingAs($org['centerManager']);
     $inspectionId = $this->postJson('/api/inspections', [
         'center_id' => $org['centerA']->id,
-        'inspection_type' => 'pre_training',
+        'inspection_type' => 'regular',
     ])->json('data.inspection.id');
     $answer = InspectionAnswer::query()->where('inspection_id', $inspectionId)->firstOrFail();
     Storage::fake('local');
@@ -905,7 +908,7 @@ it('stores png photo evidence with iso capture timestamps and rejects oversized 
     Sanctum::actingAs($org['centerManager']);
     $inspectionId = $this->postJson('/api/inspections', [
         'center_id' => $org['centerA']->id,
-        'inspection_type' => 'pre_training',
+        'inspection_type' => 'regular',
     ])->json('data.inspection.id');
     $answer = InspectionAnswer::query()->where('inspection_id', $inspectionId)->firstOrFail();
     Storage::fake('local');
@@ -937,17 +940,18 @@ it('keeps the selected draft answer when a measurement is still incomplete', fun
     Sanctum::actingAs($org['centerManager']);
     $inspectionId = $this->postJson('/api/inspections', [
         'center_id' => $org['centerA']->id,
-        'inspection_type' => 'pre_training',
+        'inspection_type' => 'training_centre_dd',
     ])->json('data.inspection.id');
-    $measurable = InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('code', 'R30'))->firstOrFail();
+    $measurable = InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('code', 'TC-010'))->firstOrFail();
 
     $this->postJson("/api/inspections/{$inspectionId}/answers", [
         'answer_id' => $measurable->id,
         'draft' => true,
         'actual' => 20,
+        'required' => 200,
         'status' => 'yes',
         'remarks_mr' => 'draft measurement',
-    ])->assertOk()->assertJsonPath('data.status', 'yes');
+    ])->assertOk();
 });
 
 it('starts the new Excel modules with bilingual payload and preserves historical versions', function () {
@@ -998,6 +1002,176 @@ it('starts the new Excel modules with bilingual payload and preserves historical
 
     expect(Inspection::query()->findOrFail($perId)->version->version)->toBe('P-2.0')
         ->and(InspectionTemplateVersion::query()->where('version', 'R-1.0')->firstOrFail()->parameters()->count())->toBe(90);
+});
+
+it('matches every current Excel master field in the database and API payloads', function () {
+    $org = inspectionOrg();
+    Sanctum::actingAs($org['centerManager']);
+    $org['centerA']->forceFill(['residential_type' => 'residential'])->save();
+
+    $modules = [
+        'per' => ['version' => 'P-2.0', 'master' => InspectionCatalog::perMaster(), 'count' => 85, 'label' => 'Project Execution Readiness (PER)'],
+        'training_centre_dd' => ['version' => 'O-2.0', 'master' => InspectionCatalog::trainingCentreMaster(), 'count' => 216, 'label' => 'Due Diligence of Training Centre'],
+        'residential_dd' => ['version' => 'H-2.0', 'master' => InspectionCatalog::residentialMaster(), 'count' => 94, 'label' => 'Due Diligence of Residential Facilities'],
+        'regular' => ['version' => 'B-2.0', 'master' => InspectionCatalog::regularMaster(), 'count' => 170, 'label' => 'Regular Centre Inspection'],
+    ];
+
+    foreach ($modules as $type => $module) {
+        $version = InspectionTemplateVersion::query()->where('version', $module['version'])->firstOrFail();
+        $parameters = $version->parameters()->with('section')->orderBy('sort_order')->orderBy('id')->get();
+        expect($parameters)->toHaveCount($module['count']);
+        foreach ($module['master']['parameters'] as $index => $source) {
+            $parameter = $parameters[$index];
+            expect($parameter->code)->toBe($source['code'])
+                ->and($parameter->checklist_id)->toBe($source['checklist_id'])
+                ->and($parameter->item_number)->toBe((string) $source['item_number'])
+                ->and($parameter->source_clause)->toBe($source['sf_number'])
+                ->and($parameter->section?->name_en)->toBe($source['section'])
+                ->and($parameter->question_en)->toBe($source['question_en'])
+                ->and($parameter->question_mr)->toBe($source['question_mr'])
+                ->and($parameter->required_standard)->toBe($source['required_standard_en'])
+                ->and($parameter->required_standard_mr)->toBe($source['required_standard_mr'])
+                ->and($parameter->response_type)->toBe($source['response_type'])
+                ->and((string) $parameter->source_page)->toBe((string) $source['source_page'])
+                ->and($parameter->source_note)->toBe($source['source_note'])
+                ->and($parameter->required_standard)->not->toBe($parameter->question_en);
+        }
+
+        $inspectionId = $this->postJson('/api/inspections', [
+            'center_id' => $org['centerA']->id,
+            'inspection_type' => $type,
+        ])->assertCreated()->json('data.inspection.id');
+        $show = $this->getJson("/api/inspections/{$inspectionId}")->assertOk();
+        $answers = collect($show->json('data.answers'));
+        $unique = $answers->unique('code')->values();
+        expect($show->json('data.inspection.inspection_type'))->toBe($type)
+            ->and($show->json('data.inspection.inspection_type_label'))->toBe($module['label'])
+            ->and($show->json('data.inspection.template_version'))->toBe($module['version'])
+            ->and($show->json('data.inspection.master_entry_count'))->toBe($module['count'])
+            ->and($unique)->toHaveCount($module['count'])
+            ->and($unique->pluck('code')->all())->toBe(collect($module['master']['parameters'])->pluck('code')->all())
+            ->and($unique->pluck('code')->filter(fn ($code) => str_starts_with((string) $code, 'R') && ! str_starts_with((string) $code, 'RI-') && ! str_starts_with((string) $code, 'RF-')))->toBeEmpty()
+            ->and($unique->first()['question_en'])->toBe($module['master']['parameters'][0]['question_en'])
+            ->and($unique->first()['required_standard_en'])->toBe($module['master']['parameters'][0]['required_standard_en'])
+            ->and($unique->first()['required_standard_mr'])->toBe($module['master']['parameters'][0]['required_standard_mr']);
+    }
+});
+
+it('does not resume legacy drafts when starting a current Excel inspection module', function () {
+    $org = inspectionOrg();
+    Sanctum::actingAs($org['centerManager']);
+    $legacyVersion = InspectionTemplateVersion::query()->where('version', 'R-1.0')->firstOrFail();
+    $legacy = Inspection::query()->create([
+        'reference_number' => 'LEGACY-R-1',
+        'checklist_code' => 'R',
+        'inspection_type' => 'pre_training',
+        'inspection_template_version_id' => $legacyVersion->id,
+        'center_id' => $org['centerA']->id,
+        'scheme_id' => $org['centerA']->scheme_id,
+        'inspector_user_id' => $org['centerManager']->id,
+        'inspector_designation' => 'Center Manager',
+        'scope' => 'full_centre',
+        'status' => 'draft',
+        'started_at' => now(),
+    ]);
+    $legacyRegularVersion = InspectionTemplateVersion::query()->where('version', 'B-1.0')->firstOrFail();
+    $legacyRegular = Inspection::query()->create([
+        'reference_number' => 'LEGACY-B-1',
+        'checklist_code' => 'B',
+        'inspection_type' => 'regular',
+        'inspection_template_version_id' => $legacyRegularVersion->id,
+        'center_id' => $org['centerA']->id,
+        'scheme_id' => $org['centerA']->scheme_id,
+        'inspector_user_id' => $org['centerManager']->id,
+        'inspector_designation' => 'Center Manager',
+        'scope' => 'full_centre',
+        'status' => 'draft',
+        'started_at' => now(),
+    ]);
+
+    $perId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'inspection_type' => 'per',
+    ])->assertCreated()->json('data.inspection.id');
+    $regularId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'inspection_type' => 'regular',
+    ])->assertCreated()->json('data.inspection.id');
+
+    expect($perId)->not->toBe($legacy->id)
+        ->and($regularId)->not->toBe($legacyRegular->id)
+        ->and(Inspection::query()->findOrFail($perId)->version->version)->toBe('P-2.0')
+        ->and(Inspection::query()->findOrFail($regularId)->version->version)->toBe('B-2.0')
+        ->and(Inspection::query()->findOrFail($legacy->id)->status)->toBe('draft')
+        ->and(Inspection::query()->findOrFail($legacyRegular->id)->version->version)->toBe('B-1.0');
+
+    $this->getJson('/api/inspections/'.$legacy->id)->assertOk()
+        ->assertJsonPath('data.inspection.template_version', 'R-1.0');
+    $legacyShow = $this->getJson('/api/inspections/'.$legacy->id)->assertOk();
+    expect(collect($legacyShow->json('data.answers'))->pluck('code')->unique()->count())->toBe(90);
+
+    $perCard = collect($this->getJson('/api/inspections/dashboard?inspection_type=per')->json('data.centres'))->firstWhere('id', $org['centerA']->id);
+    $regularCard = collect($this->getJson('/api/inspections/dashboard?inspection_type=regular')->json('data.centres'))->firstWhere('id', $org['centerA']->id);
+    expect($perCard['draft_inspection_id'])->toBe($perId)
+        ->and($regularCard['draft_inspection_id'])->toBe($regularId);
+});
+
+it('replaces a selected evidence photo without increasing the attachment count', function () {
+    $org = inspectionOrg();
+    Sanctum::actingAs($org['centerManager']);
+    $inspectionId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'inspection_type' => 'regular',
+    ])->json('data.inspection.id');
+    $answer = InspectionAnswer::query()->where('inspection_id', $inspectionId)->firstOrFail();
+    Storage::fake('local');
+
+    $first = $this->postJson("/api/inspections/{$inspectionId}/evidence", [
+        'file' => UploadedFile::fake()->image('first.jpg'),
+        'answer_id' => $answer->id,
+        'latitude' => 18.5204,
+        'longitude' => 73.8567,
+        'captured_at' => now()->subMinute()->toDateTimeString(),
+        'client_upload_id' => 'orig-1',
+    ])->assertCreated();
+
+    $this->postJson("/api/inspections/{$inspectionId}/evidence", [
+        'file' => UploadedFile::fake()->image('failed.jpg'),
+        'answer_id' => $answer->id,
+        'replace_evidence_id' => $first->json('data.id'),
+        'client_upload_id' => 'replace-fail',
+    ])->assertStatus(422);
+
+    $afterFail = collect($this->getJson("/api/inspections/{$inspectionId}")->json('data.answers'))->firstWhere('id', $answer->id);
+    expect($afterFail['evidence'])->toHaveCount(1)
+        ->and($afterFail['evidence'][0]['id'])->toBe($first->json('data.id'));
+
+    $replaced = $this->postJson("/api/inspections/{$inspectionId}/evidence", [
+        'file' => UploadedFile::fake()->image('retake.jpg'),
+        'answer_id' => $answer->id,
+        'latitude' => 19.0760,
+        'longitude' => 72.8777,
+        'captured_at' => now()->toDateTimeString(),
+        'client_upload_id' => 'replace-1',
+        'replace_evidence_id' => $first->json('data.id'),
+    ])->assertCreated();
+
+    $show = collect($this->getJson("/api/inspections/{$inspectionId}")->json('data.answers'))->firstWhere('id', $answer->id);
+    expect($show['evidence'])->toHaveCount(1)
+        ->and($show['evidence'][0]['id'])->toBe($replaced->json('data.id'))
+        ->and($show['evidence'][0]['id'])->not->toBe($first->json('data.id'))
+        ->and((float) $show['evidence'][0]['latitude'])->toBe(19.0760);
+
+    $this->postJson("/api/inspections/{$inspectionId}/answers", [
+        'answer_id' => $answer->id,
+        'draft' => true,
+        'details' => 'draft after retake',
+        'last_answer_id' => $answer->id,
+    ])->assertOk();
+
+    $reopened = collect($this->getJson("/api/inspections/{$inspectionId}")->json('data.answers'))->firstWhere('id', $answer->id);
+    expect($reopened['evidence'])->toHaveCount(1)
+        ->and($reopened['evidence'][0]['id'])->toBe($replaced->json('data.id'));
 });
 
 

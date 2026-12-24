@@ -47,6 +47,8 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
   final _width = TextEditingController();
   final _functional = TextEditingController();
   final _details = TextEditingController();
+  final _required = TextEditingController();
+  int? _replaceEvidenceId;
   final Map<int, File> _thumbs = {};
 
   InspectionApi get _api => InspectionApi(widget.auth);
@@ -74,6 +76,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     _width.dispose();
     _functional.dispose();
     _details.dispose();
+    _required.dispose();
     super.dispose();
   }
 
@@ -173,6 +176,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
       _width.text = '${current['values']?['width'] ?? ''}';
       _functional.text = '${current['values']?['functional_quantity'] ?? ''}';
       _details.text = '${current['values']?['details'] ?? current['values']?['selection'] ?? current['values']?['amount'] ?? ''}';
+      _required.text = '${current['required_value'] ?? current['values']?['required'] ?? ''}';
     }
     unawaited(_loadThumbs(current));
   }
@@ -197,6 +201,14 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     final details = '${local['details'] ?? ''}';
     if (details.isNotEmpty) {
       _details.text = details;
+    }
+    final required = '${local['required'] ?? ''}';
+    if (required.isNotEmpty) {
+      _required.text = required;
+    }
+    final replaceId = int.tryParse('${local['replace_evidence_id'] ?? ''}');
+    if (replaceId != null) {
+      _replaceEvidenceId = replaceId;
     }
     final pendingPath = '${local['pending_photo'] ?? ''}';
     if (pendingPath.isNotEmpty && File(pendingPath).existsSync()) {
@@ -232,7 +244,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
   }
 
   String? _expectedMeasurementStatus(Map<String, dynamic> current) {
-    final required = double.tryParse('${current['required_value'] ?? ''}');
+    final required = double.tryParse('${'${current['required_value'] ?? ''}'.trim().isNotEmpty ? current['required_value'] : _required.text}');
     final actual = double.tryParse(_actual.text.trim().isNotEmpty
         ? _actual.text.trim()
         : ((_length.text.trim().isNotEmpty && _width.text.trim().isNotEmpty)
@@ -264,6 +276,8 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
       'remarks_mr': _remarks.text,
       'actual': _actual.text,
       'details': _details.text,
+      'required': _required.text,
+      'replace_evidence_id': _replaceEvidenceId,
       'pending_photo': _pendingPhoto?.path,
       'pending_upload_id': _pendingUploadId,
       'latitude': _pendingCapture?.latitude,
@@ -311,6 +325,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
         if (_functional.text.trim().isNotEmpty) 'functional_quantity': _functional.text.trim(),
         if (_details.text.trim().isNotEmpty) 'details': _details.text.trim(),
         if (_details.text.trim().isNotEmpty) 'selection': _details.text.trim(),
+        if (_required.text.trim().isNotEmpty) 'required': _required.text.trim(),
       });
       if (_pendingPhoto != null && _pendingCapture != null) {
         await _uploadPending();
@@ -363,7 +378,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     await _save(draft: true, silent: true);
   }
 
-  Future<void> _captureEvidence() async {
+  Future<void> _captureEvidence({int? replaceEvidenceId}) async {
     final current = _current;
     if (current == null) return;
     try {
@@ -372,6 +387,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
         _pendingPhoto = captured.file;
         _pendingCapture = captured;
         _pendingUploadId = const Uuid().v4();
+        _replaceEvidenceId = replaceEvidenceId;
         _syncLabel = 'Evidence upload pending';
         _error = null;
       });
@@ -405,13 +421,18 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
         accuracy: captured.accuracy,
         capturedAt: DateFormat('yyyy-MM-dd HH:mm:ss').format(captured.capturedAt),
         clientUploadId: _pendingUploadId ?? const Uuid().v4(),
+        replaceEvidenceId: _replaceEvidenceId,
       );
       if (uploaded['id'] == null) {
         throw Exception('Photo upload failed. Please try again.');
       }
+      if (_replaceEvidenceId != null) {
+        _thumbs.remove(_replaceEvidenceId);
+      }
       _pendingPhoto = null;
       _pendingCapture = null;
       _pendingUploadId = null;
+      _replaceEvidenceId = null;
       await _load(restoreIndex: false);
       if (mounted) setState(() => _syncLabel = 'Successfully synchronized');
     } catch (error) {
@@ -615,7 +636,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
         Text('${inspection['inspection_type_label'] ?? 'Centre Inspection'}', style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
         Text('${current['section'] ?? ''}', style: const TextStyle(color: InspectionTheme.slate)),
         const SizedBox(height: 4),
-        Text('Question ${_index + 1} of $total · $answered answered', style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text('Question ${_index + 1} of $total · $answered answered${inspection['master_entry_count'] != null ? ' · ${inspection['master_entry_count']} master entries' : ''}', style: const TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 6),
         LinearProgressIndicator(
           value: total == 0 ? 0 : answered / total,
@@ -671,7 +692,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text('Required SOP Standard', style: TextStyle(fontWeight: FontWeight.w700)),
-                Text('${current['required_standard_en'] ?? current['required_standard'] ?? ''}'.trim().isEmpty ? 'SOP requirement recorded with this question.' : '${current['required_standard_en'] ?? current['required_standard']}'),
+                Text('${current['required_standard_en'] ?? current['required_standard'] ?? ''}'),
                 if ('${current['required_standard_mr'] ?? ''}'.trim().isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text('${current['required_standard_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', height: 1.4)),
@@ -706,15 +727,28 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
           ],
           if (measurable) ...[
             const SizedBox(height: 10),
-            InputDecorator(
-              decoration: InputDecoration(
-                labelText: 'Required as per SOP',
-                border: const OutlineInputBorder(),
-                isDense: true,
-                suffixText: unit.isEmpty ? null : unit,
+            if ('${current['required_value'] ?? ''}'.trim().isNotEmpty)
+              InputDecorator(
+                decoration: InputDecoration(
+                  labelText: 'Required as per SOP',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                  suffixText: unit.isEmpty ? null : unit,
+                ),
+                child: Text('${current['required_value']}'),
+              )
+            else
+              TextField(
+                controller: _required,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: 'Required as per SOP',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                  suffixText: unit.isEmpty ? null : unit,
+                ),
+                onChanged: (_) => _scheduleSave(),
               ),
-              child: Text('${current['required_value'] ?? '—'}'),
-            ),
             const SizedBox(height: 8),
             TextField(
               controller: _actual,
@@ -812,7 +846,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
             OutlinedButton.icon(
               onPressed: _uploading ? null : _captureEvidence,
               icon: const Icon(Icons.photo_camera_outlined),
-              label: Text(_uploading ? 'Uploading...' : 'Capture Photo'),
+              label: Text(_uploading ? 'Uploading...' : (evidence.isEmpty ? 'Capture Photo' : 'Add Photo')),
             ),
             if (_pendingPhoto != null) ...[
               const SizedBox(height: 8),
@@ -830,7 +864,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
                 spacing: 8,
                 children: [
                   TextButton(onPressed: () => _viewEvidence(item['id'] as int), child: const Text('View Photo')),
-                  TextButton(onPressed: _captureEvidence, child: const Text('Retake Photo')),
+                  TextButton(onPressed: _uploading ? null : () => _captureEvidence(replaceEvidenceId: item['id'] as int), child: const Text('Retake Photo')),
                   TextButton(onPressed: () => _removeEvidence(item['id'] as int), child: const Text('Remove Photo')),
                 ],
               ),

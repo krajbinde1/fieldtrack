@@ -54,7 +54,6 @@ class InspectionApi {
     final response = await _dio.post('/inspections', data: {
       'center_id': centerId,
       'checklist': switch (inspectionType) {
-        'pre_training' => 'R',
         'per' => 'P',
         'training_centre_dd' => 'O',
         'residential_dd' => 'H',
@@ -132,6 +131,7 @@ class InspectionApi {
     double? accuracy,
     String? capturedAt,
     String? clientUploadId,
+    int? replaceEvidenceId,
   }) async {
     try {
       final name = path.split(Platform.pathSeparator).last;
@@ -151,6 +151,7 @@ class InspectionApi {
           if (accuracy != null) 'location_accuracy': accuracy.toString(),
           'captured_at': ?capturedAt,
           'client_upload_id': ?clientUploadId,
+          'replace_evidence_id': ?replaceEvidenceId,
         }),
       );
       return Map<String, dynamic>.from((response.data as Map)['data'] as Map? ?? {});
