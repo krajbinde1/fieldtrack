@@ -10,6 +10,25 @@ import 'expense_dashboard_screen.dart';
 
 enum ExpenseAudience { team, coordinator, director, admin, finance }
 
+List<ExpenseBoardTab> expenseApprovalTabs(ExpenseAudience audience) => switch (audience) {
+      ExpenseAudience.admin => const [
+        ExpenseBoardTab('pending', 'Pending Payment'),
+        ExpenseBoardTab('paid', 'Paid'),
+        ExpenseBoardTab('rejected', 'Rejected'),
+      ],
+      ExpenseAudience.director || ExpenseAudience.coordinator || ExpenseAudience.team => const [
+        ExpenseBoardTab('pending', 'Pending'),
+        ExpenseBoardTab('approved', 'Approved by Me'),
+        ExpenseBoardTab('paid', 'Paid'),
+        ExpenseBoardTab('rejected', 'Rejected'),
+      ],
+      ExpenseAudience.finance => const [
+        ExpenseBoardTab('pending', 'Pending Settlement'),
+        ExpenseBoardTab('paid', 'Settled/Paid'),
+        ExpenseBoardTab('history', 'Settlement History'),
+      ],
+    };
+
 class ExpenseQueueScreen extends StatelessWidget {
   const ExpenseQueueScreen({
     super.key,
@@ -88,28 +107,5 @@ class ExpenseQueueScreen extends StatelessWidget {
     );
   }
 
-  List<ExpenseBoardTab> get _tabs => switch (audience) {
-        ExpenseAudience.admin => const [
-            ExpenseBoardTab('pending', 'Pending Payment'),
-            ExpenseBoardTab('paid', 'Paid'),
-            ExpenseBoardTab('rejected', 'Rejected'),
-          ],
-        ExpenseAudience.director => const [
-            ExpenseBoardTab('pending', 'Pending'),
-            ExpenseBoardTab('approved', 'Approved by Me'),
-            ExpenseBoardTab('pending_payment', 'Pending Payment'),
-            ExpenseBoardTab('paid', 'Paid'),
-            ExpenseBoardTab('rejected', 'Rejected'),
-          ],
-        ExpenseAudience.coordinator || ExpenseAudience.team => const [
-            ExpenseBoardTab('pending', 'Pending'),
-            ExpenseBoardTab('approved', 'Approved by Me'),
-            ExpenseBoardTab('rejected', 'Rejected'),
-          ],
-        ExpenseAudience.finance => const [
-            ExpenseBoardTab('pending', 'Pending Settlement'),
-            ExpenseBoardTab('paid', 'Settled/Paid'),
-            ExpenseBoardTab('history', 'Settlement History'),
-          ],
-      };
+  List<ExpenseBoardTab> get _tabs => expenseApprovalTabs(audience);
 }
