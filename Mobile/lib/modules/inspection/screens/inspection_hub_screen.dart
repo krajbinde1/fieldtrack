@@ -132,7 +132,7 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
               runSpacing: 8,
               children: [
                 if (centre['can_continue'] == true)
-                  FilledButton(onPressed: () => _open('/inspections/${centre['draft_inspection_id']}'), child: const Text('Continue Inspection'))
+                  FilledButton(onPressed: () => _open('/inspections/${centre['draft_inspection_id']}'), child: const Text('Resume Inspection'))
                 else if (centre['can_start'] == true)
                   FilledButton(
                     onPressed: () => _open('/inspections/centres/${centre['id']}?type=${widget.inspectionType}'),

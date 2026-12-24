@@ -70,9 +70,22 @@ class InspectionController extends Controller
     public function evidence(Request $request, Inspection $inspection): JsonResponse
     {
         $request->validate(['file' => ['required', 'file', 'max:8192']]);
-        $evidence = $this->inspections->storeEvidence($request->user(), $inspection, $request->file('file'), $request->integer('answer_id') ?: null);
+        $evidence = $this->inspections->storeEvidence(
+            $request->user(),
+            $inspection,
+            $request->file('file'),
+            $request->integer('answer_id') ?: null,
+            $request->only(['latitude', 'longitude', 'location_accuracy', 'captured_at', 'client_upload_id']),
+        );
 
         return response()->json(['data' => $evidence], 201);
+    }
+
+    public function deleteEvidence(Request $request, Inspection $inspection, InspectionEvidence $evidence): JsonResponse
+    {
+        $this->inspections->deleteEvidence($request->user(), $inspection, $evidence);
+
+        return response()->json(['data' => ['deleted' => true]]);
     }
 
     public function downloadEvidence(Request $request, Inspection $inspection, InspectionEvidence $evidence)

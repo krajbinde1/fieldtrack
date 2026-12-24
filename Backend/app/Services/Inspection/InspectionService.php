@@ -222,7 +222,7 @@ final class InspectionService
                 $this->seedDocumentVerifications($inspection, $inspection->center, $batches);
             }
         }
-        $inspection->load(['answers.parameter.section', 'answers.batch', 'center.scheme', 'center.centerManagers', 'center.primaryCenterManager', 'center.coordinators', 'inspector', 'scores', 'correctiveActions.assignee', 'version.template', 'documentVerifications.type', 'documentVerifications.verifier', 'documentVerifications.batch']);
+        $inspection->load(['answers.parameter.section', 'answers.batch', 'answers.evidence', 'center.scheme', 'center.centerManagers', 'center.primaryCenterManager', 'center.coordinators', 'inspector', 'scores', 'correctiveActions.assignee', 'version.template', 'documentVerifications.type', 'documentVerifications.verifier', 'documentVerifications.batch']);
 
         return [
             'inspection' => $this->inspectionSummary($inspection),
@@ -275,19 +275,27 @@ final class InspectionService
             unset($values['length'], $values['width']);
         }
 
+        $draft = filter_var($input['draft'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $manualStatus = isset($input['status']) ? (string) $input['status'] : null;
+        if (in_array($manualStatus, ['compliant', 'non_compliant'], true)) {
+            $manualStatus = $manualStatus === 'compliant' ? 'yes' : 'no';
+        }
         $measurement = null;
-        if ($answer->parameter?->isMeasurable() || isset($values['actual']) || isset($values['actual_quantity']) || isset($values['length'])) {
-            $measurement = $this->measurements->evaluate($answer->parameter, $inspection->center ?? Center::query()->findOrFail($inspection->center_id), $values, $manualStatus);
-            $status = $measurement['status'];
+        $parameter = $answer->parameter;
+        if ($parameter?->isMeasurable() || isset($values['actual']) || isset($values['actual_quantity']) || isset($values['length'])) {
+            $measurement = $this->measurements->evaluate($parameter, $inspection->center ?? Center::query()->findOrFail($inspection->center_id), $values, $manualStatus);
             $values = $measurement['values'];
+            $status = $this->resolvedAnswerStatus($answer, $parameter, $measurement['status'], $manualStatus, $draft);
         } else {
-            $status = $manualStatus ?: $answer->status;
+            $status = $manualStatus ?: ($draft ? ($answer->status ?: 'not_verified') : $answer->status);
             $status = match ($status) {
                 'compliant' => 'yes',
                 'non_compliant' => 'no',
-                default => $status,
+                default => $status ?: 'not_verified',
             };
+            if ($status === 'partially_available' && ! $this->allowsPartial($parameter)) {
+                throw ValidationException::withMessages(['status' => 'Partially Available is not applicable to this question.']);
+            }
         }
         abort_unless(array_key_exists($status, InspectionCatalog::answerStatuses()) || in_array($status, ['compliant', 'non_compliant'], true), 422);
 
@@ -311,7 +319,7 @@ final class InspectionService
             $answer->override_status = 'pending';
         }
 
-        if (in_array($status, ['non_compliant', 'no', 'partially_available'], true)) {
+        if (! $draft && in_array($status, ['non_compliant', 'no', 'partially_available'], true)) {
             if (blank($input['remarks_mr'] ?? $answer->remarks_mr) && blank($input['observation_mr'] ?? $answer->observation_mr)) {
                 throw ValidationException::withMessages(['remarks_mr' => 'Failed or partially available requirements require remarks.']);
             }
@@ -332,8 +340,8 @@ final class InspectionService
             'remarks_mr' => $input['remarks_mr'] ?? $answer->remarks_mr,
             'observation_mr' => $input['observation_mr'] ?? $answer->observation_mr,
             'corrective_action_mr' => $input['corrective_action_mr'] ?? $answer->corrective_action_mr,
-            'responsible_user_id' => $input['responsible_user_id'] ?? $answer->responsible_user_id,
-            'corrective_due_date' => $input['corrective_due_date'] ?? $answer->corrective_due_date,
+            'responsible_user_id' => array_key_exists('responsible_user_id', $input) ? $input['responsible_user_id'] : ($answer->responsible_user_id ?: $user->id),
+            'corrective_due_date' => array_key_exists('corrective_due_date', $input) ? $input['corrective_due_date'] : $answer->corrective_due_date,
             'required_value' => $measurement['required_value'] ?? $answer->required_value,
             'actual_value' => $measurement['actual_value'] ?? $answer->actual_value,
             'shortfall' => $measurement['shortfall'] ?? $answer->shortfall,
@@ -365,7 +373,19 @@ final class InspectionService
             }
         }
 
-        $this->audit($inspection, $user, 'answer_saved', ['answer_id' => $answer->id, 'status' => $status]);
+        $details = is_array($inspection->basic_details) ? $inspection->basic_details : [];
+        $details['last_answer_id'] = (int) ($input['last_answer_id'] ?? $answer->id);
+        $details['draft_saved_at'] = now()->toDateTimeString();
+        $details['inspector_user_id'] = $user->id;
+        $details['inspector_name'] = $user->name;
+        $details['inspector_designation'] = $user->roleEnum()->label();
+        $inspection->forceFill([
+            'basic_details' => $details,
+            'inspector_user_id' => $inspection->inspector_user_id ?: $user->id,
+            'inspector_designation' => $inspection->inspector_designation ?: $user->roleEnum()->label(),
+        ])->save();
+
+        $this->audit($inspection, $user, 'answer_saved', ['answer_id' => $answer->id, 'status' => $status, 'draft' => $draft]);
 
         return $answer->fresh('parameter');
     }
@@ -376,10 +396,13 @@ final class InspectionService
         abort_unless($inspection->isOpenForInspection() || $inspection->status === 'pending_qa_verification', 422);
 
         $this->ensureAnswers($inspection);
-        $pending = $inspection->answers()->where('status', 'not_verified')->whereHas('parameter', fn ($query) => $query->where('enabled', true))->count();
-        if ($pending > 0) {
+        $incomplete = $this->incompleteSubmissionQuestions($inspection);
+        if ($incomplete !== []) {
             $inspection->forceFill(['status' => 'verification_pending'])->save();
-            throw ValidationException::withMessages(['status' => 'Final inspection submit is blocked while any applicable question remains Not Verified.']);
+            throw ValidationException::withMessages([
+                'status' => 'Final inspection submit is blocked until every applicable question is complete.',
+                'questions' => $incomplete,
+            ]);
         }
 
         return DB::transaction(function () use ($user, $inspection) {
@@ -526,7 +549,7 @@ final class InspectionService
         return $action->fresh();
     }
 
-    public function storeEvidence(User $user, Inspection $inspection, UploadedFile $file, ?int $answerId = null): InspectionEvidence
+    public function storeEvidence(User $user, Inspection $inspection, UploadedFile $file, ?int $answerId = null, array $meta = []): InspectionEvidence
     {
         $this->access->assertCanViewInspection($user, $inspection);
         if (! $inspection->isFinalized()) {
@@ -536,6 +559,32 @@ final class InspectionService
         abort_unless(in_array($file->getMimeType(), $allowed, true), 422);
         abort_unless($file->getSize() <= 8 * 1024 * 1024, 422);
 
+        $kind = str_starts_with((string) $file->getMimeType(), 'image/') ? 'photo' : 'document';
+        $clientUploadId = trim((string) ($meta['client_upload_id'] ?? ''));
+        if ($clientUploadId !== '') {
+            $existing = InspectionEvidence::query()
+                ->where('inspection_id', $inspection->id)
+                ->where('client_upload_id', $clientUploadId)
+                ->first();
+            if ($existing instanceof InspectionEvidence) {
+                return $existing;
+            }
+        }
+
+        $latitude = isset($meta['latitude']) && is_numeric($meta['latitude']) ? (float) $meta['latitude'] : null;
+        $longitude = isset($meta['longitude']) && is_numeric($meta['longitude']) ? (float) $meta['longitude'] : null;
+        $accuracy = isset($meta['location_accuracy']) && is_numeric($meta['location_accuracy']) ? (float) $meta['location_accuracy'] : null;
+        $capturedAt = filled($meta['captured_at'] ?? null) ? $meta['captured_at'] : null;
+        if ($kind === 'photo') {
+            if ($latitude === null || $longitude === null || $latitude < -90 || $latitude > 90 || $longitude < -180 || $longitude > 180 || ($latitude === 0.0 && $longitude === 0.0)) {
+                throw ValidationException::withMessages(['latitude' => 'Photo evidence requires a valid GPS location captured with the photo.']);
+            }
+            if ($capturedAt === null) {
+                throw ValidationException::withMessages(['captured_at' => 'Photo evidence requires the capture date and time.']);
+            }
+        }
+
+        $answer = $answerId ? InspectionAnswer::query()->with('parameter')->where('inspection_id', $inspection->id)->whereKey($answerId)->first() : null;
         $path = $file->store('inspections/'.$inspection->id, 'local');
 
         return InspectionEvidence::query()->create([
@@ -546,9 +595,24 @@ final class InspectionService
             'original_name' => $file->getClientOriginalName(),
             'mime_type' => $file->getMimeType(),
             'size_bytes' => $file->getSize(),
-            'kind' => str_starts_with((string) $file->getMimeType(), 'image/') ? 'photo' : 'document',
+            'kind' => $kind,
             'uploaded_by_user_id' => $user->id,
+            'latitude' => $latitude,
+            'longitude' => $longitude,
+            'location_accuracy' => $accuracy,
+            'captured_at' => $capturedAt,
+            'client_upload_id' => $clientUploadId !== '' ? $clientUploadId : null,
+            'center_id' => $inspection->center_id,
+            'question_code' => $answer?->parameter?->code,
         ]);
+    }
+
+    public function deleteEvidence(User $user, Inspection $inspection, InspectionEvidence $evidence): void
+    {
+        $this->assertCanEditAnswers($user, $inspection);
+        abort_unless((int) $evidence->inspection_id === (int) $inspection->id, 404);
+        Storage::disk($evidence->disk)->delete($evidence->path);
+        $evidence->delete();
     }
 
     public function changeCentreStage(User $user, Center $center, string $stage, string $reason): Center
@@ -876,6 +940,9 @@ final class InspectionService
             'batch_stage_labels' => $batchStages,
             'inspector_name' => $inspection->inspector?->name,
             'inspector_designation' => $inspection->inspector_designation,
+            'inspector_user_id' => $inspection->inspector_user_id,
+            'last_answer_id' => $inspection->basic_details['last_answer_id'] ?? null,
+            'draft_saved_at' => $inspection->basic_details['draft_saved_at'] ?? optional($inspection->updated_at)?->toDateTimeString(),
             'started_at' => optional($inspection->started_at)?->toDateTimeString(),
             'submitted_at' => optional($inspection->submitted_at)?->toDateTimeString(),
             'inspection_date' => optional($inspection->submitted_at ?? $inspection->started_at)?->format('d F Y'),
@@ -916,7 +983,11 @@ final class InspectionService
             'section' => $parameter?->section?->name_mr,
             'question_mr' => $parameter?->question_mr,
             'question_en' => $parameter?->question_en,
-            'source_clause' => $parameter?->source_clause,
+            'source_clause' => $parameter?->source_clause ?: $parameter?->section?->source_clause,
+            'sf_reference' => InspectionCatalog::verifiedSfReference($parameter?->source_clause, $parameter?->section?->source_clause),
+            'allows_partial' => $this->allowsPartial($parameter),
+            'evidence_requirement' => $parameter?->evidence_requirement,
+            'evidence' => $answer->evidence->map(fn (InspectionEvidence $evidence) => $this->evidencePayload($evidence))->values()->all(),
             'source_status' => $parameter?->source_status,
             'scope' => $parameter?->scope,
             'answer_type' => $parameter?->answer_type,
@@ -928,6 +999,8 @@ final class InspectionService
             'actual_value' => $answer->actual_value,
             'shortfall' => $answer->shortfall,
             'measurement_unit' => $answer->measurement_unit ?: $parameter?->measurement_unit,
+            'comparator' => $parameter?->comparator ?: 'minimum',
+            'calculation_rule' => $parameter?->calculation_rule,
             'fulfillment_percentage' => $answer->fulfillment_percentage,
             'mandatory_readiness' => (bool) $parameter?->mandatory_readiness,
             'verification_status' => $parameter?->verification_status,
@@ -1234,6 +1307,96 @@ final class InspectionService
         $value = strtolower(trim((string) $type));
 
         return in_array($value, [InspectionCatalog::TYPE_PRE_TRAINING, InspectionCatalog::TYPE_REGULAR], true) ? $value : null;
+    }
+
+    private function allowsPartial(?InspectionParameter $parameter): bool
+    {
+        return $parameter?->isMeasurable() === true && ($parameter->comparator ?: 'minimum') !== 'maximum';
+    }
+
+    /**
+     * @param  array{status: string, actual_value: ?float, required_value: ?float}  $measurement
+     */
+    private function resolvedAnswerStatus(InspectionAnswer $answer, ?InspectionParameter $parameter, string $computed, ?string $manualStatus, bool $draft): string
+    {
+        if ($manualStatus === 'partially_available' && ! $this->allowsPartial($parameter)) {
+            throw ValidationException::withMessages(['status' => 'Partially Available is not applicable to this question.']);
+        }
+
+        if ($manualStatus !== null && $manualStatus !== '' && $manualStatus !== 'not_verified') {
+            if (in_array($computed, ['yes', 'no', 'partially_available'], true) && $manualStatus !== $computed) {
+                throw ValidationException::withMessages(['status' => 'The selected answer does not match the actual SOP measurement.']);
+            }
+
+            return $manualStatus;
+        }
+
+        if ($draft) {
+            $current = match ($answer->status) {
+                'compliant' => 'yes',
+                'non_compliant' => 'no',
+                default => $answer->status,
+            };
+            if (in_array($current, ['yes', 'no', 'partially_available'], true) && in_array($computed, ['yes', 'no', 'partially_available'], true) && $current !== $computed) {
+                return 'not_verified';
+            }
+
+            return $current ?: 'not_verified';
+        }
+
+        return $computed;
+    }
+
+    /**
+     * @return list<array{answer_id: int, code: ?string, reason: string}>
+     */
+    private function incompleteSubmissionQuestions(Inspection $inspection): array
+    {
+        $inspection->loadMissing(['answers.parameter', 'answers.evidence']);
+        $incomplete = [];
+        foreach ($inspection->answers as $answer) {
+            if ($answer->parameter?->enabled === false) {
+                continue;
+            }
+            $code = $answer->parameter?->code;
+            if ($answer->status === 'not_verified') {
+                $incomplete[] = ['answer_id' => $answer->id, 'code' => $code, 'reason' => 'Answer is required.'];
+                continue;
+            }
+            if (in_array($answer->status, ['not_applicable', 'not_yet_due'], true)) {
+                continue;
+            }
+            if ($answer->parameter?->isMeasurable() && $answer->actual_value === null) {
+                $incomplete[] = ['answer_id' => $answer->id, 'code' => $code, 'reason' => 'Actual quantity or area is required.'];
+            }
+            if (in_array($answer->status, ['no', 'non_compliant', 'partially_available'], true) && blank($answer->remarks_mr) && blank($answer->observation_mr)) {
+                $incomplete[] = ['answer_id' => $answer->id, 'code' => $code, 'reason' => 'Remarks are required.'];
+            }
+            if (($answer->parameter?->evidence_requirement ?? '') === 'photo' && $answer->evidence->where('kind', 'photo')->isEmpty()) {
+                $incomplete[] = ['answer_id' => $answer->id, 'code' => $code, 'reason' => 'Photo evidence is required.'];
+            }
+        }
+
+        return $incomplete;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function evidencePayload(InspectionEvidence $evidence): array
+    {
+        return [
+            'id' => $evidence->id,
+            'kind' => $evidence->kind,
+            'original_name' => $evidence->original_name,
+            'latitude' => $evidence->latitude,
+            'longitude' => $evidence->longitude,
+            'location_accuracy' => $evidence->location_accuracy,
+            'captured_at' => optional($evidence->captured_at)?->toDateTimeString(),
+            'uploaded_by_user_id' => $evidence->uploaded_by_user_id,
+            'question_code' => $evidence->question_code,
+            'url' => '/api/inspections/'.$evidence->inspection_id.'/evidence/'.$evidence->id,
+        ];
     }
 
     private function assertCanEditAnswers(User $user, Inspection $inspection): void

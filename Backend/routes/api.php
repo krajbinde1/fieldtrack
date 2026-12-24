@@ -488,6 +488,7 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->prefix('inspections')->gr
     Route::post('{inspection}/finalize', [InspectionController::class, 'finalize'])->whereNumber('inspection');
     Route::post('{inspection}/evidence', [InspectionController::class, 'evidence'])->whereNumber('inspection');
     Route::get('{inspection}/evidence/{evidence}', [InspectionController::class, 'downloadEvidence'])->whereNumber('inspection')->whereNumber('evidence');
+    Route::delete('{inspection}/evidence/{evidence}', [InspectionController::class, 'deleteEvidence'])->whereNumber('inspection')->whereNumber('evidence');
     Route::get('{inspection}/pdf', [InspectionController::class, 'pdf'])->whereNumber('inspection');
     Route::post('{inspection}/documents', [InspectionController::class, 'saveDocument'])->whereNumber('inspection');
     Route::post('{inspection}/documents/{verification}/upload', [InspectionController::class, 'uploadDocument'])->whereNumber('inspection')->whereNumber('verification');

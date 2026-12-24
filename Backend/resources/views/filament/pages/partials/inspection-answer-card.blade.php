@@ -1,43 +1,59 @@
-<div class="card">
-    <strong>{{ $answer['code'] }}</strong>
+<div class="card" style="border: 1.5px solid #18374D; border-radius: 12px;">
+    <strong>Question · {{ $answer['code'] }}</strong>
     <p class="q">{{ $answer['question_mr'] }}</p>
-    <p>{{ $answer['question_en'] ?? '' }}</p>
-    <p class="muted">{{ $answer['required_standard'] ?? $answer['source_clause'] }}</p>
+    @if (!empty($answer['question_en']) && ($answer['question_en'] ?? '') !== ($answer['question_mr'] ?? ''))
+        <p>{{ $answer['question_en'] }}</p>
+    @endif
+    <div style="background:#EEF3F7;border:1px solid #D5DEE7;border-radius:10px;padding:10px;margin:8px 0;">
+        <strong>Required Standard</strong>
+        <p>{{ $answer['required_standard'] ?? '' }}</p>
+        @if (!empty($answer['sf_reference']))
+            <p>As per SF No.: {{ $answer['sf_reference'] }}</p>
+        @endif
+    </div>
     @if (!empty($answer['applicability_reason']) && !empty($answer['excluded']))
         <p class="muted">Excluded: {{ $answer['applicability_reason'] }}</p>
-    @endif
-    @if (($answer['answer_mode'] ?? '') === 'measurable')
-        <p>Required as per SOP: {{ $answer['required_value'] ?? 'Pending official confirmation' }} {{ $answer['measurement_unit'] ?? '' }}</p>
-        <p>Actual: {{ $answer['actual_value'] ?? '—' }} · Shortfall: {{ $answer['shortfall'] ?? '—' }}</p>
-        <p>Automatic Result: {{ $answer['status_label'] ?? $answer['status'] }}</p>
     @endif
     <form method="post" action="{{ route('admin.inspection.answer', $inspection['id']) }}">
         @csrf
         <input type="hidden" name="answer_id" value="{{ $answer['id'] }}">
+        <input type="hidden" name="draft" value="1">
         @if (($answer['answer_mode'] ?? '') === 'measurable')
+            <div style="display:flex;gap:8px;">
+                <label style="flex:1;">Required Quantity / Area
+                    <input type="text" value="{{ $answer['required_value'] ?? '—' }} {{ $answer['measurement_unit'] ?? '' }}" readonly>
+                </label>
+                <label style="flex:1;">Actual Quantity / Area
+                    <input type="number" step="0.01" name="actual" value="{{ $answer['actual_value'] ?? ($answer['values']['actual'] ?? '') }}">
+                </label>
+            </div>
             <input type="number" step="0.01" name="length" value="{{ $answer['values']['length'] ?? '' }}" placeholder="Length">
             <input type="number" step="0.01" name="width" value="{{ $answer['values']['width'] ?? '' }}" placeholder="Width">
-            <input type="number" step="0.01" name="actual" value="{{ $answer['actual_value'] ?? ($answer['values']['actual'] ?? '') }}" placeholder="Actual">
             <input type="number" step="0.01" name="functional_quantity" value="{{ $answer['values']['functional_quantity'] ?? '' }}" placeholder="Functional quantity">
         @endif
-        <div class="answers">
-            @foreach ($answerChoices as $key => $label)
-                <label><input type="radio" name="status" value="{{ $key }}" @checked(($answer['status'] ?? '') === $key || ($key === 'yes' && ($answer['status'] ?? '') === 'compliant') || ($key === 'no' && ($answer['status'] ?? '') === 'non_compliant'))> {{ $label }}</label>
-            @endforeach
+        <div class="answers" style="display:block;border:1px solid #D5DEE7;border-radius:10px;padding:8px;">
+            <strong>Compliance Status</strong>
+            <label style="display:flex;color:#246B47;"><input type="radio" name="status" value="yes" @checked(in_array($answer['status'] ?? '', ['yes', 'compliant'], true))> Yes</label>
+            <label style="display:flex;color:#A63E3E;"><input type="radio" name="status" value="no" @checked(in_array($answer['status'] ?? '', ['no', 'non_compliant'], true))> No</label>
+            @if (!empty($answer['allows_partial']))
+                <label style="display:flex;color:#956820;"><input type="radio" name="status" value="partially_available" @checked(($answer['status'] ?? '') === 'partially_available')> Partially Available</label>
+            @endif
         </div>
-        <textarea name="remarks_mr" placeholder="Remarks">{{ $answer['remarks_mr'] }}</textarea>
-        <textarea name="observation_mr" placeholder="Observation (Marathi)">{{ $answer['observation_mr'] }}</textarea>
-        <textarea name="corrective_action_mr" placeholder="Corrective Action (Marathi)">{{ $answer['corrective_action_mr'] }}</textarea>
-        <select name="responsible_user_id">
-            <option value="">Responsible person</option>
-            @foreach ($staff as $person)
-                <option value="{{ $person['id'] }}" @selected((int) ($answer['responsible_user_id'] ?? 0) === (int) $person['id'])>{{ $person['name'] }} · {{ $person['role'] }}</option>
-            @endforeach
-        </select>
-        <input type="date" name="corrective_due_date" value="{{ $answer['corrective_due_date'] }}">
+        @if (!in_array($answer['status'] ?? 'not_verified', ['not_verified'], true))
+            <textarea name="remarks_mr" placeholder="{{ in_array($answer['status'] ?? '', ['yes', 'compliant'], true) ? 'Remarks (optional)' : 'Remarks' }}">{{ $answer['remarks_mr'] }}</textarea>
+        @endif
         @if (!empty($reviewing))
             <textarea name="correction_reason" placeholder="Coordinator correction reason" required></textarea>
         @endif
-        <button type="submit">Save Answer</button>
+        <button type="submit">Save as Draft</button>
     </form>
+    @if (!empty($answer['evidence']))
+        <div style="border:1.2px solid #18374D;border-radius:10px;padding:10px;margin-top:8px;">
+            <strong>Photo Evidence</strong>
+            @foreach ($answer['evidence'] as $item)
+                <p>Captured: {{ $item['captured_at'] ?? '—' }} · GPS: {{ $item['latitude'] ?? '—' }}, {{ $item['longitude'] ?? '—' }}</p>
+                <p><a href="{{ $item['url'] }}">View Photo</a></p>
+            @endforeach
+        </div>
+    @endif
 </div>

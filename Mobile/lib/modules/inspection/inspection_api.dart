@@ -81,8 +81,9 @@ class InspectionApi {
     return Map<String, dynamic>.from((response.data as Map)['data'] as Map);
   }
 
-  Future<void> saveAnswer(int inspectionId, Map<String, dynamic> payload) async {
-    await _dio.post('/inspections/$inspectionId/answers', data: payload);
+  Future<Map<String, dynamic>> saveAnswer(int inspectionId, Map<String, dynamic> payload) async {
+    final response = await _dio.post('/inspections/$inspectionId/answers', data: payload);
+    return Map<String, dynamic>.from((response.data as Map)['data'] as Map? ?? {});
   }
 
   Future<Map<String, dynamic>> submit(int inspectionId) async {
@@ -103,14 +104,44 @@ class InspectionApi {
     );
   }
 
-  Future<void> uploadEvidence(int inspectionId, String path, {int? answerId}) async {
-    await _dio.post(
+  Future<Map<String, dynamic>> uploadEvidence(
+    int inspectionId,
+    String path, {
+    int? answerId,
+    double? latitude,
+    double? longitude,
+    double? accuracy,
+    String? capturedAt,
+    String? clientUploadId,
+  }) async {
+    final response = await _dio.post(
       '/inspections/$inspectionId/evidence',
       data: FormData.fromMap({
         'file': await MultipartFile.fromFile(path),
         'answer_id': ?answerId,
+        'latitude': ?latitude,
+        'longitude': ?longitude,
+        'location_accuracy': ?accuracy,
+        'captured_at': ?capturedAt,
+        'client_upload_id': ?clientUploadId,
       }),
     );
+    return Map<String, dynamic>.from((response.data as Map)['data'] as Map? ?? {});
+  }
+
+  Future<void> deleteEvidence(int inspectionId, int evidenceId) async {
+    await _dio.delete('/inspections/$inspectionId/evidence/$evidenceId');
+  }
+
+  Future<File> downloadEvidence(int inspectionId, int evidenceId) async {
+    final response = await _dio.get<List<int>>(
+      '/inspections/$inspectionId/evidence/$evidenceId',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/inspection-$inspectionId-evidence-$evidenceId.jpg');
+    await file.writeAsBytes(response.data ?? <int>[], flush: true);
+    return file;
   }
 
   Future<void> rectify(int actionId, String remarks) async {

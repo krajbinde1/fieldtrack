@@ -226,6 +226,18 @@ final class InspectionCatalog
         return self::batchStages()[$code ?: 'admission_enrollment']['label'] ?? 'Admission & Enrollment';
     }
 
+    public static function verifiedSfReference(?string ...$clauses): ?string
+    {
+        foreach ($clauses as $clause) {
+            $value = trim((string) $clause);
+            if ($value !== '' && preg_match('/\bSF\s*[0-9]/i', $value) === 1) {
+                return $value;
+            }
+        }
+
+        return null;
+    }
+
     public static function isPreOpeningStage(?string $stage): bool
     {
         return in_array($stage ?: 'pre_opening_inspection', [

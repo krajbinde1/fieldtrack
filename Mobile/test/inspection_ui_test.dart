@@ -62,13 +62,17 @@ void main() {
                 const Expanded(child: SizedBox()),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: Row(
+                  child: Column(
                     children: [
-                      Expanded(child: OutlinedButton(onPressed: () {}, child: const Text('Previous'))),
-                      const SizedBox(width: 8),
-                      Expanded(child: OutlinedButton(onPressed: () {}, child: const Text('Review'))),
-                      const SizedBox(width: 8),
-                      Expanded(child: FilledButton(onPressed: () {}, child: const Text('Final Submit'))),
+                      SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: () {}, icon: const Icon(Icons.save_outlined), label: const Text('Save as Draft'))),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(child: OutlinedButton(onPressed: () {}, child: const Text('Previous'))),
+                          const SizedBox(width: 8),
+                          Expanded(child: FilledButton(onPressed: () {}, child: const Text('Next'))),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -80,7 +84,9 @@ void main() {
     );
 
     expect(find.byType(SafeArea), findsWidgets);
-    expect(find.text('Final Submit'), findsOneWidget);
+    expect(find.text('Save as Draft'), findsOneWidget);
+    expect(find.text('Previous'), findsOneWidget);
+    expect(find.text('Next'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -110,38 +116,65 @@ void main() {
     expect(find.text('Not Inspected'), findsOneWidget);
   });
 
-  testWidgets('shows measurable actual quantity and automatic result labels', (tester) async {
+  testWidgets('shows measurable required and actual quantity fields without a default answer', (tester) async {
     await tester.binding.setSurfaceSize(const Size(360, 740));
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
           body: SafeArea(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('R30 · वर्ग खोली', style: TextStyle(fontFamily: 'NotoSansDevanagari', fontSize: 18, height: 1.55)),
-                  Text('Classroom area'),
-                  Text('Required as per SOP: Pending official confirmation'),
-                  TextField(decoration: InputDecoration(labelText: 'Actual')),
-                  TextField(decoration: InputDecoration(labelText: 'Length')),
-                  TextField(decoration: InputDecoration(labelText: 'Width')),
-                  Text('Automatic Result: NOT VERIFIED'),
-                  FilledButton(onPressed: null, child: Text('Calculate and Save')),
-                  FilledButton(onPressed: null, child: Text('Save and Continue')),
-                ],
-              ),
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                const Text('Question 1'),
+                const Text('Required Standard'),
+                const Text('As per SF No.: SF 4.2O'),
+                const TextField(decoration: InputDecoration(labelText: 'Required Quantity / Area')),
+                const TextField(decoration: InputDecoration(labelText: 'Actual Quantity / Area')),
+                const Text('Compliance Status'),
+                RadioListTile<String>(value: 'yes', groupValue: null, onChanged: (_) {}, title: const Text('Yes')),
+                RadioListTile<String>(value: 'no', groupValue: null, onChanged: (_) {}, title: const Text('No')),
+                RadioListTile<String>(value: 'partially_available', groupValue: null, onChanged: (_) {}, title: const Text('Partially Available')),
+                const Text('Photo Evidence'),
+                const Text('Camera Only · Automatic GPS Location · Automatic Date & Time'),
+                OutlinedButton.icon(onPressed: () {}, icon: const Icon(Icons.photo_camera_outlined), label: const Text('Capture Photo')),
+                OutlinedButton.icon(onPressed: () {}, icon: const Icon(Icons.save_outlined), label: const Text('Save as Draft')),
+              ],
             ),
           ),
         ),
       ),
     );
 
-    expect(find.text('Calculate and Save'), findsOneWidget);
-    expect(find.text('Save and Continue'), findsOneWidget);
-    expect(find.textContaining('Pending official confirmation'), findsOneWidget);
+    expect(find.text('Required Quantity / Area'), findsOneWidget);
+    expect(find.text('Actual Quantity / Area'), findsOneWidget);
+    expect(find.text('As per SF No.: SF 4.2O'), findsOneWidget);
+    expect(find.text('Yes'), findsOneWidget);
+    expect(find.text('No'), findsOneWidget);
+    expect(find.text('Partially Available'), findsOneWidget);
+    expect(find.text('Capture Photo'), findsOneWidget);
+    expect(find.text('Save as Draft'), findsOneWidget);
+    expect(find.text('Responsible person'), findsNothing);
+    expect(tester.widget<RadioListTile<String>>(find.byType(RadioListTile<String>).first).groupValue, isNull);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('hides Partially Available on strictly binary questions', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              RadioListTile<String>(value: 'yes', groupValue: null, onChanged: (_) {}, title: const Text('Yes')),
+              RadioListTile<String>(value: 'no', groupValue: null, onChanged: (_) {}, title: const Text('No')),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Yes'), findsOneWidget);
+    expect(find.text('No'), findsOneWidget);
+    expect(find.text('Partially Available'), findsNothing);
   });
 
   testWidgets('keeps scorecard PDF actions wrapping on a narrow phone', (tester) async {

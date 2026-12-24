@@ -89,6 +89,20 @@ function inspectionQa(array $org): User
     return $qa;
 }
 
+function uploadInspectionPhoto($test, int $inspectionId, int $answerId, string $clientUploadId): void
+{
+    Storage::fake('local');
+    $test->postJson("/api/inspections/{$inspectionId}/evidence", [
+        'file' => UploadedFile::fake()->image('proof.jpg'),
+        'answer_id' => $answerId,
+        'latitude' => 18.5204,
+        'longitude' => 73.8567,
+        'location_accuracy' => 8.5,
+        'captured_at' => now()->toDateTimeString(),
+        'client_upload_id' => $clientUploadId,
+    ])->assertCreated();
+}
+
 function verifyInspectionAnswers($test, int $inspectionId, array $org, bool $firstNonCompliant = false): void
 {
     $inspection = Inspection::query()->with('center')->findOrFail($inspectionId);
@@ -114,37 +128,34 @@ function verifyInspectionAnswers($test, int $inspectionId, array $org, bool $fir
                 $payload['actual'] = 0;
             }
             $test->postJson("/api/inspections/{$inspectionId}/answers", $payload)->assertOk();
+            if (($answer->parameter?->evidence_requirement ?? '') === 'photo') {
+                uploadInspectionPhoto($test, $inspectionId, $answer->id, 'photo-'.$answer->id);
+            }
             $first = false;
             continue;
         }
 
-        $payload = ['answer_id' => $answer->id, 'remarks_mr' => 'पडताळणी पूर्ण'];
+        $payload = ['answer_id' => $answer->id, 'remarks_mr' => 'पडताळणी पूर्ण', 'status' => 'yes'];
         if ($answer->parameter?->isMeasurable()) {
             $required = $measurements->requiredValue($answer->parameter, $inspection->center);
             if (in_array($answer->parameter->calculation_rule, ['classroom_min_sqft', 'classroom_area', 'lab_min_sqft'], true) || in_array($answer->parameter->measurement_unit, ['sq_ft', 'sq. ft.'], true)) {
                 $payload['length'] = 30;
                 $payload['width'] = 30;
                 if ($required === null) {
-                    $payload['status'] = 'yes';
                     $payload['actual'] = 900;
                 }
             } elseif ($answer->parameter->answer_type === 'measurement') {
                 $payload['actual'] = max(1.0, (float) ($required ?? 10));
-                if ($required === null) {
-                    $payload['status'] = 'yes';
-                }
             } else {
                 $payload['actual'] = max(1.0, (float) ($required ?? 100));
                 $payload['actual_quantity'] = $payload['actual'];
-                if ($required === null) {
-                    $payload['status'] = 'yes';
-                }
             }
-        } else {
-            $payload['status'] = 'yes';
         }
 
         $test->postJson("/api/inspections/{$inspectionId}/answers", $payload)->assertOk();
+        if (($answer->parameter?->evidence_requirement ?? '') === 'photo') {
+            uploadInspectionPhoto($test, $inspectionId, $answer->id, 'photo-'.$answer->id);
+        }
     }
 }
 
@@ -390,6 +401,11 @@ it('protects evidence downloads and generates a marathi pdf', function () {
     Storage::fake('local');
     $upload = $this->postJson("/api/inspections/{$inspectionId}/evidence", [
         'file' => UploadedFile::fake()->image('proof.jpg'),
+        'latitude' => 18.5204,
+        'longitude' => 73.8567,
+        'location_accuracy' => 8.5,
+        'captured_at' => now()->toDateTimeString(),
+        'client_upload_id' => 'evidence-proof-1',
     ])->assertCreated();
     $evidenceId = $upload->json('data.id');
 
@@ -753,5 +769,108 @@ it('lets QA and coordinator open pending review inspections from the dashboard a
         ->and($finalCard['can_view_report'])->toBeTrue()
         ->and($finalCard['last_inspection_id'])->toBe($inspectionId);
 });
+
+it('saves incomplete inspection drafts without entering approval and restores the last question', function () {
+    $org = inspectionOrg();
+    Sanctum::actingAs($org['centerManager']);
+    $inspectionId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'inspection_type' => 'pre_training',
+    ])->json('data.inspection.id');
+    $answer = InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('code', 'R01'))->first()
+        ?? InspectionAnswer::query()->where('inspection_id', $inspectionId)->firstOrFail();
+
+    $this->postJson("/api/inspections/{$inspectionId}/answers", [
+        'answer_id' => $answer->id,
+        'draft' => true,
+        'last_answer_id' => $answer->id,
+        'remarks_mr' => 'draft remark',
+    ])->assertOk();
+
+    $show = $this->getJson("/api/inspections/{$inspectionId}")->assertOk();
+    expect($show->json('data.inspection.status'))->toBeIn(['draft', 'verification_pending'])
+        ->and($show->json('data.inspection.last_answer_id'))->toBe($answer->id)
+        ->and($show->json('data.inspection.draft_saved_at'))->not->toBeEmpty()
+        ->and($show->json('data.inspection.inspector_user_id'))->toBe($org['centerManager']->id);
+
+    $submit = $this->postJson("/api/inspections/{$inspectionId}/submit")->assertStatus(422);
+    expect($submit->json('errors.questions'))->not->toBeEmpty();
+});
+
+it('rejects yes below the SOP measurement and hides partial answers on binary questions', function () {
+    $org = inspectionOrg();
+    Sanctum::actingAs($org['centerManager']);
+    $inspectionId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'inspection_type' => 'pre_training',
+    ])->json('data.inspection.id');
+    $measurable = InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('code', 'R30'))->firstOrFail();
+    $binary = InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('answer_type', 'compliance'))->firstOrFail();
+
+    $this->postJson("/api/inspections/{$inspectionId}/answers", [
+        'answer_id' => $measurable->id,
+        'actual' => 20,
+        'status' => 'yes',
+        'remarks_mr' => 'कमी क्षेत्र',
+    ])->assertStatus(422);
+
+    $this->postJson("/api/inspections/{$inspectionId}/answers", [
+        'answer_id' => $measurable->id,
+        'actual' => 20,
+        'status' => 'partially_available',
+        'remarks_mr' => 'कमी क्षेत्र',
+    ])->assertOk()->assertJsonPath('data.status', 'partially_available');
+
+    $this->postJson("/api/inspections/{$inspectionId}/answers", [
+        'answer_id' => $binary->id,
+        'status' => 'partially_available',
+        'remarks_mr' => 'अंशतः',
+    ])->assertStatus(422);
+
+    $payload = collect($this->getJson("/api/inspections/{$inspectionId}")->json('data.answers'))->firstWhere('id', $binary->id);
+    expect($payload['allows_partial'])->toBeFalse()
+        ->and($payload)->toHaveKey('sf_reference');
+});
+
+it('requires gps metadata for photo evidence and ignores duplicate client uploads', function () {
+    $org = inspectionOrg();
+    Sanctum::actingAs($org['centerManager']);
+    $inspectionId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'inspection_type' => 'pre_training',
+    ])->json('data.inspection.id');
+    $answer = InspectionAnswer::query()->where('inspection_id', $inspectionId)->firstOrFail();
+    Storage::fake('local');
+
+    $this->postJson("/api/inspections/{$inspectionId}/evidence", [
+        'file' => UploadedFile::fake()->image('proof.jpg'),
+        'answer_id' => $answer->id,
+    ])->assertStatus(422);
+
+    $first = $this->postJson("/api/inspections/{$inspectionId}/evidence", [
+        'file' => UploadedFile::fake()->image('proof.jpg'),
+        'answer_id' => $answer->id,
+        'latitude' => 18.5204,
+        'longitude' => 73.8567,
+        'location_accuracy' => 6.2,
+        'captured_at' => now()->toDateTimeString(),
+        'client_upload_id' => 'dup-1',
+    ])->assertCreated();
+
+    $second = $this->postJson("/api/inspections/{$inspectionId}/evidence", [
+        'file' => UploadedFile::fake()->image('proof.jpg'),
+        'answer_id' => $answer->id,
+        'latitude' => 18.5204,
+        'longitude' => 73.8567,
+        'captured_at' => now()->toDateTimeString(),
+        'client_upload_id' => 'dup-1',
+    ])->assertCreated();
+
+    expect($second->json('data.id'))->toBe($first->json('data.id'))
+        ->and((float) $first->json('data.latitude'))->toBe(18.5204);
+
+    $this->deleteJson("/api/inspections/{$inspectionId}/evidence/{$first->json('data.id')}")->assertOk();
+});
+
 
 
