@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Casts\ExpenseItemTypeCast;
+use App\Enums\CenterExpenseCategory;
 use App\Enums\ExpenseClassification;
+use App\Enums\ExpenseType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -61,6 +63,33 @@ class ExpenseItem extends Model
             'travel_to_longitude' => 'decimal:7',
             'sort_order' => 'integer',
         ];
+    }
+
+    public function typeCode(): string
+    {
+        $type = $this->type;
+        if ($type instanceof ExpenseType || $type instanceof CenterExpenseCategory) {
+            return $type->value;
+        }
+
+        return is_string($type) ? $type : (string) ($this->getRawOriginal('type') ?? '');
+    }
+
+    public function typeLabel(): string
+    {
+        $type = $this->type;
+        if ($type instanceof ExpenseType || $type instanceof CenterExpenseCategory) {
+            return $type->label();
+        }
+
+        $code = $this->typeCode();
+        if ($code === '') {
+            return 'Expense';
+        }
+
+        $label = ExpenseCategoryCatalog::query()->where('code', $code)->value('label');
+
+        return filled($label) ? (string) $label : $code;
     }
 
     public function claim(): BelongsTo

@@ -8,17 +8,17 @@ use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * @implements CastsAttributes<ExpenseType|CenterExpenseCategory|null, ExpenseType|CenterExpenseCategory|string|null>
+ * @implements CastsAttributes<ExpenseType|CenterExpenseCategory|string|null, ExpenseType|CenterExpenseCategory|string|null>
  */
 final class ExpenseItemTypeCast implements CastsAttributes
 {
-    public function get(Model $model, string $key, mixed $value, array $attributes): ExpenseType|CenterExpenseCategory|null
+    public function get(Model $model, string $key, mixed $value, array $attributes): ExpenseType|CenterExpenseCategory|string|null
     {
         if (! is_string($value) || $value === '') {
             return null;
         }
 
-        return ExpenseType::tryFrom($value) ?? CenterExpenseCategory::tryFrom($value);
+        return ExpenseType::tryFrom($value) ?? CenterExpenseCategory::tryFrom($value) ?? $value;
     }
 
     public function set(Model $model, string $key, mixed $value, array $attributes): ?string

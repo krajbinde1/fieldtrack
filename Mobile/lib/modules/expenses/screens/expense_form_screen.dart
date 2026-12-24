@@ -13,29 +13,7 @@ import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../wallets/api/wallet_api.dart';
 import '../../wallets/wallet_money.dart';
 import '../api/expense_api.dart';
-
-const _centerCategories = <(String, String)>[
-  ('building_rent', 'Building Rent'),
-  ('staff_salary', 'Staff Salary'),
-  ('electricity_utilities', 'Electricity & Utilities'),
-  ('food_mess', 'Food & Mess'),
-  ('hostel_expenses', 'Hostel Expenses'),
-  ('training_materials', 'Training Materials'),
-  ('uniform_student_kits', 'Uniform & Student Kits'),
-  ('office_expenses', 'Office Expenses'),
-  ('internet_communication', 'Internet & Communication'),
-  ('travel_conveyance', 'Travel & Conveyance'),
-  ('mobilization_expenses', 'Mobilization Expenses'),
-  ('assessment_certification', 'Assessment & Certification'),
-  ('repairs_maintenance', 'Repairs & Maintenance'),
-  ('housekeeping_hygiene', 'Housekeeping & Hygiene'),
-  ('medical_safety', 'Medical & Safety'),
-  ('student_activities', 'Student Activities'),
-  ('placement_expenses', 'Placement Expenses'),
-  ('equipment_furniture', 'Equipment & Furniture'),
-  ('legal_compliance', 'Legal & Compliance'),
-  ('miscellaneous_expenses', 'Miscellaneous Expenses'),
-];
+import '../widgets/expense_category_dropdown.dart';
 
 class ExpenseFormScreen extends StatefulWidget {
   const ExpenseFormScreen({super.key, this.centerId, this.centerManager = false, this.claimId});
@@ -82,6 +60,9 @@ class _ExpenseLine {
   String type = 'travelling';
   String? expenseClassification;
   List<Map<String, dynamic>> catalogCategories = const [];
+  bool loadingCatalog = false;
+  String? catalogError;
+  int catalogGeneration = 0;
   String travelMode = 'self';
   final date = TextEditingController();
   final amount = TextEditingController();
@@ -238,13 +219,34 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
 
   Future<void> _loadLineCatalog(int index) async {
     if (index < 0 || index >= _lines.length) return;
-    final classification = _lines[index].expenseClassification;
+    final line = _lines[index];
+    final classification = line.expenseClassification;
     if (classification == null || classification.isEmpty) return;
+    final generation = ++line.catalogGeneration;
+    setState(() {
+      line.loadingCatalog = true;
+      line.catalogError = null;
+    });
     try {
       final rows = await (await ExpenseApi.create()).expenseCategories(classification);
-      if (!mounted) return;
-      setState(() => _lines[index].catalogCategories = rows);
-    } catch (_) {}
+      if (!mounted || index >= _lines.length || _lines[index].catalogGeneration != generation) return;
+      final options = uniqueExpenseCategories(rows);
+      setState(() {
+        _lines[index].catalogCategories = rows;
+        _lines[index].loadingCatalog = false;
+        _lines[index].catalogError = null;
+        if (selectedExpenseCategory(_lines[index].type, options) == null) {
+          _lines[index].type = '';
+        }
+      });
+    } catch (error) {
+      if (!mounted || index >= _lines.length || _lines[index].catalogGeneration != generation) return;
+      setState(() {
+        _lines[index].loadingCatalog = false;
+        _lines[index].catalogError = '$error';
+        _lines[index].catalogCategories = const [];
+      });
+    }
   }
 
   double _lineAmount(_ExpenseLine line) {
@@ -747,6 +749,12 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           );
           return;
         }
+        if (_lineSupportsCatalog(line) && line.type.trim().isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Choose an expense category for expense ${i + 1}.')),
+          );
+          return;
+        }
         if (line.description.text.trim().isEmpty || (_lineAmount(line) <= 0 && line.type != 'travelling')) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Complete date, amount and description for expense ${i + 1}.')),
@@ -905,15 +913,19 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           if (_paymentType == 'vendor_payment' && (widget.centerManager || widget.centerId != null)) ...[
             _field(
               DropdownButtonFormField<int>(
-                initialValue: _selectedVendorId,
+                key: ValueKey('vendor-${_vendors.map((vendor) => vendor['id']).join(',')}'),
+                initialValue: _vendors.any((vendor) => int.tryParse('${vendor['id']}') == _selectedVendorId)
+                    ? _selectedVendorId
+                    : null,
                 isExpanded: true,
                 decoration: _decoration('Vendor'),
                 items: [
                   for (final vendor in _vendors)
-                    DropdownMenuItem(
-                      value: int.tryParse('${vendor['id']}'),
-                      child: Text('${vendor['name']}'),
-                    ),
+                    if (int.tryParse('${vendor['id']}') != null)
+                      DropdownMenuItem(
+                        value: int.tryParse('${vendor['id']}'),
+                        child: Text('${vendor['name']}'),
+                      ),
                 ],
                 onChanged: (value) => setState(() => _selectedVendorId = value),
               ),
@@ -970,44 +982,46 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                     setState(() {
                       _lines[index].expenseClassification = value;
                       _lines[index].catalogCategories = const [];
-                      _lines[index].type = 'office_expenses';
+                      _lines[index].catalogError = null;
+                      _lines[index].type = '';
                     });
                     if (value != null) await _loadLineCatalog(index);
                   },
                 ),
               ),
             ],
-            _field(
-              DropdownButtonFormField<String>(
-                initialValue: _lines[index].type,
-                isExpanded: true,
-                decoration: _decoration(_lineSupportsCatalog(_lines[index]) ? 'Expense Category' : 'Type'),
-                items: [
-                  if (_lineSupportsCatalog(_lines[index]))
-                    if (_lines[index].catalogCategories.isNotEmpty)
-                      for (final category in _lines[index].catalogCategories)
-                        DropdownMenuItem(
-                          value: '${category['code']}',
-                          child: Text('${category['label']}'),
-                        )
-                    else
-                      for (final category in _centerCategories)
-                        DropdownMenuItem(value: category.$1, child: Text(category.$2))
-                  else ...const [
+            if (_lineSupportsCatalog(_lines[index]))
+              _field(
+                ExpenseCategoryDropdown(
+                  categories: uniqueExpenseCategories(_lines[index].catalogCategories),
+                  value: _lines[index].type,
+                  loading: _lines[index].loadingCatalog,
+                  error: _lines[index].catalogError,
+                  decoration: _decoration('Expense Category'),
+                  onRetry: () => _loadLineCatalog(index),
+                  onChanged: (value) => setState(() => _lines[index].type = value ?? ''),
+                ),
+              )
+            else
+              _field(
+                DropdownButtonFormField<String>(
+                  initialValue: const {'travelling', 'hotel', 'food', 'other'}.contains(_lines[index].type)
+                      ? _lines[index].type
+                      : 'other',
+                  isExpanded: true,
+                  decoration: _decoration('Type'),
+                  items: const [
                     DropdownMenuItem(value: 'travelling', child: Text('Travelling')),
                     DropdownMenuItem(value: 'hotel', child: Text('Hotel')),
                     DropdownMenuItem(value: 'food', child: Text('Food')),
                     DropdownMenuItem(value: 'other', child: Text('Other')),
                   ],
-                ],
-                onChanged: (value) {
-                  setState(() => _lines[index].type = value ?? 'other');
-                  if (!_lineSupportsCatalog(_lines[index])) {
+                  onChanged: (value) {
+                    setState(() => _lines[index].type = value ?? 'other');
                     _loadQuote(index);
-                  }
-                },
+                  },
+                ),
               ),
-            ),
             if (_lines[index].type == 'travelling')
               _field(
                 DropdownButtonFormField<String>(

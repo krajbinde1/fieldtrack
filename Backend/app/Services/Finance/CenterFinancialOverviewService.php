@@ -235,7 +235,7 @@ class CenterFinancialOverviewService
             'id' => $item->id,
             'claim_number' => $item->claim?->claimNumber(),
             'date' => $item->expense_date?->toDateString(),
-            'category' => $item->type?->label() ?? (string) $item->type,
+            'category' => $item->typeLabel(),
             'description' => $item->description,
             'amount' => (float) $item->amount,
         ])->all();

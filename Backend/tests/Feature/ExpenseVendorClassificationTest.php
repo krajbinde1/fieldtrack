@@ -23,7 +23,72 @@ it('returns expense categories filtered by classification', function () {
     $this->actingAs($user, 'sanctum')
         ->getJson('/api/expense-categories?classification=operating')
         ->assertOk()
-        ->assertJsonFragment(['code' => 'hostel_expenses']);
+        ->assertJsonFragment(['code' => 'hostel_expenses'])
+        ->assertJsonMissing(['code' => 'furniture']);
+
+    $this->actingAs($user, 'sanctum')
+        ->getJson('/api/expense-categories?classification=asset')
+        ->assertOk()
+        ->assertJsonMissing(['code' => 'office_expenses']);
+});
+
+it('lets a center manager load asset categories and rejects an operating category on an asset expense', function () {
+    $org = seedOrg();
+    $manager = $org['centerManager'];
+    $coordinator = User::create([
+        'name' => 'Asset Coordinator',
+        'email' => 'asset-coord@test.local',
+        'login_id' => 'assetcoord',
+        'password' => Hash::make('Coordinator@123'),
+        'role' => UserRole::CenterCoordinator->value,
+        'is_active' => true,
+    ]);
+    $coordinator->coordinatedCenters()->attach($org['centerA']->id);
+
+    $this->actingAs($manager, 'sanctum')
+        ->getJson('/api/expense-categories?classification=asset')
+        ->assertOk()
+        ->assertJsonFragment(['code' => 'furniture'])
+        ->assertJsonFragment(['code' => 'other_assets'])
+        ->assertJsonMissing(['code' => 'office_expenses']);
+
+    $mismatchVendor = Vendor::query()->create(['name' => 'Asset Vendor', 'is_active' => true]);
+    $mismatchVendor->centers()->sync([(int) $org['centerA']->id]);
+    $this->actingAs($manager, 'sanctum')
+        ->post('/api/expenses', [
+            'action' => 'submit',
+            'center_id' => $org['centerA']->id,
+            'payment_type' => ExpensePaymentType::VendorPayment->value,
+            'vendor_id' => $mismatchVendor->id,
+            'items' => json_encode([[
+                'expense_date' => now()->toDateString(),
+                'type' => 'office_expenses',
+                'expense_classification' => ExpenseClassification::Asset->value,
+                'amount' => '150.00',
+                'description' => 'Wrong category',
+            ]]),
+        ])
+        ->assertStatus(422);
+
+    $vendor = Vendor::query()->create(['name' => 'Furniture Vendor', 'is_active' => true]);
+    $vendor->centers()->sync([(int) $org['centerA']->id]);
+    $this->actingAs($manager, 'sanctum')
+        ->post('/api/expenses', [
+            'action' => 'submit',
+            'center_id' => $org['centerA']->id,
+            'payment_type' => ExpensePaymentType::VendorPayment->value,
+            'vendor_id' => $vendor->id,
+            'items' => json_encode([[
+                'expense_date' => now()->toDateString(),
+                'type' => 'furniture',
+                'expense_classification' => ExpenseClassification::Asset->value,
+                'amount' => '150.00',
+                'description' => 'Office chairs',
+            ]]),
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.items.0.type', 'furniture')
+        ->assertJsonPath('data.items.0.expense_classification', ExpenseClassification::Asset->value);
 });
 
 it('lets a center manager create a vendor scoped to a center', function () {

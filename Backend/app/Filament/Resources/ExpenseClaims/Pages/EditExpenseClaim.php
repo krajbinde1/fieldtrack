@@ -30,7 +30,7 @@ class EditExpenseClaim extends EditRecord
             $data['payment_type'] = $record->payment_type?->value ?? 'reimbursement';
             $data['items'] = $record->items->map(fn ($item): array => [
                 'expense_date' => $item->expense_date?->toDateString(),
-                'type' => $item->type instanceof \BackedEnum ? $item->type->value : null,
+                'type' => $item->typeCode() ?: null,
                 'amount' => $item->amount,
                 'description' => $item->description,
             ])->all();
