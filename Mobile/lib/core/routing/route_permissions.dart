@@ -80,6 +80,17 @@ class RoutePermissions {
       return role.isFinanceTeam;
     }
 
+    if (path == '/assets' || path.startsWith('/assets/')) {
+      return role.isAdmin ||
+          role.isDirector ||
+          role.isProjectHead ||
+          role.isCenterCoordinator ||
+          role.isCenterManager ||
+          role.isEmployee ||
+          role.isFinanceTeam ||
+          role.isQaTeam;
+    }
+
     if (role.isFinanceTeam) {
       return false;
     }
@@ -99,7 +110,9 @@ class RoutePermissions {
           role.isProjectHead ||
           role.isCenterCoordinator ||
           role.isCenterManager ||
-          role.isEmployee;
+          role.isEmployee ||
+          role.isFinanceTeam ||
+          role.isQaTeam;
     }
 
     if (path == '/inspections' || path.startsWith('/inspections/')) {

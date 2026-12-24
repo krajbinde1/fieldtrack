@@ -170,6 +170,13 @@ it('lets admin and director manage finance users and keeps them on assigned cent
         'Payroll',
         'Payroll Reports',
         'Center Wallet',
+        'Asset Dashboard',
+        'Asset Register',
+        'Asset Allocation',
+        'Asset Transfer',
+        'Repair & Maintenance',
+        'Stock Verification',
+        'Asset Reports',
     ]);
 
     $this->get(FinanceDashboard::getUrl())->assertOk()->assertSee('Total Assigned Centers')->assertSee('Pending Settlement')->assertSee('Total Pending Amount')->assertSee('Total Settled Amount')->assertSee('Center Wallet');

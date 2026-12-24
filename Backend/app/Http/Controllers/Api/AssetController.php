@@ -67,7 +67,41 @@ class AssetController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        return response()->json(['data' => $this->assets->register($request->user(), $request->all())], 201);
+        $input = $request->all();
+        $input['photo'] = $request->file('photo');
+        $input['invoice'] = $request->file('invoice');
+
+        return response()->json(['data' => $this->assets->register($request->user(), $input)], 201);
+    }
+
+    public function categories(Request $request): JsonResponse
+    {
+        abort_unless($this->access->canViewModule($request->user()), 403);
+        app(\App\Services\Assets\AssetMasterService::class)->ensureSeeded();
+
+        return response()->json(['data' => \App\Models\AssetCategory::query()->orderBy('sort_order')->get()]);
+    }
+
+    public function updateCategory(Request $request, \App\Models\AssetCategory $category): JsonResponse
+    {
+        return response()->json(['data' => $this->assets->updateCategory($request->user(), $category, $request->all())]);
+    }
+
+    public function locations(Request $request): JsonResponse
+    {
+        abort_unless($this->access->canViewModule($request->user()), 403);
+
+        return response()->json(['data' => $this->assets->locations($request->user(), $request->filled('center_id') ? $request->integer('center_id') : null)]);
+    }
+
+    public function storeLocation(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->assets->saveLocation($request->user(), $request->all())], 201);
+    }
+
+    public function expenseClaims(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->assets->eligibleExpenseClaims($request->user(), $request->filled('center_id') ? $request->integer('center_id') : null)]);
     }
 
     public function show(Request $request, Asset $asset): JsonResponse

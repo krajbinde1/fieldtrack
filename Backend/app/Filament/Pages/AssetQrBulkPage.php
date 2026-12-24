@@ -26,7 +26,7 @@ class AssetQrBulkPage extends Page
     {
         $user = auth()->user();
 
-        return $user instanceof User && app(AssetAccessService::class)->canViewModule($user) && ! $user->isFinanceTeam();
+        return $user instanceof User && app(AssetAccessService::class)->canViewModule($user);
     }
 
     /** @return array<string, mixed> */

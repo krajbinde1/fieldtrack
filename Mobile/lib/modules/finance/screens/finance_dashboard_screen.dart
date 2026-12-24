@@ -125,7 +125,7 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
                 const SizedBox(height: 16),
                 DashboardSectionHeader('Modules'),
                 DashboardModuleGrid(
-                  itemCount: 2,
+                  itemCount: 3,
                   withMetric: true,
                   itemBuilder: (context, index) {
                     if (index == 0) {
@@ -139,6 +139,18 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
                         ),
                         metric: '${data['pending_count'] ?? 0}',
                         onTap: () => _open('/finance/expenses'),
+                      );
+                    }
+                    if (index == 2) {
+                      return DashboardModuleCard(
+                        data: const DashboardModuleCardData(
+                          icon: Icon(Icons.inventory_2_outlined),
+                          title: 'Asset & Equipment Management',
+                          subtitle: 'Purchase values and asset reports',
+                          accent: Color(0xFF435C85),
+                          background: Color(0xFFE5EBF5),
+                        ),
+                        onTap: () => _open('/assets'),
                       );
                     }
                     return DashboardModuleCard(

@@ -449,6 +449,11 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->prefix('student-batches')
 
 Route::middleware(['auth:sanctum', 'mobile.session'])->prefix('assets')->group(function () {
     Route::get('dashboard', [\App\Http\Controllers\Api\AssetController::class, 'dashboard']);
+    Route::get('categories', [\App\Http\Controllers\Api\AssetController::class, 'categories']);
+    Route::post('categories/{category}', [\App\Http\Controllers\Api\AssetController::class, 'updateCategory'])->whereNumber('category');
+    Route::get('locations', [\App\Http\Controllers\Api\AssetController::class, 'locations']);
+    Route::post('locations', [\App\Http\Controllers\Api\AssetController::class, 'storeLocation']);
+    Route::get('expense-claims', [\App\Http\Controllers\Api\AssetController::class, 'expenseClaims']);
     Route::get('/', [\App\Http\Controllers\Api\AssetController::class, 'index']);
     Route::post('/', [\App\Http\Controllers\Api\AssetController::class, 'store']);
     Route::get('scan', [\App\Http\Controllers\Api\AssetController::class, 'scan']);

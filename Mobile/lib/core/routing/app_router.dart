@@ -80,8 +80,11 @@ import '../../modules/student_batch/screens/student_batch_hub_screen.dart';
 import '../../modules/student_batch/screens/student_batch_list_screen.dart';
 import '../../modules/student_batch/screens/student_batch_records_screen.dart';
 import '../../modules/student_batch/screens/student_profile_screen.dart';
+import '../../modules/assets/screens/asset_form_screen.dart';
 import '../../modules/assets/screens/asset_hub_screen.dart';
+import '../../modules/assets/screens/asset_masters_screen.dart';
 import '../../modules/assets/screens/asset_records_screen.dart';
+import '../../modules/assets/screens/asset_register_screen.dart';
 import '../../modules/assets/screens/asset_scan_screen.dart';
 import '../../modules/updates/screens/force_update_screen.dart';
 import '../../modules/wallets/screens/add_funds_screen.dart';
@@ -914,7 +917,15 @@ GoRouter createRouter(
         ),
         GoRoute(
           path: '/assets/register',
-          builder: (_, _) => AssetRecordsScreen(auth: auth, title: 'Asset Register', endpoint: '/assets', note: 'Individually tracked assets keep a stable Unique Asset ID. Bulk quantity assets keep registered and available quantities.'),
+          builder: (_, _) => AssetRegisterScreen(auth: auth),
+        ),
+        GoRoute(
+          path: '/assets/register/create',
+          builder: (_, _) => AssetFormScreen(auth: auth),
+        ),
+        GoRoute(
+          path: '/assets/masters',
+          builder: (_, _) => AssetMastersScreen(auth: auth),
         ),
         GoRoute(
           path: '/assets/allocation',
@@ -934,7 +945,7 @@ GoRouter createRouter(
         ),
         GoRoute(
           path: '/assets/scan',
-          builder: (_, _) => AssetScanScreen(auth: auth),
+          builder: (_, state) => AssetScanScreen(auth: auth, initialToken: state.uri.queryParameters['token']),
         ),
         GoRoute(
           path: '/assets/reports',

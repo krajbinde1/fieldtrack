@@ -8,17 +8,48 @@ final class AssetCatalog
     public static function defaultCategories(): array
     {
         return [
-            ['code' => 'IT', 'name' => 'IT Equipment'],
-            ['code' => 'TAB', 'name' => 'Tablets'],
-            ['code' => 'FUR', 'name' => 'Furniture & Fixtures'],
-            ['code' => 'LAB', 'name' => 'Domain Lab Equipment'],
-            ['code' => 'CCTV', 'name' => 'CCTV & Security'],
+            ['code' => 'IT', 'name' => 'IT & Computer Equipment'],
+            ['code' => 'NET', 'name' => 'Networking & Internet'],
+            ['code' => 'CCTV', 'name' => 'CCTV & Security Equipment'],
             ['code' => 'BIO', 'name' => 'Biometric Equipment'],
-            ['code' => 'ELE', 'name' => 'Electrical Equipment'],
-            ['code' => 'HST', 'name' => 'Hostel Assets'],
-            ['code' => 'KIT', 'name' => 'Kitchen & Mess'],
-            ['code' => 'SAF', 'name' => 'Safety Equipment'],
-            ['code' => 'OTH', 'name' => 'Other Assets'],
+            ['code' => 'FUR', 'name' => 'Classroom Furniture'],
+            ['code' => 'LAB', 'name' => 'Domain Lab Equipment'],
+            ['code' => 'OFF', 'name' => 'Office Furniture & Equipment'],
+            ['code' => 'ELE', 'name' => 'Electrical & Power Backup'],
+            ['code' => 'HST', 'name' => 'Hostel Equipment'],
+            ['code' => 'KIT', 'name' => 'Kitchen & Dining Equipment'],
+            ['code' => 'WTR', 'name' => 'Water & Sanitation Equipment'],
+            ['code' => 'SAF', 'name' => 'Fire & Safety Equipment'],
+            ['code' => 'SPT', 'name' => 'Sports & Recreation Equipment'],
+            ['code' => 'OTH', 'name' => 'Other Assets & Equipment'],
+            ['code' => 'TAB', 'name' => 'Tablets'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public static function locationTypes(): array
+    {
+        return [
+            'office' => 'Office',
+            'classroom' => 'Classroom',
+            'it_lab' => 'IT Lab',
+            'domain_lab' => 'Domain Lab',
+            'boys_hostel' => 'Boys Hostel',
+            'girls_hostel' => 'Girls Hostel',
+            'hostel_room' => 'Hostel Room',
+            'kitchen' => 'Kitchen',
+            'dining_hall' => 'Dining Hall',
+            'store' => 'Store',
+            'common_area' => 'Common Area',
+        ];
+    }
+
+    /** @return array<string, string> */
+    public static function sopForms(): array
+    {
+        return [
+            'sf_4_2af' => 'SF 4.2AF – Training Centre Equipment',
+            'sf_4_2ag' => 'SF 4.2AG – Residential Accommodation Equipment',
         ];
     }
 

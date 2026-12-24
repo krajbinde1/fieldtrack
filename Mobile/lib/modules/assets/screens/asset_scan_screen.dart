@@ -7,18 +7,34 @@ import '../../auth/providers/auth_controller.dart';
 import '../../inspection/inspection_theme.dart';
 
 class AssetScanScreen extends StatefulWidget {
-  const AssetScanScreen({super.key, required this.auth});
+  const AssetScanScreen({super.key, required this.auth, this.initialToken});
 
   final AuthController auth;
+  final String? initialToken;
 
   @override
   State<AssetScanScreen> createState() => _AssetScanScreenState();
 }
 
 class _AssetScanScreenState extends State<AssetScanScreen> {
-  final _token = TextEditingController();
+  late final TextEditingController _token;
   Map<String, dynamic>? _asset;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _token = TextEditingController(text: widget.initialToken ?? '');
+    if ((widget.initialToken ?? '').isNotEmpty) {
+      _lookup();
+    }
+  }
+
+  @override
+  void dispose() {
+    _token.dispose();
+    super.dispose();
+  }
 
   Future<void> _lookup() async {
     setState(() => _error = null);
@@ -57,6 +73,10 @@ class _AssetScanScreenState extends State<AssetScanScreen> {
               Text('Location: ${(_asset!['asset'] as Map?)?['location'] ?? '—'}'),
               Text('Condition: ${(_asset!['asset'] as Map?)?['condition'] ?? ''}'),
               Text('Allocation: ${(_asset!['asset'] as Map?)?['allocation_status'] ?? ''}'),
+              if ((_asset!['asset'] as Map?)?['purchase_amount'] != null)
+                Text('Purchase: ${(_asset!['asset'] as Map?)?['purchased_on'] ?? '—'} · ₹${(_asset!['asset'] as Map?)?['purchase_amount']} · ${(_asset!['asset'] as Map?)?['supplier'] ?? '—'}'),
+              Text('Warranty: ${(_asset!['asset'] as Map?)?['warranty_expires_on'] ?? '—'}'),
+              Text('Allocation details: ${((_asset!['history'] as Map?)?['allocations'] as List?)?.length ?? 0}'),
               Text('Repair history: ${((_asset!['history'] as Map?)?['repairs'] as List?)?.length ?? 0}'),
               Text('Transfer history: ${((_asset!['history'] as Map?)?['transfers'] as List?)?.length ?? 0}'),
             ],

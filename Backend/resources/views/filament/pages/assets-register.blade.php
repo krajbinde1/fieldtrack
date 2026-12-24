@@ -1,50 +1,105 @@
 <x-filament-panels::page>
     @include('filament.partials.ops-theme')
-    @php $data = $this->payload(); $metrics = $data['metrics'] ?? []; @endphp
+    @php $data = $this->payload(); @endphp
     <div class="ops-wrap">
-        <div class="ops-note">Individually tracked assets receive a stable Unique Asset ID and QR identity. Bulk items keep quantity by location. {{ $data['note'] ?? '' }}</div>
-        <div class="ops-kpis">
-            @foreach ($metrics as $key => $value)
-                <div class="ops-kpi"><span>{{ str_replace('_', ' ', $key) }}</span><strong>{{ is_scalar($value) ? $value : '—' }}</strong></div>
-            @endforeach
+        <div class="ops-note">Individually tracked assets keep a stable Unique Asset ID and QR identity. Bulk items keep centre-wise and location-wise quantities. Allocation stays separate from condition.</div>
+        <div class="ops-actions">
+            @if (!empty($data['can_manage']))
+                <a href="{{ url('/admin/assets/register/create') }}">Add Asset</a>
+            @endif
+            <a href="{{ url('/admin/assets/qr-bulk') }}">Bulk QR Code Sticker Printing</a>
+            <a href="{{ url('/admin/assets/qr') }}?search=1">Scan or Search Asset</a>
         </div>
-        <div class="ops-actions"><a href="{{ url('/admin/assets/qr-bulk') }}">Bulk QR Code Sticker Printing</a></div>
-        @if (!empty($data['can_manage']))
-            <form wire:submit="registerAsset" class="ops-form">
-                <div><label>Centre</label><select wire:model="center_id"><option value="">Select centre</option>@foreach ($data['centres'] ?? [] as $centre)<option value="{{ $centre->id }}">{{ $centre->name }}</option>@endforeach</select></div>
-                <div><label>Category</label><select wire:model="asset_category_id"><option value="">Select category</option>@foreach ($data['categories'] ?? [] as $category)<option value="{{ $category->id }}">{{ $category->name }}</option>@endforeach</select></div>
-                <div><label>Tracking Mode</label><select wire:model="tracking_mode"><option value="individual">Individually Tracked</option><option value="bulk">Bulk Quantity</option></select></div>
-                <div><label>Asset Name</label><input wire:model="name"></div>
-                <div><label>Brand</label><input wire:model="brand"></div>
-                <div><label>Model</label><input wire:model="model"></div>
-                <div><label>Serial Number</label><input wire:model="serial_number"></div>
-                <div><label>Quantity</label><input type="number" wire:model="quantity"></div>
-                <div><label>Location</label><input wire:model="location"></div>
-                <div><label>Purchase Date</label><input type="date" wire:model="purchased_on"></div>
-                <div><label>Purchase Amount</label><input wire:model="purchase_amount"></div>
-                <div><label>Supplier</label><input wire:model="supplier"></div>
-                <div><label>Warranty Expiry</label><input type="date" wire:model="warranty_expires_on"></div>
-                <div><label>Condition</label><select wire:model="condition"><option value="working">Working</option><option value="non_working">Non-Working</option><option value="under_repair">Under Repair</option></select></div>
-                <div><label>Remarks</label><input wire:model="remarks"></div>
-                <div><label>&nbsp;</label><button type="submit">Register Asset</button></div>
-            </form>
+        <form class="ops-form" wire:submit.prevent="$refresh">
+            <div><label>Search</label><input wire:model.live="search" placeholder="Asset ID, name, serial or location"></div>
+            <div><label>Centre</label><select wire:model.live="center_id"><option value="">All assigned centres</option>@foreach ($data['centres'] ?? [] as $centre)<option value="{{ $centre->id }}">{{ $centre->name }}</option>@endforeach</select></div>
+            <div><label>Category</label><select wire:model.live="asset_category_id"><option value="">All categories</option>@foreach ($data['categories'] ?? [] as $category)<option value="{{ $category->id }}">{{ $category->name }}</option>@endforeach</select></div>
+            <div><label>Location</label><select wire:model.live="asset_location_id"><option value="">All locations</option>@foreach ($data['locations'] ?? [] as $location)<option value="{{ $location['id'] }}">{{ $location['name'] }}</option>@endforeach</select></div>
+            <div><label>Condition</label><select wire:model.live="condition"><option value="">All conditions</option><option value="working">Working</option><option value="non_working">Non-Working</option><option value="under_repair">Under Repair</option></select></div>
+        </form>
+        @if ($message)<div class="ops-ok">{{ $message }}</div>@endif
+        <div class="ops-section">
+            <table class="ops-table">
+                <thead>
+                    <tr>
+                        <th>Asset ID</th>
+                        <th>Asset Name</th>
+                        <th>Category</th>
+                        <th>Quantity</th>
+                        <th>Centre</th>
+                        <th>Location</th>
+                        <th>Condition</th>
+                        <th>Purchase Value</th>
+                        <th>Available Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($data['assets'] ?? [] as $asset)
+                        <tr>
+                            <td>{{ $asset['unique_asset_id'] }}</td>
+                            <td>{{ $asset['name'] }}</td>
+                            <td>{{ $asset['category'] ?? '—' }}</td>
+                            <td>{{ $asset['quantity'] }}</td>
+                            <td>{{ $asset['centre'] }}</td>
+                            <td>{{ $asset['location'] ?? '—' }}</td>
+                            <td><span class="ops-badge" style="background: {{ $asset['condition_style']['background'] ?? '#E8EDF0' }}; color: {{ $asset['condition_style']['color'] ?? '#566773' }};">{{ $asset['condition_style']['label'] ?? $asset['condition'] }}</span></td>
+                            <td>{{ $asset['purchase_amount'] !== null ? '₹'.number_format((float) $asset['purchase_amount'], 2) : '—' }}</td>
+                            <td>
+                                <a href="{{ url('/admin/assets/qr?asset='.$asset['id']) }}">View QR</a>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="9">No assets are registered for the assigned centres.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if (!empty($data['can_configure']))
+            <div class="ops-section">
+                <h2>Asset Category Master</h2>
+                <form wire:submit="saveCategory" class="ops-form">
+                    <div><label>Category Name</label><input wire:model="category_name"></div>
+                    <div><label>&nbsp;</label><button type="submit">{{ $category_edit_id ? 'Update Category' : 'Add Category' }}</button></div>
+                </form>
+                <table class="ops-table">
+                    <thead><tr><th>Category</th><th>Status</th><th>Actions</th></tr></thead>
+                    <tbody>
+                        @foreach ($data['all_categories'] ?? [] as $category)
+                            <tr>
+                                <td>{{ $category->name }}</td>
+                                <td>{{ $category->is_active ? 'Active' : 'Inactive' }}</td>
+                                <td>
+                                    <button type="button" wire:click="editCategory({{ $category->id }})">Edit</button>
+                                    @if ($category->is_active)
+                                        <button type="button" wire:click="deactivateCategory({{ $category->id }})">Deactivate</button>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
         @endif
-        @if ($message)<div class="ops-error">{{ $message }}</div>@endif
-        <div class="ops-grid">
-            @forelse ($data['assets'] ?? [] as $asset)
-                <div class="ops-card">
-                    <strong>{{ $asset['name'] }}</strong>
-                    <p>{{ $asset['unique_asset_id'] }} · {{ $asset['centre'] }}</p>
-                    <p>{{ $asset['location'] ?? '—' }} · Qty {{ $asset['quantity'] }} · Available {{ $asset['available_quantity'] }}</p>
-                    <span class="ops-badge" style="background: {{ $asset['condition_style']['background'] ?? '#E8EDF0' }}; color: {{ $asset['condition_style']['color'] ?? '#566773' }};">{{ $asset['condition'] }}</span>
-                    <p>Allocation: {{ $asset['allocation_status'] }} · Transfer: {{ $asset['transfer_status'] }} · {{ $asset['lifecycle'] }}</p>
-                    @if (($asset['tracking_mode'] ?? '') === 'individual')
-                        <p><a href="{{ url('/admin/assets/qr?asset='.$asset['id']) }}">View Asset QR Code</a></p>
-                    @endif
-                </div>
-            @empty
-                <div class="ops-card">No assets are registered for the assigned centres.</div>
-            @endforelse
-        </div>
+        @if (!empty($data['can_manage_locations']))
+            <div class="ops-section">
+                <h2>Centre Location Master</h2>
+                <form wire:submit="saveLocation" class="ops-form">
+                    <div><label>Centre</label><select wire:model.live="center_id"><option value="">Select centre</option>@foreach ($data['centres'] ?? [] as $centre)<option value="{{ $centre->id }}">{{ $centre->name }}</option>@endforeach</select></div>
+                    <div><label>Location Type</label><select wire:model="location_type">@foreach ($data['location_types'] ?? [] as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach</select></div>
+                    <div><label>Location Name</label><input wire:model="location_name" placeholder="Classroom 01"></div>
+                    <div><label>&nbsp;</label><button type="submit">Save Location</button></div>
+                </form>
+                <table class="ops-table">
+                    <thead><tr><th>Location</th><th>Type</th></tr></thead>
+                    <tbody>
+                        @forelse ($data['locations'] ?? [] as $location)
+                            <tr><td>{{ $location['name'] }}</td><td>{{ $location['location_type_label'] }}</td></tr>
+                        @empty
+                            <tr><td colspan="2">No locations are saved for the selected centre.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        @endif
     </div>
 </x-filament-panels::page>

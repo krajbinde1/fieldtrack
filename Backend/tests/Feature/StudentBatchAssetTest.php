@@ -601,7 +601,7 @@ it('assists inspection with student batch and asset data without marking complia
         ->and(collect($after['answers'])->firstWhere('code', 'B07')['asset_assist']['working_quantity'] ?? 1)->toBe(1);
 });
 
-it('keeps finance users out of student and asset modules', function () {
+it('keeps finance users out of student modules and allows assigned asset reports', function () {
     $org = opsOrg();
     $finance = \App\Models\User::query()->create([
         'name' => 'Finance',
@@ -611,7 +611,14 @@ it('keeps finance users out of student and asset modules', function () {
         'role' => \App\Enums\UserRole::FinanceTeam->value,
         'is_active' => true,
     ]);
+    $finance->financeCenters()->attach($org['centerA']->id);
     Sanctum::actingAs($finance);
     $this->getJson('/api/student-batches/dashboard')->assertForbidden();
-    $this->getJson('/api/assets/dashboard')->assertForbidden();
+    $this->getJson('/api/assets/dashboard')->assertOk();
+    $this->postJson('/api/assets', [
+        'center_id' => $org['centerA']->id,
+        'asset_category_id' => AssetCategory::query()->where('code', 'IT')->value('id'),
+        'tracking_mode' => 'individual',
+        'name' => 'Finance Computer',
+    ])->assertForbidden();
 });

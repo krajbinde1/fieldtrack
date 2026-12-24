@@ -3,6 +3,7 @@
 namespace App\Services\Assets;
 
 use App\Enums\ExpenseClassification;
+use App\Enums\ExpensePaymentStatus;
 use App\Enums\ExpensePaymentType;
 use App\Enums\ExpenseType;
 use App\Models\Asset;
@@ -10,12 +11,16 @@ use App\Models\AssetAllocation;
 use App\Models\AssetAuditLog;
 use App\Models\AssetCategory;
 use App\Models\AssetDisposal;
+use App\Models\AssetExpenseLink;
+use App\Models\AssetLocation;
 use App\Models\AssetNumberingSetting;
 use App\Models\AssetRepair;
 use App\Models\AssetStockVerification;
 use App\Models\AssetTransfer;
 use App\Models\AssetType;
 use App\Models\Center;
+use App\Models\ExpenseClaim;
+use App\Models\ExpenseItem;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Expenses\ExpenseClaimService;
@@ -26,7 +31,9 @@ use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -45,18 +52,31 @@ final class AssetService
         $this->master->ensureSeeded();
         $assets = $this->filtered($user, $filters)->where('lifecycle', 'active');
 
+        $centres = $this->access->centerQuery($user)->orderBy('name')->get(['id', 'name', 'scheme_id']);
+
         return [
             'metrics' => [
                 'total_units' => (clone $assets)->sum('quantity'),
-                'working' => (clone $assets)->where('condition', 'working')->sum('quantity'),
-                'non_working' => (clone $assets)->where('condition', 'non_working')->sum('quantity'),
-                'under_repair' => (clone $assets)->where('condition', 'under_repair')->sum('quantity'),
+                'total_purchase_value' => number_format((float) (clone $assets)->sum('purchase_amount'), 2, '.', ''),
+                'working' => (clone $assets)->sum('working_quantity'),
+                'non_working' => (clone $assets)->sum('non_working_quantity'),
+                'under_repair' => (clone $assets)->sum('under_repair_quantity'),
                 'allocated' => AssetAllocation::query()->whereIn('asset_id', (clone $assets)->pluck('id'))->where('status', 'allocated')->sum('quantity'),
                 'transfer_pending' => AssetTransfer::query()->whereIn('asset_id', (clone $assets)->pluck('id'))->whereIn('status', ['requested', 'approved', 'dispatched', 'in_transit'])->count(),
                 'warranty_expiring' => (clone $assets)->whereNotNull('warranty_expires_on')->whereBetween('warranty_expires_on', [now()->toDateString(), now()->addDays(30)->toDateString()])->count(),
             ],
-            'assets' => (clone $assets)->with(['center', 'category'])->orderBy('name')->limit(300)->get()->map(fn (Asset $asset) => $this->assetCard($asset))->all(),
+            'assets' => (clone $assets)->with(['center.scheme', 'category', 'assetLocation'])->orderBy('name')->limit(300)->get()->map(fn (Asset $asset) => $this->assetCard($asset, $user))->all(),
             'categories' => AssetCategory::query()->where('is_active', true)->orderBy('sort_order')->get(),
+            'all_categories' => AssetCategory::query()->orderBy('sort_order')->get(),
+            'locations' => $this->locations($user, isset($filters['center_id']) ? (int) $filters['center_id'] : null),
+            'centres' => $centres,
+            'selected_center_id' => $centres->count() === 1 ? (int) $centres->first()->id : ($filters['center_id'] ?? null),
+            'location_types' => AssetCatalog::locationTypes(),
+            'sop_forms' => AssetCatalog::sopForms(),
+            'can_manage' => $this->access->canManageRegister($user),
+            'can_configure' => $this->access->canConfigure($user),
+            'can_manage_locations' => $this->access->canManageLocations($user),
+            'can_view_purchase' => $this->access->canViewPurchase($user),
             'note' => 'Allocated is a separate dimension and is not added to condition counts.',
             'statuses' => [
                 'condition' => AssetCatalog::conditions(),
@@ -75,50 +95,95 @@ final class AssetService
         $mode = $input['tracking_mode'] ?? 'individual';
         abort_unless(in_array($mode, ['individual', 'bulk'], true), 422);
         $quantity = max(1, (int) ($input['quantity'] ?? 1));
-        if ($mode === 'individual') {
-            $quantity = 1;
+        $source = ($input['asset_source'] ?? 'manual') === 'expense' ? 'expense' : 'manual';
+        $claim = null;
+        $item = null;
+        if ($source === 'expense') {
+            [$claim, $item, $input] = $this->prepareExpenseRegistration($user, $center->id, $quantity, $input);
         }
-        if ($mode === 'individual' && filled($input['serial_number'] ?? null)) {
-            $duplicate = Asset::query()->where('serial_number', $input['serial_number'])->exists();
-            if ($duplicate) {
-                throw ValidationException::withMessages(['serial_number' => 'Serial number must be unique for individually tracked assets.']);
+
+        $units = $this->individualUnits($mode, $quantity, $input);
+        if ($mode === 'individual') {
+            foreach ($units as $unit) {
+                if (filled($unit['serial_number'] ?? null) && Asset::query()->where('serial_number', $unit['serial_number'])->exists()) {
+                    throw ValidationException::withMessages(['serial_number' => 'Serial number must be unique for individually tracked assets.']);
+                }
             }
         }
 
-        $asset = DB::transaction(function () use ($user, $center, $input, $mode, $quantity) {
-            $category = AssetCategory::query()->find((int) $input['asset_category_id']);
-            $code = $this->nextAssetId($input['category_code'] ?? $category?->code);
-            $asset = Asset::query()->create([
-                'center_id' => $center->id,
-                'asset_category_id' => (int) $input['asset_category_id'],
-                'asset_type_id' => $input['asset_type_id'] ?? null,
-                'tracking_mode' => $mode,
-                'name' => $input['name'],
-                'brand' => $input['brand'] ?? null,
-                'model' => $input['model'] ?? null,
-                'serial_number' => $mode === 'individual' ? ($input['serial_number'] ?? null) : null,
-                'unique_asset_id' => $code,
-                'qr_token' => Str::uuid()->toString(),
-                'registered_on' => $input['registered_on'] ?? now()->toDateString(),
-                'quantity' => $quantity,
-                'available_quantity' => $quantity,
-                'location' => $input['location'] ?? null,
-                'purchased_on' => $input['purchased_on'] ?? null,
-                'purchase_amount' => $input['purchase_amount'] ?? null,
-                'supplier' => $input['supplier'] ?? null,
-                'warranty_expires_on' => $input['warranty_expires_on'] ?? null,
-                'condition' => $input['condition'] ?? 'working',
-                'allocation_status' => 'available',
-                'transfer_status' => 'none',
-                'lifecycle' => 'active',
-                'remarks' => $input['remarks'] ?? null,
-            ]);
-            $this->audit($user, $asset, 'registered', ['quantity' => $quantity]);
+        $location = $this->resolveLocation($center->id, $input);
+        $photoPath = $this->storeUpload($input['photo'] ?? null, 'asset-photos');
+        $invoicePath = $this->storeUpload($input['invoice'] ?? null, 'asset-invoices');
+        $conditionQty = $this->conditionQuantities($mode, $quantity, $input);
 
-            return $asset;
+        $created = DB::transaction(function () use ($user, $center, $input, $mode, $quantity, $units, $location, $photoPath, $invoicePath, $conditionQty, $source, $claim, $item) {
+            $category = AssetCategory::query()->find((int) $input['asset_category_id']);
+            $assets = [];
+            $rows = $mode === 'individual' ? $units : [[
+                'serial_number' => null,
+                'condition' => $input['condition'] ?? $this->dominantCondition($conditionQty),
+            ]];
+            foreach ($rows as $index => $unit) {
+                $unitQty = $mode === 'individual' ? 1 : $quantity;
+                $unitCondition = $unit['condition'] ?? ($input['condition'] ?? 'working');
+                $unitCounts = $mode === 'individual'
+                    ? $this->conditionQuantities('individual', 1, ['condition' => $unitCondition])
+                    : $conditionQty;
+                $code = $this->nextAssetId($input['category_code'] ?? $category?->code);
+                $asset = Asset::query()->create([
+                    'center_id' => $center->id,
+                    'asset_category_id' => (int) $input['asset_category_id'],
+                    'asset_type_id' => $input['asset_type_id'] ?? null,
+                    'asset_location_id' => $location?->id,
+                    'tracking_mode' => $mode,
+                    'name' => $input['name'],
+                    'brand' => $input['brand'] ?? null,
+                    'model' => $input['model'] ?? null,
+                    'serial_number' => $mode === 'individual' ? ($unit['serial_number'] ?? null) : null,
+                    'unique_asset_id' => $code,
+                    'qr_token' => Str::uuid()->toString(),
+                    'registered_on' => $input['registered_on'] ?? now()->toDateString(),
+                    'quantity' => $unitQty,
+                    'available_quantity' => $unitQty,
+                    'working_quantity' => $unitCounts['working'],
+                    'non_working_quantity' => $unitCounts['non_working'],
+                    'under_repair_quantity' => $unitCounts['under_repair'],
+                    'location' => $location?->name ?? ($input['location'] ?? null),
+                    'purchased_on' => $input['purchased_on'] ?? null,
+                    'purchase_amount' => $mode === 'individual' && $quantity > 1 && filled($input['purchase_amount'] ?? null)
+                        ? number_format(((float) $input['purchase_amount']) / $quantity, 2, '.', '')
+                        : ($input['purchase_amount'] ?? null),
+                    'supplier' => $input['supplier'] ?? null,
+                    'invoice_reference' => $input['invoice_reference'] ?? null,
+                    'warranty_expires_on' => $input['warranty_expires_on'] ?? null,
+                    'condition' => $unitCondition,
+                    'allocation_status' => 'available',
+                    'transfer_status' => 'none',
+                    'lifecycle' => 'active',
+                    'invoice_path' => $invoicePath,
+                    'photo_path' => $photoPath,
+                    'remarks' => $input['remarks'] ?? null,
+                    'sop_form' => $input['sop_form'] ?? null,
+                    'required_quantity' => $input['required_quantity'] ?? null,
+                    'asset_source' => $source,
+                ]);
+                if ($claim instanceof ExpenseClaim) {
+                    AssetExpenseLink::query()->create([
+                        'asset_id' => $asset->id,
+                        'expense_claim_id' => $claim->id,
+                        'expense_item_id' => $item?->id,
+                        'quantity' => $unitQty,
+                        'allocated_amount' => $asset->purchase_amount ?? 0,
+                    ]);
+                }
+                $this->audit($user, $asset, 'registered', ['quantity' => $unitQty, 'unit' => $index + 1]);
+                $assets[] = $asset;
+            }
+
+            return $assets[0];
         });
 
-        return $asset->fresh(['category', 'type', 'center']);
+        return $created->fresh(['category', 'type', 'center', 'assetLocation', 'expenseLinks.claim']);
     }
 
     public function allocate(User $user, array $input): AssetAllocation
@@ -373,7 +438,7 @@ final class AssetService
             'status' => 'reported',
             'remarks' => $input['remarks'] ?? null,
         ]);
-        $asset->forceFill(['condition' => 'under_repair'])->save();
+        $this->syncCondition($asset, 'under_repair');
         if (! empty($input['create_expense']) && ($user->isCenterManager() || $user->isEmployeeUser())) {
             $claim = $this->expenses->save($user, [[
                 'expense_date' => now()->toDateString(),
@@ -400,9 +465,9 @@ final class AssetService
             'actual_completion_on' => in_array($status, ['repair_completed', 'verified_working', 'non_repairable'], true) ? now()->toDateString() : $repair->actual_completion_on,
         ])->save();
         if ($status === 'verified_working') {
-            $repair->asset->forceFill(['condition' => 'working'])->save();
+            $this->syncCondition($repair->asset, 'working');
         } elseif ($status === 'non_repairable') {
-            $repair->asset->forceFill(['condition' => 'non_working'])->save();
+            $this->syncCondition($repair->asset, 'non_working');
         }
         $this->audit($user, $repair->asset, 'repair_'.$status, ['repair_id' => $repair->id]);
 
@@ -411,7 +476,7 @@ final class AssetService
 
     public function verifyStock(User $user, array $input): AssetStockVerification
     {
-        abort_unless($this->access->canManageRegister($user), 403);
+        abort_unless($this->access->canVerify($user), 403);
         $asset = Asset::query()->findOrFail((int) $input['asset_id']);
         $this->access->assertCanViewAsset($user, $asset);
         $physical = (int) $input['physical_quantity'];
@@ -492,10 +557,11 @@ final class AssetService
         }
 
         return [
-            'asset' => $this->assetCard($asset),
+            'asset' => $this->assetCard($asset, $user),
             'history' => [
                 'repairs' => $asset->repairs()->latest('id')->limit(10)->get(),
                 'transfers' => $asset->transfers()->latest('id')->limit(10)->get(),
+                'allocations' => $asset->allocations()->with(['admission', 'employee'])->latest('id')->limit(10)->get(),
             ],
             'svg' => $svg,
         ];
@@ -601,7 +667,7 @@ final class AssetService
     {
         $this->master->ensureSeeded();
 
-        return $this->filtered($user, $filters)->with(['center', 'category'])->orderBy('name')->limit(300)->get()->map(fn (Asset $asset) => $this->assetCard($asset))->all();
+        return $this->filtered($user, $filters)->with(['center.scheme', 'category', 'assetLocation'])->orderBy('name')->limit(300)->get()->map(fn (Asset $asset) => $this->assetCard($asset, $user))->all();
     }
 
     public function allocations(User $user): array
@@ -657,23 +723,123 @@ final class AssetService
             );
         }
 
-        return $assets->map(fn (Asset $asset) => $this->assetCard($asset))->all();
+        return $assets->map(fn (Asset $asset) => $this->assetCard($asset, $user))->all();
     }
 
     public function createCategory(User $user, string $name): AssetCategory
     {
         abort_unless($this->access->canConfigure($user), 403);
+        $name = trim($name);
+        abort_if($name === '', 422, 'Category name is required.');
         $existing = AssetCategory::query()->whereRaw('LOWER(name) = ?', [strtolower($name)])->first();
         if ($existing instanceof AssetCategory) {
-            return $existing;
+            throw ValidationException::withMessages(['name' => 'This asset category already exists.']);
+        }
+
+        $code = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $name) ?: 'OTH', 0, 6));
+        if (AssetCategory::query()->where('code', $code)->exists()) {
+            $code .= AssetCategory::query()->count() + 1;
         }
 
         return AssetCategory::query()->create([
-            'code' => strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $name) ?: 'OTH', 0, 6)),
+            'code' => $code,
             'name' => $name,
             'is_active' => true,
             'sort_order' => AssetCategory::query()->count() + 1,
         ]);
+    }
+
+    public function updateCategory(User $user, AssetCategory $category, array $input): AssetCategory
+    {
+        abort_unless($this->access->canConfigure($user), 403);
+        if (array_key_exists('name', $input) && filled($input['name'])) {
+            $duplicate = AssetCategory::query()
+                ->whereRaw('LOWER(name) = ?', [strtolower(trim((string) $input['name']))])
+                ->where('id', '!=', $category->id)
+                ->exists();
+            if ($duplicate) {
+                throw ValidationException::withMessages(['name' => 'This asset category already exists.']);
+            }
+            $category->name = trim((string) $input['name']);
+        }
+        if (array_key_exists('is_active', $input)) {
+            $category->is_active = (bool) $input['is_active'];
+        }
+        $category->save();
+
+        return $category->fresh();
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function locations(User $user, ?int $centerId = null): array
+    {
+        $centerIds = $this->access->centerQuery($user)->pluck('id')->all() ?: [0];
+        if ($centerId) {
+            $this->access->assertCanViewCenter($user, $centerId);
+            $centerIds = [$centerId];
+        }
+
+        return AssetLocation::query()
+            ->whereIn('center_id', $centerIds)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get()
+            ->map(fn (AssetLocation $location) => [
+                'id' => $location->id,
+                'center_id' => $location->center_id,
+                'location_type' => $location->location_type,
+                'location_type_label' => AssetCatalog::locationTypes()[$location->location_type] ?? $location->location_type,
+                'name' => $location->name,
+            ])
+            ->all();
+    }
+
+    public function saveLocation(User $user, array $input): AssetLocation
+    {
+        abort_unless($this->access->canManageLocations($user), 403);
+        $center = $this->access->assertCanViewCenter($user, (int) $input['center_id']);
+        $type = (string) ($input['location_type'] ?? '');
+        abort_unless(array_key_exists($type, AssetCatalog::locationTypes()), 422, 'Select a valid location type.');
+        $name = trim((string) ($input['name'] ?? ''));
+        abort_if($name === '', 422, 'Location name is required.');
+        $existing = AssetLocation::query()->where('center_id', $center->id)->whereRaw('LOWER(name) = ?', [strtolower($name)])->first();
+        if ($existing instanceof AssetLocation) {
+            $existing->forceFill(['location_type' => $type, 'is_active' => true])->save();
+
+            return $existing;
+        }
+
+        return AssetLocation::query()->create([
+            'center_id' => $center->id,
+            'location_type' => $type,
+            'name' => $name,
+            'is_active' => true,
+        ]);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function eligibleExpenseClaims(User $user, ?int $centerId = null): array
+    {
+        abort_unless($this->access->canManageRegister($user) || $this->access->canViewPurchase($user), 403);
+        $centerIds = $this->access->centerQuery($user)->pluck('id')->all() ?: [0];
+        if ($centerId) {
+            $this->access->assertCanViewCenter($user, $centerId);
+            $centerIds = [$centerId];
+        }
+
+        return ExpenseClaim::query()
+            ->with(['items', 'vendor', 'center'])
+            ->whereIn('center_id', $centerIds)
+            ->whereIn('payment_status', [ExpensePaymentStatus::Paid, ExpensePaymentStatus::SettledViaWallet])
+            ->where(function ($query): void {
+                $query->where('expense_classification', ExpenseClassification::Asset)
+                    ->orWhereHas('items', fn ($items) => $items->where('expense_classification', ExpenseClassification::Asset));
+            })
+            ->latest('id')
+            ->limit(100)
+            ->get()
+            ->map(fn (ExpenseClaim $claim) => $this->expenseClaimCard($claim))
+            ->all();
     }
 
     public function createType(User $user, int $categoryId, string $name, string $mode): AssetType
@@ -692,10 +858,19 @@ final class AssetService
         if ($user->isEmployeeUser() && ! $user->isCenterManager() && ! $user->isAdmin()) {
             $query->whereHas('allocations', fn ($q) => $q->where('employee_id', $user->employee_id));
         }
-        foreach (['center_id', 'asset_category_id', 'condition', 'allocation_status', 'transfer_status'] as $field) {
+        foreach (['center_id', 'asset_category_id', 'asset_location_id', 'condition', 'allocation_status', 'transfer_status'] as $field) {
             if (! empty($filters[$field])) {
                 $query->where($field, $filters[$field]);
             }
+        }
+        if (! empty($filters['search'])) {
+            $search = '%'.addcslashes((string) $filters['search'], '%_\\').'%';
+            $query->where(function ($inner) use ($search): void {
+                $inner->where('name', 'like', $search)
+                    ->orWhere('unique_asset_id', 'like', $search)
+                    ->orWhere('serial_number', 'like', $search)
+                    ->orWhere('location', 'like', $search);
+            });
         }
 
         return $query;
@@ -710,16 +885,24 @@ final class AssetService
         return $code;
     }
 
-    private function assetCard(Asset $asset): array
+    private function assetCard(Asset $asset, ?User $user = null): array
     {
-        $asset->loadMissing(['category', 'center']);
+        $asset->loadMissing(['category', 'center.scheme', 'assetLocation', 'expenseLinks.claim']);
+        $canViewPurchase = $user === null || $this->access->canViewPurchase($user);
+        $link = $asset->expenseLinks->first();
 
         return [
             'id' => $asset->id,
             'name' => $asset->name,
             'unique_asset_id' => $asset->unique_asset_id,
+            'qr_token' => $asset->qr_token,
             'centre' => $asset->center?->name,
-            'location' => $asset->location,
+            'center_id' => $asset->center_id,
+            'project' => $asset->center?->scheme?->name,
+            'category' => $asset->category?->name,
+            'asset_category_id' => $asset->asset_category_id,
+            'location' => $asset->assetLocation?->name ?? $asset->location,
+            'asset_location_id' => $asset->asset_location_id,
             'condition' => $asset->condition,
             'condition_style' => AssetCatalog::conditions()[$asset->condition] ?? null,
             'allocation_status' => $asset->allocation_status,
@@ -727,7 +910,183 @@ final class AssetService
             'lifecycle' => $asset->lifecycle,
             'quantity' => $asset->quantity,
             'available_quantity' => $asset->available_quantity,
+            'working_quantity' => $asset->working_quantity,
+            'non_working_quantity' => $asset->non_working_quantity,
+            'under_repair_quantity' => $asset->under_repair_quantity,
             'tracking_mode' => $asset->tracking_mode,
+            'brand' => $asset->brand,
+            'model' => $asset->model,
+            'serial_number' => $asset->serial_number,
+            'purchase_amount' => $canViewPurchase && $asset->purchase_amount !== null ? number_format((float) $asset->purchase_amount, 2, '.', '') : null,
+            'purchased_on' => $canViewPurchase ? optional($asset->purchased_on)?->toDateString() : null,
+            'supplier' => $canViewPurchase ? $asset->supplier : null,
+            'invoice_reference' => $canViewPurchase ? $asset->invoice_reference : null,
+            'warranty_expires_on' => optional($asset->warranty_expires_on)?->toDateString(),
+            'photo_path' => $asset->photo_path,
+            'invoice_path' => $canViewPurchase ? $asset->invoice_path : null,
+            'sop_form' => $asset->sop_form,
+            'sop_form_label' => AssetCatalog::sopForms()[$asset->sop_form] ?? null,
+            'required_quantity' => $asset->required_quantity,
+            'available_for_sop' => $asset->quantity,
+            'shortage' => $asset->required_quantity !== null ? max(0, (int) $asset->required_quantity - (int) $asset->quantity) : null,
+            'asset_source' => $asset->asset_source,
+            'expense_claim_id' => $link?->expense_claim_id,
+            'expense_claim_number' => $canViewPurchase ? $link?->claim?->claimNumber() : null,
+            'remarks' => $asset->remarks,
+        ];
+    }
+
+    /** @return list<array{serial_number: ?string, condition: string}> */
+    private function individualUnits(string $mode, int $quantity, array $input): array
+    {
+        if ($mode !== 'individual') {
+            return [];
+        }
+        $serials = $input['serial_numbers'] ?? null;
+        if (is_string($serials)) {
+            $serials = preg_split('/[\r\n,]+/', $serials) ?: [];
+        }
+        $conditions = $input['unit_conditions'] ?? [];
+        $units = [];
+        for ($i = 0; $i < $quantity; $i++) {
+            $units[] = [
+                'serial_number' => is_array($serials) ? (trim((string) ($serials[$i] ?? '')) ?: null) : ($i === 0 ? ($input['serial_number'] ?? null) : null),
+                'condition' => is_array($conditions) ? (($conditions[$i] ?? null) ?: ($input['condition'] ?? 'working')) : ($input['condition'] ?? 'working'),
+            ];
+        }
+
+        return $units;
+    }
+
+    /** @return array{working: int, non_working: int, under_repair: int} */
+    private function conditionQuantities(string $mode, int $quantity, array $input): array
+    {
+        if ($mode === 'bulk' && (isset($input['working_quantity']) || isset($input['non_working_quantity']) || isset($input['under_repair_quantity']))) {
+            $counts = [
+                'working' => max(0, (int) ($input['working_quantity'] ?? 0)),
+                'non_working' => max(0, (int) ($input['non_working_quantity'] ?? 0)),
+                'under_repair' => max(0, (int) ($input['under_repair_quantity'] ?? 0)),
+            ];
+            if (array_sum($counts) !== $quantity) {
+                throw ValidationException::withMessages(['quantity' => 'Working, Non-Working and Under Repair quantities must equal the registered quantity.']);
+            }
+
+            return $counts;
+        }
+        $condition = $input['condition'] ?? 'working';
+
+        return [
+            'working' => $condition === 'working' ? $quantity : 0,
+            'non_working' => $condition === 'non_working' ? $quantity : 0,
+            'under_repair' => $condition === 'under_repair' ? $quantity : 0,
+        ];
+    }
+
+    /** @param  array{working: int, non_working: int, under_repair: int}  $counts */
+    private function dominantCondition(array $counts): string
+    {
+        if ($counts['under_repair'] > 0 && $counts['working'] === 0 && $counts['non_working'] === 0) {
+            return 'under_repair';
+        }
+        if ($counts['non_working'] > 0 && $counts['working'] === 0) {
+            return 'non_working';
+        }
+
+        return 'working';
+    }
+
+    private function resolveLocation(int $centerId, array $input): ?AssetLocation
+    {
+        if (empty($input['asset_location_id'])) {
+            return null;
+        }
+        $location = AssetLocation::query()->whereKey((int) $input['asset_location_id'])->where('center_id', $centerId)->where('is_active', true)->first();
+        if (! $location instanceof AssetLocation) {
+            throw ValidationException::withMessages(['asset_location_id' => 'Select a location that belongs to the selected centre.']);
+        }
+
+        return $location;
+    }
+
+    private function storeUpload(mixed $file, string $folder): ?string
+    {
+        if (! $file instanceof UploadedFile) {
+            return null;
+        }
+
+        return $file->store($folder, 'public');
+    }
+
+    private function syncCondition(Asset $asset, string $condition): void
+    {
+        $quantity = max(1, (int) $asset->quantity);
+        $asset->forceFill([
+            'condition' => $condition,
+            'working_quantity' => $condition === 'working' ? $quantity : 0,
+            'non_working_quantity' => $condition === 'non_working' ? $quantity : 0,
+            'under_repair_quantity' => $condition === 'under_repair' ? $quantity : 0,
+        ])->save();
+    }
+
+    /**
+     * @return array{0: ExpenseClaim, 1: ?ExpenseItem, 2: array<string, mixed>}
+     */
+    private function prepareExpenseRegistration(User $user, int $centerId, int $quantity, array $input): array
+    {
+        $claim = ExpenseClaim::query()->with(['items', 'vendor'])->findOrFail((int) ($input['expense_claim_id'] ?? 0));
+        abort_unless((int) $claim->center_id === $centerId, 422, 'The expense claim must belong to the selected centre.');
+        $this->access->assertCanViewCenter($user, (int) $claim->center_id);
+        abort_unless(in_array($claim->payment_status, [ExpensePaymentStatus::Paid, ExpensePaymentStatus::SettledViaWallet], true), 422, 'Only paid or settled asset expense claims can register assets.');
+        $item = null;
+        if (! empty($input['expense_item_id'])) {
+            $item = $claim->items->firstWhere('id', (int) $input['expense_item_id']);
+            abort_unless($item instanceof ExpenseItem, 422, 'Select an expense line from the chosen claim.');
+        }
+        $classification = $item?->expense_classification ?? $claim->expense_classification;
+        abort_unless($classification === ExpenseClassification::Asset, 422, 'Only asset expense claims can register assets.');
+
+        $links = AssetExpenseLink::query()->where('expense_claim_id', $claim->id)
+            ->when($item, fn ($query) => $query->where('expense_item_id', $item->id));
+        $usedAmount = (float) (clone $links)->sum('allocated_amount');
+        $limitAmount = (float) ($item?->amount ?? $claim->total_amount);
+        $amount = (float) ($input['purchase_amount'] ?? $limitAmount);
+        if ($amount <= 0 || ($usedAmount + $amount) - $limitAmount > 0.009) {
+            throw ValidationException::withMessages(['purchase_amount' => 'Registered purchase amount cannot exceed the remaining expense amount.']);
+        }
+
+        $input['purchased_on'] = $input['purchased_on'] ?? optional($item?->expense_date ?? $claim->items->first()?->expense_date)?->toDateString();
+        $input['purchase_amount'] = number_format($amount, 2, '.', '');
+        $input['supplier'] = $input['supplier'] ?? $claim->vendor?->name;
+        $input['invoice_reference'] = $input['invoice_reference'] ?? $claim->claimNumber();
+        $input['name'] = $input['name'] ?? ($item?->description ?: 'Asset from '.$claim->claimNumber());
+
+        return [$claim, $item, $input];
+    }
+
+    /** @return array<string, mixed> */
+    private function expenseClaimCard(ExpenseClaim $claim): array
+    {
+        $links = AssetExpenseLink::query()->where('expense_claim_id', $claim->id)->get();
+
+        return [
+            'id' => $claim->id,
+            'claim_number' => $claim->claimNumber(),
+            'center_id' => $claim->center_id,
+            'centre' => $claim->center?->name,
+            'purchase_amount' => $claim->total_amount,
+            'allocated_amount' => number_format((float) $links->sum('allocated_amount'), 2, '.', ''),
+            'remaining_amount' => number_format(max(0, (float) $claim->total_amount - (float) $links->sum('allocated_amount')), 2, '.', ''),
+            'registered_quantity' => (int) $links->sum('quantity'),
+            'supplier' => $claim->vendor?->name,
+            'purchased_on' => optional($claim->items->first()?->expense_date)?->toDateString(),
+            'payment_status' => $claim->payment_status?->value,
+            'items' => $claim->items->map(fn (ExpenseItem $item) => [
+                'id' => $item->id,
+                'description' => $item->description,
+                'amount' => $item->amount,
+                'expense_date' => optional($item->expense_date)?->toDateString(),
+                'classification' => $item->expense_classification?->value,
+            ])->all(),
         ];
     }
 
