@@ -54,11 +54,6 @@ class ExpenseClaimResource extends Resource
             && ($user->isAdmin() || $user->isDirector() || $user->isCenterCoordinator() || $user->isCenterManager() || $user->isFinanceTeam());
     }
 
-    public static function getNavigationLabel(): string
-    {
-        return auth()->user()?->isFinanceTeam() === true ? 'Center Wallet Settlement' : 'Expenses';
-    }
-
     public static function getNavigationGroup(): string|\UnitEnum|null
     {
         return 'Finance & Expenses';

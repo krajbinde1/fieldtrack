@@ -32,6 +32,7 @@ class ExpenseFilterSelection {
     this.role,
     this.category,
     this.status,
+    this.paymentType,
     this.range,
   });
 
@@ -40,6 +41,7 @@ class ExpenseFilterSelection {
   final String? role;
   final String? category;
   final String? status;
+  final String? paymentType;
   final DateTimeRange? range;
 
   bool get active =>
@@ -48,6 +50,7 @@ class ExpenseFilterSelection {
       (role ?? '').isNotEmpty ||
       (category ?? '').isNotEmpty ||
       (status ?? '').isNotEmpty ||
+      (paymentType ?? '').isNotEmpty ||
       range != null;
 
   ExpenseFilterSelection copyWith({
@@ -56,6 +59,7 @@ class ExpenseFilterSelection {
     String? role,
     String? category,
     String? status,
+    String? paymentType,
     DateTimeRange? range,
     bool clearRange = false,
   }) {
@@ -65,6 +69,7 @@ class ExpenseFilterSelection {
       role: role ?? this.role,
       category: category ?? this.category,
       status: status ?? this.status,
+      paymentType: paymentType ?? this.paymentType,
       range: clearRange ? null : (range ?? this.range),
     );
   }
@@ -170,6 +175,7 @@ class _ExpenseBoardState extends State<ExpenseBoard> with SingleTickerProviderSt
       final category = _category(claim);
       if ((_filters.category ?? '').isNotEmpty && category != _filters.category) return false;
       if ((_filters.status ?? '').isNotEmpty && claim.statusLabel != _filters.status) return false;
+      if ((_filters.paymentType ?? '').isNotEmpty && claim.paymentTypeLabel != _filters.paymentType) return false;
       final when = _claimDate(claim);
       final range = _filters.range;
       if (range != null) {
@@ -184,6 +190,7 @@ class _ExpenseBoardState extends State<ExpenseBoard> with SingleTickerProviderSt
           claim.employeeName.toLowerCase().contains(query) ||
           claim.centerName.toLowerCase().contains(query) ||
           category.toLowerCase().contains(query) ||
+          claim.paymentTypeLabel.toLowerCase().contains(query) ||
           amount.contains(query) ||
           _inr.format(double.tryParse(claim.amount) ?? 0).toLowerCase().contains(query);
     }).toList();
@@ -677,6 +684,7 @@ class _FilterSheetState extends State<_FilterSheet> {
   late String? _role = widget.current.role;
   late String? _categoryName = widget.current.category;
   late String? _status = widget.current.status;
+  late String? _paymentType = widget.current.paymentType;
   late DateTimeRange? _range = widget.current.range;
 
   @override
@@ -686,6 +694,7 @@ class _FilterSheetState extends State<_FilterSheet> {
     final roles = _unique(widget.source.map((claim) => claim.employeeRole));
     final categories = _unique(widget.source.map(_category));
     final statuses = _unique(widget.source.map((claim) => claim.statusLabel));
+    final paymentTypes = _unique(widget.source.map((claim) => claim.paymentTypeLabel));
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -700,6 +709,7 @@ class _FilterSheetState extends State<_FilterSheet> {
             _drop('Employee Role', _role, roles, (value) => setState(() => _role = value)),
             _drop('Expense Category', _categoryName, categories, (value) => setState(() => _categoryName = value)),
             _drop('Expense Status', _status, statuses, (value) => setState(() => _status = value)),
+            _drop('Payment Type', _paymentType, paymentTypes, (value) => setState(() => _paymentType = value)),
             const SizedBox(height: 8),
             OutlinedButton(
               onPressed: () async {
@@ -730,6 +740,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                       role: _role,
                       category: _categoryName,
                       status: _status,
+                      paymentType: _paymentType,
                       range: _range,
                     ),
                   ),

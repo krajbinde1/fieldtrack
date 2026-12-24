@@ -92,7 +92,7 @@ class ExpenseQueueScreen extends StatelessWidget {
 
   Widget _teamBoard({required bool embedded}) {
     return ExpenseBoard(
-      title: audience == ExpenseAudience.finance ? 'Center Wallet Settlement' : 'Expense Approval',
+      title: audience == ExpenseAudience.finance ? 'Expenses' : 'Expense Approval',
       auth: auth,
       welcomeName: auth?.session?.displayName ?? '',
       embedded: embedded,

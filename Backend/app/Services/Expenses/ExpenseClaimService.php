@@ -703,10 +703,7 @@ final class ExpenseClaimService
         ]);
 
         if ($user->isFinanceTeam()) {
-            return $this->applyVisibilityScope(
-                ExpenseClaim::query()->where('payment_status', ExpensePaymentStatus::Paid->value),
-                $user,
-            );
+            return $this->applyVisibilityScope($paid, $user);
         }
 
         if ($user->isAdmin() || $user->isDirector()) {

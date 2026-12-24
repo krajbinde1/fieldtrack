@@ -163,7 +163,7 @@ it('lets admin and director manage finance users and keeps them on assigned cent
     expect(financeNavigationLabels())->toEqualCanonicalizing([
         'Main Dashboard',
         'Assigned Centers',
-        'Center Wallet Settlement',
+        'Expenses',
         'Payment Reports',
         'Expense Financial Reports',
         'Vendors',
@@ -174,7 +174,7 @@ it('lets admin and director manage finance users and keeps them on assigned cent
     $this->get(FinanceDashboard::getUrl())->assertOk()->assertSee('Total Assigned Centers')->assertSee('Pending Settlement')->assertSee('Total Pending Amount')->assertSee('Total Settled Amount');
     $this->get(FinanceAssignedCenters::getUrl())->assertOk()->assertSee('Center A')->assertSee('Center B');
     $this->get(FinancePaymentReports::getUrl())->assertOk();
-    $this->get(ExpenseClaimResource::getUrl('index'))->assertOk()->assertSee('Pending Settlement')->assertSee('Settlement History');
+    $this->get(ExpenseClaimResource::getUrl('index'))->assertOk()->assertSee('Expenses')->assertSee('Pending Settlement')->assertSee('Settlement History')->assertDontSee('Center Wallet Settlement');
     $this->get(ExpenseClaimResource::getUrl('create'))->assertForbidden();
     $this->get(AttendanceResource::getUrl())->assertForbidden();
     $this->get(AddCenterWalletFunds::getUrl())->assertForbidden();

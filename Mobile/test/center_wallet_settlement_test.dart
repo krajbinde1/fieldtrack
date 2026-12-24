@@ -89,4 +89,64 @@ void main() {
     expect(settle, findsOneWidget);
     expect(find.text('Mark as Paid'), findsNothing);
   });
+
+  testWidgets('finance vendor payment shows Mark as Paid', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final remarks = TextEditingController();
+    final reference = TextEditingController();
+    addTearDown(remarks.dispose);
+    addTearDown(reference.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: ExpenseDetailView(
+            claim: ExpenseRecord({
+              'id': 10,
+              'claim_number': 'EXP-VENDOR-10',
+              'status': 'approved',
+              'status_label': 'Approved – Pending Payment',
+              'payment_status': 'unpaid',
+              'payment_type': 'vendor_payment',
+              'payment_type_label': 'Vendor Payment',
+              'settlement_action': 'pay',
+              'total_amount': '180.00',
+              'employee_name': 'Center Manager',
+              'center_name': 'Center A',
+              'vendor_name': 'Unify Vendor',
+              'can_pay': true,
+              'items': [
+                {
+                  'id': 1,
+                  'expense_date': '2026-12-01',
+                  'type_label': 'Office',
+                  'amount': '180.00',
+                  'description': 'Vendor unify expense',
+                },
+              ],
+            }),
+            canPay: true,
+            remarks: remarks,
+            reference: reference,
+            paymentMode: 'upi',
+            onPaymentMode: (_) {},
+            onOpenReceipt: (_) {},
+            onApprove: () {},
+            onReject: () {},
+            onPay: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Payment type'), findsOneWidget);
+    expect(find.text('Vendor Payment'), findsOneWidget);
+    final pay = find.text('Mark as Paid');
+    await tester.scrollUntilVisible(pay, 400, scrollable: find.byType(Scrollable).first);
+    expect(pay, findsOneWidget);
+    expect(find.text('Mark as Settled'), findsNothing);
+  });
 }

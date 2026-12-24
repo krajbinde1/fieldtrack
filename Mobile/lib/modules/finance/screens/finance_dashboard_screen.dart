@@ -132,7 +132,7 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
                       return DashboardModuleCard(
                         data: const DashboardModuleCardData(
                           icon: Icon(Icons.payments_outlined),
-                          title: 'Center Wallet Settlement',
+                          title: 'Expenses',
                           subtitle: 'Pending and settled expenses',
                           accent: AppColors.primary,
                           background: Color(0xFFE8F1FF),

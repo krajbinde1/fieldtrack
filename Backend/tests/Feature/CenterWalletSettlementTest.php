@@ -4,10 +4,14 @@ use App\Enums\ExpenseClaimStatus;
 use App\Enums\ExpensePaymentStatus;
 use App\Enums\ExpensePaymentType;
 use App\Enums\UserRole;
+use App\Filament\Resources\ExpenseClaims\Pages\ListExpenseClaims;
+use App\Filament\Resources\ExpenseClaims\Pages\ViewExpenseClaim;
 use App\Models\CenterWalletTransaction;
 use App\Models\ExpenseClaim;
 use App\Models\ExpensePayment;
 use App\Models\User;
+use App\Models\Vendor;
+use Livewire\Livewire;
 use App\Services\Expenses\ExpenseApprovalTimeline;
 use App\Services\Expenses\ExpenseClaimService;
 use Illuminate\Support\Facades\Hash;
@@ -297,4 +301,87 @@ it('keeps historical director-approved wallet expenses pending until finance set
         ->and($stage['status_label'])->toBe('Pending');
 
     expect(app(ExpenseClaimService::class)->canRecordPayment($finance, ExpenseClaim::query()->findOrFail($id)))->toBeTrue();
+});
+
+it('keeps wallet and vendor expenses in one finance expenses queue', function () {
+    $org = seedOrg();
+    $org['centerA']->update(['primary_center_manager_id' => $org['centerManager']->id]);
+    $coordinator = settlementCoordinator($org);
+    fundSettlementWallet($org, '4000.00', 'unify-fund');
+    $walletId = approvedWalletClaim($org, $coordinator, '200.00');
+
+    $vendor = Vendor::query()->create(['name' => 'Unify Vendor', 'is_active' => true]);
+    $vendor->centers()->sync([(int) $org['centerA']->id]);
+    $vendorId = (int) $this->actingAs($org['centerManager'], 'sanctum')
+        ->post('/api/expenses', [
+            'action' => 'submit',
+            'center_id' => $org['centerA']->id,
+            'payment_type' => ExpensePaymentType::VendorPayment->value,
+            'vendor_id' => $vendor->id,
+            'items' => json_encode([[
+                'expense_date' => '2026-12-01',
+                'type' => 'office_expenses',
+                'expense_classification' => 'operating',
+                'amount' => '180.00',
+                'description' => 'Vendor unify expense',
+            ]]),
+        ])
+        ->assertCreated()
+        ->json('data.id');
+    $this->actingAs($coordinator, 'sanctum')->postJson('/api/director/expenses/'.$vendorId.'/approve')->assertOk();
+    $this->actingAs($org['director'], 'sanctum')->postJson('/api/director/expenses/'.$vendorId.'/approve')->assertOk();
+
+    $finance = settlementFinance($org, 'Unify Finance');
+    $pending = collect($this->actingAs($finance, 'sanctum')->getJson('/api/finance/expenses?status=pending')->assertOk()->json('data'));
+    expect($pending->pluck('id'))->toContain($walletId)
+        ->and($pending->pluck('id'))->toContain($vendorId)
+        ->and($pending->firstWhere('id', $walletId)['payment_type'])->toBe('wallet')
+        ->and($pending->firstWhere('id', $walletId)['settlement_action'])->toBe('settle')
+        ->and($pending->firstWhere('id', $walletId)['can_pay'])->toBeTrue()
+        ->and($pending->firstWhere('id', $vendorId)['payment_type'])->toBe('vendor_payment')
+        ->and($pending->firstWhere('id', $vendorId)['settlement_action'])->toBe('pay')
+        ->and($pending->firstWhere('id', $vendorId)['can_pay'])->toBeTrue();
+
+    $this->flushSession();
+    $this->app['auth']->forgetGuards();
+    $this->app['auth']->shouldUse('web');
+    Livewire::actingAs($finance)
+        ->test(ListExpenseClaims::class)
+        ->assertSee('Pending Settlement')
+        ->assertSee('Settled/Paid')
+        ->assertSee('Payment Type')
+        ->assertSee('Center Wallet / Petty Cash')
+        ->assertSee('Vendor Payment');
+    Livewire::actingAs($finance)
+        ->test(ViewExpenseClaim::class, ['record' => $walletId])
+        ->assertSee('Payment Type')
+        ->assertSee('Mark as Settled')
+        ->assertDontSee('Mark as Paid');
+    Livewire::actingAs($finance)
+        ->test(ViewExpenseClaim::class, ['record' => $vendorId])
+        ->assertSee('Payment Type')
+        ->assertSee('Mark as Paid')
+        ->assertDontSee('Mark as Settled');
+
+    $this->actingAs($finance, 'sanctum')->postJson('/api/finance/expenses/'.$walletId.'/pay', [
+        'confirm_settlement' => true,
+        'paid_on' => '2026-12-18',
+        'remarks' => 'Wallet settled',
+    ])->assertOk()->assertJsonPath('data.payment_status', 'settled_via_wallet');
+    $this->actingAs($finance, 'sanctum')->postJson('/api/finance/expenses/'.$vendorId.'/pay', [
+        'amount' => 180,
+        'payment_mode' => 'upi',
+        'reference_number' => 'UTR-UNIFY-1',
+        'paid_on' => '2026-12-18',
+    ])->assertOk()->assertJsonPath('data.payment_status', 'paid');
+
+    $paid = collect($this->actingAs($finance, 'sanctum')->getJson('/api/finance/expenses?status=paid')->assertOk()->json('data'))->pluck('id');
+    $history = collect($this->actingAs($finance, 'sanctum')->getJson('/api/finance/expenses?status=history')->assertOk()->json('data'))->pluck('id');
+    expect($paid)->toContain($walletId)
+        ->and($paid)->toContain($vendorId)
+        ->and($history)->toContain($walletId)
+        ->and($history)->toContain($vendorId)
+        ->and(CenterWalletTransaction::query()->where('expense_id', $walletId)->count())->toBe(1)
+        ->and(ExpensePayment::query()->where('expense_claim_id', $vendorId)->count())->toBe(1)
+        ->and(ExpensePayment::query()->where('expense_claim_id', $walletId)->exists())->toBeFalse();
 });
