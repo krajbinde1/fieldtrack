@@ -35,7 +35,7 @@ class WalletLedgerExport implements FromArray, ShouldAutoSize, WithTitle
             ['Total Debit', (string) $this->ledger['total_debit']],
             ['Closing Balance', (string) $this->ledger['closing_balance']],
             [],
-            ['Sr. No.', 'Date', 'Transaction ID', 'Particulars', 'Reference', 'Credit', 'Debit', 'Running Balance'],
+            ['Claim', 'Center', 'Expense Type', 'Category', 'Date', 'Debit Amount (₹)', 'Description', 'Credit Amount (₹)', 'Running Balance (₹)', 'Transaction ID', 'Posting Date'],
         ];
 
         foreach ($this->ledger['rows'] as $row) {
@@ -43,19 +43,22 @@ class WalletLedgerExport implements FromArray, ShouldAutoSize, WithTitle
                 continue;
             }
             $rows[] = [
-                $row['sr'] ?? '',
-                $row['date'] ?? '',
-                $row['transaction_number'] ?? '',
-                $row['particulars'] ?? '',
-                $row['reference'] ?? '',
-                $row['credit'] ?? '',
+                $row['claim'] ?? '',
+                $row['center'] ?? '',
+                $row['expense_type'] ?? '',
+                $row['category'] ?? '',
+                $row['display_date'] ?? '',
                 $row['debit'] ?? '',
+                $row['description'] ?? '',
+                $row['credit'] ?? '',
                 $row['running_balance'] ?? '',
+                $row['transaction_number'] ?? '',
+                $row['posting_date'] ?? '',
             ];
         }
 
         $rows[] = [];
-        $rows[] = ['', '', '', 'Closing Balance', '', (string) $this->ledger['total_credit'], (string) $this->ledger['total_debit'], (string) $this->ledger['closing_balance']];
+        $rows[] = ['', '', '', '', 'Closing Balance', (string) $this->ledger['total_debit'], '', (string) $this->ledger['total_credit'], (string) $this->ledger['closing_balance']];
 
         return $rows;
     }

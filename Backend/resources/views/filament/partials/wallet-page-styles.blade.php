@@ -15,6 +15,8 @@
     .ft-wallet-credit { color: #047857; font-weight: 600; }
     .ft-wallet-debit { color: #b91c1c; font-weight: 600; }
     .ft-wallet-muted { color: #64748b; }
+    .ft-wallet-support { margin-top: 4px; font-size: 12px; color: #64748b; font-weight: 400; }
+    .ft-wallet-wrap { max-width: 240px; white-space: normal; word-break: break-word; }
     .ft-wallet-tabs { display: flex; gap: 4px; overflow-x: auto; margin: 0 0 16px; border-bottom: 1px solid #e2e8f0; }
     .ft-wallet-tabs a { flex: 0 0 auto; padding: 10px 14px; color: #64748b; font-size: 14px; font-weight: 600; text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
     .ft-wallet-tabs a.is-active { color: #0f766e; border-bottom-color: #0f766e; }

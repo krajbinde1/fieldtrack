@@ -2,8 +2,10 @@
 
 namespace App\Services\Wallets;
 
+use App\Enums\CenterExpenseCategory;
 use App\Enums\ExpenseClaimStatus;
 use App\Enums\ExpensePaymentType;
+use App\Enums\ExpenseType;
 use App\Enums\UserRole;
 use App\Enums\WalletEntryType;
 use App\Enums\WalletTransactionType;
@@ -13,7 +15,9 @@ use App\Models\CenterWalletFundReturn;
 use App\Models\CenterWalletFundTransfer;
 use App\Models\CenterWalletReversal;
 use App\Models\CenterWalletTransaction;
+use App\Models\ExpenseCategoryCatalog;
 use App\Models\ExpenseClaim;
+use App\Models\ExpenseItem;
 use App\Models\User;
 use App\Services\Notifications\WalletNotifier;
 use App\Services\OrganizationAccessService;
@@ -760,7 +764,7 @@ final class WalletService
         );
 
         $query = CenterWalletTransaction::query()
-            ->with(['expense.approvals', 'createdBy', 'approvedBy'])
+            ->with(['expense.items', 'expense.center', 'expense.approvals', 'fundTransfer', 'fundReturn', 'center', 'createdBy', 'approvedBy'])
             ->where('center_id', $centerId)
             ->whereDate('transaction_date', '>=', $from)
             ->whereDate('transaction_date', '<=', $to)
@@ -802,6 +806,13 @@ final class WalletService
             'transaction_type' => WalletTransactionType::OpeningBalance->value,
             'transaction_type_label' => WalletTransactionType::OpeningBalance->label(),
             'remarks' => null,
+            'claim' => '',
+            'center' => $center->name,
+            'expense_type' => '',
+            'category' => '',
+            'display_date' => '',
+            'description' => 'Opening Balance',
+            'posting_date' => $from,
         ]];
         $sr = 0;
         foreach ($query->get() as $transaction) {
@@ -1243,6 +1254,9 @@ final class WalletService
      */
     private function ledgerRow(CenterWalletTransaction $transaction, int $sr, string $credit, string $debit, string $running): array
     {
+        $transaction->loadMissing(['expense.items', 'expense.center', 'fundTransfer', 'fundReturn', 'center']);
+        $display = $this->ledgerDisplay($transaction);
+
         return [
             'sr' => $sr,
             'id' => $transaction->id,
@@ -1259,7 +1273,96 @@ final class WalletService
             'remarks' => $transaction->remarks,
             'expense_id' => $transaction->expense_id,
             'amount' => Money::decimal($transaction->amount),
+            'claim' => $display['claim'],
+            'center' => $display['center'],
+            'expense_type' => $display['expense_type'],
+            'category' => $display['category'],
+            'display_date' => $display['display_date'],
+            'description' => $display['description'],
+            'posting_date' => $transaction->transaction_date?->toDateString(),
         ];
+    }
+
+    /**
+     * @return array{claim: string, center: string, expense_type: string, category: string, display_date: string, description: string}
+     */
+    private function ledgerDisplay(CenterWalletTransaction $transaction): array
+    {
+        $centerName = (string) ($transaction->expense?->center?->name ?: $transaction->center?->name ?: '');
+        $postingDate = $transaction->transaction_date?->format('d-m-Y') ?? '';
+
+        if ($transaction->transaction_type === WalletTransactionType::ApprovedExpense && $transaction->expense instanceof ExpenseClaim) {
+            $claim = $transaction->expense;
+            $items = $claim->items;
+
+            return [
+                'claim' => $claim->claimNumber(),
+                'center' => $centerName,
+                'expense_type' => $this->joinedLabels($items->map(fn (ExpenseItem $item): string => $item->expense_classification?->label() ?? '')->all()),
+                'category' => $this->joinedLabels($items->map(fn (ExpenseItem $item): string => $this->expenseItemCategoryLabel($item))->all()),
+                'display_date' => $this->joinedLabels($items->map(fn (ExpenseItem $item): string => $item->expense_date?->format('d-m-Y') ?? '')->all()),
+                'description' => $this->joinedLabels($items->map(fn (ExpenseItem $item): string => trim((string) $item->description))->all(), '; '),
+            ];
+        }
+
+        if ($transaction->transaction_type === WalletTransactionType::FundTransfer) {
+            $transfer = $transaction->fundTransfer;
+
+            return [
+                'claim' => (string) ($transfer?->payment_reference ?: $transaction->external_reference ?: ''),
+                'center' => $centerName,
+                'expense_type' => '',
+                'category' => '',
+                'display_date' => $transfer?->payment_date?->format('d-m-Y') ?: $postingDate,
+                'description' => trim((string) ($transaction->particulars ?: 'Petty Cash Fund Transfer')) ?: 'Petty Cash Fund Transfer',
+            ];
+        }
+
+        $description = trim((string) ($transaction->remarks ?: $transaction->particulars ?: $transaction->transaction_type?->label() ?: ''));
+        if (str_starts_with($description, 'Approved Wallet Expense')) {
+            $description = (string) ($transaction->transaction_type?->label() ?: $description);
+        }
+
+        return [
+            'claim' => (string) ($transaction->external_reference ?: ''),
+            'center' => $centerName,
+            'expense_type' => '',
+            'category' => '',
+            'display_date' => $postingDate,
+            'description' => $description,
+        ];
+    }
+
+    /**
+     * @param  list<string>  $values
+     */
+    private function joinedLabels(array $values, string $separator = ', '): string
+    {
+        $unique = [];
+        foreach ($values as $value) {
+            $text = trim($value);
+            if ($text !== '' && $text !== '—' && ! in_array($text, $unique, true)) {
+                $unique[] = $text;
+            }
+        }
+
+        return $unique === [] ? '' : implode($separator, $unique);
+    }
+
+    private function expenseItemCategoryLabel(ExpenseItem $item): string
+    {
+        if ($item->type instanceof ExpenseType || $item->type instanceof CenterExpenseCategory) {
+            return $item->type->label();
+        }
+
+        $code = (string) ($item->getRawOriginal('type') ?? '');
+        if ($code === '') {
+            return '';
+        }
+
+        $catalog = ExpenseCategoryCatalog::query()->where('code', $code)->value('label');
+
+        return $catalog ?: (ExpenseType::tryFrom($code)?->label() ?? CenterExpenseCategory::tryFrom($code)?->label() ?? $code);
     }
 
     /**

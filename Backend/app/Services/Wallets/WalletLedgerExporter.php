@@ -15,11 +15,11 @@ final class WalletLedgerExporter
      */
     public function pdf(array $ledger): Response
     {
-        $pdf = Pdf::loadView('wallets.ledger', ['ledger' => $ledger, 'print' => false])->setPaper('a4', 'portrait');
+        $pdf = Pdf::loadView('wallets.ledger', ['ledger' => $ledger, 'print' => false])->setPaper('a4', 'landscape');
         $dompdf = $pdf->getDomPDF();
         $dompdf->render();
         $canvas = $dompdf->getCanvas();
-        $canvas->page_text(480, 810, 'Page {PAGE_NUM} of {PAGE_COUNT}', null, 9, [0.2, 0.2, 0.2]);
+        $canvas->page_text(720, 560, 'Page {PAGE_NUM} of {PAGE_COUNT}', null, 9, [0.2, 0.2, 0.2]);
 
         $filename = $this->filename($ledger, 'pdf');
 

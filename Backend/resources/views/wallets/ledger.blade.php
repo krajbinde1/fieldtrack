@@ -4,16 +4,18 @@
     <meta charset="utf-8">
     <title>Center Wallet Ledger — {{ $ledger['center_name'] }}</title>
     <style>
-        @page { margin: 16mm 12mm 18mm; }
-        body { font-family: DejaVu Sans, sans-serif; color: #0f172a; font-size: 11px; }
+        @page { margin: 12mm 10mm 16mm; }
+        body { font-family: DejaVu Sans, sans-serif; color: #0f172a; font-size: 10px; }
         h1 { font-size: 18px; margin: 0; color: #0B2D6B; }
         h2 { font-size: 13px; margin: 2px 0 0; }
         .meta { width: 100%; margin: 12px 0; border-collapse: collapse; }
         .meta td { padding: 3px 8px 3px 0; vertical-align: top; }
         .label { color: #64748b; width: 140px; }
         table.ledger { width: 100%; border-collapse: collapse; }
-        table.ledger th { background: #0B2D6B; color: #fff; text-align: left; padding: 6px; font-size: 10px; }
-        table.ledger td { border-bottom: 1px solid #e2e8f0; padding: 5px 6px; }
+        table.ledger th { background: #0B2D6B; color: #fff; text-align: left; padding: 5px 4px; font-size: 8.5px; }
+        table.ledger td { border-bottom: 1px solid #e2e8f0; padding: 4px; vertical-align: top; word-wrap: break-word; }
+        .support { display: block; margin-top: 2px; color: #64748b; font-size: 8px; }
+        .wrap { max-width: 140px; }
         .num { text-align: right; font-variant-numeric: tabular-nums; }
         .credit { color: #047857; }
         .debit { color: #b91c1c; }
@@ -40,33 +42,41 @@
     <table class="ledger">
         <thead>
             <tr>
-                <th>Sr.</th>
+                <th>Claim</th>
+                <th>Center</th>
+                <th>Expense Type</th>
+                <th>Category</th>
                 <th>Date</th>
-                <th>Transaction ID</th>
-                <th>Particulars</th>
-                <th>Reference</th>
-                <th class="num">Credit</th>
-                <th class="num">Debit</th>
-                <th class="num">Running Balance</th>
+                <th class="num">Debit Amount (₹)</th>
+                <th>Description</th>
+                <th class="num">Credit Amount (₹)</th>
+                <th class="num">Running Balance (₹)</th>
             </tr>
         </thead>
         <tbody>
             @foreach ($ledger['rows'] as $row)
                 <tr>
-                    <td>{{ ($row['transaction_type'] ?? '') === 'opening_balance' ? '' : $row['sr'] }}</td>
-                    <td>{{ $row['date'] }}</td>
-                    <td>{{ $row['transaction_number'] }}</td>
-                    <td>{{ $row['particulars'] }}</td>
-                    <td>{{ $row['reference'] }}</td>
-                    <td class="num credit">{{ $row['credit'] !== '' ? number_format((float) $row['credit'], 2) : '' }}</td>
-                    <td class="num debit">{{ $row['debit'] !== '' ? number_format((float) $row['debit'], 2) : '' }}</td>
+                    <td>
+                        {{ $row['claim'] ?? '' }}
+                        @if (!empty($row['transaction_number']) || !empty($row['posting_date']))
+                            <span class="support">{{ $row['transaction_number'] }}@if (!empty($row['transaction_number']) && !empty($row['posting_date'])) · @endif{{ !empty($row['posting_date']) ? 'Posted '.$row['posting_date'] : '' }}</span>
+                        @endif
+                    </td>
+                    <td>{{ $row['center'] ?? '' }}</td>
+                    <td>{{ $row['expense_type'] ?? '' }}</td>
+                    <td>{{ $row['category'] ?? '' }}</td>
+                    <td>{{ $row['display_date'] ?? '' }}</td>
+                    <td class="num debit">{{ ($row['debit'] ?? '') !== '' ? number_format((float) $row['debit'], 2) : '' }}</td>
+                    <td class="wrap">{{ $row['description'] ?? '' }}</td>
+                    <td class="num credit">{{ ($row['credit'] ?? '') !== '' ? number_format((float) $row['credit'], 2) : '' }}</td>
                     <td class="num">{{ number_format((float) $row['running_balance'], 2) }}</td>
                 </tr>
             @endforeach
             <tr class="totals">
                 <td colspan="5">Closing Balance</td>
-                <td class="num">{{ number_format((float) $ledger['total_credit'], 2) }}</td>
                 <td class="num">{{ number_format((float) $ledger['total_debit'], 2) }}</td>
+                <td></td>
+                <td class="num">{{ number_format((float) $ledger['total_credit'], 2) }}</td>
                 <td class="num">{{ number_format((float) $ledger['closing_balance'], 2) }}</td>
             </tr>
         </tbody>

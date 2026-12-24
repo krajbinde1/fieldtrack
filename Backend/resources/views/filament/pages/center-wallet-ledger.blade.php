@@ -59,19 +59,33 @@
             <table class="ft-wallet-table">
                 <thead>
                     <tr>
-                        <th>Sr.</th><th>Date</th><th>Transaction ID</th><th>Particulars</th><th>Reference</th><th>Credit</th><th>Debit</th><th>Running Balance</th>
+                        <th>Claim</th>
+                        <th>Center</th>
+                        <th>Expense Type</th>
+                        <th>Category</th>
+                        <th>Date</th>
+                        <th>Debit Amount (₹)</th>
+                        <th>Description</th>
+                        <th>Credit Amount (₹)</th>
+                        <th>Running Balance (₹)</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach ($ledger['rows'] as $row)
                         <tr>
-                            <td>{{ ($row['transaction_type'] ?? '') === 'opening_balance' ? '' : $row['sr'] }}</td>
-                            <td>{{ $row['date'] }}</td>
-                            <td>{{ $row['transaction_number'] }}</td>
-                            <td>{{ $row['particulars'] }}</td>
-                            <td>{{ $row['reference'] }}</td>
-                            <td class="ft-wallet-credit">{{ $row['credit'] !== '' ? '₹'.number_format((float) $row['credit'], 2) : '' }}</td>
-                            <td class="ft-wallet-debit">{{ $row['debit'] !== '' ? '₹'.number_format((float) $row['debit'], 2) : '' }}</td>
+                            <td>
+                                {{ $row['claim'] ?? '' }}
+                                @if (!empty($row['transaction_number']) || !empty($row['posting_date']))
+                                    <div class="ft-wallet-support">{{ $row['transaction_number'] }}@if (!empty($row['transaction_number']) && !empty($row['posting_date'])) · @endif{{ !empty($row['posting_date']) ? 'Posted '.$row['posting_date'] : '' }}</div>
+                                @endif
+                            </td>
+                            <td>{{ $row['center'] ?? '' }}</td>
+                            <td>{{ $row['expense_type'] ?? '' }}</td>
+                            <td>{{ $row['category'] ?? '' }}</td>
+                            <td>{{ $row['display_date'] ?? '' }}</td>
+                            <td class="ft-wallet-debit">{{ ($row['debit'] ?? '') !== '' ? '₹'.number_format((float) $row['debit'], 2) : '' }}</td>
+                            <td class="ft-wallet-wrap">{{ $row['description'] ?? '' }}</td>
+                            <td class="ft-wallet-credit">{{ ($row['credit'] ?? '') !== '' ? '₹'.number_format((float) $row['credit'], 2) : '' }}</td>
                             <td>₹{{ number_format((float) $row['running_balance'], 2) }}</td>
                         </tr>
                     @endforeach
