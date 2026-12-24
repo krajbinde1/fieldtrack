@@ -815,7 +815,12 @@ GoRouter createRouter(
         ),
         GoRoute(
           path: '/tasks/assigned',
-          redirect: (_, _) => '/tasks/team?assignment=assigned_by_me',
+          builder: (_, state) => TaskListScreen(
+            mine: false,
+            title: 'Assigned Tasks',
+            initialStatus: state.uri.queryParameters['status'] ?? 'all',
+            initialAssignment: state.uri.queryParameters['assignment'] ?? 'all',
+          ),
         ),
         GoRoute(
           path: '/tasks/mine',

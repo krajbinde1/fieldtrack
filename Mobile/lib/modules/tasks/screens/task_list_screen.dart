@@ -16,6 +16,7 @@ class TaskListScreen extends StatefulWidget {
     this.previewTasks,
     this.previewCenters = const [],
     this.previewPeople = const [],
+    this.title,
   });
 
   final bool mine;
@@ -24,6 +25,7 @@ class TaskListScreen extends StatefulWidget {
   final List<TaskItem>? previewTasks;
   final List<TaskPerson> previewCenters;
   final List<TaskPerson> previewPeople;
+  final String? title;
 
   @override
   State<TaskListScreen> createState() => _TaskListScreenState();
@@ -176,7 +178,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
   @override
   Widget build(BuildContext context) {
     return PgPageScaffold(
-      title: widget.mine ? 'My Tasks' : 'All Team Tasks',
+      title: widget.title ?? (widget.mine ? 'My Tasks' : 'All Team Tasks'),
       showBack: true,
       body: RefreshIndicator(
         onRefresh: _reload,

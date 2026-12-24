@@ -255,3 +255,54 @@ it('blocks admin from assigning tasks and lets project managers assign', functio
         ->assertSee('Total Tasks')
         ->assertSee('Pending Tasks');
 });
+
+it('auto-selects a single authorized center and loads center-specific assignees', function () {
+    $org = seedOrg();
+    Sanctum::actingAs($org['centerManager']);
+
+    $form = $this->getJson('/api/tasks/form')->assertOk()->json('data');
+    expect($form['selected_center_id'])->toBe($org['centerA']->id)
+        ->and(collect($form['centers'])->pluck('id')->all())->toBe([$org['centerA']->id]);
+
+    $people = collect($this->getJson('/api/tasks/assignees?center_id='.$org['centerA']->id)->assertOk()->json('data'));
+    expect($people->pluck('id')->all())->toContain($org['userA']->id)
+        ->and($people->pluck('id')->all())->not->toContain($org['centerManager']->id);
+
+    $this->getJson('/api/tasks/assignees?center_id='.$org['centerB']->id)->assertForbidden();
+});
+
+it('requires a center choice when multiple centers are authorized and records today or tomorrow due dates', function () {
+    $org = seedOrg();
+    $org['centerManager']->managedCenters()->syncWithoutDetaching([$org['centerB']->id]);
+    Sanctum::actingAs($org['centerManager']);
+
+    $form = $this->getJson('/api/tasks/form')->assertOk()->json('data');
+    expect($form['selected_center_id'])->toBeNull()
+        ->and(collect($form['centers'])->pluck('id')->all())->toContain($org['centerA']->id, $org['centerB']->id);
+
+    $today = AttendanceCalendar::today()->toDateString();
+    $tomorrow = AttendanceCalendar::today()->addDay()->toDateString();
+    $this->postJson('/api/tasks', [
+        'center_id' => $org['centerA']->id,
+        'assignee_user_id' => $org['userA']->id,
+        'title' => 'Complete today register',
+        'due_date' => $today,
+        'priority' => 'normal',
+    ])->assertCreated()->assertJsonPath('data.due_date', $today);
+
+    $this->postJson('/api/tasks', [
+        'center_id' => $org['centerA']->id,
+        'assignee_user_id' => $org['userA']->id,
+        'title' => 'Prepare tomorrow visit',
+        'due_date' => $tomorrow,
+        'priority' => 'high',
+    ])->assertCreated()->assertJsonPath('data.due_date', $tomorrow);
+
+    $this->postJson('/api/tasks', [
+        'center_id' => $org['centerA']->id,
+        'assignee_user_id' => $org['director']->id,
+        'title' => 'Unauthorized recipient',
+        'due_date' => $today,
+        'priority' => 'normal',
+    ])->assertStatus(422);
+});

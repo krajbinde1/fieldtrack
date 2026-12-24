@@ -58,6 +58,9 @@ class _TaskHubScreenState extends State<TaskHubScreen> {
     return (await TaskApi.create()).dashboard();
   }
 
+  String _listPath(String status) =>
+      _role.isCenterManager ? '/tasks/assigned?status=$status' : '/tasks/team?status=$status';
+
   Future<void> _open(String path) async {
     await context.push(path);
     if (!mounted) return;
@@ -96,9 +99,9 @@ class _TaskHubScreenState extends State<TaskHubScreen> {
                     crossAxisCount: 2,
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 1.02,
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 1.72,
                     children: [
                       _KpiCard(
                         label: 'Total Tasks',
@@ -106,7 +109,7 @@ class _TaskHubScreenState extends State<TaskHubScreen> {
                         icon: Icons.list_alt_rounded,
                         color: const Color(0xFF2563EB),
                         background: const Color(0xFFE7F0FF),
-                        onTap: () => _open('/tasks/team?status=all'),
+                        onTap: () => _open(_listPath('all')),
                       ),
                       _KpiCard(
                         label: 'Pending Tasks',
@@ -114,7 +117,7 @@ class _TaskHubScreenState extends State<TaskHubScreen> {
                         icon: Icons.schedule_rounded,
                         color: const Color(0xFFD97706),
                         background: const Color(0xFFFFF1DF),
-                        onTap: () => _open('/tasks/team?status=pending'),
+                        onTap: () => _open(_listPath('pending')),
                       ),
                       _KpiCard(
                         label: 'Completed Tasks',
@@ -122,7 +125,7 @@ class _TaskHubScreenState extends State<TaskHubScreen> {
                         icon: Icons.check_circle_rounded,
                         color: const Color(0xFF15803D),
                         background: const Color(0xFFE8F6E9),
-                        onTap: () => _open('/tasks/team?status=completed'),
+                        onTap: () => _open(_listPath('completed')),
                       ),
                       _KpiCard(
                         label: 'Overdue Tasks',
@@ -130,39 +133,58 @@ class _TaskHubScreenState extends State<TaskHubScreen> {
                         icon: Icons.warning_amber_rounded,
                         color: const Color(0xFFB91C1C),
                         background: const Color(0xFFFEE2E2),
-                        onTap: () => _open('/tasks/team?status=overdue'),
+                        onTap: () => _open(_listPath('overdue')),
                       ),
                     ],
                   ),
                   const SizedBox(height: 16),
                 ],
-                if (_canAssign)
+                if (_role.isCenterManager) ...[
                   _NavTile(
-                    icon: Icons.add_task_rounded,
-                    label: 'Assign Task',
-                    onTap: () => _open('/tasks/assign'),
+                    icon: Icons.checklist_rounded,
+                    label: 'My Tasks',
+                    onTap: () => _open('/tasks/mine'),
                   ),
-                _NavTile(
-                  icon: Icons.checklist_rounded,
-                  label: 'My Tasks',
-                  onTap: () => _open('/tasks/mine'),
-                ),
-                _NavTile(
-                  icon: Icons.groups_rounded,
-                  label: 'All Team Tasks',
-                  onTap: () => _open('/tasks/team'),
-                ),
-                if (_monitor) ...[
+                  if (_canAssign)
+                    _NavTile(
+                      icon: Icons.add_task_rounded,
+                      label: 'Assign Task',
+                      onTap: () => _open('/tasks/assign'),
+                    ),
                   _NavTile(
-                    icon: Icons.apartment_rounded,
-                    label: 'Center-wise Tasks',
-                    onTap: () => _open('/tasks/centers'),
+                    icon: Icons.assignment_ind_rounded,
+                    label: 'Assigned Tasks',
+                    onTap: () => _open('/tasks/assigned'),
+                  ),
+                ] else ...[
+                  if (_canAssign)
+                    _NavTile(
+                      icon: Icons.add_task_rounded,
+                      label: 'Assign Task',
+                      onTap: () => _open('/tasks/assign'),
+                    ),
+                  _NavTile(
+                    icon: Icons.checklist_rounded,
+                    label: 'My Tasks',
+                    onTap: () => _open('/tasks/mine'),
                   ),
                   _NavTile(
-                    icon: Icons.badge_rounded,
-                    label: 'Team-wise Tasks',
-                    onTap: () => _open('/tasks/people'),
+                    icon: Icons.groups_rounded,
+                    label: 'All Team Tasks',
+                    onTap: () => _open('/tasks/team'),
                   ),
+                  if (_monitor) ...[
+                    _NavTile(
+                      icon: Icons.apartment_rounded,
+                      label: 'Center-wise Tasks',
+                      onTap: () => _open('/tasks/centers'),
+                    ),
+                    _NavTile(
+                      icon: Icons.badge_rounded,
+                      label: 'Team-wise Tasks',
+                      onTap: () => _open('/tasks/people'),
+                    ),
+                  ],
                 ],
               ],
             );
@@ -199,35 +221,39 @@ class _KpiCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, color: Colors.white, size: 18),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '$value',
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w700,
-                  height: 1.2,
-                  color: color,
-                ),
+              Row(
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(icon, color: Colors.white, size: 16),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '$value',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      height: 1.1,
+                      color: color,
+                    ),
+                  ),
+                ],
               ),
               const Spacer(),
               Text(
                 label,
-                maxLines: 2,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700),
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
               ),
             ],
           ),

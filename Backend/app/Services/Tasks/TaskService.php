@@ -88,8 +88,8 @@ final class TaskService
         if ($title === '') {
             $errors['title'] = 'Enter a task title.';
         }
-        if (mb_strlen($title) > 160) {
-            $errors['title'] = 'The task title may not be greater than 160 characters.';
+        if (mb_strlen($title) > 255) {
+            $errors['title'] = 'The task may not be greater than 255 characters.';
         }
         if (mb_strlen($description) > 2000) {
             $errors['description'] = 'The description may not be greater than 2000 characters.';

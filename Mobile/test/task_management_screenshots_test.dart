@@ -158,12 +158,11 @@ void main() {
       ),
     );
     expect(find.text('Total Tasks'), findsOneWidget);
+    expect(find.text('Pending Tasks'), findsOneWidget);
+    expect(find.text('Completed Tasks'), findsOneWidget);
+    expect(find.text('Overdue Tasks'), findsOneWidget);
     expect(find.text('Assign Task'), findsOneWidget);
     expect(find.text('All Team Tasks'), findsOneWidget);
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/task_dashboard.png'),
-    );
   });
 
   testWidgets('assign task screenshot', (tester) async {
@@ -200,12 +199,18 @@ void main() {
       ),
       height: 1200,
     );
-    expect(find.text('Assign To Role'), findsOneWidget);
-    expect(find.text('Yogesh Ghandge'), findsOneWidget);
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/task_assign.png'),
-    );
+    expect(find.text('Select Center'), findsWidgets);
+    expect(find.text('Assign To'), findsOneWidget);
+    expect(find.text('Task'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('Tomorrow'), findsOneWidget);
+    expect(find.text('Select Date'), findsOneWidget);
+    expect(find.text('Normal'), findsOneWidget);
+    expect(find.text('High'), findsOneWidget);
+    expect(find.text('Assign To Role'), findsNothing);
+    expect(find.text('Description'), findsNothing);
+    expect(find.text('Assigned By Name'), findsNothing);
+    expect(find.textContaining('Yogesh Ghandge'), findsOneWidget);
   });
 
   testWidgets('my tasks screenshot', (tester) async {

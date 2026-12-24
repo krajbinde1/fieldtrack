@@ -16,35 +16,36 @@ class AssignTaskScreen extends StatefulWidget {
 }
 
 class _AssignTaskScreenState extends State<AssignTaskScreen> {
-  final _title = TextEditingController();
-  final _description = TextEditingController();
-  final _search = TextEditingController();
+  static const _navy = Color(0xFF18374D);
+
+  final _task = TextEditingController();
   late Future<Map<String, dynamic>> _form;
   List<TaskPerson> _centers = const [];
-  List<TaskPerson> _roles = const [];
   List<TaskPerson> _people = const [];
   int? _centerId;
-  String? _role;
   int? _assigneeId;
-  DateTime? _dueDate;
+  String _dueChoice = 'today';
+  DateTime _dueDate = DateTime.now();
   String _priority = 'normal';
   bool _saving = false;
-  String _assignedBy = '';
-  String _assignedByDesignation = '';
-  String _assignedDate = '';
+  bool _centerLocked = false;
 
   @override
   void initState() {
     super.initState();
+    _dueDate = _today();
     _form = _loadForm();
   }
 
   @override
   void dispose() {
-    _title.dispose();
-    _description.dispose();
-    _search.dispose();
+    _task.dispose();
     super.dispose();
+  }
+
+  DateTime _today() {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
   }
 
   Future<Map<String, dynamic>> _loadForm() async {
@@ -53,85 +54,151 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
         .whereType<Map>()
         .map((row) => TaskPerson.fromJson(Map<String, dynamic>.from(row)))
         .toList();
-    final assignedBy = data['assigned_by'] is Map
-        ? Map<String, dynamic>.from(data['assigned_by'] as Map)
-        : const <String, dynamic>{};
     _centers = centers;
-    _assignedBy = '${assignedBy['name'] ?? ''}';
-    _assignedByDesignation = '${assignedBy['designation'] ?? ''}';
-    _assignedDate = '${data['assigned_date_label'] ?? ''}';
     final selected = int.tryParse('${data['selected_center_id'] ?? ''}');
-    if (selected != null && selected > 0) {
+    if (centers.length == 1) {
+      _centerId = centers.first.id;
+      _centerLocked = true;
+    } else if (selected != null && selected > 0) {
       _centerId = selected;
-      if (widget.previewForm == null) {
-        await _loadRoles(selected);
-      } else {
-        _roles = (data['roles'] as List? ?? const [])
-            .whereType<Map>()
-            .map((row) => TaskPerson.fromJson({
-                  'id': 0,
-                  'name': row['label'] ?? row['name'],
-                  'role': row['value'] ?? row['role'],
-                  'designation': row['label'] ?? row['designation'],
-                }))
-            .toList();
+    }
+    if (_centerId != null) {
+      if (widget.previewForm != null) {
         _people = (data['people'] as List? ?? const [])
             .whereType<Map>()
             .map((row) => TaskPerson.fromJson(Map<String, dynamic>.from(row)))
             .toList();
-        final previewRole = '${data['selected_role'] ?? ''}';
-        if (previewRole.isNotEmpty) _role = previewRole;
         final previewAssignee = int.tryParse('${data['selected_assignee_id'] ?? ''}');
         if (previewAssignee != null && previewAssignee > 0) {
           _assigneeId = previewAssignee;
         }
+      } else {
+        await _loadPeople(_centerId!, resetAssignee: false);
       }
     }
     return data;
   }
 
-  Future<void> _loadRoles(int centerId) async {
-    final api = await TaskApi.create();
-    final roles = await api.roles(centerId);
-    if (!mounted) return;
-    setState(() {
-      _roles = roles;
-      _role = null;
-      _assigneeId = null;
-      _people = const [];
-    });
-  }
-
-  Future<void> _loadPeople() async {
-    if (_centerId == null || _role == null) return;
-    final people = await (await TaskApi.create()).assignees(_centerId!, role: _role);
+  Future<void> _loadPeople(int centerId, {bool resetAssignee = true}) async {
+    final people = await (await TaskApi.create()).assignees(centerId);
     if (!mounted) return;
     setState(() {
       _people = people;
-      _assigneeId = null;
+      if (resetAssignee) _assigneeId = null;
     });
   }
 
-  Future<void> _pickDate() async {
-    final now = DateTime.now();
+  Future<void> _selectCenter(int centerId) async {
+    setState(() {
+      _centerId = centerId;
+      _assigneeId = null;
+      _people = const [];
+    });
+    if (widget.previewForm == null) {
+      await _loadPeople(centerId);
+    }
+  }
+
+  Future<void> _pickSearchable({
+    required String title,
+    required List<TaskPerson> items,
+    required String Function(TaskPerson item) labelOf,
+    required ValueChanged<TaskPerson> onSelected,
+  }) async {
+    final query = TextEditingController();
+    final chosen = await showModalBottomSheet<TaskPerson>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setSheet) {
+            final needle = query.text.trim().toLowerCase();
+            final visible = items.where((item) {
+              final label = labelOf(item).toLowerCase();
+              return needle.isEmpty || label.contains(needle);
+            }).toList();
+            return Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+              child: SizedBox(
+                height: 420,
+                child: Column(
+                  children: [
+                    Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: query,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Search',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onChanged: (_) => setSheet(() {}),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: visible.length,
+                        itemBuilder: (context, index) {
+                          final item = visible[index];
+                          return ListTile(
+                            dense: true,
+                            title: Text(labelOf(item)),
+                            onTap: () => Navigator.pop(context, item),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    query.dispose();
+    if (chosen != null) onSelected(chosen);
+  }
+
+  Future<void> _pickCustomDate() async {
+    final now = _today();
     final picked = await showDatePicker(
       context: context,
-      initialDate: _dueDate ?? now,
+      initialDate: _dueDate,
       firstDate: DateTime(now.year - 1),
       lastDate: DateTime(now.year + 3),
     );
     if (picked == null) return;
-    setState(() => _dueDate = picked);
+    setState(() {
+      _dueChoice = 'custom';
+      _dueDate = DateTime(picked.year, picked.month, picked.day);
+    });
+  }
+
+  void _setDueChoice(String choice) {
+    final today = _today();
+    setState(() {
+      _dueChoice = choice;
+      if (choice == 'today') {
+        _dueDate = today;
+      } else if (choice == 'tomorrow') {
+        _dueDate = today.add(const Duration(days: 1));
+      }
+    });
+    if (choice == 'custom') {
+      _pickCustomDate();
+    }
   }
 
   Future<void> _save() async {
-    final title = _title.text.trim();
-    if (title.isEmpty ||
-        _centerId == null ||
-        _role == null ||
-        _assigneeId == null ||
-        _dueDate == null) {
-      _message('Enter the title, center, role, assignee, and due date.');
+    final task = _task.text.trim();
+    if (_centers.isEmpty) {
+      _message('No authorized center is available for task assignment.');
+      return;
+    }
+    if (task.isEmpty || _centerId == null || _assigneeId == null) {
+      _message('Select a center, assign a team member, and enter the task.');
       return;
     }
     if (_saving) return;
@@ -140,17 +207,17 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
       await (await TaskApi.create()).assign(
         centerId: _centerId!,
         assigneeId: _assigneeId!,
-        title: title,
-        description: _description.text.trim(),
-        dueDate: DateFormat('yyyy-MM-dd').format(_dueDate!),
+        title: task,
+        description: '',
+        dueDate: DateFormat('yyyy-MM-dd').format(_dueDate),
         priority: _priority,
       );
       if (!mounted) return;
-      _title.clear();
-      _description.clear();
+      _task.clear();
       setState(() {
         _assigneeId = null;
-        _dueDate = null;
+        _dueChoice = 'today';
+        _dueDate = _today();
         _priority = 'normal';
       });
       _message('Task assigned.');
@@ -166,17 +233,28 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  InputDecoration _decoration(String label) {
+    return InputDecoration(
+      labelText: label,
+      border: const OutlineInputBorder(),
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    final query = _search.text.trim().toLowerCase();
-    final visiblePeople = _people
-        .where((person) =>
-            query.isEmpty ||
-            person.name.toLowerCase().contains(query) ||
-            person.designation.toLowerCase().contains(query))
-        .toList();
+    TaskPerson? selectedCenter;
+    for (final center in _centers) {
+      if (center.id == _centerId) selectedCenter = center;
+    }
+    TaskPerson? selectedPerson;
+    for (final person in _people) {
+      if (person.id == _assigneeId) selectedPerson = person;
+    }
+    final canAssign = _centers.isNotEmpty;
 
     return PgPageScaffold(
       title: 'Assign Task',
@@ -194,155 +272,109 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
             );
           }
           return ListView(
-            padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + bottom + keyboard),
+            padding: EdgeInsets.fromLTRB(16, 12, 16, 20 + bottom + keyboard),
             children: [
-              TextField(
-                controller: _title,
-                decoration: const InputDecoration(
-                  labelText: 'Task Title',
-                  border: OutlineInputBorder(),
+              if (!canAssign)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 12),
+                  child: Text('No authorized center is available for task assignment.'),
+                ),
+              InkWell(
+                onTap: !canAssign || _centerLocked
+                    ? null
+                    : () => _pickSearchable(
+                          title: 'Select Center',
+                          items: _centers,
+                          labelOf: (center) => center.name,
+                          onSelected: (center) => _selectCenter(center.id),
+                        ),
+                child: InputDecorator(
+                  decoration: _decoration('Select Center'),
+                  child: Text(selectedCenter?.name ?? 'Select Center'),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
+              InkWell(
+                onTap: _centerId == null
+                    ? null
+                    : () => _pickSearchable(
+                          title: 'Assign To',
+                          items: _people,
+                          labelOf: (person) => '${person.name} · ${person.designation}',
+                          onSelected: (person) => setState(() => _assigneeId = person.id),
+                        ),
+                child: InputDecorator(
+                  decoration: _decoration('Assign To'),
+                  child: Text(
+                    selectedPerson == null
+                        ? (_centerId == null ? 'Select a center first' : 'Select employee')
+                        : '${selectedPerson.name} · ${selectedPerson.designation}',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
               TextField(
-                controller: _description,
+                controller: _task,
                 minLines: 3,
                 maxLines: 5,
-                decoration: const InputDecoration(
-                  labelText: 'Description',
-                  border: OutlineInputBorder(),
-                ),
+                enabled: canAssign,
+                decoration: _decoration('Task').copyWith(hintText: 'Enter task...'),
               ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<int>(
-                initialValue: _centerId,
-                decoration: const InputDecoration(
-                  labelText: 'Center',
-                  border: OutlineInputBorder(),
-                ),
-                items: [
-                  for (final center in _centers)
-                    DropdownMenuItem(value: center.id, child: Text(center.name)),
-                ],
-                onChanged: (id) async {
-                  setState(() => _centerId = id);
-                  if (id != null) await _loadRoles(id);
-                },
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: _role,
-                decoration: const InputDecoration(
-                  labelText: 'Assign To Role',
-                  border: OutlineInputBorder(),
-                ),
-                items: [
-                  for (final role in _roles)
-                    DropdownMenuItem(value: role.role, child: Text(role.designation)),
-                ],
-                onChanged: _centerId == null
-                    ? null
-                    : (value) async {
-                        setState(() => _role = value);
-                        await _loadPeople();
-                      },
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _search,
-                decoration: const InputDecoration(
-                  labelText: 'Search employee',
-                  border: OutlineInputBorder(),
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 12),
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: Text('Assign To Employee', style: TextStyle(fontWeight: FontWeight.w700)),
-              ),
-              const SizedBox(height: 8),
-              if (_role == null)
-                const Text('Select a role to load eligible team members.')
-              else if (visiblePeople.isEmpty)
-                const Text('No eligible team members for this role and center.')
-              else
-                for (final person in visiblePeople)
-                  Card(
-                    color: _assigneeId == person.id ? const Color(0xFFE7F0FF) : null,
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: const Color(0xFF15336B),
-                        backgroundImage: person.photoUrl != null && person.photoUrl!.isNotEmpty
-                            ? NetworkImage(person.photoUrl!)
-                            : null,
-                        child: person.photoUrl == null || person.photoUrl!.isEmpty
-                            ? Text(
-                                person.initials.isEmpty ? 'U' : person.initials,
-                                style: const TextStyle(color: Colors.white),
-                              )
-                            : null,
-                      ),
-                      title: Text(person.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(person.designation),
-                      trailing: _assigneeId == person.id
-                          ? const Icon(Icons.check_circle_rounded, color: Color(0xFF194AA3))
-                          : null,
-                      onTap: () => setState(() => _assigneeId = person.id),
-                    ),
+              const SizedBox(height: 10),
+              const Text('Due Date', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Today'),
+                    selected: _dueChoice == 'today',
+                    onSelected: canAssign ? (_) => _setDueChoice('today') : null,
                   ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _pickDate,
-                icon: const Icon(Icons.event_rounded),
-                label: Text(
-                  _dueDate == null
-                      ? 'Due Date'
-                      : 'Due ${DateFormat('d MMM yyyy').format(_dueDate!)}',
-                ),
-              ),
-              const SizedBox(height: 12),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'normal', label: Text('Normal')),
-                  ButtonSegment(value: 'high', label: Text('High')),
+                  ChoiceChip(
+                    label: const Text('Tomorrow'),
+                    selected: _dueChoice == 'tomorrow',
+                    onSelected: canAssign ? (_) => _setDueChoice('tomorrow') : null,
+                  ),
+                  ChoiceChip(
+                    label: const Text('Select Date'),
+                    selected: _dueChoice == 'custom',
+                    onSelected: canAssign ? (_) => _setDueChoice('custom') : null,
+                  ),
                 ],
-                selected: {_priority},
-                onSelectionChanged: (value) {
-                  setState(() => _priority = value.first);
-                },
               ),
-              const SizedBox(height: 12),
-              TextFormField(
-                initialValue: _assignedBy,
-                readOnly: true,
-                decoration: const InputDecoration(
-                  labelText: 'Assigned By Name',
-                  border: OutlineInputBorder(),
+              const SizedBox(height: 6),
+              Text('Due ${DateFormat('d MMM yyyy').format(_dueDate)}'),
+              const SizedBox(height: 10),
+              const Text('Priority', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Normal'),
+                    selected: _priority == 'normal',
+                    onSelected: canAssign ? (_) => setState(() => _priority = 'normal') : null,
+                  ),
+                  ChoiceChip(
+                    label: const Text('High'),
+                    selected: _priority == 'high',
+                    onSelected: canAssign ? (_) => setState(() => _priority = 'high') : null,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: !canAssign || _saving ? null : _save,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _navy,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: Text(_saving ? 'Assigning…' : 'Assign Task'),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                initialValue: _assignedByDesignation,
-                readOnly: true,
-                decoration: const InputDecoration(
-                  labelText: 'Assigned By Designation',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                initialValue: _assignedDate,
-                readOnly: true,
-                decoration: const InputDecoration(
-                  labelText: 'Assigned Date',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: _saving ? null : _save,
-                child: Text(_saving ? 'Assigning…' : 'Assign Task'),
               ),
             ],
           );
