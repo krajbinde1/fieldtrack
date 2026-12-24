@@ -39,11 +39,9 @@
         <form class="sn-fin-filters" wire:submit="applyFilters">
             <label>Report Type
                 <select wire:model="report" class="sn-fin-control">
-                    <option value="vendor_outstanding">Vendor Outstanding</option>
-                    <option value="vendor_payments">Vendor Payment History</option>
+                    <option value="item_wise">All Expenses</option>
                     <option value="asset_expenses">Asset / Capital Expenses</option>
                     <option value="operating_expenses">Revenue / Operating Expenses</option>
-                    <option value="item_wise">Item-wise Expenses</option>
                 </select>
             </label>
             <label>Center
@@ -62,16 +60,8 @@
                     @endforeach
                 </select>
             </label>
-            <label>Classification
-                <select wire:model="classification" class="sn-fin-control">
-                    <option value="">All</option>
-                    <option value="asset">Asset</option>
-                    <option value="operating">Operating</option>
-                </select>
-            </label>
-            <label class="sn-fin-category">Expense Category
-                <input type="search" wire:model.live.debounce.250ms="categorySearch" class="sn-fin-control" placeholder="Search categories" />
-                <select wire:model="category" class="sn-fin-control">
+            <label>Expense Category
+                <select wire:model="category" class="sn-fin-control" aria-label="Expense Category">
                     <option value="">All categories</option>
                     @foreach ($this->categoryOptions() as $code => $label)
                         <option value="{{ $code }}">{{ $label }}</option>

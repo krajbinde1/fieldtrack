@@ -64,6 +64,14 @@ it('renders the styled expense financial report with summary cards and category 
         ->assertSee('Apply Filters')
         ->assertSee('Reset Filters')
         ->assertSee('Office Expenses')
+        ->assertSee('All Expenses')
+        ->assertSee('Asset / Capital Expenses')
+        ->assertSee('Revenue / Operating Expenses')
+        ->assertDontSee('Vendor Outstanding')
+        ->assertDontSee('Vendor Payment History')
+        ->assertDontSee('Item-wise Expenses')
+        ->assertDontSee('Classification')
+        ->assertDontSee('Search categories')
         ->assertSee('sn-fin-report', false)
         ->assertSee('10-06-2026')
         ->getContent();
@@ -132,7 +140,7 @@ it('applies report filters and keeps exports on the same query', function () {
         ->assertOk();
 });
 
-it('shows director-rejected expenses as rejected and keeps them out of pending payment totals', function () {
+it('excludes rejected expenses from reports, totals, and exports', function () {
     $org = seedOrg();
     financialReportClaim($org, 'FR-OPEN', ExpensePaymentStatus::Unpaid->value, 250, 'food', '2026-06-12');
     $rejected = financialReportClaim($org, 'FR-REJECTED', ExpensePaymentStatus::Unpaid->value, 400, 'food', '2026-06-13');
@@ -141,36 +149,65 @@ it('shows director-rejected expenses as rejected and keeps them out of pending p
         'rejected_at' => now(),
         'rejection_remarks' => 'Director rejected',
     ]);
+    $waiting = financialReportClaim($org, 'FR-WAITING', ExpensePaymentStatus::Unpaid->value, 175, 'food', '2026-06-14');
+    $waiting->update(['status' => ExpenseClaimStatus::PendingDirector]);
+
+    $legacy = ExpenseClaim::query()->create([
+        'employee_id' => $org['empA']->id,
+        'center_id' => $org['centerA']->id,
+        'scheme_id' => $org['centerA']->scheme_id,
+        'created_by_user_id' => $org['userA']->id,
+        'claim_number' => 'FR-LEGACY',
+        'status' => ExpenseClaimStatus::Approved,
+        'payment_status' => ExpensePaymentStatus::Paid,
+        'current_level' => 3,
+        'total_amount' => 80,
+        'submitted_at' => now(),
+        'final_approved_at' => now(),
+    ]);
     ExpenseItem::query()->create([
-        'expense_claim_id' => $rejected->id,
-        'expense_date' => '2026-06-13',
+        'expense_claim_id' => $legacy->id,
+        'expense_date' => '2026-06-15',
         'type' => 'food',
-        'amount' => 50,
-        'description' => 'FR-REJECTED second line',
-        'sort_order' => 1,
-        'expense_classification' => ExpenseClassification::Operating,
+        'amount' => 80,
+        'description' => 'Legacy unclassified',
+        'sort_order' => 0,
     ]);
 
     $service = app(ExpenseFinancialReportService::class);
     $report = $service->build($org['admin'], 'item_wise', []);
-    $rejectedRows = collect($report['rows'])->filter(fn (array $row): bool => $row[0] === 'FR-REJECTED');
-    expect($rejectedRows)->toHaveCount(2)
-        ->and($rejectedRows->pluck(9)->unique()->all())->toBe(['Rejected'])
-        ->and(collect($report['rows'])->flatten()->contains('Pending Payment'))->toBeTrue();
+    expect(collect($report['rows'])->pluck(0)->all())->toContain('FR-OPEN')
+        ->and(collect($report['rows'])->pluck(0)->all())->toContain('FR-LEGACY')
+        ->and(collect($report['rows'])->pluck(0)->all())->not->toContain('FR-REJECTED')
+        ->and($report['title'])->toBe('All Expenses');
 
     $summary = $service->summary($org['admin'], 'item_wise', []);
     expect($summary['pending_payment'])->toBe('₹250.00')
-        ->and($summary['total_expenses'])->toBe('₹250.00')
+        ->and($summary['paid_amount'])->toBe('₹80.00')
+        ->and($summary['total_expenses'])->toBe('₹505.00')
         ->and($summary['item_count'])->toBe(3);
 
     $pendingOnly = $service->build($org['admin'], 'item_wise', ['payment_status' => ExpensePaymentStatus::Unpaid->value]);
     expect(collect($pendingOnly['rows'])->pluck(0)->all())->toBe(['FR-OPEN']);
 
+    $asset = $service->build($org['admin'], 'asset_expenses', []);
+    expect(collect($asset['rows'])->pluck(0)->all())->not->toContain('FR-OPEN');
+
     $this->actingAs($org['admin'])
         ->get('/admin/expense-financial-reports')
         ->assertOk()
-        ->assertSee('FR-REJECTED')
-        ->assertSee('Rejected');
+        ->assertSee('FR-OPEN')
+        ->assertSee('FR-LEGACY')
+        ->assertDontSee('FR-REJECTED');
+
+    $this->actingAs($org['admin'])
+        ->get('/admin/expense-financial-reports/export.xlsx?report=item_wise')
+        ->assertOk();
+    $this->actingAs($org['admin'])
+        ->get('/admin/expense-financial-reports/export.pdf?report=item_wise')
+        ->assertOk();
+
+    expect(ExpenseClaim::query()->where('claim_number', 'FR-REJECTED')->value('status'))->toBe(ExpenseClaimStatus::Rejected);
 });
 
 it('blocks a center manager from expense financial reports', function () {

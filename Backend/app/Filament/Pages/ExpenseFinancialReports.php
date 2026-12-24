@@ -38,11 +38,7 @@ class ExpenseFinancialReports extends Page
 
     public string $paymentStatus = '';
 
-    public string $classification = '';
-
     public string $category = '';
-
-    public string $categorySearch = '';
 
     public int $page = 1;
 
@@ -61,9 +57,7 @@ class ExpenseFinancialReports extends Page
         $this->from = '';
         $this->to = '';
         $this->paymentStatus = '';
-        $this->classification = '';
         $this->category = '';
-        $this->categorySearch = '';
         $this->page = 1;
     }
 
@@ -81,7 +75,6 @@ class ExpenseFinancialReports extends Page
             'from' => $this->from !== '' ? $this->from : null,
             'to' => $this->to !== '' ? $this->to : null,
             'payment_status' => $this->paymentStatus !== '' ? $this->paymentStatus : null,
-            'classification' => $this->classification !== '' ? $this->classification : null,
             'category' => $this->category !== '' ? $this->category : null,
         ]));
     }
@@ -128,24 +121,7 @@ class ExpenseFinancialReports extends Page
      */
     public function categoryOptions(): array
     {
-        $options = app(ExpenseFinancialReportService::class)->categoryOptions();
-        $search = trim($this->categorySearch);
-        if ($search === '') {
-            return $options;
-        }
-
-        $filtered = array_filter(
-            $options,
-            fn (string $label, string $code): bool => str_contains(mb_strtolower($label), mb_strtolower($search))
-                || str_contains(mb_strtolower($code), mb_strtolower($search)),
-            ARRAY_FILTER_USE_BOTH,
-        );
-
-        if ($this->category !== '' && isset($options[$this->category])) {
-            $filtered[$this->category] = $options[$this->category];
-        }
-
-        return $filtered;
+        return app(ExpenseFinancialReportService::class)->categoryOptions();
     }
 
     /**
@@ -195,7 +171,6 @@ class ExpenseFinancialReports extends Page
             'from' => $this->from !== '' ? $this->from : null,
             'to' => $this->to !== '' ? $this->to : null,
             'payment_status' => $this->paymentStatus !== '' ? $this->paymentStatus : null,
-            'classification' => $this->classification !== '' ? $this->classification : null,
             'category' => $this->category !== '' ? $this->category : null,
         ];
     }

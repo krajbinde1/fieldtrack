@@ -39,8 +39,8 @@ class ExpenseFinancialReportService
             'vendor_payments' => $this->vendorPayments($actor, $filters),
             'asset_expenses' => $this->classificationItems($actor, ExpenseClassification::Asset, $filters),
             'operating_expenses' => $this->classificationItems($actor, ExpenseClassification::Operating, $filters),
-            'item_wise' => $this->itemWise($actor, $filters),
-            default => $this->itemWise($actor, $filters),
+            'item_wise', 'all_expenses' => $this->itemWise($actor, $filters, 'All Expenses'),
+            default => $this->itemWise($actor, $filters, 'All Expenses'),
         };
     }
 
@@ -151,7 +151,7 @@ class ExpenseFinancialReportService
                 (string) $item->description,
                 $claim?->payment_type?->label() ?? '—',
                 $claim?->vendor?->name ?? '—',
-                $claim?->paymentStatusLabel() ?? '—',
+                $claim instanceof ExpenseClaim ? $this->reportPaymentStatus($claim) : '—',
             ];
         })->all();
 
@@ -174,14 +174,17 @@ class ExpenseFinancialReportService
         $query = ExpenseItem::query()
             ->whereHas('claim', function (Builder $claim) use ($centerIds, $filters): void {
                 $claim->whereIn('center_id', $centerIds)
-                    ->whereNot('status', ExpenseClaimStatus::Draft->value);
+                    ->whereNot('status', ExpenseClaimStatus::Draft->value)
+                    ->where('status', '!=', ExpenseClaimStatus::Rejected->value)
+                    ->whereDoesntHave('approvals', fn (Builder $approvals): Builder => $approvals->where('action', 'rejected'));
                 if (! empty($filters['center_id'])) {
                     $claim->where('center_id', (int) $filters['center_id']);
                 }
                 if (! empty($filters['payment_status'])) {
-                    $claim->where('payment_status', $filters['payment_status']);
                     if ($filters['payment_status'] === ExpensePaymentStatus::Unpaid->value) {
-                        $claim->where('status', '!=', ExpenseClaimStatus::Rejected->value);
+                        $this->constrainFullyApprovedUnpaid($claim);
+                    } else {
+                        $claim->where('payment_status', $filters['payment_status']);
                     }
                 }
                 if (! empty($filters['vendor_id'])) {
@@ -237,21 +240,21 @@ class ExpenseFinancialReportService
 
         $paid = 0.0;
         $pending = 0.0;
+        $total = 0.0;
         foreach ($items as $item) {
             $amount = (float) $item->amount;
-            if ($item->claim?->status === ExpenseClaimStatus::Rejected) {
-                continue;
-            }
-            $status = $item->claim?->payment_status;
+            $total += $amount;
+            $claim = $item->claim;
+            $status = $claim?->payment_status;
             if ($status === ExpensePaymentStatus::Paid || $status === ExpensePaymentStatus::SettledViaWallet) {
                 $paid += $amount;
-            } else {
+            } elseif ($claim instanceof ExpenseClaim && $this->isFullyApprovedUnpaid($claim)) {
                 $pending += $amount;
             }
         }
 
         return [
-            'total_expenses' => $this->inr($paid + $pending),
+            'total_expenses' => $this->inr($total),
             'paid_amount' => $this->inr($paid),
             'pending_payment' => $this->inr($pending),
             'item_count' => $items->count(),
@@ -278,6 +281,31 @@ class ExpenseFinancialReportService
         asort($options, SORT_NATURAL | SORT_FLAG_CASE);
 
         return $this->categoryOptionCache = $options;
+    }
+
+    private function constrainFullyApprovedUnpaid(Builder $claim): void
+    {
+        $claim->where('payment_status', ExpensePaymentStatus::Unpaid->value)
+            ->whereIn('status', [
+                ExpenseClaimStatus::Approved->value,
+                ExpenseClaimStatus::PendingFinal->value,
+            ])
+            ->whereDoesntHave('approvals', fn (Builder $approvals): Builder => $approvals->where('action', 'rejected'));
+    }
+
+    private function isFullyApprovedUnpaid(ExpenseClaim $claim): bool
+    {
+        return $claim->payment_status === ExpensePaymentStatus::Unpaid
+            && in_array($claim->status, [ExpenseClaimStatus::Approved, ExpenseClaimStatus::PendingFinal], true);
+    }
+
+    private function reportPaymentStatus(ExpenseClaim $claim): string
+    {
+        if ($claim->payment_status === ExpensePaymentStatus::Paid || $claim->payment_status === ExpensePaymentStatus::SettledViaWallet) {
+            return $claim->payment_status->label();
+        }
+
+        return $this->isFullyApprovedUnpaid($claim) ? 'Pending Payment' : $claim->displayStatus();
     }
 
     private function categoryLabel(ExpenseItem $item): string

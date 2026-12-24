@@ -2696,15 +2696,8 @@
     }
 
     html.fieldtrack-admin .sn-fin-category {
-        grid-column: span 2;
         display: grid;
-        grid-template-columns: minmax(8rem, 0.8fr) minmax(10rem, 1.2fr);
         gap: 0.4rem 0.5rem;
-    }
-
-    html.fieldtrack-admin .sn-fin-category input,
-    html.fieldtrack-admin .sn-fin-category select {
-        grid-row: 2;
     }
 
     html.fieldtrack-admin .sn-fin-control {
