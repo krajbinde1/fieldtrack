@@ -53,7 +53,13 @@ class InspectionApi {
   }) async {
     final response = await _dio.post('/inspections', data: {
       'center_id': centerId,
-      'checklist': inspectionType == 'pre_training' ? 'R' : 'B',
+      'checklist': switch (inspectionType) {
+        'pre_training' => 'R',
+        'per' => 'P',
+        'training_centre_dd' => 'O',
+        'residential_dd' => 'H',
+        _ => 'B',
+      },
       'inspection_type': inspectionType,
       'scope': scope,
       'batch_ids': batchIds,

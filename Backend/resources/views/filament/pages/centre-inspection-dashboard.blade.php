@@ -18,8 +18,13 @@
     </style>
     <div class="ci-wrap">
         <div class="ci-actions" style="margin-bottom: 16px;">
-            <a class="{{ ($data['inspection_type'] ?? 'regular') === 'pre_training' ? 'ci-primary' : 'ci-secondary' }}" href="{{ url('/admin/centre-inspection/pre-training') }}">Pre-Training Readiness</a>
+            <a class="{{ in_array(($data['inspection_type'] ?? 'regular'), ['pre_training', 'per', 'training_centre_dd', 'residential_dd'], true) ? 'ci-primary' : 'ci-secondary' }}" href="{{ url('/admin/centre-inspection/pre-training') }}">Pre-Training Readiness</a>
             <a class="{{ ($data['inspection_type'] ?? 'regular') === 'regular' ? 'ci-primary' : 'ci-secondary' }}" href="{{ url('/admin/centre-inspection') }}">Regular Centre Inspection</a>
+            @if (in_array(($data['inspection_type'] ?? ''), ['pre_training', 'per', 'training_centre_dd', 'residential_dd'], true))
+                <a class="{{ ($data['inspection_type'] ?? '') === 'per' ? 'ci-primary' : 'ci-secondary' }}" href="{{ url('/admin/centre-inspection/pre-training?inspection_type=per') }}">Project Execution Readiness (PER)</a>
+                <a class="{{ ($data['inspection_type'] ?? '') === 'training_centre_dd' ? 'ci-primary' : 'ci-secondary' }}" href="{{ url('/admin/centre-inspection/pre-training?inspection_type=training_centre_dd') }}">Due Diligence of Training Centre</a>
+                <a class="{{ ($data['inspection_type'] ?? '') === 'residential_dd' ? 'ci-primary' : 'ci-secondary' }}" href="{{ url('/admin/centre-inspection/pre-training?inspection_type=residential_dd') }}">Due Diligence of Residential Facilities</a>
+            @endif
         </div>
         <p>DDU-GKY 2.0 Maharashtra Compliance</p>
         <div class="ci-grid">

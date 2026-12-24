@@ -10,13 +10,33 @@ final class InspectionCatalog
 
     public const CHECKLIST_PTR = 'R';
 
+    public const CHECKLIST_PER = 'P';
+
+    public const CHECKLIST_TC = 'O';
+
+    public const CHECKLIST_RF = 'H';
+
     public const VERSION_B = 'B-1.0';
 
+    public const VERSION_B2 = 'B-2.0';
+
     public const VERSION_PTR = 'R-1.0';
+
+    public const VERSION_PER = 'P-2.0';
+
+    public const VERSION_TC = 'O-2.0';
+
+    public const VERSION_RF = 'H-2.0';
 
     public const TYPE_PRE_TRAINING = 'pre_training';
 
     public const TYPE_REGULAR = 'regular';
+
+    public const TYPE_PER = 'per';
+
+    public const TYPE_TRAINING_CENTRE_DD = 'training_centre_dd';
+
+    public const TYPE_RESIDENTIAL_DD = 'residential_dd';
 
     public const LANGUAGE_MR = 'mr';
 
@@ -35,14 +55,81 @@ final class InspectionCatalog
         return PreTrainingCatalog::master();
     }
 
+    /** @return array<string, mixed> */
+    public static function masterFromFile(string $file): array
+    {
+        $path = resource_path('inspection/'.$file);
+        $decoded = json_decode((string) file_get_contents($path), true);
+
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    /** @return array<string, mixed> */
+    public static function perMaster(): array
+    {
+        return self::masterFromFile('per_master.json');
+    }
+
+    /** @return array<string, mixed> */
+    public static function trainingCentreMaster(): array
+    {
+        return self::masterFromFile('training_centre_dd_master.json');
+    }
+
+    /** @return array<string, mixed> */
+    public static function residentialMaster(): array
+    {
+        return self::masterFromFile('residential_dd_master.json');
+    }
+
+    /** @return array<string, mixed> */
+    public static function regularMaster(): array
+    {
+        return self::masterFromFile('regular_inspection_master.json');
+    }
+
+    /** @return list<string> */
+    public static function currentTypes(): array
+    {
+        return [
+            self::TYPE_PER,
+            self::TYPE_TRAINING_CENTRE_DD,
+            self::TYPE_RESIDENTIAL_DD,
+            self::TYPE_REGULAR,
+            self::TYPE_PRE_TRAINING,
+        ];
+    }
+
     public static function checklistForType(string $type): string
     {
-        return $type === self::TYPE_PRE_TRAINING ? self::CHECKLIST_PTR : self::CHECKLIST_B;
+        return match ($type) {
+            self::TYPE_PER => self::CHECKLIST_PER,
+            self::TYPE_TRAINING_CENTRE_DD => self::CHECKLIST_TC,
+            self::TYPE_RESIDENTIAL_DD => self::CHECKLIST_RF,
+            self::TYPE_PRE_TRAINING => self::CHECKLIST_PTR,
+            default => self::CHECKLIST_B,
+        };
     }
 
     public static function typeLabel(?string $type): string
     {
-        return $type === self::TYPE_PRE_TRAINING ? 'Pre-Training Readiness' : 'Regular Centre Inspection';
+        return match ($type) {
+            self::TYPE_PER => 'Project Execution Readiness (PER)',
+            self::TYPE_TRAINING_CENTRE_DD => 'Due Diligence of Training Centre',
+            self::TYPE_RESIDENTIAL_DD => 'Due Diligence of Residential Facilities',
+            self::TYPE_PRE_TRAINING => 'Pre-Training Readiness',
+            default => 'Regular Centre Inspection',
+        };
+    }
+
+    public static function isProjectLevelType(?string $type): bool
+    {
+        return $type === self::TYPE_PER;
+    }
+
+    public static function isPreTrainingFamily(?string $type): bool
+    {
+        return in_array($type, [self::TYPE_PRE_TRAINING, self::TYPE_PER, self::TYPE_TRAINING_CENTRE_DD, self::TYPE_RESIDENTIAL_DD], true);
     }
 
     /** @return list<string> */
@@ -87,6 +174,9 @@ final class InspectionCatalog
             'partially_available' => 'partially_available',
             'not_applicable' => 'not_applicable',
             'not_yet_due' => 'not_yet_due',
+            'recorded' => 'recorded',
+            'pass' => 'yes',
+            'fail' => 'no',
             default => 'not_verified',
         };
     }
@@ -213,6 +303,9 @@ final class InspectionCatalog
             'not_applicable' => ['label_en' => 'NOT APPLICABLE', 'label_mr' => 'NOT APPLICABLE', 'background' => '#F0F1F3', 'color' => '#707780'],
             'not_yet_due' => ['label_en' => 'NOT YET DUE', 'label_mr' => 'NOT YET DUE', 'background' => '#E2ECFA', 'color' => '#365C91'],
             'not_verified' => ['label_en' => 'NOT VERIFIED', 'label_mr' => 'NOT VERIFIED', 'background' => '#E8EDF3', 'color' => '#52657C'],
+            'recorded' => ['label_en' => 'RECORDED', 'label_mr' => 'RECORDED', 'background' => '#E8EEF2', 'color' => '#18374D'],
+            'pass' => ['label_en' => 'PASS', 'label_mr' => 'PASS', 'background' => '#E5F3E9', 'color' => '#246B47'],
+            'fail' => ['label_en' => 'FAIL', 'label_mr' => 'FAIL', 'background' => '#F8E5E5', 'color' => '#A63E3E'],
         ];
     }
 

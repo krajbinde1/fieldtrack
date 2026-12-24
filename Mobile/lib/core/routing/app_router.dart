@@ -941,6 +941,13 @@ GoRouter createRouter(
           builder: (_, _) => AssetRecordsScreen(auth: auth, title: 'Asset Reports', endpoint: '/assets', note: 'Asset reports follow assigned-centre permissions and keep condition separate from allocation.'),
         ),
         GoRoute(
+          path: '/inspections/pre-training',
+          builder: (_, _) => const DashboardModuleGroupScreen(
+            title: 'Pre-Training Readiness',
+            links: preTrainingInspectionLinks,
+          ),
+        ),
+        GoRoute(
           path: '/inspections',
           builder: (_, state) => InspectionHubScreen(
             auth: auth,

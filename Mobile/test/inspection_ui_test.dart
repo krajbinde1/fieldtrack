@@ -128,8 +128,8 @@ void main() {
                 const Text('Question 1'),
                 const Text('Required Standard'),
                 const Text('As per SF No.: SF 4.2O'),
-                const TextField(decoration: InputDecoration(labelText: 'Required Quantity / Area')),
-                const TextField(decoration: InputDecoration(labelText: 'Actual Quantity / Area')),
+                const TextField(decoration: InputDecoration(labelText: 'Required as per SOP')),
+                const TextField(decoration: InputDecoration(labelText: 'Actual Available')),
                 const Text('Compliance Status'),
                 RadioListTile<String>(value: 'yes', groupValue: null, onChanged: (_) {}, title: const Text('Yes')),
                 RadioListTile<String>(value: 'no', groupValue: null, onChanged: (_) {}, title: const Text('No')),
@@ -145,8 +145,8 @@ void main() {
       ),
     );
 
-    expect(find.text('Required Quantity / Area'), findsOneWidget);
-    expect(find.text('Actual Quantity / Area'), findsOneWidget);
+    expect(find.text('Required as per SOP'), findsOneWidget);
+    expect(find.text('Actual Available'), findsOneWidget);
     expect(find.text('As per SF No.: SF 4.2O'), findsOneWidget);
     expect(find.text('Yes'), findsOneWidget);
     expect(find.text('No'), findsOneWidget);
@@ -305,10 +305,31 @@ void main() {
     );
 
     expect(find.text('Center Inspection'), findsOneWidget);
-    expect(find.text('Pre-Training Readiness (PER) Inspection'), findsOneWidget);
-    expect(find.text('Ongoing Center In-Progress Inspection'), findsOneWidget);
-    await tester.tap(find.text('Pre-Training Readiness (PER) Inspection'));
-    await tester.tap(find.text('Ongoing Center In-Progress Inspection'));
-    expect(opened, ['/inspections?type=pre_training', '/inspections?type=regular']);
+    expect(find.text('Pre-Training Readiness'), findsOneWidget);
+    expect(find.text('Regular Centre Inspection'), findsOneWidget);
+    await tester.tap(find.text('Pre-Training Readiness'));
+    await tester.tap(find.text('Regular Centre Inspection'));
+    expect(opened, ['/inspections/pre-training', '/inspections?type=regular']);
+  });
+
+  testWidgets('Pre-Training Readiness opens PER, training centre and residential options', (tester) async {
+    final opened = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DashboardModuleGroupScreen(
+          title: 'Pre-Training Readiness',
+          links: preTrainingInspectionLinks,
+          onOpen: opened.add,
+        ),
+      ),
+    );
+
+    expect(find.text('Project Execution Readiness (PER)'), findsOneWidget);
+    expect(find.text('Due Diligence of Training Centre'), findsOneWidget);
+    expect(find.text('Due Diligence of Residential Facilities'), findsOneWidget);
+    await tester.tap(find.text('Project Execution Readiness (PER)'));
+    await tester.tap(find.text('Due Diligence of Training Centre'));
+    await tester.tap(find.text('Due Diligence of Residential Facilities'));
+    expect(opened, ['/inspections?type=per', '/inspections?type=training_centre_dd', '/inspections?type=residential_dd']);
   });
 }

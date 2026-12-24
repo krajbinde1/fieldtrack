@@ -53,6 +53,13 @@ final class InspectionService
                     if ($type === InspectionCatalog::TYPE_REGULAR) {
                         $legacy->whereNull('inspection_type');
                     }
+                    if ($type === InspectionCatalog::TYPE_PRE_TRAINING) {
+                        $legacy->whereIn('inspection_type', [
+                            InspectionCatalog::TYPE_PER,
+                            InspectionCatalog::TYPE_TRAINING_CENTRE_DD,
+                            InspectionCatalog::TYPE_RESIDENTIAL_DD,
+                        ]);
+                    }
                 });
             }));
         $completed = (clone $inspections)->whereIn('status', InspectionCatalog::finalizedStatuses())->count();
@@ -81,8 +88,31 @@ final class InspectionService
             ],
             'centres' => $centers->map(fn (Center $center) => $this->centreCard($center, $user, $type ?: InspectionCatalog::TYPE_REGULAR))->values()->all(),
             'modules' => [
-                $this->moduleSummary($user, InspectionCatalog::TYPE_PRE_TRAINING),
+                $this->moduleSummary($user, InspectionCatalog::TYPE_PER),
+                $this->moduleSummary($user, InspectionCatalog::TYPE_TRAINING_CENTRE_DD),
+                $this->moduleSummary($user, InspectionCatalog::TYPE_RESIDENTIAL_DD),
                 $this->moduleSummary($user, InspectionCatalog::TYPE_REGULAR),
+            ],
+            'structure' => [
+                'card' => 'Center Inspection',
+                'groups' => [
+                    [
+                        'code' => 'pre_training',
+                        'label' => 'Pre-Training Readiness',
+                        'options' => [
+                            ['code' => InspectionCatalog::TYPE_PER, 'label' => InspectionCatalog::typeLabel(InspectionCatalog::TYPE_PER), 'level' => 'project'],
+                            ['code' => InspectionCatalog::TYPE_TRAINING_CENTRE_DD, 'label' => InspectionCatalog::typeLabel(InspectionCatalog::TYPE_TRAINING_CENTRE_DD), 'level' => 'centre'],
+                            ['code' => InspectionCatalog::TYPE_RESIDENTIAL_DD, 'label' => InspectionCatalog::typeLabel(InspectionCatalog::TYPE_RESIDENTIAL_DD), 'level' => 'facility'],
+                        ],
+                    ],
+                    [
+                        'code' => 'regular',
+                        'label' => 'Regular Centre Inspection',
+                        'options' => [
+                            ['code' => InspectionCatalog::TYPE_REGULAR, 'label' => 'Ongoing Centre Inspection', 'level' => 'centre'],
+                        ],
+                    ],
+                ],
             ],
             'review_queue' => $this->reviewQueue($user),
             'inspection_type' => $type,
@@ -127,11 +157,21 @@ final class InspectionService
     public function start(User $user, array $input): Inspection
     {
         $center = $this->access->assertCanInspectCenter($user, (int) ($input['center_id'] ?? 0));
+        $requestedChecklist = strtoupper((string) ($input['checklist'] ?? ''));
         $type = $this->normalizeType($input['inspection_type'] ?? null)
-            ?: ((strtoupper((string) ($input['checklist'] ?? 'B')) === InspectionCatalog::CHECKLIST_PTR) ? InspectionCatalog::TYPE_PRE_TRAINING : InspectionCatalog::TYPE_REGULAR);
+            ?: match ($requestedChecklist) {
+                InspectionCatalog::CHECKLIST_PTR => InspectionCatalog::TYPE_PRE_TRAINING,
+                InspectionCatalog::CHECKLIST_PER => InspectionCatalog::TYPE_PER,
+                InspectionCatalog::CHECKLIST_TC => InspectionCatalog::TYPE_TRAINING_CENTRE_DD,
+                InspectionCatalog::CHECKLIST_RF => InspectionCatalog::TYPE_RESIDENTIAL_DD,
+                default => InspectionCatalog::TYPE_REGULAR,
+            };
         $checklist = InspectionCatalog::checklistForType($type);
-        if (strtoupper((string) ($input['checklist'] ?? '')) === 'A') {
+        if ($requestedChecklist === 'A') {
             throw ValidationException::withMessages(['checklist' => 'Checklist A is no longer available. Use Pre-Training Readiness or Regular Centre Inspection.']);
+        }
+        if ($type === InspectionCatalog::TYPE_RESIDENTIAL_DD && ! in_array($center->residential_type, ['residential', 'hybrid'], true)) {
+            throw ValidationException::withMessages(['center_id' => 'Residential due diligence is available only for centres with a residential facility.']);
         }
 
         $scheme = $center->scheme;
@@ -163,7 +203,7 @@ final class InspectionService
         }
 
         $version = $this->master->activeVersion($checklist);
-        $scope = $type === InspectionCatalog::TYPE_PRE_TRAINING ? 'full_centre' : (string) ($input['scope'] ?? 'full_centre');
+        $scope = InspectionCatalog::isPreTrainingFamily($type) ? 'full_centre' : (string) ($input['scope'] ?? 'full_centre');
         abort_unless(in_array($scope, ['full_centre', 'selected_batch', 'common_centre'], true), 422);
         $batchIds = array_values(array_unique(array_map('intval', $input['batch_ids'] ?? [])));
         if ($scope === 'selected_batch' && $batchIds === []) {
@@ -171,7 +211,7 @@ final class InspectionService
         }
 
         return DB::transaction(function () use ($user, $center, $scheme, $version, $scope, $batchIds, $idempotency, $input, $type, $checklist) {
-            $batches = $type === InspectionCatalog::TYPE_PRE_TRAINING || $scope === 'common_centre'
+            $batches = InspectionCatalog::isPreTrainingFamily($type) || $scope === 'common_centre'
                 ? collect()
                 : InspectionBatch::query()->where('center_id', $center->id)->where('is_active', true)
                     ->when($scope === 'selected_batch', fn ($query) => $query->whereIn('id', $batchIds))
@@ -263,7 +303,7 @@ final class InspectionService
         $inspection->loadMissing('center');
 
         $values = is_array($input['values'] ?? null) ? $input['values'] : (is_array($answer->values) ? $answer->values : []);
-        foreach (['actual', 'actual_quantity', 'available_quantity', 'functional_quantity', 'length', 'width', 'height', 'required'] as $field) {
+        foreach (['actual', 'actual_quantity', 'available_quantity', 'functional_quantity', 'length', 'width', 'height', 'required', 'details', 'selection', 'amount'] as $field) {
             if (array_key_exists($field, $input)) {
                 $values[$field] = $input[$field];
             }
@@ -282,7 +322,10 @@ final class InspectionService
         }
         $measurement = null;
         $parameter = $answer->parameter;
-        if ($parameter?->isMeasurable() || isset($values['actual']) || isset($values['actual_quantity']) || isset($values['length'])) {
+        if ($parameter?->isDetails() && ! $parameter->isMeasurable() && $parameter->requires_yes_no !== true) {
+            $recorded = trim((string) ($values['details'] ?? $values['selection'] ?? $values['amount'] ?? $input['remarks_mr'] ?? ''));
+            $status = $manualStatus === 'not_applicable' ? 'not_applicable' : ($recorded !== '' ? 'recorded' : ($draft ? ($answer->status ?: 'not_verified') : 'not_verified'));
+        } elseif ($parameter?->isMeasurable() || isset($values['actual']) || isset($values['actual_quantity']) || isset($values['length'])) {
             $measurement = $this->measurements->evaluate($parameter, $inspection->center ?? Center::query()->findOrFail($inspection->center_id), $values, $draft ? null : $manualStatus);
             $values = $measurement['values'];
             $status = $this->resolvedAnswerStatus($answer, $parameter, $measurement['status'], $manualStatus, $draft);
@@ -291,10 +334,15 @@ final class InspectionService
             $status = match ($status) {
                 'compliant' => 'yes',
                 'non_compliant' => 'no',
+                'pass' => 'yes',
+                'fail' => 'no',
                 default => $status ?: 'not_verified',
             };
             if ($status === 'partially_available' && ! $this->allowsPartial($parameter)) {
                 throw ValidationException::withMessages(['status' => 'Partially Available is not applicable to this question.']);
+            }
+            if ($status === 'not_applicable' && $parameter?->allowsNotApplicable() !== true && ! in_array($answer->auto_status, ['not_applicable', 'not_yet_due'], true)) {
+                throw ValidationException::withMessages(['status' => 'Not Applicable is not permitted for this question.']);
             }
         }
         abort_unless(array_key_exists($status, InspectionCatalog::answerStatuses()) || in_array($status, ['compliant', 'non_compliant'], true), 422);
@@ -314,9 +362,11 @@ final class InspectionService
             if ($reason === '') {
                 throw ValidationException::withMessages(['remarks_mr' => 'Not Applicable and Not Yet Due answers require a recorded applicability reason. Applicable questions cannot be excluded without a reason.']);
             }
-            $answer->override_requested = true;
-            $answer->override_reason = $reason;
-            $answer->override_status = 'pending';
+            if ($parameter?->allowsNotApplicable() !== true) {
+                $answer->override_requested = true;
+                $answer->override_reason = $reason;
+                $answer->override_status = 'pending';
+            }
         }
 
         if (! $draft && in_array($status, ['non_compliant', 'no', 'partially_available'], true)) {
@@ -384,6 +434,20 @@ final class InspectionService
             'inspector_user_id' => $inspection->inspector_user_id ?: $user->id,
             'inspector_designation' => $inspection->inspector_designation ?: $user->roleEnum()->label(),
         ])->save();
+
+        if (InspectionCatalog::isProjectLevelType($inspection->inspection_type) && $inspection->scheme_id && $answer->parameter?->code) {
+            ProjectReadinessRecord::query()->updateOrCreate(
+                ['scheme_id' => $inspection->scheme_id, 'parameter_code' => $answer->parameter->code],
+                [
+                    'status' => $answer->status,
+                    'values' => $answer->values,
+                    'remarks' => $answer->remarks_mr,
+                    'verified_by_user_id' => $user->id,
+                    'verified_at' => now(),
+                    'master_version' => $answer->parameter->master_version,
+                ],
+            );
+        }
 
         $this->audit($inspection, $user, 'answer_saved', ['answer_id' => $answer->id, 'status' => $status, 'draft' => $draft]);
 
@@ -661,7 +725,7 @@ final class InspectionService
         }
 
         $batchIds = array_values(array_filter(array_map('intval', $inspection->selected_batch_ids ?? [])));
-        $batches = $inspection->inspection_type === InspectionCatalog::TYPE_PRE_TRAINING || $inspection->scope === 'common_centre'
+        $batches = InspectionCatalog::isPreTrainingFamily($inspection->inspection_type) || $inspection->scope === 'common_centre'
             ? collect()
             : InspectionBatch::query()->where('center_id', $center->id)->where('is_active', true)
                 ->when($batchIds !== [], fn ($query) => $query->whereIn('id', $batchIds))
@@ -678,16 +742,33 @@ final class InspectionService
             ->get();
 
         foreach ($parameters as $parameter) {
-            if ($parameter->scope === 'centre' || $parameter->scope === 'scheme' || ($parameter->requirement_level ?? '') === 'project') {
-                $this->createUnit($inspection, $parameter, $center, null, null, $parameter->scope === 'scheme' || ($parameter->requirement_level ?? '') === 'project' ? 'scheme' : 'centre', $hasPrevious);
+            $scope = $parameter->repeat_scope ?: $parameter->scope;
+            if (in_array($scope, ['centre', 'scheme', 'facility', 'room', 'trade'], true) || $parameter->scope === 'centre' || $parameter->scope === 'scheme' || ($parameter->requirement_level ?? '') === 'project') {
+                $unitKey = match ($scope) {
+                    'scheme' => 'scheme',
+                    'facility' => 'facility',
+                    'room' => 'room-1',
+                    'trade' => 'trade-1',
+                    default => ($parameter->scope === 'scheme' || ($parameter->requirement_level ?? '') === 'project') ? 'scheme' : 'centre',
+                };
+                $this->createUnit($inspection, $parameter, $center, null, null, $unitKey, $hasPrevious);
+                continue;
+            }
+
+            if (($scope === 'candidate' || $parameter->scope === 'candidate') && $batches->isEmpty()) {
+                for ($sample = 1; $sample <= 5; $sample++) {
+                    $this->createUnit($inspection, $parameter, $center, null, null, 'sample-'.$sample, $hasPrevious);
+                }
                 continue;
             }
 
             foreach ($batches as $batch) {
-                if ($parameter->scope === 'candidate') {
-                    $candidates = $batch->candidates;
+                if ($scope === 'candidate' || $parameter->scope === 'candidate') {
+                    $candidates = $batch->candidates()->limit(5)->get();
                     if ($candidates->isEmpty()) {
-                        $this->createUnit($inspection, $parameter, $center, $batch, null, 'batch-'.$batch->id, $hasPrevious);
+                        for ($sample = 1; $sample <= 5; $sample++) {
+                            $this->createUnit($inspection, $parameter, $center, $batch, null, 'batch-'.$batch->id.'-sample-'.$sample, $hasPrevious);
+                        }
                     } else {
                         foreach ($candidates as $candidate) {
                             $this->createUnit($inspection, $parameter, $center, $batch, $candidate, 'candidate-'.$candidate->id, $hasPrevious);
@@ -997,12 +1078,27 @@ final class InspectionService
         return [
             'id' => $answer->id,
             'code' => $parameter?->code,
-            'section' => $parameter?->section?->name_mr,
+            'section' => $parameter?->section?->name_en ?: $parameter?->section?->name_mr,
+            'section_en' => $parameter?->section?->name_en,
+            'section_mr' => $parameter?->section?->name_mr,
             'question_mr' => $parameter?->question_mr,
             'question_en' => $parameter?->question_en,
+            'checklist_id' => $parameter?->checklist_id ?: $parameter?->code,
+            'item_number' => $parameter?->item_number,
             'source_clause' => $parameter?->source_clause ?: $parameter?->section?->source_clause,
-            'sf_reference' => InspectionCatalog::verifiedSfReference($parameter?->source_clause, $parameter?->section?->source_clause),
+            'sf_reference' => InspectionCatalog::verifiedSfReference($parameter?->source_clause, $parameter?->section?->source_clause) ?: $parameter?->source_clause,
+            'sf_number' => $parameter?->source_clause,
             'allows_partial' => $this->allowsPartial($parameter),
+            'allows_na' => $parameter?->allowsNotApplicable() === true,
+            'negative_question' => (bool) $parameter?->negative_question,
+            'scoring_hold' => (bool) $parameter?->scoring_hold,
+            'source_note' => $parameter?->source_note,
+            'response_type' => $parameter?->response_type,
+            'requires_details' => $parameter?->isDetails() === true,
+            'requires_yes_no' => $parameter?->requires_yes_no !== false,
+            'selection_options' => $parameter?->selection_options ?? [],
+            'repeat_scope' => $parameter?->repeat_scope ?: $parameter?->scope,
+            'unit_key' => $answer->unit_key,
             'evidence_requirement' => $parameter?->evidence_requirement,
             'evidence' => $answer->evidence->map(fn (InspectionEvidence $evidence) => $this->evidencePayload($evidence))->values()->all(),
             'source_status' => $parameter?->source_status,
@@ -1012,6 +1108,8 @@ final class InspectionService
             'description_mr' => $parameter?->description_mr ?: $parameter?->question_mr,
             'description_en' => $parameter?->description_en ?: $parameter?->question_en,
             'required_standard' => $parameter?->required_standard,
+            'required_standard_en' => $parameter?->required_standard,
+            'required_standard_mr' => $parameter?->required_standard_mr,
             'required_value' => $answer->required_value ?? ($inspection?->center ? $this->measurements->requiredValue($parameter, $inspection->center) : $parameter?->required_measurement),
             'actual_value' => $answer->actual_value,
             'shortfall' => $answer->shortfall,
@@ -1323,12 +1421,12 @@ final class InspectionService
     {
         $value = strtolower(trim((string) $type));
 
-        return in_array($value, [InspectionCatalog::TYPE_PRE_TRAINING, InspectionCatalog::TYPE_REGULAR], true) ? $value : null;
+        return in_array($value, InspectionCatalog::currentTypes(), true) ? $value : null;
     }
 
     private function allowsPartial(?InspectionParameter $parameter): bool
     {
-        return $parameter?->isMeasurable() === true && ($parameter->comparator ?: 'minimum') !== 'maximum';
+        return $parameter?->allowsPartialAvailability() === true;
     }
 
     /**
@@ -1385,6 +1483,9 @@ final class InspectionService
             }
             if (in_array($answer->status, ['not_applicable', 'not_yet_due'], true)) {
                 continue;
+            }
+            if ($answer->parameter?->isDetails() && $answer->parameter->requires_yes_no !== true && $answer->status !== 'recorded' && $answer->status !== 'not_applicable') {
+                $incomplete[] = ['answer_id' => $answer->id, 'code' => $code, 'reason' => 'Required details must be recorded.'];
             }
             if ($answer->parameter?->isMeasurable() && $answer->actual_value === null) {
                 $incomplete[] = ['answer_id' => $answer->id, 'code' => $code, 'reason' => 'Actual quantity or area is required.'];

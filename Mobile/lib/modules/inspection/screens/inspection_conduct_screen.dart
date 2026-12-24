@@ -46,6 +46,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
   final _length = TextEditingController();
   final _width = TextEditingController();
   final _functional = TextEditingController();
+  final _details = TextEditingController();
   final Map<int, File> _thumbs = {};
 
   InspectionApi get _api => InspectionApi(widget.auth);
@@ -72,6 +73,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     _length.dispose();
     _width.dispose();
     _functional.dispose();
+    _details.dispose();
     super.dispose();
   }
 
@@ -162,14 +164,15 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     if (current == null) return;
     if (!preserveTyped) {
       final status = '${current['status'] ?? ''}';
-      _selectedStatus = ['yes', 'no', 'partially_available', 'compliant', 'non_compliant'].contains(status)
-          ? (status == 'compliant' ? 'yes' : status == 'non_compliant' ? 'no' : status)
+      _selectedStatus = ['yes', 'no', 'partially_available', 'not_applicable', 'compliant', 'non_compliant', 'recorded'].contains(status)
+          ? (status == 'compliant' ? 'yes' : status == 'non_compliant' ? 'no' : status == 'recorded' ? null : status)
           : null;
       _remarks.text = '${current['remarks_mr'] ?? ''}';
       _actual.text = '${current['actual_value'] ?? current['values']?['actual'] ?? ''}';
       _length.text = '${current['values']?['length'] ?? ''}';
       _width.text = '${current['values']?['width'] ?? ''}';
       _functional.text = '${current['values']?['functional_quantity'] ?? ''}';
+      _details.text = '${current['values']?['details'] ?? current['values']?['selection'] ?? current['values']?['amount'] ?? ''}';
     }
     unawaited(_loadThumbs(current));
   }
@@ -188,8 +191,12 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
       _actual.text = actual;
     }
     final status = '${local['status'] ?? ''}';
-    if (['yes', 'no', 'partially_available'].contains(status)) {
+    if (['yes', 'no', 'partially_available', 'not_applicable'].contains(status)) {
       _selectedStatus = status;
+    }
+    final details = '${local['details'] ?? ''}';
+    if (details.isNotEmpty) {
+      _details.text = details;
     }
     final pendingPath = '${local['pending_photo'] ?? ''}';
     if (pendingPath.isNotEmpty && File(pendingPath).existsSync()) {
@@ -256,6 +263,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
       'status': _selectedStatus,
       'remarks_mr': _remarks.text,
       'actual': _actual.text,
+      'details': _details.text,
       'pending_photo': _pendingPhoto?.path,
       'pending_upload_id': _pendingUploadId,
       'latitude': _pendingCapture?.latitude,
@@ -301,6 +309,8 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
         if (_length.text.trim().isNotEmpty) 'length': _length.text.trim(),
         if (_width.text.trim().isNotEmpty) 'width': _width.text.trim(),
         if (_functional.text.trim().isNotEmpty) 'functional_quantity': _functional.text.trim(),
+        if (_details.text.trim().isNotEmpty) 'details': _details.text.trim(),
+        if (_details.text.trim().isNotEmpty) 'selection': _details.text.trim(),
       });
       if (_pendingPhoto != null && _pendingCapture != null) {
         await _uploadPending();
@@ -441,6 +451,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     final incompleteIndex = _answers.indexWhere((answer) {
       if (answer['excluded'] == true) return false;
       if (answer['status'] == 'not_verified') return true;
+      if (answer['requires_details'] == true && answer['requires_yes_no'] != true && !['recorded', 'not_applicable'].contains(answer['status'])) return true;
       if (answer['answer_mode'] == 'measurable' && (answer['actual_value'] == null || '${answer['actual_value']}'.isEmpty)) return true;
       if (['no', 'partially_available', 'non_compliant'].contains(answer['status']) && '${answer['remarks_mr'] ?? ''}'.trim().isEmpty) return true;
       if (answer['evidence_requirement'] == 'photo' && ((answer['evidence'] as List?) ?? const []).isEmpty) return true;
@@ -585,7 +596,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
                                 ),
                                 if (_review) ...[
                                   const SizedBox(width: 8),
-                                  Expanded(child: FilledButton(onPressed: _submit, child: const Text('Final Submit'))),
+                                  Expanded(child: FilledButton(onPressed: _submit, child: const Text('Submit Inspection'))),
                                 ],
                               ],
                             ),
@@ -619,8 +630,18 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     final evidence = (current['evidence'] as List? ?? const []).map((item) => Map<String, dynamic>.from(item as Map)).toList();
     final measurable = current['answer_mode'] == 'measurable';
     final allowsPartial = current['allows_partial'] == true;
-    final sf = '${current['sf_reference'] ?? ''}'.trim();
+    final allowsNa = current['allows_na'] == true;
+    final requiresYesNo = current['requires_yes_no'] != false;
+    final requiresDetails = current['requires_details'] == true;
+    final sf = '${current['sf_number'] ?? current['sf_reference'] ?? ''}'.trim();
+    final itemNumber = '${current['item_number'] ?? ''}'.trim();
     final unit = '${current['measurement_unit'] ?? ''}'.trim();
+    final unitLabel = current['unit_key'] == null || current['unit_key'] == 'centre' || current['unit_key'] == 'scheme' || current['unit_key'] == 'facility'
+        ? ''
+        : ' · ${current['unit_key']}';
+    final showFollowUp = _selectedStatus == 'no' || _selectedStatus == 'partially_available' || _selectedStatus == 'not_applicable';
+    final showPhoto = showFollowUp || current['evidence_requirement'] == 'photo' || evidence.isNotEmpty || _pendingPhoto != null;
+    final options = (current['selection_options'] as List? ?? const []).map((item) => '$item').where((item) => item.isNotEmpty).toList();
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -631,12 +652,12 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Question ${_index + 1}', style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
+          Text('Question ${_index + 1}$unitLabel', style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
           const SizedBox(height: 6),
-          Text('${current['question_mr'] ?? ''}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', fontSize: 16, height: 1.4, color: InspectionTheme.navy)),
-          if ('${current['question_en'] ?? ''}'.trim().isNotEmpty && current['question_en'] != current['question_mr']) ...[
+          Text('${current['question_en'] ?? ''}', style: const TextStyle(fontSize: 16, height: 1.4, color: InspectionTheme.navy, fontWeight: FontWeight.w600)),
+          if ('${current['question_mr'] ?? ''}'.trim().isNotEmpty) ...[
             const SizedBox(height: 4),
-            Text('${current['question_en']}', style: const TextStyle(height: 1.35)),
+            Text('${current['question_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', fontSize: 16, height: 1.45, color: InspectionTheme.navy)),
           ],
           const SizedBox(height: 10),
           Container(
@@ -649,17 +670,45 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Required Standard', style: TextStyle(fontWeight: FontWeight.w700)),
-                Text('${current['required_standard'] ?? ''}'.trim().isEmpty ? 'SOP requirement recorded with this question.' : '${current['required_standard']}'),
-                if (sf.isNotEmpty) Text('As per SF No.: $sf'),
+                const Text('Required SOP Standard', style: TextStyle(fontWeight: FontWeight.w700)),
+                Text('${current['required_standard_en'] ?? current['required_standard'] ?? ''}'.trim().isEmpty ? 'SOP requirement recorded with this question.' : '${current['required_standard_en'] ?? current['required_standard']}'),
+                if ('${current['required_standard_mr'] ?? ''}'.trim().isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text('${current['required_standard_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', height: 1.4)),
+                ],
+                if (sf.isNotEmpty || itemNumber.isNotEmpty)
+                  Text('SF No.: ${sf.isEmpty ? '—' : sf}${itemNumber.isEmpty ? '' : ' · Item $itemNumber'}'),
+                if ('${current['source_note'] ?? ''}'.trim().isNotEmpty)
+                  Text('Source note: ${current['source_note']}', style: const TextStyle(fontSize: 12, color: InspectionTheme.slate)),
               ],
             ),
           ),
+          if (requiresDetails || options.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            if (options.isNotEmpty)
+              DropdownButtonFormField<String>(
+                initialValue: options.contains(_details.text) ? _details.text : null,
+                items: options.map((option) => DropdownMenuItem(value: option, child: Text(option))).toList(),
+                onChanged: (value) {
+                  _details.text = value ?? '';
+                  _scheduleSave();
+                },
+                decoration: const InputDecoration(labelText: 'Recorded selection', border: OutlineInputBorder(), isDense: true),
+              )
+            else
+              TextField(
+                controller: _details,
+                minLines: 2,
+                maxLines: 4,
+                decoration: const InputDecoration(labelText: 'Recorded details', border: OutlineInputBorder(), isDense: true),
+                onChanged: (_) => _scheduleSave(),
+              ),
+          ],
           if (measurable) ...[
             const SizedBox(height: 10),
             InputDecorator(
               decoration: InputDecoration(
-                labelText: 'Required Quantity / Area',
+                labelText: 'Required as per SOP',
                 border: const OutlineInputBorder(),
                 isDense: true,
                 suffixText: unit.isEmpty ? null : unit,
@@ -671,7 +720,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
               controller: _actual,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
-                labelText: 'Actual Quantity / Area',
+                labelText: 'Actual Available',
                 border: const OutlineInputBorder(),
                 isDense: true,
                 suffixText: unit.isEmpty ? null : unit,
@@ -684,56 +733,62 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
                 _scheduleSave();
               },
             ),
+            if (unit.isNotEmpty) Text('Measuring unit: $unit', style: const TextStyle(fontSize: 12, color: InspectionTheme.slate)),
             if (['sq_ft', 'sq. ft.', 'sq_m'].contains(unit) || '${current['calculation_rule'] ?? ''}'.contains('sqft') || '${current['calculation_rule'] ?? ''}'.contains('area')) ...[
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(child: TextField(controller: _length, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Length', border: OutlineInputBorder(), isDense: true), onChanged: (_) => _scheduleSave())),
-                  const SizedBox(width: 8),
-                  Expanded(child: TextField(controller: _width, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Width', border: OutlineInputBorder(), isDense: true), onChanged: (_) => _scheduleSave())),
-                ],
-              ),
+              TextField(controller: _length, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Length', border: OutlineInputBorder(), isDense: true), onChanged: (_) => _scheduleSave()),
+              const SizedBox(height: 8),
+              TextField(controller: _width, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Width', border: OutlineInputBorder(), isDense: true), onChanged: (_) => _scheduleSave()),
             ],
             if ('${current['calculation_rule'] ?? ''}' == 'functional_minimum') ...[
               const SizedBox(height: 8),
               TextField(controller: _functional, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Functional quantity', border: OutlineInputBorder(), isDense: true), onChanged: (_) => _scheduleSave()),
             ],
           ],
-          const SizedBox(height: 8),
-          const Text('Compliance Status', style: TextStyle(fontWeight: FontWeight.w700)),
-          RadioGroup<String>(
-            groupValue: _selectedStatus,
-            onChanged: (value) {
-              if (value != null) _selectStatus(value);
-            },
-            child: Column(
-              children: [
-                const RadioListTile<String>(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  value: 'yes',
-                  activeColor: Color(0xFF246B47),
-                  title: Text('Yes', style: TextStyle(color: Color(0xFF246B47), fontWeight: FontWeight.w700)),
-                ),
-                const RadioListTile<String>(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  value: 'no',
-                  activeColor: Color(0xFFA63E3E),
-                  title: Text('No', style: TextStyle(color: Color(0xFFA63E3E), fontWeight: FontWeight.w700)),
-                ),
-                if (allowsPartial)
+          if (requiresYesNo) ...[
+            const SizedBox(height: 8),
+            const Text('Answer', style: TextStyle(fontWeight: FontWeight.w700)),
+            RadioGroup<String>(
+              groupValue: _selectedStatus,
+              onChanged: (value) {
+                if (value != null) _selectStatus(value);
+              },
+              child: Column(
+                children: [
                   const RadioListTile<String>(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    value: 'partially_available',
-                    activeColor: Color(0xFF956820),
-                    title: Text('Partially Available', style: TextStyle(color: Color(0xFF956820), fontWeight: FontWeight.w700)),
+                    value: 'yes',
+                    activeColor: Color(0xFF246B47),
+                    title: Text('Yes', style: TextStyle(color: Color(0xFF246B47), fontWeight: FontWeight.w700)),
                   ),
-              ],
+                  const RadioListTile<String>(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: 'no',
+                    activeColor: Color(0xFFA63E3E),
+                    title: Text('No', style: TextStyle(color: Color(0xFFA63E3E), fontWeight: FontWeight.w700)),
+                  ),
+                  if (allowsPartial)
+                    const RadioListTile<String>(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: 'partially_available',
+                      activeColor: Color(0xFF956820),
+                      title: Text('Partially Available', style: TextStyle(color: Color(0xFF956820), fontWeight: FontWeight.w700)),
+                    ),
+                  if (allowsNa)
+                    const RadioListTile<String>(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: 'not_applicable',
+                      title: Text('Not Applicable'),
+                    ),
+                ],
+              ),
             ),
-          ),
-          if (_selectedStatus != null) ...[
+          ],
+          if (showFollowUp || (_selectedStatus == 'yes' && requiresYesNo)) ...[
             TextField(
               controller: _remarks,
               focusNode: _remarksFocus,
@@ -742,42 +797,44 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
               textInputAction: TextInputAction.newline,
               keyboardType: TextInputType.multiline,
               decoration: InputDecoration(
-                labelText: _selectedStatus == 'yes' ? 'Remarks (optional)' : 'Remarks',
+                labelText: showFollowUp ? 'Remarks' : 'Remarks (optional)',
                 border: const OutlineInputBorder(),
                 isDense: true,
               ),
               onChanged: (_) => _scheduleSave(),
             ),
           ],
-          const SizedBox(height: 10),
-          const Text('Photo Evidence', style: TextStyle(fontWeight: FontWeight.w700)),
-          const Text('Camera Only · Automatic GPS Location · Automatic Date & Time', style: TextStyle(fontSize: 12, color: InspectionTheme.slate)),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: _uploading ? null : _captureEvidence,
-            icon: const Icon(Icons.photo_camera_outlined),
-            label: Text(_uploading ? 'Uploading...' : 'Capture Photo'),
-          ),
-          if (_pendingPhoto != null) ...[
+          if (showPhoto) ...[
+            const SizedBox(height: 10),
+            const Text('Photo Evidence', style: TextStyle(fontWeight: FontWeight.w700)),
+            const Text('Camera Only · Automatic GPS Location · Automatic Date & Time', style: TextStyle(fontSize: 12, color: InspectionTheme.slate)),
             const SizedBox(height: 8),
-            Image.file(_pendingPhoto!, height: 120, fit: BoxFit.cover),
-            Text(_uploading ? 'Upload status: Uploading...' : 'Upload status: Pending retry'),
-            TextButton(onPressed: _uploading ? null : _uploadPending, child: const Text('Retry Upload')),
-          ],
-          for (final item in evidence) ...[
-            const SizedBox(height: 8),
-            if (_thumbs[item['id']] != null) Image.file(_thumbs[item['id']]!, height: 120, fit: BoxFit.cover),
-            Text('Captured: ${item['captured_at'] ?? '—'}'),
-            Text('GPS: ${item['latitude'] ?? '—'}, ${item['longitude'] ?? '—'}'),
-            const Text('Upload status: Successfully stored'),
-            Wrap(
-              spacing: 8,
-              children: [
-                TextButton(onPressed: () => _viewEvidence(item['id'] as int), child: const Text('View Photo')),
-                TextButton(onPressed: _captureEvidence, child: const Text('Retake Photo')),
-                TextButton(onPressed: () => _removeEvidence(item['id'] as int), child: const Text('Remove Photo')),
-              ],
+            OutlinedButton.icon(
+              onPressed: _uploading ? null : _captureEvidence,
+              icon: const Icon(Icons.photo_camera_outlined),
+              label: Text(_uploading ? 'Uploading...' : 'Capture Photo'),
             ),
+            if (_pendingPhoto != null) ...[
+              const SizedBox(height: 8),
+              Image.file(_pendingPhoto!, height: 120, fit: BoxFit.cover),
+              Text(_uploading ? 'Upload status: Uploading...' : 'Upload status: Pending retry'),
+              TextButton(onPressed: _uploading ? null : _uploadPending, child: const Text('Retry Upload')),
+            ],
+            for (final item in evidence) ...[
+              const SizedBox(height: 8),
+              if (_thumbs[item['id']] != null) Image.file(_thumbs[item['id']]!, height: 120, fit: BoxFit.cover),
+              Text('Captured: ${item['captured_at'] ?? '—'}'),
+              Text('GPS: ${item['latitude'] ?? '—'}, ${item['longitude'] ?? '—'}'),
+              const Text('Upload status: Successfully stored'),
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton(onPressed: () => _viewEvidence(item['id'] as int), child: const Text('View Photo')),
+                  TextButton(onPressed: _captureEvidence, child: const Text('Retake Photo')),
+                  TextButton(onPressed: () => _removeEvidence(item['id'] as int), child: const Text('Remove Photo')),
+                ],
+              ),
+            ],
           ],
         ],
       ),

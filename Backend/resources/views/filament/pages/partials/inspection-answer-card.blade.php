@@ -1,14 +1,17 @@
 <div class="card" style="border: 1.5px solid #18374D; border-radius: 12px;">
-    <strong>Question · {{ $answer['code'] }}</strong>
-    <p class="q">{{ $answer['question_mr'] }}</p>
-    @if (!empty($answer['question_en']) && ($answer['question_en'] ?? '') !== ($answer['question_mr'] ?? ''))
-        <p>{{ $answer['question_en'] }}</p>
+    <strong>Question · {{ $answer['checklist_id'] ?? $answer['code'] }}</strong>
+    <p class="q">{{ $answer['question_en'] }}</p>
+    @if (!empty($answer['question_mr']))
+        <p>{{ $answer['question_mr'] }}</p>
     @endif
     <div style="background:#EEF3F7;border:1px solid #D5DEE7;border-radius:10px;padding:10px;margin:8px 0;">
-        <strong>Required Standard</strong>
-        <p>{{ $answer['required_standard'] ?? '' }}</p>
-        @if (!empty($answer['sf_reference']))
-            <p>As per SF No.: {{ $answer['sf_reference'] }}</p>
+        <strong>Required SOP Standard</strong>
+        <p>{{ $answer['required_standard_en'] ?? $answer['required_standard'] ?? '' }}</p>
+        @if (!empty($answer['required_standard_mr']))
+            <p>{{ $answer['required_standard_mr'] }}</p>
+        @endif
+        @if (!empty($answer['sf_number']) || !empty($answer['sf_reference']) || !empty($answer['item_number']))
+            <p>SF No.: {{ $answer['sf_number'] ?? $answer['sf_reference'] }}@if (!empty($answer['item_number'])) · Item {{ $answer['item_number'] }}@endif</p>
         @endif
     </div>
     @if (!empty($answer['applicability_reason']) && !empty($answer['excluded']))

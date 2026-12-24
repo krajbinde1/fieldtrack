@@ -41,7 +41,7 @@ class PreTrainingReadinessDashboard extends Page
         }
 
         return app(InspectionService::class)->dashboard($user, [
-            'inspection_type' => 'pre_training',
+            'inspection_type' => request()->query('inspection_type', 'training_centre_dd'),
         ]);
     }
 
@@ -50,6 +50,6 @@ class PreTrainingReadinessDashboard extends Page
         $user = auth()->user();
         abort_unless($user instanceof User, 403);
         abort_unless(app(InspectionAccessService::class)->canInspect($user), 403);
-        $this->redirect('/admin/centre-inspection/start/'.$centerId.'?inspection_type=pre_training');
+        $this->redirect('/admin/centre-inspection/start/'.$centerId.'?inspection_type='.request()->query('inspection_type', 'training_centre_dd'));
     }
 }

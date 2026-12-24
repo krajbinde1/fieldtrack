@@ -11,15 +11,39 @@ const String centerInspectionGroupSubtitle = '2 Inspection Modules';
 const List<DashboardModuleLink> centerInspectionGroupLinks = [
   DashboardModuleLink(
     icon: Icon(Icons.fact_check_outlined),
-    label: 'Pre-Training Readiness (PER) Inspection',
-    path: '/inspections?type=pre_training',
+    label: 'Pre-Training Readiness',
+    path: '/inspections/pre-training',
     color: Color(0xFF18374D),
     background: Color(0xFFE8EEF2),
   ),
   DashboardModuleLink(
     icon: Icon(Icons.assignment_turned_in_outlined),
-    label: 'Ongoing Center In-Progress Inspection',
+    label: 'Regular Centre Inspection',
     path: '/inspections?type=regular',
+    color: Color(0xFF18374D),
+    background: Color(0xFFE8EEF2),
+  ),
+];
+
+const List<DashboardModuleLink> preTrainingInspectionLinks = [
+  DashboardModuleLink(
+    icon: Icon(Icons.account_balance_outlined),
+    label: 'Project Execution Readiness (PER)',
+    path: '/inspections?type=per',
+    color: Color(0xFF18374D),
+    background: Color(0xFFE8EEF2),
+  ),
+  DashboardModuleLink(
+    icon: Icon(Icons.apartment_outlined),
+    label: 'Due Diligence of Training Centre',
+    path: '/inspections?type=training_centre_dd',
+    color: Color(0xFF18374D),
+    background: Color(0xFFE8EEF2),
+  ),
+  DashboardModuleLink(
+    icon: Icon(Icons.hotel_outlined),
+    label: 'Due Diligence of Residential Facilities',
+    path: '/inspections?type=residential_dd',
     color: Color(0xFF18374D),
     background: Color(0xFFE8EEF2),
   ),

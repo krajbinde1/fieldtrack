@@ -54,7 +54,7 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
   @override
   Widget build(BuildContext context) {
     return PgPageScaffold(
-      title: widget.inspectionType == 'pre_training' ? 'Pre-Training Readiness' : 'Regular Centre Inspection',
+      title: _inspectionTitle(widget.inspectionType),
       showBack: true,
       body: SafeArea(
         child: FutureBuilder<Map<String, dynamic>>(
@@ -160,6 +160,20 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
   }
 }
 
+String _inspectionTitle(String type) {
+  return switch (type) {
+    'per' => 'Project Execution Readiness (PER)',
+    'training_centre_dd' => 'Due Diligence of Training Centre',
+    'residential_dd' => 'Due Diligence of Residential Facilities',
+    'pre_training' => 'Pre-Training Readiness',
+    _ => 'Regular Centre Inspection',
+  };
+}
+
+bool _isPreTrainingFamily(String type) {
+  return const {'pre_training', 'per', 'training_centre_dd', 'residential_dd'}.contains(type);
+}
+
 class InspectionCentreScreen extends StatefulWidget {
   const InspectionCentreScreen({super.key, required this.auth, required this.centerId, this.inspectionType = 'regular'});
   final AuthController auth;
@@ -187,7 +201,7 @@ class _InspectionCentreScreenState extends State<InspectionCentreScreen> {
     try {
       final data = await InspectionApi(widget.auth).start(
         centerId: widget.centerId,
-        scope: widget.inspectionType == 'pre_training' ? 'full_centre' : _scope,
+        scope: _isPreTrainingFamily(widget.inspectionType) ? 'full_centre' : _scope,
         batchIds: _scope == 'selected_batch' ? _selected.toList() : const [],
         inspectionType: widget.inspectionType,
       );
@@ -205,7 +219,7 @@ class _InspectionCentreScreenState extends State<InspectionCentreScreen> {
   @override
   Widget build(BuildContext context) {
     return PgPageScaffold(
-      title: widget.inspectionType == 'pre_training' ? 'Start Pre-Training Readiness' : 'Start Regular Centre Inspection',
+      title: 'Start ${_inspectionTitle(widget.inspectionType)}',
       showBack: true,
       body: SafeArea(
         child: FutureBuilder<Map<String, dynamic>>(
@@ -231,6 +245,7 @@ class _InspectionCentreScreenState extends State<InspectionCentreScreen> {
                 Text('Inspection Date: ${data['inspection_date'] ?? ''}'),
                 Text('Inspector: ${data['inspector_name'] ?? ''} · ${data['inspector_role'] ?? ''}'),
                 const SizedBox(height: 16),
+                if (!_isPreTrainingFamily(widget.inspectionType)) ...[
                 const Text('Inspection Scope', style: TextStyle(fontWeight: FontWeight.w700)),
                 RadioGroup<String>(
                   groupValue: scope,
@@ -274,6 +289,7 @@ class _InspectionCentreScreenState extends State<InspectionCentreScreen> {
                     ),
                   );
                 }),
+                ],
                 const SizedBox(height: 16),
                 if (permissions['can_inspect'] == true)
                   FilledButton(onPressed: _starting ? null : _start, child: Text(_starting ? 'Starting…' : 'Start Inspection')),

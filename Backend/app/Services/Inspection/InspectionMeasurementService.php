@@ -111,8 +111,12 @@ final class InspectionMeasurementService
         $capacity = (int) ($center->approved_capacity ?: 0);
         $rule = $parameter->calculation_rule;
 
-        if (in_array($rule, ['classroom_min_sqft', 'classroom_area', 'lab_min_sqft'], true)) {
+        if (in_array($rule, ['classroom_min_sqft', 'classroom_area', 'lab_min_sqft', 'capacity_x_10_sqft'], true)) {
             return (float) max(200, $capacity > 0 ? $capacity * 10 : 200);
+        }
+
+        if ($rule === 'room_area_div_25') {
+            return 25.0;
         }
 
         if ($rule === 'pending_standard') {

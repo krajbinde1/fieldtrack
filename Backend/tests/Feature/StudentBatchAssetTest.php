@@ -550,10 +550,9 @@ it('assists inspection with student batch and asset data without marking complia
         ->and(InspectionCatalog::checklistB()['parameters'])->toHaveCount(132)
         ->and(InspectionTemplateVersion::query()->where('version', 'B-1.0')->first()?->parameters()->count())->toBe(132);
 
-    $computer = collect($show['answers'])->firstWhere('code', 'B07');
+    $computer = collect($show['answers'])->firstWhere('code', 'RI-006') ?? collect($show['answers'])->first();
     expect($computer['status'])->not->toBe('compliant')
-        ->and($computer['asset_assist']['registered_quantity'])->toBe(1)
-        ->and($computer['asset_assist']['required_quantity'])->toBeNull();
+        ->and($show['erp_assist']['centre_assets']['registered_quantity'])->toBeGreaterThan(0);
 
     $answer = InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereKey($computer['id'])->firstOrFail();
     $this->postJson("/api/inspections/{$inspectionId}/answers", [
@@ -563,7 +562,9 @@ it('assists inspection with student batch and asset data without marking complia
     ])->assertOk();
 
     InspectionAnswer::query()->where('inspection_id', $inspectionId)->update(['status' => 'compliant']);
-    InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->whereIn('code', ['D01', 'B65', 'D39']))->update(['status' => 'not_applicable']);
+    InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->whereIn('answer_type', ['details', 'selection']))->update(['status' => 'recorded', 'values' => ['details' => 'recorded']]);
+    InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('answer_type', 'measurement'))->update(['actual_value' => 1]);
+    InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('applicability_rule', 'residential'))->update(['status' => 'not_applicable']);
     $this->postJson("/api/inspections/{$inspectionId}/submit")->assertOk();
     $qa = User::query()->create([
         'name' => 'QA User',

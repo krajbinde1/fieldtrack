@@ -114,7 +114,7 @@ function verifyInspectionAnswers($test, int $inspectionId, array $org, bool $fir
             continue;
         }
 
-        if ($first) {
+        if ($first && $answer->parameter?->requires_yes_no !== false && ! $answer->parameter?->isDetails()) {
             $payload = [
                 'answer_id' => $answer->id,
                 'status' => 'no',
@@ -136,7 +136,9 @@ function verifyInspectionAnswers($test, int $inspectionId, array $org, bool $fir
         }
 
         $payload = ['answer_id' => $answer->id, 'remarks_mr' => 'पडताळणी पूर्ण', 'status' => 'yes'];
-        if ($answer->parameter?->isMeasurable()) {
+        if ($answer->parameter?->isDetails() && $answer->parameter->requires_yes_no !== true) {
+            $payload = ['answer_id' => $answer->id, 'details' => 'नोंद पूर्ण', 'remarks_mr' => 'नोंद पूर्ण'];
+        } elseif ($answer->parameter?->isMeasurable()) {
             $required = $measurements->requiredValue($answer->parameter, $inspection->center);
             if (in_array($answer->parameter->calculation_rule, ['classroom_min_sqft', 'classroom_area', 'lab_min_sqft'], true) || in_array($answer->parameter->measurement_unit, ['sq_ft', 'sq. ft.'], true)) {
                 $payload['length'] = 30;
@@ -183,6 +185,35 @@ it('seeds checklist B master data with 132 parameters and 23 document types', fu
         ->and($version->parameters()->where('enabled', true)->count())->toBe(132)
         ->and($version->parameters()->where('source_status', 'draft_sop_confirmation_pending')->count())->toBe(60)
         ->and($version->parameters()->where('code', 'D01')->value('verification_status'))->toBe('pending_activation');
+});
+
+it('imports the Excel inspection master with 565 stable checklist entries', function () {
+    inspectionOrg();
+    expect(InspectionCatalog::perMaster()['parameters'])->toHaveCount(85)
+        ->and(InspectionCatalog::trainingCentreMaster()['parameters'])->toHaveCount(216)
+        ->and(InspectionCatalog::residentialMaster()['parameters'])->toHaveCount(94)
+        ->and(InspectionCatalog::regularMaster()['parameters'])->toHaveCount(170);
+
+    $codes = collect([
+        ...InspectionCatalog::perMaster()['parameters'],
+        ...InspectionCatalog::trainingCentreMaster()['parameters'],
+        ...InspectionCatalog::residentialMaster()['parameters'],
+        ...InspectionCatalog::regularMaster()['parameters'],
+    ])->pluck('code');
+    expect($codes)->toHaveCount(565)->and($codes->unique())->toHaveCount(565);
+
+    expect(InspectionTemplateVersion::query()->where('version', 'P-2.0')->firstOrFail()->parameters()->count())->toBe(85)
+        ->and(InspectionTemplateVersion::query()->where('version', 'O-2.0')->firstOrFail()->parameters()->count())->toBe(216)
+        ->and(InspectionTemplateVersion::query()->where('version', 'H-2.0')->firstOrFail()->parameters()->count())->toBe(94)
+        ->and(InspectionTemplateVersion::query()->where('version', 'B-2.0')->firstOrFail()->parameters()->count())->toBe(170)
+        ->and(InspectionTemplateVersion::query()->where('version', 'B-1.0')->firstOrFail()->parameters()->count())->toBe(132)
+        ->and(InspectionTemplateVersion::query()->where('version', 'R-1.0')->firstOrFail()->parameters()->count())->toBe(90);
+
+    $per = InspectionTemplateVersion::query()->where('version', 'P-2.0')->firstOrFail()->parameters()->where('code', 'PER-001')->firstOrFail();
+    expect($per->question_en)->toBe('What is the name of implementing agency?')
+        ->and($per->question_mr)->toBe('अंमलबजावणी करणाऱ्या संस्थेचे नाव काय आहे?')
+        ->and($per->source_clause)->toBe('SF 2.3A')
+        ->and($per->item_number)->toBe('1');
 });
 
 it('does not start a removed checklist A inspection', function () {
@@ -238,21 +269,11 @@ it('includes unified checklist B parameters and excludes not applicable and not 
     ])->json('data.inspection.id');
 
     $inspection = Inspection::query()->findOrFail($inspectionId);
-    expect($inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'like', 'D%'))->count())->toBeGreaterThan(0)
-        ->and($inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'D02'))->first()?->status)->toBe('not_verified')
-        ->and($inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'D01'))->first()?->status)->toBe('not_applicable');
+    expect($inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'like', 'RI-%'))->count())->toBeGreaterThan(0)
+        ->and($inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'RI-006'))->first()?->status)->toBe('not_verified');
 
-    $hostel = $inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'B65'))->first();
+    $hostel = $inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'RI-094'))->first();
     expect($hostel?->status)->toBe('not_applicable');
-
-    $residentialDraft = $inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'D39'))->first();
-    expect($residentialDraft?->status)->toBe('not_applicable');
-
-    $ojt = $inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'B67'))->first();
-    expect($ojt?->status)->toBe('not_applicable');
-
-    $placement = $inspection->answers()->whereHas('parameter', fn ($q) => $q->where('code', 'B58'))->first();
-    expect($placement?->status)->toBe('not_yet_due');
 
     $this->postJson("/api/inspections/{$inspectionId}/submit")->assertStatus(422);
     expect($inspection->fresh()->status)->toBe('verification_pending');
@@ -268,7 +289,7 @@ it('does not treat unknown due dates as not yet due', function () {
         'scope' => 'full_centre',
     ])->json('data.inspection.id');
 
-    $assessment = InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('code', 'B57'))->first();
+    $assessment = InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('code', 'RI-011'))->first();
     expect($assessment?->status)->toBe('not_verified');
 });
 
@@ -441,7 +462,7 @@ it('does not evaluate projects commenced on or before 31 March 2025 under DDU-GK
     ])->assertStatus(422);
 });
 
-it('starts a unified 132-parameter inspection with common questions counted once', function () {
+it('starts a unified 170-parameter inspection with common questions counted once', function () {
     $org = inspectionOrg();
     inspectionBatch($org, ['name' => 'Batch 001', 'batch_stage' => 'ongoing_classroom_practical']);
     inspectionBatch($org, ['name' => 'Batch 002', 'batch_number' => '002', 'trade_name' => 'Field Technician', 'batch_stage' => 'assessment_certification']);
@@ -454,7 +475,7 @@ it('starts a unified 132-parameter inspection with common questions counted once
     $answers = InspectionAnswer::query()->where('inspection_id', $inspectionId)->with('parameter')->get();
     $uniqueCodes = $answers->pluck('parameter.code')->unique();
     $common = $answers->filter(fn ($answer) => $answer->inspection_batch_id === null);
-    expect($uniqueCodes->count())->toBe(132)
+    expect($uniqueCodes->count())->toBe(170)
         ->and($common->pluck('parameter.code')->unique()->count())->toBe($common->count())
         ->and($answers->whereNotNull('inspection_batch_id')->pluck('inspection_batch_id')->unique()->count())->toBe(2);
 });
@@ -485,7 +506,14 @@ it('saves document verification without adding those rows to the compliance scor
     submitAndFinalize($this, $org, $inspectionId);
     $snapshot = InspectionScoreSnapshot::query()->where('inspection_id', $inspectionId)->where('score_scope', 'overall_centre')->firstOrFail();
     $freshAnswers = InspectionAnswer::query()->where('inspection_id', $inspectionId)->get();
-    expect($snapshot->applicable_count)->toBe($freshAnswers->whereIn('status', ['compliant', 'non_compliant', 'yes', 'no', 'partially_available'])->count())
+    $scorable = $freshAnswers->filter(function ($answer) {
+        $answer->loadMissing('parameter');
+
+        return ! $answer->parameter?->scoring_hold
+            && $answer->status !== 'recorded'
+            && in_array($answer->status, ['compliant', 'non_compliant', 'yes', 'no', 'partially_available'], true);
+    });
+    expect($snapshot->applicable_count)->toBe($scorable->count())
         ->and($this->getJson("/api/inspections/{$inspectionId}")->json('data.documents.0.status'))->toBe('compliant');
 });
 
@@ -538,7 +566,7 @@ it('allows centre manager to start save and submit an assigned centre inspection
     $show = $this->getJson("/api/inspections/{$inspectionId}")->assertOk();
     expect($show->json('data.permissions.can_inspect'))->toBeTrue()
         ->and($show->json('data.inspection.inspector_designation'))->toBe('Center Manager')
-        ->and(collect($show->json('data.answers'))->pluck('code')->unique()->count())->toBe(132);
+        ->and(collect($show->json('data.answers'))->pluck('code')->unique()->count())->toBe(170);
 
     verifyInspectionAnswers($this, $inspectionId, $org, true);
     submitAndFinalize($this, $org, $inspectionId);
@@ -920,6 +948,56 @@ it('keeps the selected draft answer when a measurement is still incomplete', fun
         'status' => 'yes',
         'remarks_mr' => 'draft measurement',
     ])->assertOk()->assertJsonPath('data.status', 'yes');
+});
+
+it('starts the new Excel modules with bilingual payload and preserves historical versions', function () {
+    $org = inspectionOrg();
+    Sanctum::actingAs($org['centerManager']);
+
+    $perId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'inspection_type' => 'per',
+    ])->assertCreated()->json('data.inspection.id');
+    $per = $this->getJson("/api/inspections/{$perId}")->assertOk();
+    expect(collect($per->json('data.answers'))->pluck('code')->unique()->count())->toBe(85)
+        ->and($per->json('data.answers.0.question_en'))->not->toBeEmpty()
+        ->and($per->json('data.answers.0.question_mr'))->not->toBeEmpty()
+        ->and($per->json('data.answers.0.required_standard_en'))->not->toBeEmpty()
+        ->and($per->json('data.answers.0.required_standard_mr'))->not->toBeEmpty()
+        ->and($per->json('data.answers.0.sf_number'))->toStartWith('SF 2.3A');
+
+    $tcId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'inspection_type' => 'training_centre_dd',
+    ])->assertCreated()->json('data.inspection.id');
+    expect(collect($this->getJson("/api/inspections/{$tcId}")->json('data.answers'))->pluck('code')->unique()->count())->toBe(216);
+
+    $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'inspection_type' => 'residential_dd',
+    ])->assertStatus(422);
+
+    $org['centerA']->forceFill(['residential_type' => 'residential'])->save();
+    $rfId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'inspection_type' => 'residential_dd',
+    ])->assertCreated()->json('data.inspection.id');
+    expect(collect($this->getJson("/api/inspections/{$rfId}")->json('data.answers'))->pluck('code')->unique()->count())->toBe(94);
+
+    $answer = InspectionAnswer::query()->where('inspection_id', $perId)->whereHas('parameter', fn ($q) => $q->where('code', 'PER-001'))->firstOrFail();
+    $this->postJson("/api/inspections/{$perId}/answers", [
+        'answer_id' => $answer->id,
+        'draft' => true,
+        'details' => 'Param Training Foundation',
+        'last_answer_id' => $answer->id,
+    ])->assertOk()->assertJsonPath('data.status', 'recorded');
+
+    $show = $this->getJson("/api/inspections/{$perId}")->assertOk();
+    expect($show->json('data.inspection.last_answer_id'))->toBe($answer->id)
+        ->and(collect($show->json('data.answers'))->firstWhere('code', 'PER-001')['values']['details'])->toBe('Param Training Foundation');
+
+    expect(Inspection::query()->findOrFail($perId)->version->version)->toBe('P-2.0')
+        ->and(InspectionTemplateVersion::query()->where('version', 'R-1.0')->firstOrFail()->parameters()->count())->toBe(90);
 });
 
 

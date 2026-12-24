@@ -35,14 +35,14 @@ final class InspectionMasterService
                 ['code' => InspectionCatalog::CHECKLIST_B],
                 [
                     'name' => 'Regular Centre Inspection',
-                    'full_name' => $master['full_name'] ?? 'DDU-GKY 2.0 Maharashtra Compliance Inspection',
+                    'full_name' => 'Regular / Ongoing Centre Inspection',
                     'scoring_mode' => 'internal_compliance_percentage',
                     'master_data_ready' => true,
                 ],
             );
             $version = InspectionTemplateVersion::query()->firstOrCreate(
                 ['inspection_template_id' => $checklistB->id, 'version' => InspectionCatalog::VERSION_B],
-                ['status' => 'active', 'effective_from' => now(), 'snapshot' => $master],
+                ['status' => 'historical', 'effective_from' => now(), 'snapshot' => $master],
             );
 
             if ($version->parameters()->count() === 0) {
@@ -51,6 +51,14 @@ final class InspectionMasterService
                 $this->enableUnifiedChecklistB($version);
                 $this->enrichExistingParameters($version, InspectionCatalog::TYPE_REGULAR);
             }
+
+            $this->seedCurrentMaster(
+                InspectionCatalog::CHECKLIST_B,
+                'Regular Centre Inspection',
+                InspectionCatalog::regularMaster(),
+                InspectionCatalog::VERSION_B2,
+                InspectionCatalog::TYPE_REGULAR,
+            );
 
             $ptr = InspectionCatalog::preTraining();
             $templateR = InspectionTemplate::query()->updateOrCreate(
@@ -64,7 +72,7 @@ final class InspectionMasterService
             );
             $ptrVersion = InspectionTemplateVersion::query()->firstOrCreate(
                 ['inspection_template_id' => $templateR->id, 'version' => InspectionCatalog::VERSION_PTR],
-                ['status' => 'active', 'effective_from' => now(), 'snapshot' => $ptr],
+                ['status' => 'historical', 'effective_from' => now(), 'snapshot' => $ptr],
             );
             if ($ptrVersion->parameters()->count() === 0) {
                 $this->seedParameters($ptrVersion, $ptr, InspectionCatalog::TYPE_PRE_TRAINING);
@@ -72,6 +80,28 @@ final class InspectionMasterService
                 $this->enrichExistingParameters($ptrVersion, InspectionCatalog::TYPE_PRE_TRAINING, $ptr);
                 $this->syncMissingParameters($ptrVersion, $ptr, InspectionCatalog::TYPE_PRE_TRAINING);
             }
+
+            $this->seedCurrentMaster(
+                InspectionCatalog::CHECKLIST_PER,
+                'Project Execution Readiness (PER)',
+                InspectionCatalog::perMaster(),
+                InspectionCatalog::VERSION_PER,
+                InspectionCatalog::TYPE_PER,
+            );
+            $this->seedCurrentMaster(
+                InspectionCatalog::CHECKLIST_TC,
+                'Due Diligence of Training Centre',
+                InspectionCatalog::trainingCentreMaster(),
+                InspectionCatalog::VERSION_TC,
+                InspectionCatalog::TYPE_TRAINING_CENTRE_DD,
+            );
+            $this->seedCurrentMaster(
+                InspectionCatalog::CHECKLIST_RF,
+                'Due Diligence of Residential Facilities',
+                InspectionCatalog::residentialMaster(),
+                InspectionCatalog::VERSION_RF,
+                InspectionCatalog::TYPE_RESIDENTIAL_DD,
+            );
 
             foreach ($master['documents'] ?? [] as $document) {
                 InspectionDocumentType::query()->updateOrCreate(
@@ -95,7 +125,73 @@ final class InspectionMasterService
         $this->ensureSeeded();
         $template = InspectionTemplate::query()->where('code', $checklist)->firstOrFail();
 
+        $current = match ($checklist) {
+            InspectionCatalog::CHECKLIST_B => InspectionCatalog::VERSION_B2,
+            InspectionCatalog::CHECKLIST_PER => InspectionCatalog::VERSION_PER,
+            InspectionCatalog::CHECKLIST_TC => InspectionCatalog::VERSION_TC,
+            InspectionCatalog::CHECKLIST_RF => InspectionCatalog::VERSION_RF,
+            InspectionCatalog::CHECKLIST_PTR => InspectionCatalog::VERSION_PTR,
+            default => null,
+        };
+        if ($current !== null) {
+            $version = $template->versions()->where('version', $current)->first();
+            if ($version instanceof InspectionTemplateVersion) {
+                return $version;
+            }
+        }
+
         return $template->versions()->orderByDesc('id')->firstOrFail();
+    }
+
+    /**
+     * @param  array<string, mixed>  $master
+     */
+    private function seedCurrentMaster(string $checklist, string $name, array $master, string $versionCode, string $inspectionType): void
+    {
+        $template = InspectionTemplate::query()->updateOrCreate(
+            ['code' => $checklist],
+            [
+                'name' => $name,
+                'full_name' => $master['full_name'] ?? $name,
+                'scoring_mode' => 'internal_compliance_percentage',
+                'master_data_ready' => true,
+            ],
+        );
+        $version = InspectionTemplateVersion::query()->firstOrCreate(
+            ['inspection_template_id' => $template->id, 'version' => $versionCode],
+            ['status' => 'active', 'effective_from' => now(), 'snapshot' => $master],
+        );
+        if ($version->parameters()->count() === 0) {
+            $this->seedParameters($version, $master, $inspectionType);
+
+            return;
+        }
+        $this->syncMissingParameters($version, $master, $inspectionType);
+        $this->refreshImportedParameters($version, $master, $inspectionType);
+    }
+
+    /**
+     * @param  array<string, mixed>  $master
+     */
+    private function refreshImportedParameters(InspectionTemplateVersion $version, array $master, string $inspectionType): void
+    {
+        $byCode = collect($master['parameters'] ?? [])->keyBy('code');
+        $sections = $version->sections()->get()->keyBy('code');
+        InspectionParameter::query()
+            ->where('inspection_template_version_id', $version->id)
+            ->get()
+            ->each(function (InspectionParameter $parameter) use ($byCode, $sections, $inspectionType, $version): void {
+                $source = $byCode->get($parameter->code);
+                if (! is_array($source)) {
+                    return;
+                }
+                $section = $sections->get($source['section_code'] ?? '') ?? $parameter->section;
+                if (! $section instanceof InspectionSection) {
+                    return;
+                }
+                $parameter->forceFill($this->parameterAttributes($version, $section, $source, $inspectionType))->save();
+            });
+        $version->forceFill(['snapshot' => $master, 'status' => 'active'])->save();
     }
 
     /**
@@ -227,6 +323,24 @@ final class InspectionMasterService
                 'inspection_type' => $inspectionType,
                 'requirement_level' => $parameter['requirement_level'] ?? 'centre',
                 'source_page' => $parameter['source_page'] ?? null,
+            ];
+        }
+
+        if (Schema::hasColumn('inspection_parameters', 'checklist_id')) {
+            $attributes += [
+                'checklist_id' => $parameter['checklist_id'] ?? $parameter['code'],
+                'item_number' => $parameter['item_number'] ?? null,
+                'required_standard_mr' => $parameter['required_standard_mr'] ?? null,
+                'response_type' => $parameter['response_type'] ?? null,
+                'source_note' => $parameter['source_note'] ?? null,
+                'allows_na' => (bool) ($parameter['allows_na'] ?? false),
+                'allows_partial' => (bool) ($parameter['allows_partial'] ?? false),
+                'negative_question' => (bool) ($parameter['negative_question'] ?? false),
+                'scoring_hold' => (bool) ($parameter['scoring_hold'] ?? false),
+                'requires_details' => (bool) ($parameter['requires_details'] ?? false),
+                'requires_yes_no' => (bool) ($parameter['requires_yes_no'] ?? true),
+                'repeat_scope' => $parameter['repeat_scope'] ?? $parameter['scope'] ?? 'centre',
+                'selection_options' => $parameter['selection_options'] ?? [],
             ];
         }
 

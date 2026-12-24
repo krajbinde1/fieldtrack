@@ -43,6 +43,19 @@ class InspectionParameter extends Model
         'approved_relaxation',
         'enabled',
         'sort_order',
+        'checklist_id',
+        'item_number',
+        'required_standard_mr',
+        'response_type',
+        'source_note',
+        'allows_na',
+        'allows_partial',
+        'negative_question',
+        'scoring_hold',
+        'requires_details',
+        'requires_yes_no',
+        'repeat_scope',
+        'selection_options',
     ];
 
     protected function casts(): array
@@ -50,6 +63,13 @@ class InspectionParameter extends Model
         return [
             'enabled' => 'boolean',
             'mandatory_readiness' => 'boolean',
+            'allows_na' => 'boolean',
+            'allows_partial' => 'boolean',
+            'negative_question' => 'boolean',
+            'scoring_hold' => 'boolean',
+            'requires_details' => 'boolean',
+            'requires_yes_no' => 'boolean',
+            'selection_options' => 'array',
             'notification_date' => 'date',
             'effective_date' => 'date',
             'required_measurement' => 'decimal:2',
@@ -69,5 +89,20 @@ class InspectionParameter extends Model
     public function isMeasurable(): bool
     {
         return in_array($this->answer_type, ['quantity', 'measurement'], true);
+    }
+
+    public function isDetails(): bool
+    {
+        return in_array($this->answer_type, ['details', 'selection'], true) || (bool) $this->requires_details;
+    }
+
+    public function allowsNotApplicable(): bool
+    {
+        return (bool) $this->allows_na || str_contains(strtolower((string) $this->response_type), 'n/a');
+    }
+
+    public function allowsPartialAvailability(): bool
+    {
+        return (bool) $this->allows_partial || ($this->isMeasurable() && ($this->comparator ?: 'minimum') !== 'maximum');
     }
 }

@@ -24,10 +24,17 @@ final class InspectionScoringService
         ];
 
         foreach ($answers as $answer) {
+            $answer->loadMissing('parameter');
+            if ($answer->parameter?->scoring_hold || in_array($answer->status, ['recorded'], true)) {
+                continue;
+            }
             $status = $answer->status;
-            if (in_array($status, ['yes', 'compliant'], true)) {
-                $counts['compliant']++;
-            } elseif (in_array($status, ['no', 'non_compliant', 'partially_available'], true)) {
+            $negative = (bool) $answer->parameter?->negative_question;
+            if (in_array($status, ['yes', 'compliant', 'pass'], true)) {
+                $negative ? $counts['non_compliant']++ : $counts['compliant']++;
+            } elseif (in_array($status, ['no', 'non_compliant', 'fail'], true)) {
+                $negative ? $counts['compliant']++ : $counts['non_compliant']++;
+            } elseif ($status === 'partially_available') {
                 $counts['non_compliant']++;
             } elseif (isset($counts[$status])) {
                 $counts[$status]++;
@@ -99,12 +106,29 @@ final class InspectionScoringService
         }
 
         $overallUnits = $answers->filter(function (InspectionAnswer $answer) {
-            return in_array($answer->status, ['compliant', 'non_compliant', 'yes', 'no', 'partially_available'], true);
+            $answer->loadMissing('parameter');
+            if ($answer->parameter?->scoring_hold || $answer->status === 'recorded') {
+                return false;
+            }
+
+            return in_array($answer->status, ['compliant', 'non_compliant', 'yes', 'no', 'partially_available', 'pass', 'fail'], true);
         });
         $overall = $this->scoreAnswers($answers, $inactive);
         $overall['applicable_count'] = $overallUnits->count();
-        $overall['compliant_count'] = $overallUnits->filter(fn (InspectionAnswer $answer) => in_array($answer->status, ['compliant', 'yes'], true))->count();
-        $overall['non_compliant_count'] = $overallUnits->filter(fn (InspectionAnswer $answer) => in_array($answer->status, ['non_compliant', 'no', 'partially_available'], true))->count();
+        $overall['compliant_count'] = $overallUnits->filter(function (InspectionAnswer $answer) {
+            $negative = (bool) $answer->parameter?->negative_question;
+            $yes = in_array($answer->status, ['compliant', 'yes', 'pass'], true);
+            $no = in_array($answer->status, ['non_compliant', 'no', 'fail'], true);
+
+            return $negative ? $no : $yes;
+        })->count();
+        $overall['non_compliant_count'] = $overallUnits->filter(function (InspectionAnswer $answer) {
+            $negative = (bool) $answer->parameter?->negative_question;
+            $yes = in_array($answer->status, ['compliant', 'yes', 'pass'], true);
+            $no = in_array($answer->status, ['non_compliant', 'no', 'fail', 'partially_available'], true);
+
+            return $negative ? $yes : $no;
+        })->count();
         $mandatory = $answers->filter(fn (InspectionAnswer $answer) => (bool) $answer->parameter?->mandatory_readiness && ! in_array($answer->status, ['not_applicable', 'not_yet_due'], true));
         $mandatoryPassed = $mandatory->filter(fn (InspectionAnswer $answer) => in_array($answer->status, ['compliant', 'yes'], true))->count();
         $overall['mandatory_total'] = $mandatory->unique(fn (InspectionAnswer $answer) => $answer->parameter?->code)->count();
