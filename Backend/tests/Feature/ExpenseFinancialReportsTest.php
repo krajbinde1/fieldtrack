@@ -132,6 +132,47 @@ it('applies report filters and keeps exports on the same query', function () {
         ->assertOk();
 });
 
+it('shows director-rejected expenses as rejected and keeps them out of pending payment totals', function () {
+    $org = seedOrg();
+    financialReportClaim($org, 'FR-OPEN', ExpensePaymentStatus::Unpaid->value, 250, 'food', '2026-06-12');
+    $rejected = financialReportClaim($org, 'FR-REJECTED', ExpensePaymentStatus::Unpaid->value, 400, 'food', '2026-06-13');
+    $rejected->update([
+        'status' => ExpenseClaimStatus::Rejected,
+        'rejected_at' => now(),
+        'rejection_remarks' => 'Director rejected',
+    ]);
+    ExpenseItem::query()->create([
+        'expense_claim_id' => $rejected->id,
+        'expense_date' => '2026-06-13',
+        'type' => 'food',
+        'amount' => 50,
+        'description' => 'FR-REJECTED second line',
+        'sort_order' => 1,
+        'expense_classification' => ExpenseClassification::Operating,
+    ]);
+
+    $service = app(ExpenseFinancialReportService::class);
+    $report = $service->build($org['admin'], 'item_wise', []);
+    $rejectedRows = collect($report['rows'])->filter(fn (array $row): bool => $row[0] === 'FR-REJECTED');
+    expect($rejectedRows)->toHaveCount(2)
+        ->and($rejectedRows->pluck(9)->unique()->all())->toBe(['Rejected'])
+        ->and(collect($report['rows'])->flatten()->contains('Pending Payment'))->toBeTrue();
+
+    $summary = $service->summary($org['admin'], 'item_wise', []);
+    expect($summary['pending_payment'])->toBe('₹250.00')
+        ->and($summary['total_expenses'])->toBe('₹250.00')
+        ->and($summary['item_count'])->toBe(3);
+
+    $pendingOnly = $service->build($org['admin'], 'item_wise', ['payment_status' => ExpensePaymentStatus::Unpaid->value]);
+    expect(collect($pendingOnly['rows'])->pluck(0)->all())->toBe(['FR-OPEN']);
+
+    $this->actingAs($org['admin'])
+        ->get('/admin/expense-financial-reports')
+        ->assertOk()
+        ->assertSee('FR-REJECTED')
+        ->assertSee('Rejected');
+});
+
 it('blocks a center manager from expense financial reports', function () {
     $org = seedOrg();
 

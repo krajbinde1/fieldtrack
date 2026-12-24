@@ -313,6 +313,11 @@ final class WalletService
                 'payment_type' => 'Only a center wallet expense can be settled from the wallet.',
             ]);
         }
+        if ($claim->status === ExpenseClaimStatus::Rejected) {
+            throw ValidationException::withMessages([
+                'payment' => 'A rejected expense cannot be paid or settled.',
+            ]);
+        }
 
         $existing = CenterWalletTransaction::query()
             ->where('expense_id', $claim->id)

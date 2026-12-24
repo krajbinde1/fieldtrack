@@ -2870,6 +2870,7 @@
     html.fieldtrack-admin .sn-fin-badge.is-paid { background: #dcfce7; color: #166534; }
     html.fieldtrack-admin .sn-fin-badge.is-pending { background: #ffedd5; color: #9a3412; }
     html.fieldtrack-admin .sn-fin-badge.is-wallet { background: #e0f2fe; color: #075985; }
+    html.fieldtrack-admin .sn-fin-badge.is-rejected { background: #fee2e2; color: #991b1b; }
 
     html.fieldtrack-admin .sn-fin-pager {
         display: flex;

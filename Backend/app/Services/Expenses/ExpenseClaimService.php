@@ -319,6 +319,12 @@ final class ExpenseClaimService
             if (! $this->centerIsVisible($user, (int) $claim->center_id)) {
                 abort(403, 'This expense is outside your assigned centers.');
             }
+            if ($claim->status === ExpenseClaimStatus::Rejected
+                || $claim->approvals()->where('action', 'rejected')->exists()) {
+                throw ValidationException::withMessages([
+                    'payment' => 'A rejected expense cannot be paid or settled.',
+                ]);
+            }
             if ($claim->payment_status === ExpensePaymentStatus::SettledViaWallet) {
                 throw ValidationException::withMessages([
                     'payment' => 'This expense has already been settled from the center wallet.',
@@ -443,7 +449,10 @@ final class ExpenseClaimService
             return false;
         }
 
-        if ($claim->payment_status !== ExpensePaymentStatus::Unpaid || $claim->payment()->exists()) {
+        if ($claim->status === ExpenseClaimStatus::Rejected
+            || $claim->payment_status !== ExpensePaymentStatus::Unpaid
+            || $claim->payment()->exists()
+            || $claim->approvals()->where('action', 'rejected')->exists()) {
             return false;
         }
         $directorApproved = $this->directorApprovals->paymentReady($claim);
@@ -456,7 +465,7 @@ final class ExpenseClaimService
 
     public function settlementAction(ExpenseClaim $claim): ?string
     {
-        if ($claim->payment_status !== ExpensePaymentStatus::Unpaid) {
+        if ($claim->status === ExpenseClaimStatus::Rejected || $claim->payment_status !== ExpensePaymentStatus::Unpaid) {
             return null;
         }
 
@@ -810,7 +819,9 @@ final class ExpenseClaimService
                 $inner->where('status', ExpenseClaimStatus::Approved->value)
                     ->orWhere('status', ExpenseClaimStatus::PendingFinal->value);
             })
-            ->where('created_by_user_id', '!=', $user->id);
+            ->where('created_by_user_id', '!=', $user->id)
+            ->where('status', '!=', ExpenseClaimStatus::Rejected->value)
+            ->whereDoesntHave('approvals', fn (Builder $approvals): Builder => $approvals->where('action', 'rejected'));
 
         if ($user->isFinanceTeam()) {
             $query->whereHas('approvals', fn (Builder $approvals): Builder => $approvals
@@ -870,7 +881,7 @@ final class ExpenseClaimService
             'status' => $claim->status->value,
             'status_label' => $claim->displayStatus(),
             'payment_status' => $claim->payment_status->value,
-            'payment_status_label' => $claim->payment_status->label(),
+            'payment_status_label' => $claim->paymentStatusLabel(),
             'payment_type' => $claim->payment_type?->value,
             'payment_type_label' => $claim->payment_type?->label() ?? 'Reimbursement',
             'legacy_reimbursement' => $claim->payment_type === null
@@ -2136,7 +2147,9 @@ final class ExpenseClaimService
                     ->where('expense_claims.payment_status', ExpensePaymentStatus::Unpaid->value)
                     ->whereHas('approvals', fn (Builder $approvals): Builder => $approvals
                         ->where('level', 3)
-                        ->where('action', 'approved'));
+                        ->where('action', 'approved'))
+                    ->whereDoesntHave('approvals', fn (Builder $approvals): Builder => $approvals
+                        ->where('action', 'rejected'));
             })->orWhereIn('expense_claims.payment_status', [
                 ExpensePaymentStatus::Paid->value,
                 ExpensePaymentStatus::SettledViaWallet->value,

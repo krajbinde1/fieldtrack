@@ -133,6 +133,10 @@ class ExpenseClaim extends Model
 
     public function displayStatus(): string
     {
+        if ($this->status === ExpenseClaimStatus::Rejected) {
+            return 'Rejected';
+        }
+
         if ($this->payment_status === ExpensePaymentStatus::SettledViaWallet) {
             return 'Settled via Wallet';
         }
@@ -164,6 +168,15 @@ class ExpenseClaim extends Model
         }
 
         return $this->status->label();
+    }
+
+    public function paymentStatusLabel(): string
+    {
+        if ($this->status === ExpenseClaimStatus::Rejected) {
+            return 'Rejected';
+        }
+
+        return $this->payment_status?->label() ?? '—';
     }
 
     /**

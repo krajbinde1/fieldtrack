@@ -63,7 +63,7 @@ class ExpenseClaimsTable
                 TextColumn::make('vendor.name')->label('Vendor')->toggleable(),
                 TextColumn::make('payment_status')
                     ->label('Payment')
-                    ->formatStateUsing(fn ($state): string => $state instanceof ExpensePaymentStatus ? $state->label() : (string) $state),
+                    ->formatStateUsing(fn ($state, ExpenseClaim $record): string => $record->paymentStatusLabel()),
                 TextColumn::make('submitted_at')->dateTime('d M Y')->sortable(),
             ])
             ->filters([

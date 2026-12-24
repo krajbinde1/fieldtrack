@@ -134,7 +134,9 @@ class ExpenseFinancialReportService
             ->with(['claim:id,claim_number,center_id,payment_type,payment_status,vendor_id,status', 'claim.center:id,name', 'claim.vendor:id,name'])
             ->orderByDesc('expense_date')
             ->orderByDesc('id')
-            ->get();
+            ->get()
+            ->unique('id')
+            ->values();
 
         $body = $items->map(function (ExpenseItem $item): array {
             $claim = $item->claim;
@@ -149,7 +151,7 @@ class ExpenseFinancialReportService
                 (string) $item->description,
                 $claim?->payment_type?->label() ?? '—',
                 $claim?->vendor?->name ?? '—',
-                $claim?->payment_status?->label() ?? '—',
+                $claim?->paymentStatusLabel() ?? '—',
             ];
         })->all();
 
@@ -178,6 +180,9 @@ class ExpenseFinancialReportService
                 }
                 if (! empty($filters['payment_status'])) {
                     $claim->where('payment_status', $filters['payment_status']);
+                    if ($filters['payment_status'] === ExpensePaymentStatus::Unpaid->value) {
+                        $claim->where('status', '!=', ExpenseClaimStatus::Rejected->value);
+                    }
                 }
                 if (! empty($filters['vendor_id'])) {
                     $claim->where('vendor_id', (int) $filters['vendor_id']);
@@ -225,13 +230,18 @@ class ExpenseFinancialReportService
         }
 
         $items = $this->itemQuery($actor, $filters)
-            ->with(['claim:id,payment_status'])
-            ->get(['id', 'expense_claim_id', 'amount']);
+            ->with(['claim:id,payment_status,status'])
+            ->get(['id', 'expense_claim_id', 'amount'])
+            ->unique('id')
+            ->values();
 
         $paid = 0.0;
         $pending = 0.0;
         foreach ($items as $item) {
             $amount = (float) $item->amount;
+            if ($item->claim?->status === ExpenseClaimStatus::Rejected) {
+                continue;
+            }
             $status = $item->claim?->payment_status;
             if ($status === ExpensePaymentStatus::Paid || $status === ExpensePaymentStatus::SettledViaWallet) {
                 $paid += $amount;

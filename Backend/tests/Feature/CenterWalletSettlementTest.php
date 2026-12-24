@@ -303,6 +303,42 @@ it('keeps historical director-approved wallet expenses pending until finance set
     expect(app(ExpenseClaimService::class)->canRecordPayment($finance, ExpenseClaim::query()->findOrFail($id)))->toBeTrue();
 });
 
+it('keeps a director-rejected expense out of finance payment and shows rejected', function () {
+    $org = seedOrg();
+    $org['centerA']->update(['primary_center_manager_id' => $org['centerManager']->id]);
+    $coordinator = settlementCoordinator($org);
+    $id = (int) $this->actingAs($org['userA'], 'sanctum')
+        ->post('/api/expenses', expensePayload())
+        ->assertCreated()
+        ->json('data.id');
+    $this->actingAs($org['centerManager'], 'sanctum')->postJson('/api/manager/expenses/'.$id.'/approve')->assertOk();
+    $this->actingAs($coordinator, 'sanctum')->postJson('/api/director/expenses/'.$id.'/approve')->assertOk();
+    $this->actingAs($org['director'], 'sanctum')
+        ->postJson('/api/director/expenses/'.$id.'/reject', ['remarks' => 'Director rejected this claim'])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'rejected')
+        ->assertJsonPath('data.status_label', 'Rejected')
+        ->assertJsonPath('data.payment_status_label', 'Rejected');
+
+    $claim = ExpenseClaim::query()->findOrFail($id);
+    $finance = settlementFinance($org, 'Reject Finance');
+    expect($claim->status)->toBe(ExpenseClaimStatus::Rejected)
+        ->and($claim->payment_status)->toBe(ExpensePaymentStatus::Unpaid)
+        ->and($claim->rejection_remarks)->toBe('Director rejected this claim')
+        ->and($claim->rejected_at)->not->toBeNull()
+        ->and(app(ExpenseClaimService::class)->canRecordPayment($finance, $claim))->toBeFalse();
+
+    $this->actingAs($finance, 'sanctum')->getJson('/api/finance/expenses?status=pending')->assertOk()
+        ->assertJsonMissing(['id' => $id]);
+    $this->actingAs($finance, 'sanctum')->postJson('/api/finance/expenses/'.$id.'/pay', [
+        'amount' => 250,
+        'payment_mode' => 'cash',
+        'paid_on' => '2026-12-18',
+    ])->assertStatus(422);
+    expect(ExpensePayment::query()->where('expense_claim_id', $id)->exists())->toBeFalse()
+        ->and(CenterWalletTransaction::query()->where('expense_id', $id)->count())->toBe(0);
+});
+
 it('keeps wallet and vendor expenses in one finance expenses queue', function () {
     $org = seedOrg();
     $org['centerA']->update(['primary_center_manager_id' => $org['centerManager']->id]);

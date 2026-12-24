@@ -138,6 +138,7 @@
                                             'is-paid' => $cell === 'Paid',
                                             'is-pending' => $cell === 'Pending Payment',
                                             'is-wallet' => $cell === 'Settled via Wallet',
+                                            'is-rejected' => $cell === 'Rejected',
                                         ])>{{ $cell }}</span>
                                     @else
                                         {{ $cell }}

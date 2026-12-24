@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\ExpenseClaims\Schemas;
 
-use App\Enums\ExpensePaymentStatus;
 use App\Enums\ExpensePaymentType;
 use App\Models\ExpenseClaim;
 use App\Models\ExpenseItem;
@@ -71,7 +70,7 @@ class ExpenseClaimInfolist
                     }),
                 TextEntry::make('payment_status')
                     ->label('Payment')
-                    ->formatStateUsing(fn ($state): string => $state instanceof ExpensePaymentStatus ? $state->label() : (string) $state),
+                    ->formatStateUsing(fn ($state, ExpenseClaim $record): string => $record->paymentStatusLabel()),
                 TextEntry::make('total_amount')
                     ->label('Amount')
                     ->formatStateUsing(fn ($state): string => '₹'.number_format((float) $state, 2)),
