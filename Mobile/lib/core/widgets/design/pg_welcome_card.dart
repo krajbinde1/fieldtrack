@@ -38,10 +38,12 @@ class PgWelcomeCard extends StatelessWidget {
           child: CircleAvatar(
             radius: avatarRadius,
             backgroundColor: Colors.white.withValues(alpha: 0.2),
-            backgroundImage: photoUrl != null ? NetworkImage(photoUrl!) : null,
-            child: photoUrl == null
+            backgroundImage: (photoUrl ?? '').trim().isNotEmpty
+                ? NetworkImage(photoUrl!.trim())
+                : null,
+            child: (photoUrl ?? '').trim().isEmpty
                 ? Text(
-                    name.isNotEmpty ? name[0].toUpperCase() : '?',
+                    _welcomeInitials(name),
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: avatarRadius * 0.72,
@@ -120,4 +122,15 @@ class PgWelcomeCard extends StatelessWidget {
       ],
     ),
   );
+}
+
+String _welcomeInitials(String name) {
+  final parts = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((part) => part.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) return parts.first[0].toUpperCase();
+  return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
 }

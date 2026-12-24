@@ -245,6 +245,7 @@ class _ProjectManagerDashboardScreenState
                   name: name,
                   dateLabel: DateFormat('EEEE, d MMM yyyy').format(DateTime.now()),
                   role: UserRole.projectHead.label,
+                  photoUrl: session?.profilePhotoUrl,
                   prominent: true,
                 ),
                 const SizedBox(height: 12),

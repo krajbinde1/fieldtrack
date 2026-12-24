@@ -104,7 +104,7 @@ class _EmployeeDashboardScreenState
         child: EmployeeDashboardView(
           name: name,
           role: widget.auth.userRole.label,
-          photoUrl: widget.auth.session?.employee.profilePhotoUrl,
+          photoUrl: widget.auth.session?.profilePhotoUrl,
           locationName: widget.auth.session?.employee.baseLocation,
           attendance: today.value,
           attendanceLoading: today.isLoading && !today.hasValue,

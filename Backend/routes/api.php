@@ -29,6 +29,7 @@ use App\Http\Controllers\Api\Manager\ManagerEmployeeController;
 use App\Http\Controllers\Api\Manager\ManagerRouteTrackingController;
 use App\Http\Controllers\Api\Manager\ManagerTeamAttendanceController;
 use App\Http\Controllers\Api\PayrollController;
+use App\Http\Controllers\Api\ProfilePhotoController;
 use App\Http\Controllers\Api\ProjectManager\ProjectFinancialController;
 use App\Http\Controllers\Api\ProjectManager\ProjectManagerProjectController;
 use App\Http\Controllers\Api\SupervisorAdmissionController;
@@ -46,7 +47,9 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
     Route::post('account-deletion-requests', [AccountDeletionRequestController::class, 'store']);
     Route::get('me', [EmployeeAuthController::class, 'me']);
     Route::post('change-password', [EmployeeAuthController::class, 'changePassword']);
-    Route::post('profile-photo', [EmployeeAuthController::class, 'updateProfilePhoto']);
+    Route::get('profile-photo', [ProfilePhotoController::class, 'show']);
+    Route::post('profile-photo', [ProfilePhotoController::class, 'store']);
+    Route::delete('profile-photo', [ProfilePhotoController::class, 'destroy']);
     Route::get('dashboard', DashboardController::class);
     Route::get('notifications', [AppNotificationController::class, 'index']);
     Route::post('notifications/read-all', [AppNotificationController::class, 'markAllRead']);

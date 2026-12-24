@@ -11,6 +11,7 @@ class AuthUser {
     required this.permissions,
     this.name,
     this.canViewProductionCosts = false,
+    this.profilePhotoUrl,
   });
 
   final int id;
@@ -22,6 +23,7 @@ class AuthUser {
   final bool mustChangePassword;
   final List<String> permissions;
   final bool canViewProductionCosts;
+  final String? profilePhotoUrl;
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {
     final permissions =
@@ -40,8 +42,40 @@ class AuthUser {
       mustChangePassword: json['must_change_password'] == true,
       permissions: permissions,
       canViewProductionCosts: canViewCosts,
+      profilePhotoUrl: ApiConfig.migrateLegacyUrl(
+        _asNullableString(json['profile_photo_url']),
+      ),
     );
   }
+
+  AuthUser copyWith({
+    int? id,
+    int? employeeId,
+    String? loginId,
+    String? name,
+    String? role,
+    String? roleLabel,
+    bool? mustChangePassword,
+    List<String>? permissions,
+    bool? canViewProductionCosts,
+    String? profilePhotoUrl,
+    bool clearProfilePhoto = false,
+  }) =>
+      AuthUser(
+        id: id ?? this.id,
+        employeeId: employeeId ?? this.employeeId,
+        loginId: loginId ?? this.loginId,
+        name: name ?? this.name,
+        role: role ?? this.role,
+        roleLabel: roleLabel ?? this.roleLabel,
+        mustChangePassword: mustChangePassword ?? this.mustChangePassword,
+        permissions: permissions ?? this.permissions,
+        canViewProductionCosts:
+            canViewProductionCosts ?? this.canViewProductionCosts,
+        profilePhotoUrl: clearProfilePhoto
+            ? null
+            : (profilePhotoUrl ?? this.profilePhotoUrl),
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -53,6 +87,7 @@ class AuthUser {
         'must_change_password': mustChangePassword,
         'permissions': permissions,
         'can_view_production_costs': canViewProductionCosts,
+        'profile_photo_url': profilePhotoUrl,
       };
 }
 
@@ -135,6 +170,7 @@ class EmployeeProfile {
     String? baseLocation,
     String? joiningDate,
     String? profilePhotoUrl,
+    bool clearProfilePhoto = false,
     bool? active,
   }) => EmployeeProfile(
         id: id ?? this.id,
@@ -149,7 +185,9 @@ class EmployeeProfile {
         reportingManager: reportingManager ?? this.reportingManager,
         baseLocation: baseLocation ?? this.baseLocation,
         joiningDate: joiningDate ?? this.joiningDate,
-        profilePhotoUrl: profilePhotoUrl ?? this.profilePhotoUrl,
+        profilePhotoUrl: clearProfilePhoto
+            ? null
+            : (profilePhotoUrl ?? this.profilePhotoUrl),
         active: active ?? this.active,
       );
 
@@ -203,11 +241,18 @@ class AuthSession {
         ? EmployeeProfile.fromJson(Map<String, dynamic>.from(employeeRaw))
         : EmployeeProfile.empty(name: fallbackName);
 
-    return AuthSession(
+    final session = AuthSession(
       token: token,
       user: user,
       employee: employee,
     );
+    if ((user.profilePhotoUrl == null || user.profilePhotoUrl!.isEmpty) &&
+        (employee.profilePhotoUrl ?? '').isNotEmpty) {
+      return session.copyWith(
+        user: user.copyWith(profilePhotoUrl: employee.profilePhotoUrl),
+      );
+    }
+    return session;
   }
 
   Map<String, dynamic> toJson() => {
@@ -222,6 +267,31 @@ class AuthSession {
         user: user ?? this.user,
         employee: employee ?? this.employee,
       );
+
+  /// Current profile photo for any login role.
+  String? get profilePhotoUrl {
+    final employeeUrl = employee.profilePhotoUrl?.trim();
+    if (employeeUrl != null && employeeUrl.isNotEmpty) return employeeUrl;
+    final userUrl = user.profilePhotoUrl?.trim();
+    if (userUrl != null && userUrl.isNotEmpty) return userUrl;
+    return null;
+  }
+
+  AuthSession applyProfilePhoto({
+    AuthUser? user,
+    EmployeeProfile? employee,
+    String? profilePhotoUrl,
+  }) {
+    final nextUser = (user ?? this.user).copyWith(
+      profilePhotoUrl: profilePhotoUrl,
+      clearProfilePhoto: profilePhotoUrl == null || profilePhotoUrl.isEmpty,
+    );
+    final nextEmployee = (employee ?? this.employee).copyWith(
+      profilePhotoUrl: profilePhotoUrl,
+      clearProfilePhoto: profilePhotoUrl == null || profilePhotoUrl.isEmpty,
+    );
+    return copyWith(user: nextUser, employee: nextEmployee);
+  }
 
   /// Person name for welcome UI. Never email or login ID.
   String get displayName {

@@ -81,17 +81,58 @@ class AuthRepository {
       currentPassword: currentPassword,
       password: password,
     );
-    final updated = session.copyWith(user: user);
+    final merged = user.copyWith(
+      permissions: user.permissions.isEmpty ? session.user.permissions : user.permissions,
+      profilePhotoUrl: user.profilePhotoUrl ?? session.user.profilePhotoUrl,
+      canViewProductionCosts:
+          user.canViewProductionCosts || session.user.canViewProductionCosts,
+    );
+    final updated = session.copyWith(user: merged);
     await store.write(updated);
     return updated;
   }
 
   Future<AuthSession> updateProfilePhoto(
     AuthSession session,
-    String filePath,
+    String filePath, {
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    final payload = await api.uploadProfilePhoto(
+      filePath,
+      onProgress: onProgress,
+    );
+    return _storePhoto(session, payload);
+  }
+
+  Future<AuthSession> removeProfilePhoto(AuthSession session) async {
+    final payload = await api.removeProfilePhoto();
+    return _storePhoto(session, payload);
+  }
+
+  Future<AuthSession> refreshProfilePhoto(AuthSession session) async {
+    final payload = await api.fetchProfilePhoto();
+    return _storePhoto(session, payload);
+  }
+
+  Future<AuthSession> _storePhoto(
+    AuthSession session,
+    ProfilePhotoPayload payload,
   ) async {
-    final employee = await api.uploadProfilePhoto(filePath);
-    final updated = session.copyWith(employee: employee);
+    final user = payload.user == null
+        ? session.user
+        : payload.user!.copyWith(
+            permissions: payload.user!.permissions.isEmpty
+                ? session.user.permissions
+                : payload.user!.permissions,
+            canViewProductionCosts: payload.user!.canViewProductionCosts ||
+                session.user.canViewProductionCosts,
+          );
+    final employee = payload.employee ?? session.employee;
+    final updated = session.applyProfilePhoto(
+      user: user,
+      employee: employee,
+      profilePhotoUrl: payload.profilePhotoUrl,
+    );
     await store.write(updated);
     return updated;
   }

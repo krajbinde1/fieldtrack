@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -11,6 +13,8 @@ import '../../../core/widgets/design/pg_card.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../auth/models/auth_session.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../profile_photo.dart';
+import 'profile_photo_crop_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.auth});
@@ -21,40 +25,130 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  Future<void> _choosePhotoSource() async {
-    if (widget.auth.loading) return;
-    final source = await showModalBottomSheet<ImageSource>(
+  String? _draftPath;
+
+  bool get _busy => widget.auth.loading || widget.auth.photoBusy;
+
+  Future<void> _openPhotoActions() async {
+    if (_busy) return;
+    final action = await showModalBottomSheet<ProfilePhotoAction>(
       context: context,
       showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
+      builder: (context) => const ProfilePhotoActionSheet(),
+    );
+    if (!mounted || action == null || action == ProfilePhotoAction.cancel) return;
+    switch (action) {
+      case ProfilePhotoAction.camera:
+        await _pickAndPreview(ImageSource.camera);
+      case ProfilePhotoAction.gallery:
+        await _pickAndPreview(ImageSource.gallery);
+      case ProfilePhotoAction.crop:
+        await _cropCurrent();
+      case ProfilePhotoAction.remove:
+        await _removePhoto();
+      case ProfilePhotoAction.cancel:
+        break;
+    }
+  }
+
+  Future<void> _pickAndPreview(ImageSource source) async {
+    try {
+      final image = await ImagePicker().pickImage(
+        source: source,
+        imageQuality: 90,
+        maxWidth: 1800,
+      );
+      if (image == null || !mounted) return;
+      await _previewAndSave(image.path);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            source == ImageSource.camera
+                ? 'Unable to open the camera.'
+                : 'Unable to open the gallery.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _cropCurrent() async {
+    final path = _draftPath;
+    if (path == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Take or choose a photo first, then crop it.'),
+        ),
+      );
+      return;
+    }
+    await _previewAndSave(path, cropFirst: true);
+  }
+
+  Future<void> _previewAndSave(String path, {bool cropFirst = false}) async {
+    var currentPath = path;
+    if (cropFirst) {
+      final cropped = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ProfilePhotoCropScreen(imagePath: currentPath),
+        ),
+      );
+      if (cropped == null || !mounted) return;
+      currentPath = cropped;
+    }
+
+    setState(() => _draftPath = currentPath);
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Preview photo'),
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Camera'),
-              onTap: () => Navigator.pop(context, ImageSource.camera),
+            ClipOval(
+              child: Image.file(
+                File(currentPath),
+                width: 160,
+                height: 160,
+                fit: BoxFit.cover,
+              ),
             ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Gallery'),
-              onTap: () => Navigator.pop(context, ImageSource.gallery),
-            ),
+            const SizedBox(height: 12),
+            const Text('Save this photo to your profile?'),
           ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'cancel'),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'crop'),
+            child: const Text('Crop Photo'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, 'save'),
+            child: const Text('Save'),
+          ),
+        ],
       ),
     );
-    if (source == null || !mounted) return;
-
-    final image = await ImagePicker().pickImage(
-      source: source,
-      imageQuality: 85,
-      maxWidth: 1440,
-    );
-    if (image == null || !mounted) return;
-
-    final success = await widget.auth.updateProfilePhoto(image.path);
     if (!mounted) return;
+    if (action == 'crop') {
+      await _previewAndSave(currentPath, cropFirst: true);
+      return;
+    }
+    if (action != 'save') {
+      setState(() => _draftPath = null);
+      return;
+    }
+
+    final success = await widget.auth.updateProfilePhoto(currentPath);
+    if (!mounted) return;
+    setState(() => _draftPath = null);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -63,6 +157,128 @@ class _ProfileScreenState extends State<ProfileScreen> {
               : (widget.auth.message ?? 'Unable to update profile photo.'),
         ),
       ),
+    );
+  }
+
+  Future<void> _removePhoto() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remove photo'),
+        content: const Text('Remove your profile photo?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Remove Photo'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final success = await widget.auth.removeProfilePhoto();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success
+              ? 'Profile photo removed.'
+              : (widget.auth.message ?? 'Unable to remove profile photo.'),
+        ),
+      ),
+    );
+  }
+
+  Widget _photoHeader({
+    required String name,
+    required String role,
+    required String? photoUrl,
+  }) {
+    final busy = _busy;
+    return Column(
+      children: [
+        Center(
+          child: GestureDetector(
+            onTap: busy ? null : _openPhotoActions,
+            child: Stack(
+              alignment: Alignment.bottomRight,
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.3),
+                      width: 3,
+                    ),
+                  ),
+                  child: ProfilePhotoAvatar(
+                    name: name,
+                    photoUrl: photoUrl,
+                    radius: 52,
+                  ),
+                ),
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2),
+                  ),
+                  child: const Icon(
+                    Icons.camera_alt_rounded,
+                    size: 18,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (busy) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 48),
+            child: LinearProgressIndicator(
+              value: widget.auth.photoProgress,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            widget.auth.photoProgress == null
+                ? 'Updating photo...'
+                : 'Uploading ${(widget.auth.photoProgress! * 100).clamp(0, 100).toStringAsFixed(0)}%',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+        const SizedBox(height: AppSpacing.sm),
+        Center(
+          child: TextButton(
+            onPressed: busy ? null : _openPhotoActions,
+            child: const Text('Change photo'),
+          ),
+        ),
+        Center(
+          child: Text(
+            name,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        Center(
+          child: Text(
+            role,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -92,10 +308,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ('Joining Date', employee.joiningDate ?? '—'),
           ('Active Status', employee.active ? 'Active' : 'Inactive'),
         ];
-        final uploading = widget.auth.loading;
-        final initial = employee.fullName.trim().isNotEmpty
-            ? employee.fullName.trim()[0].toUpperCase()
-            : '?';
+        final displayName = widget.auth.session?.displayName.trim().isNotEmpty == true
+            ? widget.auth.session!.displayName
+            : employee.fullName;
+        final roleLabel = (employee.staffRoleLabel ?? '').trim().isNotEmpty
+            ? employee.staffRoleLabel!
+            : widget.auth.userRole.label;
 
         return PgPageScaffold(
           auth: widget.auth,
@@ -104,82 +322,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           body: ListView(
             padding: const EdgeInsets.all(AppSpacing.screenPadding),
             children: [
-              Center(
-                child: GestureDetector(
-                  onTap: uploading ? null : _choosePhotoSource,
-                  child: Stack(
-                    alignment: Alignment.bottomRight,
-                    children: [
-                      Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.3),
-                            width: 3,
-                          ),
-                        ),
-                        child: CircleAvatar(
-                          radius: 52,
-                          backgroundColor: AppColors.primary.withValues(
-                            alpha: 0.1,
-                          ),
-                          backgroundImage: employee.profilePhotoUrl == null
-                              ? null
-                              : NetworkImage(employee.profilePhotoUrl!),
-                          child: uploading
-                              ? const CircularProgressIndicator()
-                              : employee.profilePhotoUrl == null
-                              ? Text(
-                                  initial,
-                                  style: const TextStyle(
-                                    fontSize: 36,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.primary,
-                                  ),
-                                )
-                              : null,
-                        ),
-                      ),
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
-                        ),
-                        child: const Icon(
-                          Icons.camera_alt_rounded,
-                          size: 18,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Center(
-                child: TextButton(
-                  onPressed: uploading ? null : _choosePhotoSource,
-                  child: const Text('Change photo'),
-                ),
-              ),
-              Center(
-                child: Text(
-                  employee.fullName,
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              Center(
-                child: Text(
-                  employee.designation,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
+              _photoHeader(
+                name: displayName,
+                role: roleLabel,
+                photoUrl: widget.auth.session?.profilePhotoUrl,
               ),
               const SizedBox(height: AppSpacing.lg),
               PgCard(
@@ -231,7 +377,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _settingsProfile(BuildContext context, AuthUser? user) {
+    final displayName = widget.auth.session?.displayName.trim() ?? '';
+    final name = displayName.isNotEmpty
+        ? displayName
+        : (user?.name?.trim().isNotEmpty == true
+            ? user!.name!.trim()
+            : widget.auth.userRole.label);
     final rows = <(String, String)>[
+      ('Full Name', name),
       ('Login ID', user?.loginId ?? '—'),
       ('Role', widget.auth.userRole.label),
     ];
@@ -243,6 +396,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.screenPadding),
         children: [
+          _photoHeader(
+            name: name,
+            role: widget.auth.userRole.label,
+            photoUrl: widget.auth.session?.profilePhotoUrl,
+          ),
+          const SizedBox(height: AppSpacing.lg),
           PgCard(
             padding: EdgeInsets.zero,
             child: Column(

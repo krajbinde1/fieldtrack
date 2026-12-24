@@ -98,7 +98,12 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: dashboardScrollPadding(context),
               children: [
-                PgWelcomeCard(name: name, dateLabel: _day.format(DateTime.now()), role: 'Finance Team'),
+                PgWelcomeCard(
+                  name: name,
+                  dateLabel: _day.format(DateTime.now()),
+                  role: 'Finance Team',
+                  photoUrl: session?.profilePhotoUrl,
+                ),
                 const SizedBox(height: AppSpacing.md),
                 Row(
                   children: [

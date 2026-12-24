@@ -16,6 +16,7 @@ import '../../../core/widgets/design/pg_empty_state.dart';
 import '../../../core/widgets/design/pg_status_badge.dart';
 import '../../../core/widgets/role_shell_widgets.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../profile/profile_photo.dart';
 import '../api/manager_api.dart';
 
 class ManagerTeamAttendanceScreen extends StatefulWidget {
@@ -296,6 +297,7 @@ class _ManagerTeamAttendanceScreenState
                       return _TeamAttendanceCard(
                         name: row['employee_name']?.toString() ?? '-',
                         code: row['employee_code']?.toString() ?? '-',
+                        photoUrl: row['profile_photo_url']?.toString(),
                         status: status,
                         statusTone: _statusTone(status),
                         notPunchedIn:
@@ -447,6 +449,7 @@ class _TeamAttendanceCard extends StatelessWidget {
   const _TeamAttendanceCard({
     required this.name,
     required this.code,
+    this.photoUrl,
     required this.status,
     required this.statusTone,
     required this.notPunchedIn,
@@ -461,6 +464,7 @@ class _TeamAttendanceCard extends StatelessWidget {
 
   final String name;
   final String code;
+  final String? photoUrl;
   final String status;
   final PgStatusTone statusTone;
   final bool notPunchedIn;
@@ -491,6 +495,12 @@ class _TeamAttendanceCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              ProfilePhotoAvatar(
+                name: name,
+                photoUrl: photoUrl,
+                radius: 20,
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 flex: 3,
                 child: Column(

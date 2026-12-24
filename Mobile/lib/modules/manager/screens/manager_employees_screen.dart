@@ -11,6 +11,7 @@ import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_status_badge.dart';
 import '../../../core/widgets/prompt_dialog.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../profile/profile_photo.dart';
 import '../api/manager_api.dart';
 
 class ManagerEmployeesScreen extends StatefulWidget {
@@ -148,6 +149,12 @@ class _ManagerEmployeesScreenState extends State<ManagerEmployeesScreen> {
                     children: [
                       Row(
                         children: [
+                          ProfilePhotoAvatar(
+                            name: '${row['full_name'] ?? 'Employee'}',
+                            photoUrl: '${row['profile_photo_url'] ?? ''}',
+                            radius: 22,
+                          ),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: Text(
                               '${row['full_name'] ?? 'Employee'}',

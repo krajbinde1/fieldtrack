@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Employee;
 use App\Models\User;
 use App\Support\PublicStorage;
+use DateTimeInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -19,7 +20,15 @@ final class ProfilePhotoService
      */
     public static function allowedMimes(): array
     {
-        return ['image/jpeg', 'image/png'];
+        return ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function allowedExtensions(): array
+    {
+        return ['jpg', 'jpeg', 'png', 'webp'];
     }
 
     public function storeFromPublicPath(string $path): string
@@ -41,13 +50,10 @@ final class ProfilePhotoService
     {
         $this->assertValid($file);
 
-        $extension = strtolower($file->getClientOriginalExtension() ?: 'jpg');
-        if (! in_array($extension, ['jpg', 'jpeg', 'png'], true)) {
-            $extension = $file->getMimeType() === 'image/png' ? 'png' : 'jpg';
-        }
-
+        $sourceMime = $this->detectedMime($file);
+        $extension = $sourceMime === 'image/png' ? 'png' : 'jpg';
         $path = 'employees/profile-photos/'.Str::uuid().'.'.$extension;
-        $optimized = $this->optimize($file, $extension);
+        $optimized = $this->optimize($file, $sourceMime, $extension);
         Storage::disk('public')->put($path, $optimized);
 
         return $path;
@@ -56,25 +62,53 @@ final class ProfilePhotoService
     public function replace(?string $oldPath, UploadedFile $file): string
     {
         $path = $this->store($file);
-        $this->delete($oldPath, $path);
+        $this->deleteIfUnused($oldPath, $path);
 
         return $path;
     }
 
     public function delete(?string $path, ?string $keep = null): void
     {
+        $this->deleteIfUnused($path, $keep);
+    }
+
+    public function deleteIfUnused(?string $path, ?string $keep = null): void
+    {
         if (! is_string($path) || $path === '' || $path === $keep) {
             return;
         }
 
-        if (PublicStorage::isPublicPath($path)) {
-            Storage::disk('public')->delete($path);
+        $relative = PublicStorage::relativePath($path) ?? $path;
+        if (! PublicStorage::isPublicPath($relative)) {
+            return;
         }
+
+        $stillUsed = User::query()->where('profile_photo_path', $relative)->exists()
+            || Employee::query()->where('profile_photo_path', $relative)->exists();
+        if ($stillUsed) {
+            return;
+        }
+
+        Storage::disk('public')->delete($relative);
     }
 
     public function url(?string $path): ?string
     {
         return PublicStorage::url($path);
+    }
+
+    public function versionedUrl(?string $path, mixed $version = null): ?string
+    {
+        $url = $this->url($path);
+        if ($url === null) {
+            return null;
+        }
+
+        $stamp = $version instanceof DateTimeInterface
+            ? $version->getTimestamp()
+            : (is_numeric($version) ? (int) $version : time());
+
+        return $url.(str_contains($url, '?') ? '&' : '?').'v='.$stamp;
     }
 
     public function initials(string $name): string
@@ -96,47 +130,86 @@ final class ProfilePhotoService
 
     public function employeeUrl(?Employee $employee): ?string
     {
-        return $this->url($employee?->profile_photo_path);
+        if ($employee === null) {
+            return null;
+        }
+
+        $employee->loadMissing('user');
+        $path = $employee->profile_photo_path ?: $employee->user?->profile_photo_path;
+
+        return $this->versionedUrl($path, $employee->updated_at ?? $employee->user?->updated_at);
     }
 
     public function userUrl(?User $user): ?string
+    {
+        return $this->userPhotoUrl($user);
+    }
+
+    public function userPhotoUrl(?User $user): ?string
     {
         if ($user === null) {
             return null;
         }
 
-        return $this->url($user->employee?->profile_photo_path ?: $user->profile_photo_path);
+        $user->loadMissing('employee');
+        $path = $user->employee?->profile_photo_path ?: $user->profile_photo_path;
+        $stamp = $user->employee?->updated_at ?? $user->updated_at;
+
+        return $this->versionedUrl($path, $stamp);
     }
 
     public function assertValid(UploadedFile $file): void
     {
-        $mime = (string) $file->getMimeType();
         $size = (int) $file->getSize();
-        if (! in_array($mime, self::allowedMimes(), true)) {
-            throw ValidationException::withMessages([
-                'profile_photo' => 'Profile photo must be a JPG, JPEG, or PNG image.',
-            ]);
-        }
         if ($size > self::MAX_KILOBYTES * 1024) {
             throw ValidationException::withMessages([
+                'photo' => 'Profile photo must be 5 MB or smaller.',
                 'profile_photo' => 'Profile photo must be 5 MB or smaller.',
             ]);
         }
-        if (@getimagesize($file->getRealPath() ?: '') === false) {
+
+        $realPath = $file->getRealPath() ?: '';
+        $info = $realPath !== '' ? @getimagesize($realPath) : false;
+        if ($info === false) {
             throw ValidationException::withMessages([
+                'photo' => 'The uploaded file is not a valid image.',
                 'profile_photo' => 'The uploaded file is not a valid image.',
+            ]);
+        }
+
+        $mime = $this->detectedMime($file);
+        if (! in_array($mime, self::allowedMimes(), true)) {
+            throw ValidationException::withMessages([
+                'photo' => 'Profile photo must be a JPG, JPEG, PNG, or WEBP image.',
+                'profile_photo' => 'Profile photo must be a JPG, JPEG, PNG, or WEBP image.',
             ]);
         }
     }
 
-    private function optimize(UploadedFile $file, string $extension): string
+    private function detectedMime(UploadedFile $file): string
+    {
+        $realPath = $file->getRealPath() ?: '';
+        $info = $realPath !== '' ? @getimagesize($realPath) : false;
+        $fromImage = is_array($info) ? (string) ($info['mime'] ?? '') : '';
+        if ($fromImage !== '') {
+            return strtolower($fromImage);
+        }
+
+        return strtolower((string) $file->getMimeType());
+    }
+
+    private function optimize(UploadedFile $file, string $sourceMime, string $extension): string
     {
         $source = $file->getRealPath();
         if ($source === false || ! function_exists('imagecreatetruecolor')) {
             return (string) file_get_contents($file->getRealPath() ?: $file->getPathname());
         }
 
-        $image = $extension === 'png' ? @imagecreatefrompng($source) : @imagecreatefromjpeg($source);
+        $image = match ($sourceMime) {
+            'image/png' => @imagecreatefrompng($source),
+            'image/webp' => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($source) : false,
+            default => @imagecreatefromjpeg($source),
+        };
         if ($image === false) {
             return (string) file_get_contents($source);
         }

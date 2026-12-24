@@ -34,7 +34,10 @@ final class DirectorWorkforceService
         CenterStaffRole::Watchman->value,
     ];
 
-    public function __construct(private readonly OrganizationAccessService $access) {}
+    public function __construct(
+        private readonly OrganizationAccessService $access,
+        private readonly ProfilePhotoService $photos,
+    ) {}
 
     /**
      * @return array{total: int, punched_in_today: int, punched_out_today: int, not_punched_in_today: int}
@@ -196,7 +199,7 @@ final class DirectorWorkforceService
         $today = AttendanceCalendar::today()->toDateString();
         $managers = $this->orgUsers($viewer, $centerId, $schemeId);
         $employees = $this->access->fieldEmployeeQuery($viewer)
-            ->with(['center:id,name,scheme_id', 'center.scheme:id,name', 'user:id,employee_id,login_id,role,name'])
+            ->with(['center:id,name,scheme_id', 'center.scheme:id,name', 'user:id,employee_id,login_id,role,name,profile_photo_path,updated_at'])
             ->when($centerId !== null, function ($query) use ($centerId): void {
                 $query->where(function ($inner) use ($centerId): void {
                     $inner->where('center_id', $centerId)
@@ -258,7 +261,7 @@ final class DirectorWorkforceService
             ->where('is_center_login', false)
             ->whereIn('role', $roles)
             ->with([
-                'employee:id,employee_code,center_id',
+                'employee:id,employee_code,center_id,profile_photo_path,updated_at',
                 'coordinatedCenters' => fn ($query) => $query->with('scheme:id,name')->orderBy('name'),
                 'managedCenters' => fn ($query) => $query->with('scheme:id,name')->orderBy('name'),
             ])
@@ -291,7 +294,7 @@ final class DirectorWorkforceService
     private function fieldEmployees(User $viewer, ?int $centerId, ?int $schemeId, array $excludeEmployeeIds): Collection
     {
         return $this->access->fieldEmployeeQuery($viewer)
-            ->with(['center:id,name,scheme_id', 'center.scheme:id,name', 'user:id,employee_id,login_id,role,name'])
+            ->with(['center:id,name,scheme_id', 'center.scheme:id,name', 'user:id,employee_id,login_id,role,name,profile_photo_path,updated_at'])
             ->when($centerId !== null, fn ($query) => $query->where('center_id', $centerId))
             ->when($schemeId !== null, fn ($query) => $query->whereHas('center', fn ($center) => $center->where('scheme_id', $schemeId)))
             ->when($excludeEmployeeIds !== [], fn ($query) => $query->whereNotIn('id', $excludeEmployeeIds))
@@ -321,6 +324,7 @@ final class DirectorWorkforceService
             centerId: $center?->id,
             centerName: $center?->name,
             attendance: $attendance,
+            photoUrl: $this->photos->userPhotoUrl($user),
         );
     }
 
@@ -345,6 +349,7 @@ final class DirectorWorkforceService
             centerId: $employee->center_id,
             centerName: $employee->center?->name,
             attendance: $attendance,
+            photoUrl: $this->photos->employeeUrl($employee),
         );
     }
 
@@ -365,6 +370,7 @@ final class DirectorWorkforceService
         mixed $centerId,
         ?string $centerName,
         ?Attendance $attendance,
+        ?string $photoUrl = null,
     ): array {
         $status = 'not_punched_in';
         $statusLabel = 'Not Punched In';
@@ -398,6 +404,7 @@ final class DirectorWorkforceService
             'attendance_status' => $status,
             'attendance_status_label' => $statusLabel,
             'today_attendance_status' => $statusLabel,
+            'profile_photo_url' => $photoUrl,
         ];
     }
 

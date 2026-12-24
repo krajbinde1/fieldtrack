@@ -8,6 +8,7 @@ import '../../../core/widgets/design/pg_empty_state.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_status_badge.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../profile/profile_photo.dart';
 import '../api/director_api.dart';
 
 class DirectorEmployeesScreen extends StatefulWidget {
@@ -336,6 +337,12 @@ class _EmployeeCard extends StatelessWidget {
         children: [
           Row(
             children: [
+              ProfilePhotoAvatar(
+                name: _text('full_name', fallback: 'Employee'),
+                photoUrl: _text('profile_photo_url', fallback: ''),
+                radius: 22,
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   _text('full_name', fallback: 'Employee'),

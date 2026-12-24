@@ -351,6 +351,7 @@ class DirectorDashboardView extends StatelessWidget {
               name: name,
               dateLabel: DateFormat('EEEE, d MMM yyyy').format(DateTime.now()),
               role: role.label,
+              photoUrl: auth?.session?.profilePhotoUrl,
               prominent: true,
               padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
               avatarRadius: 36,

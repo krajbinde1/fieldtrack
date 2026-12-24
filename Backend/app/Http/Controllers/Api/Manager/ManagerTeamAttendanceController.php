@@ -7,6 +7,7 @@ use App\Models\Attendance;
 use App\Models\Employee;
 use App\Services\EmployeeRouteAnalysisService;
 use App\Services\OrganizationAccessService;
+use App\Services\ProfilePhotoService;
 use App\Support\AttendanceCalendar;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,6 +17,7 @@ class ManagerTeamAttendanceController extends Controller
     public function __construct(
         private readonly OrganizationAccessService $access,
         private readonly EmployeeRouteAnalysisService $routeAnalysisService,
+        private readonly ProfilePhotoService $photos,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -50,7 +52,7 @@ class ManagerTeamAttendanceController extends Controller
                 });
             })
             ->orderBy('full_name')
-            ->get(['id', 'full_name', 'employee_code']);
+            ->get(['id', 'full_name', 'employee_code', 'profile_photo_path', 'updated_at']);
 
         $attendances = Attendance::query()
             ->whereIn('employee_id', $employees->pluck('id')->all())
@@ -67,6 +69,7 @@ class ManagerTeamAttendanceController extends Controller
                     'employee_id' => $employee->id,
                     'employee_name' => $employee->full_name,
                     'employee_code' => $employee->employee_code,
+                    'profile_photo_url' => $this->photos->employeeUrl($employee),
                     'attendance_date' => $date,
                     'attendance_status' => 'Not Punched In',
                     'display_status' => 'Not Punched In',
@@ -137,6 +140,7 @@ class ManagerTeamAttendanceController extends Controller
                 'id' => $employee->id,
                 'employee_code' => $employee->employee_code,
                 'full_name' => $employee->full_name,
+                'profile_photo_url' => $this->photos->employeeUrl($employee),
             ],
             'meta' => [
                 'month' => $monthStart->format('Y-m'),
@@ -151,7 +155,7 @@ class ManagerTeamAttendanceController extends Controller
     {
         $this->ensureTeamAttendance($request, $attendance);
 
-        $attendance->load('employee:id,full_name,employee_code,mobile,designation,department');
+        $attendance->load('employee:id,full_name,employee_code,mobile,designation,department,profile_photo_path,updated_at');
         $analysis = $this->routeAnalysisService->analyze($attendance);
         $routePoints = $this->routeAnalysisService->formatRoutePointsForResponse($attendance);
         $hasRoute = count($routePoints) > 0
@@ -166,6 +170,7 @@ class ManagerTeamAttendanceController extends Controller
                     'mobile' => $attendance->employee?->mobile,
                     'designation' => $attendance->employee?->designation,
                     'department' => $attendance->employee?->department,
+                    'profile_photo_url' => $this->photos->employeeUrl($attendance->employee),
                 ],
                 'attendance' => [
                     'id' => $attendance->id,
@@ -214,6 +219,7 @@ class ManagerTeamAttendanceController extends Controller
             'employee_id' => $attendance->employee_id,
             'employee_name' => $employee?->full_name ?? $attendance->employee?->full_name,
             'employee_code' => $employee?->employee_code ?? $attendance->employee?->employee_code,
+            'profile_photo_url' => $this->photos->employeeUrl($employee ?? $attendance->employee),
             'attendance_date' => $attendance->attendance_date->toDateString(),
             'attendance_status' => $attendance->attendance_status,
             'display_status' => $this->displayStatus($attendance),

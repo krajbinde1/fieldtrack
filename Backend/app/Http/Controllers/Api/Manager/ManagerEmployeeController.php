@@ -9,6 +9,7 @@ use App\Models\Employee;
 use App\Services\CenterStaffCredentialService;
 use App\Services\DirectorWorkforceService;
 use App\Services\OrganizationAccessService;
+use App\Services\ProfilePhotoService;
 use App\Support\LoginId;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,6 +22,7 @@ class ManagerEmployeeController extends Controller
         private readonly OrganizationAccessService $access,
         private readonly DirectorWorkforceService $workforce,
         private readonly CenterStaffCredentialService $credentials,
+        private readonly ProfilePhotoService $photos,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -36,7 +38,7 @@ class ManagerEmployeeController extends Controller
             ]);
         }
         $employees = $this->access->employeeQuery($user)
-            ->with(['center:id,name', 'user:id,employee_id,login_id'])
+            ->with(['center:id,name', 'user:id,employee_id,login_id,profile_photo_path'])
             ->when($this->access->requestedCenterId($request), function ($query, int $centerId): void {
                 $query->where('center_id', $centerId);
             })
@@ -170,6 +172,7 @@ class ManagerEmployeeController extends Controller
             'status' => (bool) $employee->status,
             'travel_km_rate' => $employee->travel_km_rate,
             'monthly_km_limit' => $employee->monthly_km_limit,
+            'profile_photo_url' => $this->photos->employeeUrl($employee),
         ];
     }
 }

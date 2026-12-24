@@ -15,7 +15,7 @@ final class ProfilePhotoFields
             ->imageEditor()
             ->circleCropper()
             ->imageEditorAspectRatios(['1:1'])
-            ->acceptedFileTypes(['image/jpeg', 'image/png'])
+            ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
             ->maxSize(5120)
             ->disk('public')
             ->directory('employees/profile-photos')
@@ -25,7 +25,7 @@ final class ProfilePhotoFields
             ->panelLayout('compact circle')
             ->idleLabel('Upload photo')
             ->extraAttributes(['class' => 'sn-user-photo-upload'])
-            ->helperText('JPG, JPEG or PNG, up to 5 MB. Upload, replace, or remove the photo. A default user icon is shown until a photo is saved.')
+            ->helperText('JPG, JPEG, PNG or WEBP, up to 5 MB. Upload, replace, or remove the photo. A default user icon is shown until a photo is saved.')
             ->columnSpanFull();
     }
 }

@@ -137,6 +137,7 @@ class _SupervisorDashboardScreenState
             onRefresh: _refresh,
             child: SupervisorDashboardView(
               name: name,
+              photoUrl: session?.profilePhotoUrl,
               role: role,
               data: snapshot.data?.data ?? const {},
               pulse: snapshot.data?.pulse,
@@ -161,6 +162,7 @@ class SupervisorDashboardView extends StatelessWidget {
     required this.role,
     required this.data,
     required this.onOpen,
+    this.photoUrl,
     this.pulse,
     this.ownAttendance,
     this.centers = const [],
@@ -174,6 +176,7 @@ class SupervisorDashboardView extends StatelessWidget {
   });
 
   final String name;
+  final String? photoUrl;
   final UserRole role;
   final Map<String, dynamic> data;
   final TeamAttendancePulse? pulse;
@@ -579,6 +582,7 @@ class SupervisorDashboardView extends StatelessWidget {
             name: name,
             dateLabel: DateFormat('EEEE, d MMM yyyy').format(DateTime.now()),
             role: role.label,
+            photoUrl: photoUrl,
             prominent: true,
             padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
             avatarRadius: 36,

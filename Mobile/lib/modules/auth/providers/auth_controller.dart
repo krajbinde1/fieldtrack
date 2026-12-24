@@ -29,6 +29,8 @@ class AuthController extends ChangeNotifier {
   AuthSession? session;
   bool initializing = true;
   bool loading = false;
+  bool photoBusy = false;
+  double? photoProgress;
   String? message;
 
   bool get authenticated => session != null;
@@ -166,13 +168,23 @@ class AuthController extends ChangeNotifier {
 
   Future<bool> updateProfilePhoto(String filePath) async {
     final current = session;
-    if (current == null || loading) return false;
+    if (current == null || loading || photoBusy) return false;
 
-    loading = true;
+    photoBusy = true;
+    photoProgress = 0;
     message = null;
     _notify();
     try {
-      session = await _repository.updateProfilePhoto(current, filePath);
+      session = await _repository.updateProfilePhoto(
+        current,
+        filePath,
+        onProgress: (sent, total) {
+          if (total <= 0) return;
+          photoProgress = sent / total;
+          _notify();
+        },
+      );
+      photoProgress = 1;
       return true;
     } catch (error) {
       message = error is AuthApiException
@@ -180,7 +192,30 @@ class AuthController extends ChangeNotifier {
           : _shortConnectionMessage(errorMessage(error));
       return false;
     } finally {
-      loading = false;
+      photoBusy = false;
+      photoProgress = null;
+      _notify();
+    }
+  }
+
+  Future<bool> removeProfilePhoto() async {
+    final current = session;
+    if (current == null || loading || photoBusy) return false;
+
+    photoBusy = true;
+    photoProgress = null;
+    message = null;
+    _notify();
+    try {
+      session = await _repository.removeProfilePhoto(current);
+      return true;
+    } catch (error) {
+      message = error is AuthApiException
+          ? _shortConnectionMessage(error.message)
+          : _shortConnectionMessage(errorMessage(error));
+      return false;
+    } finally {
+      photoBusy = false;
       _notify();
     }
   }

@@ -8,10 +8,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\User;
 use App\Services\Auth\MobileSessionService;
+use App\Services\ProfilePhotoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -19,6 +19,7 @@ class EmployeeAuthController extends Controller
 {
     public function __construct(
         private readonly MobileSessionService $mobileSessions,
+        private readonly ProfilePhotoService $photos,
     ) {}
 
     public function login(Request $request): JsonResponse
@@ -133,34 +134,6 @@ class EmployeeAuthController extends Controller
         ]);
     }
 
-    public function updateProfilePhoto(Request $request): JsonResponse
-    {
-        $request->validate([
-            'photo' => ['required', 'file', 'image', 'max:2048', 'mimes:jpeg,jpg,png,webp'],
-        ]);
-
-        $user = $request->user()->load('employee');
-        $employee = $user->employee;
-        abort_if($employee === null, 403, 'Employee profile not found.');
-
-        $oldPath = $employee->profile_photo_path;
-        $path = $request->file('photo')->store('employees/profile-photos', 'public');
-
-        $employee->update(['profile_photo_path' => $path]);
-
-        if (is_string($oldPath) && $oldPath !== '' && $oldPath !== $path) {
-            Storage::disk('public')->delete($oldPath);
-        }
-
-        $employee = $employee->fresh(['reportingManager']);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Profile photo updated.',
-            'employee' => $this->employeeData($employee),
-        ]);
-    }
-
     public function logout(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -186,6 +159,7 @@ class EmployeeAuthController extends Controller
             'role' => $user->role,
             'role_label' => $user->roleEnum()->label(),
             'must_change_password' => $user->must_change_password,
+            'profile_photo_url' => $this->photos->userPhotoUrl($user),
         ];
     }
 
@@ -231,27 +205,12 @@ class EmployeeAuthController extends Controller
             'reporting_manager' => $employee->reportingManager?->full_name,
             'base_location' => $employee->base_location,
             'joining_date' => $employee->joining_date?->toDateString(),
-            'profile_photo_url' => $this->profilePhotoUrl($employee),
+            'profile_photo_url' => $this->photos->employeeUrl($employee),
             'active' => (bool) $employee->status,
             'staff_role' => $employee->staffRoleEnum()->value,
             'staff_role_label' => $employee->staffRoleEnum()->label(),
             'center_manager_name' => $employee->createdByUser?->name
                 ?? $employee->center?->centerManagers->pluck('name')->first(),
         ];
-    }
-
-    private function profilePhotoUrl(Employee $employee): ?string
-    {
-        if (! $employee->profile_photo_path) {
-            return null;
-        }
-
-        $url = \App\Support\PublicStorage::url($employee->profile_photo_path);
-        if ($url === null) {
-            return null;
-        }
-        $version = $employee->updated_at?->getTimestamp() ?? time();
-
-        return $url.(str_contains($url, '?') ? '&' : '?').'v='.$version;
     }
 }
