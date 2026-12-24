@@ -46,7 +46,7 @@ class CenterWalletLedger extends Page
     {
         $user = auth()->user();
 
-        return $user instanceof User && ($user->isAdmin() || $user->isDirector() || $user->isCenterCoordinator() || $user->isCenterManager());
+        return $user instanceof User && ($user->isAdmin() || $user->isDirector() || $user->isCenterCoordinator() || $user->isCenterManager() || $user->isFinanceTeam());
     }
 
     public function mount(): void
@@ -113,6 +113,8 @@ class CenterWalletLedger extends Page
             'paginate' => false,
         ]);
         unset($ledger['all_rows']);
+        $summary = app(WalletService::class)->summary(app(WalletService::class)->ensureForCenter((int) $this->centerId));
+        $ledger['available_balance'] = $summary['available_balance'];
 
         return $ledger;
     }

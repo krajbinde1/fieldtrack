@@ -37,7 +37,7 @@ class CenterWalletOverview extends Page implements HasTable
     {
         $user = auth()->user();
 
-        return $user instanceof User && ($user->isAdmin() || $user->isDirector() || $user->isCenterCoordinator() || $user->isCenterManager());
+        return $user instanceof User && ($user->isAdmin() || $user->isDirector() || $user->isCenterCoordinator() || $user->isCenterManager() || $user->isFinanceTeam());
     }
 
     public static function getNavigationItemActiveRoutePattern(): string|array
@@ -60,10 +60,12 @@ class CenterWalletOverview extends Page implements HasTable
                 TextColumn::make('center.scheme.name')->label('Project'),
                 TextColumn::make('center.name')->label('Center')->searchable(),
                 TextColumn::make('manager')->label('Center Manager')->state(fn (CenterWallet $record): string => (string) (app(WalletService::class)->summary($record)['center_manager_name'] ?? '—')),
+                TextColumn::make('opening')->label('Opening Balance')->state(fn (CenterWallet $record): string => $this->money($record, 'opening_balance')),
                 TextColumn::make('credit')->label('Total Credit')->state(fn (CenterWallet $record): string => $this->money($record, 'total_credit')),
                 TextColumn::make('debit')->label('Total Debit')->state(fn (CenterWallet $record): string => $this->money($record, 'total_debit')),
                 TextColumn::make('pending')->label('Pending Expenses')->state(fn (CenterWallet $record): string => $this->money($record, 'pending_expenses')),
                 TextColumn::make('balance')->label('Current Balance')->state(fn (CenterWallet $record): string => $this->money($record, 'current_balance')),
+                TextColumn::make('available')->label('Available Balance')->state(fn (CenterWallet $record): string => $this->money($record, 'available_balance')),
                 TextColumn::make('last')->label('Last Transaction')->state(fn (CenterWallet $record): string => (string) (app(WalletService::class)->summary($record)['last_transaction_date'] ?? '—')),
             ])
             ->recordActions([

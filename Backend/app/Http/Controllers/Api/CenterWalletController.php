@@ -277,6 +277,8 @@ class CenterWalletController extends Controller
             'financial_year', 'from', 'to', 'transaction_type', 'entry_type', 'reference',
         ]) + ['paginate' => false]);
         unset($ledger['all_rows']);
+        $summary = $this->wallets->summary($this->wallets->ensureForCenter($center));
+        $ledger['available_balance'] = $summary['available_balance'];
 
         return $ledger;
     }

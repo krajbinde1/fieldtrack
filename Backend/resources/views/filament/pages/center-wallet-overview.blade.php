@@ -3,6 +3,10 @@
     @php($summary = $this->summary())
     <div class="ft-wallet-grid">
         @foreach ([
+            'Opening Balance' => $summary['opening_balance'] ?? '0.00',
+            'Total Credit' => $summary['total_credit'] ?? '0.00',
+            'Total Debit' => $summary['total_debit'] ?? '0.00',
+            'Available Balance' => $summary['available_balance'] ?? '0.00',
             'Funds transferred' => $summary['total_funds_received'] ?? '0.00',
             'Approved wallet expenses' => $summary['total_approved_expenses'] ?? '0.00',
             'Funds returned' => $summary['total_funds_returned'] ?? '0.00',

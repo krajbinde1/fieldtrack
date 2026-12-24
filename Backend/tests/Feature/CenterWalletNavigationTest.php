@@ -111,3 +111,38 @@ it('shows only the wallet tabs each role can already open', function () {
         ->and(AddCenterWalletFunds::canAccess())->toBeFalse()
         ->and(walletNavigationLabels())->not->toContain('Center Wallet');
 });
+
+it('lets finance open the existing wallet overview and ledger without credit actions', function () {
+    $org = seedOrg();
+    $finance = User::query()->create([
+        'name' => 'Wallet Finance',
+        'email' => 'wallet-nav-finance@test.local',
+        'login_id' => 'wallet-nav-finance',
+        'password' => Hash::make('Finance@123'),
+        'role' => UserRole::FinanceTeam->value,
+        'is_active' => true,
+    ]);
+    $finance->financeCenters()->attach($org['centerA']->id);
+
+    $this->actingAs($finance);
+    expect(walletNavigationLabels())->toContain('Center Wallet')
+        ->and(CenterWalletOverview::canAccess())->toBeTrue()
+        ->and(CenterWalletLedger::canAccess())->toBeTrue()
+        ->and(AddCenterWalletFunds::canAccess())->toBeFalse();
+    $this->get(CenterWalletOverview::getUrl())
+        ->assertOk()
+        ->assertSee('Wallet Ledger')
+        ->assertSee('Opening Balance')
+        ->assertSee('Total Credit')
+        ->assertSee('Total Debit')
+        ->assertSee('Available Balance')
+        ->assertSee('Center A')
+        ->assertDontSee('Center B')
+        ->assertDontSee('Add Funds')
+        ->assertDontSee('Wallet Reports');
+    $this->get(CenterWalletLedger::getUrl().'?center='.$org['centerA']->id)->assertOk()->assertSee('Wallet Ledger');
+    $this->get(AddCenterWalletFunds::getUrl())->assertForbidden();
+    $this->get(CenterWalletReports::getUrl())->assertForbidden();
+    $this->get(CenterWalletTransfers::getUrl())->assertForbidden();
+    $this->get(CenterWalletReturns::getUrl())->assertForbidden();
+});

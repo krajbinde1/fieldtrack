@@ -254,6 +254,56 @@ class _WalletScreenState extends State<WalletScreen> {
             children: [
               Expanded(
                 child: WalletMetricCard(
+                  label: 'Opening Balance',
+                  value: formatInr(wallet['opening_balance']),
+                  icon: Icons.account_balance_outlined,
+                  color: AppColors.primary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: WalletMetricCard(
+                  label: 'Total Credit',
+                  value: formatInr(wallet['total_credit']),
+                  icon: Icons.south_west_rounded,
+                  color: AppColors.success,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 110,
+          child: Row(
+            children: [
+              Expanded(
+                child: WalletMetricCard(
+                  label: 'Total Debit',
+                  value: formatInr(wallet['total_debit']),
+                  icon: Icons.north_east_rounded,
+                  color: AppColors.warning,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: WalletMetricCard(
+                  label: 'Available Balance',
+                  value: formatInr(wallet['available_balance'] ?? wallet['current_balance']),
+                  icon: Icons.account_balance_wallet_outlined,
+                  color: AppColors.success,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 110,
+          child: Row(
+            children: [
+              Expanded(
+                child: WalletMetricCard(
                   label: 'Funds Received',
                   value: formatInr(wallet['total_funds_received']),
                   icon: Icons.south_west_rounded,

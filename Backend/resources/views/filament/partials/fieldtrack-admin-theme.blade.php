@@ -2186,6 +2186,14 @@
         font-weight: 700;
         font-variant-numeric: tabular-nums;
     }
+    html.fieldtrack-admin .sn-finance-wallet-link {
+        margin: 0 0 16px;
+    }
+    html.fieldtrack-admin .sn-finance-wallet-link a {
+        color: #0B2D6B;
+        font-weight: 700;
+        text-decoration: none;
+    }
     html.fieldtrack-admin .sn-finance-panels {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));

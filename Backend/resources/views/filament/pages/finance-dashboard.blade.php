@@ -23,6 +23,10 @@
         </div>
     </div>
 
+    <p class="sn-finance-wallet-link">
+        <a href="{{ \App\Filament\Pages\CenterWalletOverview::getUrl() }}">Center Wallet</a>
+    </p>
+
     <div class="sn-finance-panels">
         <section class="sn-finance-card">
             <h2>Settlement History</h2>

@@ -196,7 +196,7 @@ class _WalletListScreenState extends State<WalletListScreen> {
     if (wallets.isEmpty) return const SizedBox.shrink();
     final available = wallets.fold<double>(
       0,
-      (sum, row) => sum + (double.tryParse('${row['current_balance'] ?? 0}') ?? 0),
+      (sum, row) => sum + (double.tryParse('${row['available_balance'] ?? row['current_balance'] ?? 0}') ?? 0),
     );
     final pending = wallets.fold<double>(
       0,
@@ -224,6 +224,10 @@ class _WalletListScreenState extends State<WalletListScreen> {
           spacing: 12,
           runSpacing: 12,
           children: [
+            SizedBox(width: width, child: WalletMetricCard(label: 'Opening Balance', value: formatInr(summary['opening_balance']), icon: Icons.account_balance_outlined, color: AppColors.primary)),
+            SizedBox(width: width, child: WalletMetricCard(label: 'Total Credit', value: formatInr(summary['total_credit']), icon: Icons.south_west_rounded, color: const Color(0xFF059669))),
+            SizedBox(width: width, child: WalletMetricCard(label: 'Total Debit', value: formatInr(summary['total_debit']), icon: Icons.north_east_rounded, color: const Color(0xFFB91C1C))),
+            SizedBox(width: width, child: WalletMetricCard(label: 'Available Balance', value: formatInr(summary['available_balance']), icon: Icons.account_balance_wallet_outlined, color: const Color(0xFF047857))),
             SizedBox(width: width, child: WalletMetricCard(label: 'Funds Received', value: formatInr(summary['total_funds_received']), icon: Icons.south_west_rounded, color: const Color(0xFF059669))),
             SizedBox(width: width, child: WalletMetricCard(label: 'Approved Expenses', value: formatInr(summary['total_approved_expenses']), icon: Icons.receipt_long_rounded, color: AppColors.primary)),
             SizedBox(width: width, child: WalletMetricCard(label: 'Pending Expenses', value: formatInr(summary['pending_expenses']), icon: Icons.hourglass_top_rounded, color: const Color(0xFFD97706))),
@@ -250,8 +254,9 @@ class _WalletListScreenState extends State<WalletListScreen> {
             Text('${row['center_name'] ?? 'Center'}', style: const TextStyle(fontWeight: FontWeight.w800)),
             Text('${row['project_name'] ?? '—'} · ${row['center_manager_name'] ?? 'No manager'}', style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
             const SizedBox(height: 8),
+            Text('Opening ${formatInr(row['opening_balance'])} · Available ${formatInr(row['available_balance'] ?? row['current_balance'])}'),
             Text('Balance ${formatInr(row['current_balance'])} · Pending ${formatInr(row['pending_expenses'])}'),
-            Text('Credit ${formatInr(row['total_credit'])} · Debit ${formatInr(row['total_debit'])}', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            Text('Total Credit ${formatInr(row['total_credit'])} · Total Debit ${formatInr(row['total_debit'])}', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
             Text('Last transaction ${row['last_transaction_date'] ?? '—'}', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
             const SizedBox(height: 8),
             Wrap(

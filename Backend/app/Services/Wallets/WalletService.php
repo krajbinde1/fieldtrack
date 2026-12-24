@@ -675,6 +675,7 @@ final class WalletService
 
         $wallets = $query->orderBy('center_id')->get();
         $totals = [
+            'opening_balance' => '0.00',
             'current_balance' => '0.00',
             'total_credit' => '0.00',
             'total_debit' => '0.00',

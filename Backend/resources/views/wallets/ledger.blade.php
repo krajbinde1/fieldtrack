@@ -38,6 +38,7 @@
         <tr><td class="label">Center Code</td><td>{{ $ledger['center_code'] }}</td><td class="label">Total Credit</td><td class="num">{{ number_format((float) $ledger['total_credit'], 2) }}</td></tr>
         <tr><td class="label">Center Manager</td><td>{{ $ledger['center_manager_name'] ?: '—' }}</td><td class="label">Total Debit</td><td class="num">{{ number_format((float) $ledger['total_debit'], 2) }}</td></tr>
         <tr><td class="label">Financial Year</td><td>{{ $ledger['financial_year'] }}</td><td class="label">Closing Balance</td><td class="num">{{ number_format((float) $ledger['closing_balance'], 2) }}</td></tr>
+        <tr><td class="label">Available Balance</td><td class="num">{{ number_format((float) ($ledger['available_balance'] ?? $ledger['closing_balance']), 2) }}</td><td class="label"></td><td></td></tr>
     </table>
     <table class="ledger">
         <thead>

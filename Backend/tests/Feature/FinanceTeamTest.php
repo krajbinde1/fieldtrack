@@ -169,9 +169,10 @@ it('lets admin and director manage finance users and keeps them on assigned cent
         'Vendors',
         'Payroll',
         'Payroll Reports',
+        'Center Wallet',
     ]);
 
-    $this->get(FinanceDashboard::getUrl())->assertOk()->assertSee('Total Assigned Centers')->assertSee('Pending Settlement')->assertSee('Total Pending Amount')->assertSee('Total Settled Amount');
+    $this->get(FinanceDashboard::getUrl())->assertOk()->assertSee('Total Assigned Centers')->assertSee('Pending Settlement')->assertSee('Total Pending Amount')->assertSee('Total Settled Amount')->assertSee('Center Wallet');
     $this->get(FinanceAssignedCenters::getUrl())->assertOk()->assertSee('Center A')->assertSee('Center B');
     $this->get(FinancePaymentReports::getUrl())->assertOk();
     $this->get(ExpenseClaimResource::getUrl('index'))->assertOk()->assertSee('Expenses')->assertSee('Pending Settlement')->assertSee('Settlement History')->assertDontSee('Center Wallet Settlement');

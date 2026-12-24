@@ -50,9 +50,10 @@
             <a target="_blank" href="{{ route('admin.wallet-ledger.print', ['center' => $centerId] + request()->query()) }}">Print Ledger</a>
         </div>
         <div class="ft-wallet-grid">
-            <div class="ft-wallet-card"><span>Opening</span><strong>₹{{ number_format((float) $ledger['opening_balance'], 2) }}</strong></div>
-            <div class="ft-wallet-card"><span>Credit</span><strong class="ft-wallet-credit">₹{{ number_format((float) $ledger['total_credit'], 2) }}</strong></div>
-            <div class="ft-wallet-card"><span>Debit</span><strong class="ft-wallet-debit">₹{{ number_format((float) $ledger['total_debit'], 2) }}</strong></div>
+            <div class="ft-wallet-card"><span>Opening Balance</span><strong>₹{{ number_format((float) $ledger['opening_balance'], 2) }}</strong></div>
+            <div class="ft-wallet-card"><span>Total Credit</span><strong class="ft-wallet-credit">₹{{ number_format((float) $ledger['total_credit'], 2) }}</strong></div>
+            <div class="ft-wallet-card"><span>Total Debit</span><strong class="ft-wallet-debit">₹{{ number_format((float) $ledger['total_debit'], 2) }}</strong></div>
+            <div class="ft-wallet-card"><span>Available Balance</span><strong>₹{{ number_format((float) ($ledger['available_balance'] ?? $ledger['closing_balance']), 2) }}</strong></div>
             <div class="ft-wallet-card"><span>Closing</span><strong>₹{{ number_format((float) $ledger['closing_balance'], 2) }}</strong></div>
         </div>
         <div class="ft-wallet-table-wrap">
