@@ -872,5 +872,55 @@ it('requires gps metadata for photo evidence and ignores duplicate client upload
     $this->deleteJson("/api/inspections/{$inspectionId}/evidence/{$first->json('data.id')}")->assertOk();
 });
 
+it('stores png photo evidence with iso capture timestamps and rejects oversized files', function () {
+    $org = inspectionOrg();
+    Sanctum::actingAs($org['centerManager']);
+    $inspectionId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'inspection_type' => 'pre_training',
+    ])->json('data.inspection.id');
+    $answer = InspectionAnswer::query()->where('inspection_id', $inspectionId)->firstOrFail();
+    Storage::fake('local');
+
+    $upload = $this->postJson("/api/inspections/{$inspectionId}/evidence", [
+        'file' => UploadedFile::fake()->image('proof.png'),
+        'answer_id' => $answer->id,
+        'latitude' => '18.5204',
+        'longitude' => '73.8567',
+        'location_accuracy' => '6.2',
+        'captured_at' => now()->toIso8601String(),
+        'client_upload_id' => 'png-iso-1',
+    ])->assertCreated();
+
+    expect($upload->json('data.mime_type'))->toBe('image/png')
+        ->and($upload->json('data.captured_at'))->not->toBeEmpty();
+
+    $this->postJson("/api/inspections/{$inspectionId}/evidence", [
+        'file' => UploadedFile::fake()->create('huge.png', 9000, 'image/png'),
+        'answer_id' => $answer->id,
+        'latitude' => '18.5204',
+        'longitude' => '73.8567',
+        'captured_at' => now()->toDateTimeString(),
+    ])->assertStatus(422)->assertJsonPath('errors.file.0', 'Photo evidence must be 8 MB or smaller.');
+});
+
+it('keeps the selected draft answer when a measurement is still incomplete', function () {
+    $org = inspectionOrg();
+    Sanctum::actingAs($org['centerManager']);
+    $inspectionId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'inspection_type' => 'pre_training',
+    ])->json('data.inspection.id');
+    $measurable = InspectionAnswer::query()->where('inspection_id', $inspectionId)->whereHas('parameter', fn ($q) => $q->where('code', 'R30'))->firstOrFail();
+
+    $this->postJson("/api/inspections/{$inspectionId}/answers", [
+        'answer_id' => $measurable->id,
+        'draft' => true,
+        'actual' => 20,
+        'status' => 'yes',
+        'remarks_mr' => 'draft measurement',
+    ])->assertOk()->assertJsonPath('data.status', 'yes');
+});
+
 
 

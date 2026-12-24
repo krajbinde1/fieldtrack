@@ -283,7 +283,7 @@ final class InspectionService
         $measurement = null;
         $parameter = $answer->parameter;
         if ($parameter?->isMeasurable() || isset($values['actual']) || isset($values['actual_quantity']) || isset($values['length'])) {
-            $measurement = $this->measurements->evaluate($parameter, $inspection->center ?? Center::query()->findOrFail($inspection->center_id), $values, $manualStatus);
+            $measurement = $this->measurements->evaluate($parameter, $inspection->center ?? Center::query()->findOrFail($inspection->center_id), $values, $draft ? null : $manualStatus);
             $values = $measurement['values'];
             $status = $this->resolvedAnswerStatus($answer, $parameter, $measurement['status'], $manualStatus, $draft);
         } else {
@@ -555,11 +555,21 @@ final class InspectionService
         if (! $inspection->isFinalized()) {
             $this->assertCanEditAnswers($user, $inspection);
         }
-        $allowed = ['image/jpeg', 'image/png', 'application/pdf'];
-        abort_unless(in_array($file->getMimeType(), $allowed, true), 422);
-        abort_unless($file->getSize() <= 8 * 1024 * 1024, 422);
+        $mime = strtolower((string) $file->getMimeType());
+        $extension = strtolower((string) $file->getClientOriginalExtension());
+        $allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf'];
+        $allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+        if (! in_array($mime, $allowed, true) && in_array($extension, $allowedExtensions, true) && in_array($mime, ['application/octet-stream', 'binary/octet-stream', ''], true)) {
+            $mime = $extension === 'pdf' ? 'application/pdf' : ($extension === 'png' ? 'image/png' : ($extension === 'webp' ? 'image/webp' : 'image/jpeg'));
+        }
+        if (! in_array($mime, $allowed, true)) {
+            throw ValidationException::withMessages(['file' => 'Photo evidence must be a JPEG, PNG, or PDF file.']);
+        }
+        if ($file->getSize() > 8 * 1024 * 1024) {
+            throw ValidationException::withMessages(['file' => 'Photo evidence must be 8 MB or smaller.']);
+        }
 
-        $kind = str_starts_with((string) $file->getMimeType(), 'image/') ? 'photo' : 'document';
+        $kind = str_starts_with($mime, 'image/') ? 'photo' : 'document';
         $clientUploadId = trim((string) ($meta['client_upload_id'] ?? ''));
         if ($clientUploadId !== '') {
             $existing = InspectionEvidence::query()
@@ -574,7 +584,14 @@ final class InspectionService
         $latitude = isset($meta['latitude']) && is_numeric($meta['latitude']) ? (float) $meta['latitude'] : null;
         $longitude = isset($meta['longitude']) && is_numeric($meta['longitude']) ? (float) $meta['longitude'] : null;
         $accuracy = isset($meta['location_accuracy']) && is_numeric($meta['location_accuracy']) ? (float) $meta['location_accuracy'] : null;
-        $capturedAt = filled($meta['captured_at'] ?? null) ? $meta['captured_at'] : null;
+        $capturedAt = null;
+        if (filled($meta['captured_at'] ?? null)) {
+            try {
+                $capturedAt = \Carbon\Carbon::parse((string) $meta['captured_at']);
+            } catch (\Throwable) {
+                throw ValidationException::withMessages(['captured_at' => 'Photo evidence requires a valid capture date and time.']);
+            }
+        }
         if ($kind === 'photo') {
             if ($latitude === null || $longitude === null || $latitude < -90 || $latitude > 90 || $longitude < -180 || $longitude > 180 || ($latitude === 0.0 && $longitude === 0.0)) {
                 throw ValidationException::withMessages(['latitude' => 'Photo evidence requires a valid GPS location captured with the photo.']);
@@ -593,7 +610,7 @@ final class InspectionService
             'disk' => 'local',
             'path' => $path,
             'original_name' => $file->getClientOriginalName(),
-            'mime_type' => $file->getMimeType(),
+            'mime_type' => $mime,
             'size_bytes' => $file->getSize(),
             'kind' => $kind,
             'uploaded_by_user_id' => $user->id,
@@ -1325,6 +1342,9 @@ final class InspectionService
 
         if ($manualStatus !== null && $manualStatus !== '' && $manualStatus !== 'not_verified') {
             if (in_array($computed, ['yes', 'no', 'partially_available'], true) && $manualStatus !== $computed) {
+                if ($draft) {
+                    return $manualStatus;
+                }
                 throw ValidationException::withMessages(['status' => 'The selected answer does not match the actual SOP measurement.']);
             }
 

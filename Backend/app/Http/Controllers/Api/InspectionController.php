@@ -69,7 +69,10 @@ class InspectionController extends Controller
 
     public function evidence(Request $request, Inspection $inspection): JsonResponse
     {
-        $request->validate(['file' => ['required', 'file', 'max:8192']]);
+        $request->validate(
+            ['file' => ['required', 'file', 'max:8192']],
+            ['file.max' => 'Photo evidence must be 8 MB or smaller.', 'file.required' => 'Capture a photo before uploading evidence.'],
+        );
         $evidence = $this->inspections->storeEvidence(
             $request->user(),
             $inspection,

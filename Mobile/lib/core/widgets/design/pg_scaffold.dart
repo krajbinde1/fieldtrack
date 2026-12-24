@@ -92,6 +92,7 @@ class PgPageScaffold extends StatelessWidget {
     }
 
     final scaffold = Scaffold(
+      resizeToAvoidBottomInset: true,
       appBar: title == null
           ? null
           : AppBar(
