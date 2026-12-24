@@ -62,6 +62,7 @@ void main() {
     expect(RoutePermissions.canAccessPath('/leave-management', role), isTrue);
     expect(RoutePermissions.canAccessPath('/director/centers', role), isFalse);
     expect(RoutePermissions.canAccessPath('/dashboard', role), isTrue);
+    expect(RoutePermissions.canAccessPath('/dashboard/group', role), isTrue);
   });
 
   test('Director can open center drill-down routes and not manager create routes', () {
@@ -104,7 +105,7 @@ void main() {
     expect(RoutePermissions.canAccessPath('/tasks/assign', role), isFalse);
     expect(RoutePermissions.canAccessPath('/manager/employees/create', role), isFalse);
     expect(RoutePermissions.canAccessPath('/attendance/punch-in', role), isFalse);
-    expect(RoutePermissions.canAccessPath('/dashboard/group', role), isFalse);
+    expect(RoutePermissions.canAccessPath('/dashboard/group', role), isTrue);
   });
 
   testWidgets('Center Manager dashboard body shows summary and modules', (

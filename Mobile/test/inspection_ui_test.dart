@@ -1,4 +1,5 @@
 import 'package:fieldtrack/core/auth/user_role.dart';
+import 'package:fieldtrack/modules/dashboard/screens/dashboard_module_group_screen.dart';
 import 'package:fieldtrack/modules/dashboard/screens/supervisor_dashboard_screen.dart';
 import 'package:fieldtrack/modules/director/screens/director_dashboard_screen.dart';
 import 'package:fieldtrack/modules/inspection/inspection_theme.dart';
@@ -180,7 +181,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Center Manager dashboard shows both inspection modules', (tester) async {
+  testWidgets('Center Manager dashboard shows one Center Inspection card', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -196,14 +197,15 @@ void main() {
       ),
     );
 
-    await tester.scrollUntilVisible(find.text('Pre-Training Readiness'), 240, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Pre-Training Readiness'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Regular Centre Inspection'), 240, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Regular Centre Inspection'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Center Inspection'), 240, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Center Inspection'), findsOneWidget);
+    expect(find.text('2 Inspection Modules'), findsOneWidget);
+    expect(find.text('Pre-Training Readiness'), findsNothing);
+    expect(find.text('Regular Centre Inspection'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('QA Team dashboard shows both inspection modules', (tester) async {
+  testWidgets('QA Team dashboard shows one Center Inspection card', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -219,15 +221,16 @@ void main() {
       ),
     );
 
-    await tester.scrollUntilVisible(find.text('Pre-Training Readiness'), 240, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Pre-Training Readiness'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Regular Centre Inspection'), 240, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Regular Centre Inspection'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Center Inspection'), 240, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Center Inspection'), findsOneWidget);
+    expect(find.text('2 Inspection Modules'), findsOneWidget);
+    expect(find.text('Pre-Training Readiness'), findsNothing);
+    expect(find.text('Regular Centre Inspection'), findsNothing);
     expect(find.text('Student & Batch Management'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Director dashboard shows both inspection modules', (tester) async {
+  testWidgets('Director dashboard shows one Center Inspection card', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 1800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -248,10 +251,31 @@ void main() {
       ),
     );
 
-    await tester.scrollUntilVisible(find.text('Pre-Training Readiness'), 240, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Pre-Training Readiness'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Regular Centre Inspection'), 240, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Regular Centre Inspection'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Center Inspection'), 240, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Center Inspection'), findsOneWidget);
+    expect(find.text('2 Inspection Modules'), findsOneWidget);
+    expect(find.text('Pre-Training Readiness'), findsNothing);
+    expect(find.text('Regular Centre Inspection'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Center Inspection opens the two existing inspection modules', (tester) async {
+    final opened = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DashboardModuleGroupScreen(
+          title: centerInspectionGroupTitle,
+          links: centerInspectionGroupLinks,
+          onOpen: opened.add,
+        ),
+      ),
+    );
+
+    expect(find.text('Center Inspection'), findsOneWidget);
+    expect(find.text('Pre-Training Readiness (PER) Inspection'), findsOneWidget);
+    expect(find.text('Ongoing Center In-Progress Inspection'), findsOneWidget);
+    await tester.tap(find.text('Pre-Training Readiness (PER) Inspection'));
+    await tester.tap(find.text('Ongoing Center In-Progress Inspection'));
+    expect(opened, ['/inspections?type=pre_training', '/inspections?type=regular']);
   });
 }

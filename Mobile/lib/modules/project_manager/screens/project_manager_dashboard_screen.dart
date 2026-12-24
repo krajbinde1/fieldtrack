@@ -11,6 +11,7 @@ import '../../../core/widgets/dashboard/dashboard_module_card.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_welcome_card.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../dashboard/screens/dashboard_module_group_screen.dart';
 class ProjectManagerDashboardScreen extends StatefulWidget {
   const ProjectManagerDashboardScreen({super.key, required this.auth});
 
@@ -157,21 +158,13 @@ class _ProjectManagerDashboardScreenState
             ),
             _PmTile(
               icon: Icons.fact_check_outlined,
-              label: 'Pre-Training Readiness',
-              subtitle: 'Assigned centre readiness scores',
+              label: centerInspectionGroupTitle,
+              subtitle: centerInspectionGroupSubtitle,
               metric: '',
-              path: '/inspections?type=pre_training',
+              path: dashboardModuleGroupPath,
               color: const Color(0xFF18374D),
               background: const Color(0xFFE8EEF2),
-            ),
-            _PmTile(
-              icon: Icons.assignment_turned_in_outlined,
-              label: 'Regular Centre Inspection',
-              subtitle: 'DDU-GKY 2.0 Maharashtra Compliance',
-              metric: '',
-              path: '/inspections?type=regular',
-              color: const Color(0xFF18374D),
-              background: const Color(0xFFE8EEF2),
+              opensInspectionGroup: true,
             ),
             _PmTile(
               icon: Icons.groups_outlined,
@@ -263,7 +256,15 @@ class _ProjectManagerDashboardScreenState
                         accent: tile.color,
                         background: tile.background,
                       ),
-                      onTap: () => context.push(tile.path),
+                      onTap: () => tile.opensInspectionGroup
+                          ? context.push(
+                              dashboardModuleGroupPath,
+                              extra: const DashboardModuleGroupArgs(
+                                title: centerInspectionGroupTitle,
+                                links: centerInspectionGroupLinks,
+                              ),
+                            )
+                          : context.push(tile.path),
                     );
                   },
                 ),
@@ -285,6 +286,7 @@ class _PmTile {
     required this.color,
     required this.background,
     this.metric,
+    this.opensInspectionGroup = false,
   });
 
   final IconData icon;
@@ -294,4 +296,5 @@ class _PmTile {
   final String path;
   final Color color;
   final Color background;
+  final bool opensInspectionGroup;
 }

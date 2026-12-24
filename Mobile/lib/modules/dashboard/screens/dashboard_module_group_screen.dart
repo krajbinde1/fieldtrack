@@ -5,6 +5,26 @@ import '../../../core/design/app_colors.dart';
 
 const String dashboardModuleGroupPath = '/dashboard/group';
 
+const String centerInspectionGroupTitle = 'Center Inspection';
+const String centerInspectionGroupSubtitle = '2 Inspection Modules';
+
+const List<DashboardModuleLink> centerInspectionGroupLinks = [
+  DashboardModuleLink(
+    icon: Icon(Icons.fact_check_outlined),
+    label: 'Pre-Training Readiness (PER) Inspection',
+    path: '/inspections?type=pre_training',
+    color: Color(0xFF18374D),
+    background: Color(0xFFE8EEF2),
+  ),
+  DashboardModuleLink(
+    icon: Icon(Icons.assignment_turned_in_outlined),
+    label: 'Ongoing Center In-Progress Inspection',
+    path: '/inspections?type=regular',
+    color: Color(0xFF18374D),
+    background: Color(0xFFE8EEF2),
+  ),
+];
+
 class DashboardModuleLink {
   const DashboardModuleLink({
     required this.icon,

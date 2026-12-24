@@ -19,7 +19,12 @@ class RoutePermissions {
     }
 
     if (path == dashboardModuleGroupPath) {
-      return role.isDirector || role.isCenterCoordinator || role.isCenterManager;
+      return role.isDirector ||
+          role.isAdmin ||
+          role.isCenterCoordinator ||
+          role.isCenterManager ||
+          role.isQaTeam ||
+          role.isProjectHead;
     }
 
     if (path.startsWith('/attendance')) {

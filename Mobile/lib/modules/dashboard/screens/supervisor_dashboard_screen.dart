@@ -474,20 +474,12 @@ class SupervisorDashboardView extends StatelessWidget {
       if (role.isCenterManager || role.isQaTeam || role.isCenterCoordinator)
         _DashboardTile(
           icon: const Icon(Icons.fact_check_outlined),
-          label: 'Pre-Training Readiness',
-          subtitle: 'PER, Due Diligence and commencement readiness',
-          path: '/inspections?type=pre_training',
+          label: centerInspectionGroupTitle,
+          subtitle: centerInspectionGroupSubtitle,
+          path: '',
           color: const Color(0xFF18374D),
           background: const Color(0xFFE8EEF2),
-        ),
-      if (role.isCenterManager || role.isQaTeam || role.isCenterCoordinator)
-        _DashboardTile(
-          icon: const Icon(Icons.assignment_turned_in_outlined),
-          label: 'Regular Centre Inspection',
-          subtitle: 'DDU-GKY 2.0 Maharashtra Compliance',
-          path: '/inspections?type=regular',
-          color: const Color(0xFF18374D),
-          background: const Color(0xFFE8EEF2),
+          children: centerInspectionGroupLinks,
         ),
       if (role.isCenterManager || role.isCenterCoordinator)
         _DashboardTile(
