@@ -25,7 +25,7 @@ final class ExpenseApprovalTimeline
      */
     public function forClaim(ExpenseClaim $claim): array
     {
-        $claim->loadMissing(['employee', 'createdBy', 'approvals', 'payment.paidBy', 'center']);
+        $claim->loadMissing(['employee', 'createdBy', 'approvals', 'payment.paidBy', 'center', 'walletTransaction.approvedBy']);
 
         if ($claim->status === ExpenseClaimStatus::Draft) {
             return [
@@ -239,38 +239,49 @@ final class ExpenseApprovalTimeline
      */
     private function paymentStage(ExpenseClaim $claim): array
     {
+        $title = 'Center Wallet Settlement';
         if ($claim->payment_status === ExpensePaymentStatus::SettledViaWallet) {
             $stamp = $this->stamp($claim->wallet_settled_at);
+            $transaction = $claim->walletTransaction;
+            $settler = $transaction?->approvedBy;
+            $remarks = filled($transaction?->remarks) ? (string) $transaction->remarks : null;
+            $detail = 'Settled amount '.number_format((float) $claim->total_amount, 2, '.', '');
+            if (filled($transaction?->transaction_number)) {
+                $detail .= ' · '.$transaction->transaction_number;
+            }
 
             return $this->node(
                 'payment',
-                'Settled via Wallet',
-                null,
-                'Center Wallet',
+                $title,
+                filled($settler?->name) ? $settler->name : null,
+                'Finance Team',
                 $stamp['date'],
                 $stamp['time'],
                 $stamp['acted_at'],
                 'completed',
                 'Settled',
                 'green',
-                'Deducted from the center wallet. No Finance payment is required.',
+                $remarks,
                 [],
-                null,
+                $detail,
             );
         }
 
-        $title = $claim->payment_type?->value === 'wallet' ? 'Center Wallet Settlement' : 'Finance Payment';
         $payment = $claim->payment;
         if ($claim->payment_status === ExpensePaymentStatus::Paid && $payment !== null) {
             $stamp = $this->stamp($payment->created_at);
             $paidOn = $payment->paid_on;
             $payer = $payment->paidBy;
+            $detail = 'Settled amount '.number_format((float) $payment->amount, 2, '.', '');
+            if (filled($payment->reference_number)) {
+                $detail .= ' · '.$payment->reference_number;
+            }
 
             return $this->node(
                 'payment',
                 $title,
                 filled($payment->paid_by_name) ? $payment->paid_by_name : null,
-                $payer !== null ? $payer->roleEnum()->label() : null,
+                $payer !== null ? $payer->roleEnum()->label() : 'Finance Team',
                 $paidOn?->format('d M Y') ?? $stamp['date'],
                 $stamp['time'],
                 $stamp['acted_at'],
@@ -279,7 +290,7 @@ final class ExpenseApprovalTimeline
                 'green',
                 filled($payment->remarks) ? $payment->remarks : null,
                 [],
-                null,
+                $detail,
             );
         }
 

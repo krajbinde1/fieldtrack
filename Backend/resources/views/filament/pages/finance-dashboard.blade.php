@@ -6,26 +6,26 @@
             <p class="sn-finance-value">{{ $stats['assigned_centers'] ?? 0 }}</p>
         </div>
         <div class="sn-finance-stat">
-            <p class="sn-finance-label">Pending Payment Count</p>
+            <p class="sn-finance-label">Pending Settlement</p>
             <p class="sn-finance-value">{{ $stats['pending_count'] ?? 0 }}</p>
         </div>
         <div class="sn-finance-stat">
-            <p class="sn-finance-label">Total Pending Payment Amount</p>
+            <p class="sn-finance-label">Total Pending Amount</p>
             <p class="sn-finance-value">₹{{ $stats['pending_amount'] ?? '0.00' }}</p>
         </div>
         <div class="sn-finance-stat">
-            <p class="sn-finance-label">Paid Expenses Count</p>
+            <p class="sn-finance-label">Settled/Paid</p>
             <p class="sn-finance-value">{{ $stats['paid_count'] ?? 0 }}</p>
         </div>
         <div class="sn-finance-stat">
-            <p class="sn-finance-label">Total Paid Amount</p>
+            <p class="sn-finance-label">Total Settled Amount</p>
             <p class="sn-finance-value">₹{{ $stats['paid_amount'] ?? '0.00' }}</p>
         </div>
     </div>
 
     <div class="sn-finance-panels">
         <section class="sn-finance-card">
-            <h2>Recent Payments</h2>
+            <h2>Settlement History</h2>
             <div class="sn-sheet-scroll">
                 <table class="sn-sheet is-fit">
                     <thead>
@@ -37,15 +37,15 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse ($stats['recent'] ?? [] as $payment)
+                        @forelse ($stats['recent_settlements'] ?? [] as $payment)
                             <tr>
-                                <td class="sn-name">{{ $payment->claim?->center?->name ?? '—' }}</td>
-                                <td class="sn-num">₹{{ number_format((float) $payment->amount, 2) }}</td>
-                                <td>{{ $payment->paid_on?->format('d M Y') ?? '—' }}</td>
-                                <td>{{ $payment->reference_number ?: '—' }}</td>
+                                <td class="sn-name">{{ $payment['center_name'] ?? '—' }}</td>
+                                <td class="sn-num">₹{{ number_format((float) ($payment['amount'] ?? 0), 2) }}</td>
+                                <td>{{ filled($payment['paid_on'] ?? null) ? \Illuminate\Support\Carbon::parse($payment['paid_on'])->format('d M Y') : '—' }}</td>
+                                <td>{{ $payment['reference_number'] ?: '—' }}</td>
                             </tr>
                         @empty
-                            <tr><td class="py-3 text-gray-500" colspan="4">No payments recorded yet.</td></tr>
+                            <tr><td class="py-3 text-gray-500" colspan="4">No settlements recorded yet.</td></tr>
                         @endforelse
                     </tbody>
                 </table>

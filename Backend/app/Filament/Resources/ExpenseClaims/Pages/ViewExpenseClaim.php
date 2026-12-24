@@ -46,7 +46,7 @@ class ViewExpenseClaim extends ViewRecord
             }
 
             $actions[] = Action::make('receipt'.$item->id)
-                ->label('Receipt · '.($item->type?->label() ?? 'Expense'))
+                ->label('Receipt · '.$item->typeLabel())
                 ->icon('heroicon-o-arrow-down-tray')
                 ->action(function () use ($item) {
                     abort_unless(
@@ -106,10 +106,34 @@ class ViewExpenseClaim extends ViewRecord
         }
 
         if ($user instanceof User && $service->canRecordPayment($user, $record)) {
+            $wallet = $record->usesCenterWallet();
+            $preview = $wallet ? $service->settlementWalletPreview($record) : null;
             $actions[] = Action::make('pay')
-                ->label('Mark as Paid')
+                ->label($wallet ? 'Mark as Settled' : 'Mark as Paid')
                 ->color('info')
+                ->requiresConfirmation()
+                ->modalHeading($wallet ? 'Confirm center wallet settlement' : 'Confirm expense payment')
                 ->schema([
+                    Placeholder::make('center_name')
+                        ->label('Center Name')
+                        ->content(fn (): string => (string) ($record->center?->name ?? '—')),
+                    Placeholder::make('claim_number')
+                        ->label('Expense Reference Number')
+                        ->content(fn (): string => $record->claimNumber()),
+                    Placeholder::make('expense_amount')
+                        ->label('Expense Amount')
+                        ->content(fn (): string => '₹'.number_format((float) $record->total_amount, 2)),
+                    Placeholder::make('wallet_balance')
+                        ->label('Current Wallet Balance')
+                        ->content(fn (): string => $wallet ? '₹'.($preview['current_balance'] ?? '0.00') : 'Not applicable')
+                        ->visible($wallet),
+                    Placeholder::make('settlement_amount')
+                        ->label('Applicable Settlement Amount')
+                        ->content(fn (): string => $wallet ? '₹'.($preview['settlement_amount'] ?? $record->total_amount) : '₹'.number_format((float) $record->total_amount, 2)),
+                    Placeholder::make('balance_after')
+                        ->label('Wallet Balance After Settlement')
+                        ->content(fn (): string => '₹'.($preview['balance_after_settlement'] ?? '0.00'))
+                        ->visible($wallet),
                     TextInput::make('amount')
                         ->label('Expense Amount')
                         ->numeric()
@@ -118,12 +142,13 @@ class ViewExpenseClaim extends ViewRecord
                         ->required()
                         ->default(fn (): string => (string) $this->record->total_amount),
                     DatePicker::make('paid_on')
-                        ->label('Payment Date')
+                        ->label('Settlement Date')
                         ->required()
                         ->default(now()),
                     Select::make('payment_mode')
                         ->label('Payment Mode')
-                        ->required()
+                        ->required(! $wallet)
+                        ->visible(! $wallet)
                         ->live()
                         ->options([
                             'cash' => 'Cash',
@@ -135,25 +160,35 @@ class ViewExpenseClaim extends ViewRecord
                     TextInput::make('reference_number')
                         ->label('UTR / Transaction Reference')
                         ->maxLength(120)
-                        ->required(fn (Get $get): bool => in_array((string) $get('payment_mode'), ['upi', 'bank_transfer', 'cheque'], true)),
+                        ->visible(! $wallet)
+                        ->required(fn (Get $get): bool => ! $wallet && in_array((string) $get('payment_mode'), ['upi', 'bank_transfer', 'cheque'], true)),
                     Textarea::make('remarks')
-                        ->label('Payment Remarks')
+                        ->label('Finance Remarks')
                         ->maxLength(1000),
                     FileUpload::make('attachment')
                         ->label('Payment Proof Attachment')
+                        ->visible(! $wallet)
                         ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
                         ->maxSize(5120)
                         ->storeFiles(false),
+                    Checkbox::make('confirm_settlement')
+                        ->label($wallet ? 'I confirm this center wallet settlement.' : 'I confirm this payment.')
+                        ->accepted()
+                        ->required(),
                 ])
-                ->action(function (array $data) use ($service, $user): void {
+                ->action(function (array $data) use ($service, $user, $wallet): void {
                     $proof = $data['attachment'] ?? null;
                     unset($data['attachment']);
                     if (is_array($proof)) {
                         $proof = $proof[array_key_first($proof)] ?? null;
                     }
+                    if ($wallet) {
+                        $data['payment_mode'] = 'cash';
+                        $data['confirm_settlement'] = true;
+                    }
                     $this->decide(
                         fn () => $service->markPaid($user, $this->record, $data, $proof instanceof UploadedFile ? $proof : null),
-                        'Expense marked paid',
+                        $wallet ? 'Expense settled' : 'Expense marked paid',
                     );
                 });
         }

@@ -27,6 +27,10 @@ class ExpenseClaimInfolist
                     ->label('Employee')
                     ->placeholder('—')
                     ->state(fn (ExpenseClaim $record): string => $record->employee?->full_name ?: ($record->createdBy?->name ?? '—')),
+                TextEntry::make('employee_designation')
+                    ->label('Designation')
+                    ->placeholder('—')
+                    ->state(fn (ExpenseClaim $record): string => app(ExpenseClaimService::class)->claimantDesignation($record) ?: '—'),
                 TextEntry::make('center.name')->label('Center'),
                 TextEntry::make('status')
                     ->label('Status')
@@ -63,7 +67,7 @@ class ExpenseClaimInfolist
                         $wallet = app(WalletService::class)->expensePreview($record);
 
                         return 'Balance '.('₹'.number_format((float) $wallet['current_balance'], 2))
-                            .' · After approval '.('₹'.number_format((float) $wallet['expected_balance_after_approval'], 2));
+                            .' · After settlement '.('₹'.number_format((float) $wallet['balance_after_settlement'], 2));
                     }),
                 TextEntry::make('payment_status')
                     ->label('Payment')
@@ -109,7 +113,7 @@ class ExpenseClaimInfolist
                         $type = match ($item->travel_mode) {
                             'self' => 'Self Travelling',
                             'public' => 'Public Transport',
-                            default => $item->type?->label() ?? '—',
+                            default => $item->typeLabel(),
                         };
                         $distance = $item->travel_mode === 'self' && $item->recorded_km !== null
                             ? ' · '.$item->recorded_km.' recorded km · ₹'.$item->km_rate.'/km'
@@ -167,7 +171,7 @@ class ExpenseClaimInfolist
             $type = match ($item->travel_mode) {
                 'self' => 'Self Travelling',
                 'public' => 'Public Transport',
-                default => $item->type?->label() ?? 'Expense',
+                default => $item->typeLabel(),
             };
             $label = collect([
                 $item->expense_date?->format('d M Y'),

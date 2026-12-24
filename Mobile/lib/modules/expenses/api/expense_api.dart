@@ -67,6 +67,8 @@ class ExpenseRecord {
   int get remainingRequiredApprovals => int.tryParse('${json['remaining_required_approvals'] ?? 0}') ?? 0;
   String get individualApprovalStatus => '${json['individual_approval_status'] ?? ''}'.trim();
   bool get canPay => json['can_pay'] == true;
+  String get settlementAction => '${json['settlement_action'] ?? (paymentType == 'wallet' ? 'settle' : 'pay')}';
+  bool get settlesFromWallet => settlementAction == 'settle' || paymentType == 'wallet';
   String get directorApprovalProgress =>
       '${json['director_approval_progress'] ?? ''}'.trim();
   bool get editable => json['editable'] == true;

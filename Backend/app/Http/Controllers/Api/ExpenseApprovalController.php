@@ -130,19 +130,26 @@ class ExpenseApprovalController extends Controller
 
     public function pay(Request $request, ExpenseClaim $expenseClaim): JsonResponse
     {
+        $wallet = $expenseClaim->usesCenterWallet();
         $data = $request->validate([
-            'amount' => ['required', 'numeric', 'min:0.01'],
-            'payment_mode' => ['required', 'string', 'in:cash,upi,bank_transfer,cheque,other'],
+            'amount' => [$wallet ? 'nullable' : 'required', 'numeric', 'min:0.01'],
+            'payment_mode' => [$wallet ? 'nullable' : 'required', 'string', 'in:cash,upi,bank_transfer,cheque,other'],
             'reference_number' => ['nullable', 'string', 'max:120', 'required_if:payment_mode,upi,bank_transfer,cheque'],
-            'paid_on' => ['required', 'date'],
+            'paid_on' => [$wallet ? 'nullable' : 'required', 'date'],
             'remarks' => ['nullable', 'string', 'max:1000'],
             'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
+            'confirm_settlement' => [$wallet ? 'accepted' : 'nullable'],
         ]);
+        if ($wallet) {
+            $data['amount'] = $data['amount'] ?? $expenseClaim->total_amount;
+            $data['paid_on'] = $data['paid_on'] ?? now()->toDateString();
+            $data['payment_mode'] = $data['payment_mode'] ?? 'cash';
+        }
         $claim = $this->expenses->markPaid($request->user(), $expenseClaim, $data, $request->file('attachment'));
 
         return response()->json([
             'success' => true,
-            'message' => 'Expense marked paid.',
+            'message' => $wallet ? 'Expense settled from the center wallet.' : 'Expense marked paid.',
             'data' => $this->expenses->present($claim),
         ]);
     }

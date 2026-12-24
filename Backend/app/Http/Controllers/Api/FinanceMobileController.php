@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Center;
-use App\Models\ExpensePayment;
 use App\Services\Expenses\ExpenseClaimService;
 use App\Services\OrganizationAccessService;
 use App\Services\Wallets\WalletService;
@@ -64,21 +63,7 @@ class FinanceMobileController extends Controller
                         'paid_amount' => is_array($paid) ? $paid['amount'] : '0.00',
                     ];
                 })->values(),
-                'recent_payments' => $payments['recent']->map(function (ExpensePayment $payment): array {
-                    $payment->loadMissing('claim.center');
-
-                    return [
-                        'id' => $payment->id,
-                        'expense_claim_id' => $payment->expense_claim_id,
-                        'claim_number' => $payment->claim?->claimNumber(),
-                        'center_name' => $payment->claim?->center?->name,
-                        'amount' => (string) $payment->amount,
-                        'paid_on' => $payment->paid_on?->toDateString(),
-                        'payment_mode' => (string) $payment->payment_mode,
-                        'reference_number' => $payment->reference_number,
-                        'remarks' => $payment->remarks,
-                    ];
-                })->values(),
+                'recent_payments' => $expenses->recentSettlements($user),
             ],
         ]);
     }

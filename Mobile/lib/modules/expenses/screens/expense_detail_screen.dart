@@ -215,20 +215,54 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
             onReject: () => _act((api) => api.decide(widget.apiPrefix, claim.id, 'reject', remarks: _remarks.text)),
             paidOn: _paidOn,
             onPickPaidOn: _pickPaidOn,
-            onPay: () {
-              final needsReference = _paymentMode == 'upi' || _paymentMode == 'bank_transfer' || _paymentMode == 'cheque';
+            onPay: () async {
+              final wallet = claim.settlesFromWallet;
+              final needsReference = !wallet && (_paymentMode == 'upi' || _paymentMode == 'bank_transfer' || _paymentMode == 'cheque');
               if (needsReference && _reference.text.trim().isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Enter the UTR or reference number.')),
                 );
                 return;
               }
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) {
+                  final walletInfo = claim.wallet;
+                  return AlertDialog(
+                    title: Text(wallet ? 'Confirm center wallet settlement' : 'Confirm expense payment'),
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Center: ${claim.centerName}'),
+                        Text('Expense: ${claim.number}'),
+                        Text('Amount: ${_inr.format(double.tryParse(claim.amount) ?? 0)}'),
+                        if (walletInfo != null) ...[
+                          Text('Current wallet balance: ${formatInr(walletInfo['current_balance'])}'),
+                          Text('Settlement amount: ${formatInr(walletInfo['settlement_amount'] ?? claim.amount)}'),
+                          Text('Balance after settlement: ${formatInr(walletInfo['balance_after_settlement'] ?? walletInfo['expected_balance_after_approval'])}'),
+                        ],
+                        Text('Settlement date: $_paidOn'),
+                        if (!wallet) Text('Payment mode: $_paymentMode'),
+                        if (!wallet && _reference.text.trim().isNotEmpty) Text('Reference: ${_reference.text.trim()}'),
+                        if (_remarks.text.trim().isNotEmpty) Text('Finance remarks: ${_remarks.text.trim()}'),
+                      ],
+                    ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+                      FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: Text(wallet ? 'Mark as Settled' : 'Mark as Paid')),
+                    ],
+                  );
+                },
+              );
+              if (confirmed != true || !mounted) return;
               _act((api) => api.pay(widget.apiPrefix, claim.id, {
                     'amount': claim.amount,
-                    'payment_mode': _paymentMode,
+                    'payment_mode': wallet ? 'cash' : _paymentMode,
                     'reference_number': _reference.text.trim(),
                     'paid_on': _paidOn,
                     'remarks': _remarks.text.trim(),
+                    if (wallet) 'confirm_settlement': true,
                   }));
             },
           );
@@ -371,7 +405,7 @@ class ExpenseDetailView extends StatelessWidget {
                       _line('Vendor', '${claim.json['vendor_name']}', title, muted),
                     if (claim.wallet != null) ...[
                       _line('Wallet balance', formatInr(claim.wallet!['current_balance']), title, muted),
-                      _line('After approval', formatInr(claim.wallet!['expected_balance_after_approval']), title, muted),
+                      _line('After settlement', formatInr(claim.wallet!['balance_after_settlement'] ?? claim.wallet!['expected_balance_after_approval']), title, muted),
                     ],
                     if (singleItem && description.trim().isNotEmpty) _line('Description', description.trim(), title, muted),
                     if (singleItem && firstItem != null) ..._itemExtras(firstItem, title, muted),
@@ -497,7 +531,7 @@ class ExpenseDetailView extends StatelessWidget {
               if (_showActions && claim.status == 'pending_director' && claim.paymentType == 'wallet') ...[
                 const SizedBox(height: 12),
                 Text(
-                  'After director approval, Finance will mark this wallet expense as paid and the center wallet will be debited once.',
+                  'After director approval, Finance will settle this wallet expense and the center wallet will be debited once.',
                   style: TextStyle(color: title, fontWeight: FontWeight.w700),
                 ),
               ],
@@ -516,34 +550,37 @@ class ExpenseDetailView extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Payment Done', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
+                      Text(claim.settlesFromWallet ? 'Center Wallet Settlement' : 'Finance Payment', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
                       const SizedBox(height: 8),
-                      DropdownButtonFormField<String>(
-                        initialValue: paymentMode,
-                        decoration: const InputDecoration(labelText: 'Payment mode', isDense: true),
-                        items: const [
-                          DropdownMenuItem(value: 'cash', child: Text('Cash')),
-                          DropdownMenuItem(value: 'upi', child: Text('UPI')),
-                          DropdownMenuItem(value: 'bank_transfer', child: Text('Bank transfer')),
-                          DropdownMenuItem(value: 'cheque', child: Text('Cheque')),
-                          DropdownMenuItem(value: 'other', child: Text('Other')),
-                        ],
-                        onChanged: (value) => onPaymentMode(value ?? 'upi'),
-                      ),
-                      const SizedBox(height: 8),
+                      if (!claim.settlesFromWallet) ...[
+                        DropdownButtonFormField<String>(
+                          initialValue: paymentMode,
+                          decoration: const InputDecoration(labelText: 'Payment mode', isDense: true),
+                          items: const [
+                            DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                            DropdownMenuItem(value: 'upi', child: Text('UPI')),
+                            DropdownMenuItem(value: 'bank_transfer', child: Text('Bank transfer')),
+                            DropdownMenuItem(value: 'cheque', child: Text('Cheque')),
+                            DropdownMenuItem(value: 'other', child: Text('Other')),
+                          ],
+                          onChanged: (value) => onPaymentMode(value ?? 'upi'),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       OutlinedButton(
                         onPressed: onPickPaidOn,
-                        child: Text(paidOn.isEmpty ? 'Payment date' : 'Payment date: ${_paymentDateLabel(paidOn)}'),
+                        child: Text(paidOn.isEmpty ? 'Settlement date' : 'Settlement date: ${_paymentDateLabel(paidOn)}'),
                       ),
-                      TextField(controller: reference, decoration: const InputDecoration(labelText: 'UTR / reference number', isDense: true)),
-                      TextField(controller: remarks, decoration: const InputDecoration(labelText: 'Remarks', isDense: true)),
+                      if (!claim.settlesFromWallet)
+                        TextField(controller: reference, decoration: const InputDecoration(labelText: 'UTR / reference number', isDense: true)),
+                      TextField(controller: remarks, decoration: const InputDecoration(labelText: 'Finance remarks', isDense: true)),
                       const SizedBox(height: 10),
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton(
                           onPressed: acting ? null : onPay,
                           style: FilledButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, elevation: 0),
-                          child: const Text('Payment Done'),
+                          child: Text(claim.settlesFromWallet ? 'Mark as Settled' : 'Mark as Paid'),
                         ),
                       ),
                     ],

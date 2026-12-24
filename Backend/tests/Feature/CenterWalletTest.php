@@ -113,6 +113,7 @@ it('runs the center wallet acceptance scenario and keeps the ledger in balance',
         'amount' => '8000.00',
         'payment_mode' => 'cash',
         'paid_on' => '2026-12-11',
+        'confirm_settlement' => true,
     ])->assertOk()
         ->assertJsonPath('data.payment_status', 'settled_via_wallet');
 
@@ -127,6 +128,7 @@ it('runs the center wallet acceptance scenario and keeps the ledger in balance',
         'amount' => '6000.00',
         'payment_mode' => 'cash',
         'paid_on' => '2026-12-11',
+        'confirm_settlement' => true,
     ])->assertOk();
     expect(walletBalance($centerId))->toBe('36000.00');
 
@@ -242,6 +244,7 @@ it('blocks wallet allocation, unauthorized centers, and a second finance payment
         'amount' => '4000',
         'payment_mode' => 'cash',
         'paid_on' => '2026-12-12',
+        'confirm_settlement' => true,
     ])->assertStatus(422);
 });
 

@@ -42,9 +42,9 @@ class ListExpenseClaims extends ListRecords
 
         if ($user?->isFinanceTeam() === true) {
             return [
-                'pending_payment' => $this->statusTab('pending_payment', 'Pending Payment', false),
-                'paid' => $this->statusTab('paid', 'Paid', false),
-                'history' => $this->statusTab('history', 'Payment History', false),
+                'pending_payment' => $this->statusTab('pending_payment', 'Pending Settlement', false),
+                'paid' => $this->statusTab('paid', 'Settled/Paid', false),
+                'history' => $this->statusTab('history', 'Settlement History', false),
             ];
         }
 

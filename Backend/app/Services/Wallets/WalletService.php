@@ -306,7 +306,7 @@ final class WalletService
         }
     }
 
-    public function settleExpense(User $actor, ExpenseClaim $claim): CenterWalletTransaction
+    public function settleExpense(User $actor, ExpenseClaim $claim, ?string $remarks = null, ?string $settledOn = null): CenterWalletTransaction
     {
         if ($claim->payment_type !== ExpensePaymentType::Wallet) {
             throw ValidationException::withMessages([
@@ -314,22 +314,31 @@ final class WalletService
             ]);
         }
 
+        $existing = CenterWalletTransaction::query()
+            ->where('expense_id', $claim->id)
+            ->lockForUpdate()
+            ->first();
+        if ($existing instanceof CenterWalletTransaction) {
+            return $existing;
+        }
+
         $center = Center::query()->findOrFail($claim->center_id);
         $amount = Money::decimal($claim->total_amount);
+        $note = trim((string) $remarks);
 
         return $this->post([
             'center' => $center,
-            'date' => AttendanceCalendar::today()->toDateString(),
+            'date' => $settledOn ?: AttendanceCalendar::today()->toDateString(),
             'type' => WalletTransactionType::ApprovedExpense,
             'entry' => WalletEntryType::Debit,
             'amount' => $amount,
             'particulars' => 'Approved Wallet Expense '.$claim->claim_number,
             'reference' => $claim->claim_number,
             'expense_id' => (int) $claim->id,
-            'remarks' => 'Settled when the director approved '.$claim->claim_number.'.',
+            'remarks' => $note !== '' ? $note : 'Settled by Finance Team for '.$claim->claim_number.'.',
             'created_by' => (int) $claim->created_by_user_id,
             'approved_by' => $actor->id,
-            'insufficient' => 'Insufficient center wallet balance to settle this expense. Current balance is :balance. Add funds before approving.',
+            'insufficient' => 'Insufficient center wallet balance to settle this expense. Current balance is :balance. Add funds before settlement.',
         ]);
     }
 
@@ -705,7 +714,11 @@ final class WalletService
         $wallet = $this->ensureForCenter((int) $claim->center_id);
         $summary = $this->summary($wallet);
         $amount = Money::decimal($claim->total_amount);
-        $expected = Money::sub($summary['current_balance'], $amount);
+        $already = $claim->wallet_transaction_id !== null
+            || CenterWalletTransaction::query()->where('expense_id', $claim->id)->exists();
+        $expected = $already
+            ? $summary['current_balance']
+            : Money::sub($summary['current_balance'], $amount);
 
         return [
             'current_balance' => $summary['current_balance'],
@@ -713,8 +726,13 @@ final class WalletService
             'available_balance' => $summary['available_balance'],
             'expense_amount' => $amount,
             'expected_balance_after_approval' => $expected,
-            'sufficient' => Money::compare($summary['current_balance'], $amount) >= 0,
-            'confirmation' => 'Approving this expense will deduct the approved amount from the Center Wallet. No additional Finance payment will be required.',
+            'settlement_amount' => $already ? '0.00' : $amount,
+            'balance_after_settlement' => $expected,
+            'already_debited' => $already,
+            'sufficient' => $already || Money::compare($summary['current_balance'], $amount) >= 0,
+            'confirmation' => $already
+                ? 'This expense was already deducted from the Center Wallet. Confirming settlement will not debit the wallet again.'
+                : 'Settling this expense will deduct the approved amount from the Center Wallet once. No separate Finance payment will be recorded.',
         ];
     }
 

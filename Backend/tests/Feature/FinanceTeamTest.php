@@ -163,7 +163,7 @@ it('lets admin and director manage finance users and keeps them on assigned cent
     expect(financeNavigationLabels())->toEqualCanonicalizing([
         'Main Dashboard',
         'Assigned Centers',
-        'Expenses',
+        'Center Wallet Settlement',
         'Payment Reports',
         'Expense Financial Reports',
         'Vendors',
@@ -171,10 +171,10 @@ it('lets admin and director manage finance users and keeps them on assigned cent
         'Payroll Reports',
     ]);
 
-    $this->get(FinanceDashboard::getUrl())->assertOk()->assertSee('Total Assigned Centers')->assertSee('Pending Payment Count');
+    $this->get(FinanceDashboard::getUrl())->assertOk()->assertSee('Total Assigned Centers')->assertSee('Pending Settlement')->assertSee('Total Pending Amount')->assertSee('Total Settled Amount');
     $this->get(FinanceAssignedCenters::getUrl())->assertOk()->assertSee('Center A')->assertSee('Center B');
     $this->get(FinancePaymentReports::getUrl())->assertOk();
-    $this->get(ExpenseClaimResource::getUrl('index'))->assertOk()->assertSee('Pending Payment')->assertSee('Payment History');
+    $this->get(ExpenseClaimResource::getUrl('index'))->assertOk()->assertSee('Pending Settlement')->assertSee('Settlement History');
     $this->get(ExpenseClaimResource::getUrl('create'))->assertForbidden();
     $this->get(AttendanceResource::getUrl())->assertForbidden();
     $this->get(AddCenterWalletFunds::getUrl())->assertForbidden();
@@ -402,9 +402,9 @@ it('records a director-approved payment once and refuses every other payment pat
     $this->app['auth']->shouldUse('web');
     Livewire::actingAs($finance)
         ->test(ListExpenseClaims::class)
-        ->assertSee('Pending Payment')
-        ->assertSee('Paid')
-        ->assertSee('Payment History');
+        ->assertSee('Pending Settlement')
+        ->assertSee('Settled/Paid')
+        ->assertSee('Settlement History');
     Livewire::actingAs($finance)
         ->test(ViewExpenseClaim::class, ['record' => $id])
         ->assertSee('UTR-100')

@@ -73,7 +73,7 @@ class ExpenseQueueScreen extends StatelessWidget {
 
   Widget _teamBoard({required bool embedded}) {
     return ExpenseBoard(
-      title: audience == ExpenseAudience.finance ? 'Finance Payments' : 'Expense Approval',
+      title: audience == ExpenseAudience.finance ? 'Center Wallet Settlement' : 'Expense Approval',
       auth: auth,
       welcomeName: auth?.session?.displayName ?? '',
       embedded: embedded,
@@ -107,9 +107,9 @@ class ExpenseQueueScreen extends StatelessWidget {
             ExpenseBoardTab('rejected', 'Rejected'),
           ],
         ExpenseAudience.finance => const [
-            ExpenseBoardTab('pending', 'Awaiting payment'),
-            ExpenseBoardTab('paid', 'Paid'),
-            ExpenseBoardTab('history', 'History'),
+            ExpenseBoardTab('pending', 'Pending Settlement'),
+            ExpenseBoardTab('paid', 'Settled/Paid'),
+            ExpenseBoardTab('history', 'Settlement History'),
           ],
       };
 }

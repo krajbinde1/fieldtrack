@@ -109,19 +109,19 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
                   children: [
                     Expanded(child: _stat(context, 'Assigned centers', '${data['assigned_centers'] ?? 0}', AppColors.primary)),
                     const SizedBox(width: 10),
-                    Expanded(child: _stat(context, 'Awaiting payment', '${data['pending_count'] ?? 0}', AppColors.warning)),
+                    Expanded(child: _stat(context, 'Pending Settlement', '${data['pending_count'] ?? 0}', AppColors.warning)),
                   ],
                 ),
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Expanded(child: _stat(context, 'Paid expenses', '${data['paid_count'] ?? 0}', AppColors.success)),
+                    Expanded(child: _stat(context, 'Settled/Paid', '${data['paid_count'] ?? 0}', AppColors.success)),
                     const SizedBox(width: 10),
                     Expanded(child: _stat(context, 'Wallet balance', _money(data['wallet_balance']), AppColors.secondary)),
                   ],
                 ),
                 const SizedBox(height: 8),
-                Text('Pending ${_money(data['pending_amount'])} · Paid ${_money(data['paid_amount'])}', style: const TextStyle(color: AppColors.textSecondary)),
+                Text('Total Pending Amount ${_money(data['pending_amount'])} · Total Settled Amount ${_money(data['paid_amount'])}', style: const TextStyle(color: AppColors.textSecondary)),
                 const SizedBox(height: 16),
                 DashboardSectionHeader('Modules'),
                 DashboardModuleGrid(
@@ -132,8 +132,8 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
                       return DashboardModuleCard(
                         data: const DashboardModuleCardData(
                           icon: Icon(Icons.payments_outlined),
-                          title: 'Expenses',
-                          subtitle: 'Payment approvals',
+                          title: 'Center Wallet Settlement',
+                          subtitle: 'Pending and settled expenses',
                           accent: AppColors.primary,
                           background: Color(0xFFE8F1FF),
                         ),
@@ -159,7 +159,7 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
                 const SizedBox(height: 8),
                 ..._centers(data),
                 const SizedBox(height: 20),
-                DashboardSectionHeader('Recent payments'),
+                DashboardSectionHeader('Settlement history'),
                 const SizedBox(height: 8),
                 ..._payments(data),
               ],
@@ -205,7 +205,7 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
   List<Widget> _payments(Map<String, dynamic> data) {
     final rows = data['recent_payments'];
     if (rows is! List || rows.isEmpty) {
-      return const [Text('No payments recorded yet.', style: TextStyle(color: AppColors.textSecondary))];
+      return const [Text('No settlements recorded yet.', style: TextStyle(color: AppColors.textSecondary))];
     }
     return [
       for (final raw in rows.whereType<Map>())
@@ -267,6 +267,7 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
         'bank_transfer' => 'Bank transfer',
         'cheque' => 'Cheque',
         'cash' => 'Cash',
+        'wallet' => 'Center wallet',
         'other' => 'Other',
         _ => value,
       };

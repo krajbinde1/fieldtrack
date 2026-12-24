@@ -37,6 +37,10 @@ class ExpenseClaimsTable
                     ->formatStateUsing(fn ($state, ExpenseClaim $record): string => filled($state) ? (string) $state : (string) ($record->createdBy?->name ?? '—'))
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('employee_designation')
+                    ->label('Designation')
+                    ->state(fn (ExpenseClaim $record): string => app(ExpenseClaimService::class)->claimantDesignation($record) ?: '—')
+                    ->toggleable(),
                 TextColumn::make('center.name')->label('Center')->searchable(),
                 TextColumn::make('total_amount')
                     ->label('Amount')

@@ -19,6 +19,7 @@ use App\Models\ExpenseItem;
 use App\Models\ExpenseItemAttachment;
 use App\Models\ExpensePayment;
 use App\Models\AppNotification;
+use App\Models\CenterWalletTransaction;
 use App\Models\ExpenseReceiptUpload;
 use App\Models\User;
 use App\Services\AdminCenterContext;
@@ -68,6 +69,7 @@ final class ExpenseClaimService
             'edits.user',
             'approvals.user',
             'payment.paidBy',
+            'walletTransaction.approvedBy',
             'vendor',
         ];
     }
@@ -317,7 +319,7 @@ final class ExpenseClaimService
             if (! $this->centerIsVisible($user, (int) $claim->center_id)) {
                 abort(403, 'This expense is outside your assigned centers.');
             }
-            if ($claim->payment_status === ExpensePaymentStatus::SettledViaWallet || $claim->wallet_transaction_id !== null) {
+            if ($claim->payment_status === ExpensePaymentStatus::SettledViaWallet) {
                 throw ValidationException::withMessages([
                     'payment' => 'This expense has already been settled from the center wallet.',
                 ]);
@@ -337,15 +339,29 @@ final class ExpenseClaimService
             }
 
             if ($claim->usesCenterWallet()) {
-                $amount = round((float) $claim->total_amount, 2);
-                $transaction = $this->wallets->settleExpense($user, $claim);
+                if (! filter_var($payload['confirm_settlement'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                    throw ValidationException::withMessages([
+                        'confirm_settlement' => 'Confirm the center wallet settlement before continuing.',
+                    ]);
+                }
+                $existing = $claim->wallet_transaction_id
+                    ? CenterWalletTransaction::query()->whereKey($claim->wallet_transaction_id)->lockForUpdate()->first()
+                    : CenterWalletTransaction::query()->where('expense_id', $claim->id)->lockForUpdate()->first();
+                $transaction = $existing instanceof CenterWalletTransaction
+                    ? $existing
+                    : $this->wallets->settleExpense(
+                        $user,
+                        $claim,
+                        $this->nullableString($payload['remarks'] ?? null),
+                        isset($payload['paid_on']) ? (string) $payload['paid_on'] : null,
+                    );
                 $claim->update([
                     'status' => ExpenseClaimStatus::Approved,
                     'payment_status' => ExpensePaymentStatus::SettledViaWallet,
                     'final_approved_at' => $claim->final_approved_at ?? now(),
                     'wallet_transaction_id' => $transaction->id,
                     'wallet_settlement_status' => 'settled',
-                    'wallet_settled_at' => now(),
+                    'wallet_settled_at' => $claim->wallet_settled_at ?? now(),
                 ]);
                 $fresh = $claim->fresh();
                 $this->tellMobilizer(
@@ -430,16 +446,37 @@ final class ExpenseClaimService
         if ($claim->payment_status !== ExpensePaymentStatus::Unpaid || $claim->payment()->exists()) {
             return false;
         }
-        if ($claim->usesCenterWallet() && $claim->wallet_transaction_id !== null) {
-            return false;
-        }
-
         $directorApproved = $this->directorApprovals->paymentReady($claim);
 
         return $directorApproved && (
             $claim->status === ExpenseClaimStatus::Approved
             || $claim->status === ExpenseClaimStatus::PendingFinal
         );
+    }
+
+    public function settlementAction(ExpenseClaim $claim): ?string
+    {
+        if ($claim->payment_status !== ExpensePaymentStatus::Unpaid) {
+            return null;
+        }
+
+        return $claim->usesCenterWallet() ? 'settle' : 'pay';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function settlementWalletPreview(ExpenseClaim $claim): array
+    {
+        $preview = $this->wallets->expensePreview($claim);
+        $already = ($preview['already_debited'] ?? false) === true;
+        if ($already) {
+            $preview['balance_after_settlement'] = $preview['current_balance'];
+            $preview['expected_balance_after_approval'] = $preview['current_balance'];
+            $preview['sufficient'] = true;
+        }
+
+        return $preview;
     }
 
     public function assertCanView(User $user, ExpenseClaim $claim): void
@@ -773,10 +810,6 @@ final class ExpenseClaimService
         $query = ExpenseClaim::query()
             ->where('payment_status', ExpensePaymentStatus::Unpaid->value)
             ->where(function (Builder $inner): void {
-                $inner->whereNull('payment_type')
-                    ->orWhere('payment_type', '!=', ExpensePaymentType::Wallet->value);
-            })
-            ->where(function (Builder $inner): void {
                 $inner->where('status', ExpenseClaimStatus::Approved->value)
                     ->orWhere('status', ExpenseClaimStatus::PendingFinal->value);
             })
@@ -852,7 +885,8 @@ final class ExpenseClaimService
             'wallet_settlement_status' => $claim->wallet_settlement_status,
             'wallet_settled_at' => $claim->wallet_settled_at?->toDateTimeString(),
             'wallet_confirmation_required' => $claim->usesCenterWallet() && $claim->pendingApprovalLevel() === 1 && $claim->wallet_confirmed_at === null,
-            'wallet' => $claim->usesCenterWallet() ? $this->wallets->expensePreview($claim) : null,
+            'wallet' => $claim->usesCenterWallet() ? $this->settlementWalletPreview($claim) : null,
+            'settlement_action' => $this->settlementAction($claim),
             'current_level' => $claim->current_level,
             'total_amount' => number_format((float) $claim->total_amount, 2, '.', ''),
             'updated_at' => $claim->updated_at?->toDateTimeString(),
@@ -879,8 +913,8 @@ final class ExpenseClaimService
                 return [
                 'id' => $item->id,
                 'expense_date' => $item->expense_date?->toDateString(),
-                'type' => $item->type->value,
-                'type_label' => $item->type->label(),
+                'type' => $item->typeCode(),
+                'type_label' => $item->typeLabel(),
                 'expense_classification' => $item->expense_classification?->value,
                 'expense_classification_label' => $item->expense_classification?->label(),
                 'amount' => number_format((float) $item->amount, 2, '.', ''),
@@ -1607,11 +1641,17 @@ final class ExpenseClaimService
             $centerCategory = $type === null && $user->isCenterManager()
                 ? CenterExpenseCategory::tryFrom($rawType)
                 : null;
+            $catalogCategory = $type === null && $centerCategory === null && $user->isCenterManager()
+                ? \App\Models\ExpenseCategoryCatalog::query()
+                    ->where('code', $rawType)
+                    ->where('is_active', true)
+                    ->first()
+                : null;
             $date = (string) ($item['expense_date'] ?? '');
             $description = trim((string) ($item['description'] ?? ''));
             $mode = (string) ($item['travel_mode'] ?? '');
 
-            if (($type === null && $centerCategory === null) || $date === '' || $description === '') {
+            if (($type === null && $centerCategory === null && $catalogCategory === null) || $date === '' || $description === '') {
                 throw ValidationException::withMessages([
                     'items' => 'Each expense needs a date, type, and description.',
                 ]);
@@ -1633,7 +1673,7 @@ final class ExpenseClaimService
 
             $stored = [
                 'expense_date' => $date,
-                'type' => $centerCategory ?? $type,
+                'type' => $centerCategory ?? $type ?? $catalogCategory?->code,
                 'description' => $description,
                 'travel_mode' => $isTravel ? $mode : null,
                 'travel_from' => $this->nullableString($item['travel_from'] ?? null),
@@ -1644,7 +1684,7 @@ final class ExpenseClaimService
                 'expense_classification' => null,
             ];
 
-            if ($centerCategory !== null) {
+            if ($centerCategory !== null || $catalogCategory !== null) {
                 $rawClassification = (string) ($item['expense_classification'] ?? $headerClassification ?? '');
                 $itemClassification = $rawClassification !== ''
                     ? ExpenseClassification::tryFrom($rawClassification)
@@ -2097,10 +2137,6 @@ final class ExpenseClaimService
             $inner->where(function (Builder $pending): void {
                 $pending->where('expense_claims.status', ExpenseClaimStatus::Approved->value)
                     ->where('expense_claims.payment_status', ExpensePaymentStatus::Unpaid->value)
-                    ->where(function (Builder $type): void {
-                        $type->whereNull('expense_claims.payment_type')
-                            ->orWhere('expense_claims.payment_type', '!=', ExpensePaymentType::Wallet->value);
-                    })
                     ->whereHas('approvals', fn (Builder $approvals): Builder => $approvals
                         ->where('level', 3)
                         ->where('action', 'approved'));
@@ -2267,6 +2303,7 @@ final class ExpenseClaimService
             'paid_count' => (clone $paid)->count(),
             'paid_amount' => number_format((float) (clone $paid)->sum('total_amount'), 2, '.', ''),
             'recent' => $this->recentPayments($user, 8),
+            'recent_settlements' => $this->recentSettlements($user, 8),
             'centers' => $this->centerPaymentSummary($user),
         ];
     }
@@ -2309,5 +2346,54 @@ final class ExpenseClaimService
             ->latest('id')
             ->limit($limit)
             ->get();
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function recentSettlements(User $user, int $limit = 8): array
+    {
+        $payments = $this->recentPayments($user, $limit)->map(function (ExpensePayment $payment): array {
+            $payment->loadMissing('claim.center');
+
+            return [
+                'id' => $payment->id,
+                'expense_claim_id' => $payment->expense_claim_id,
+                'claim_number' => $payment->claim?->claimNumber(),
+                'center_name' => $payment->claim?->center?->name,
+                'amount' => number_format((float) $payment->amount, 2, '.', ''),
+                'paid_on' => $payment->paid_on?->toDateString(),
+                'payment_mode' => (string) $payment->payment_mode,
+                'reference_number' => $payment->reference_number,
+                'remarks' => $payment->remarks,
+                'settled_at' => $payment->paid_at?->toDateTimeString() ?? $payment->created_at?->toDateTimeString(),
+            ];
+        });
+
+        $wallet = $this->applyVisibilityScope(
+            ExpenseClaim::query()
+                ->where('payment_status', ExpensePaymentStatus::SettledViaWallet->value)
+                ->with(['center', 'walletTransaction']),
+            $user,
+        )->latest('wallet_settled_at')->limit($limit)->get()->map(function (ExpenseClaim $claim): array {
+            return [
+                'id' => $claim->wallet_transaction_id,
+                'expense_claim_id' => $claim->id,
+                'claim_number' => $claim->claimNumber(),
+                'center_name' => $claim->center?->name,
+                'amount' => number_format((float) $claim->total_amount, 2, '.', ''),
+                'paid_on' => $claim->wallet_settled_at?->toDateString(),
+                'payment_mode' => 'wallet',
+                'reference_number' => $claim->walletTransaction?->transaction_number,
+                'remarks' => $claim->walletTransaction?->remarks,
+                'settled_at' => $claim->wallet_settled_at?->toDateTimeString(),
+            ];
+        });
+
+        return $payments->concat($wallet)
+            ->sortByDesc('settled_at')
+            ->take($limit)
+            ->values()
+            ->all();
     }
 }
