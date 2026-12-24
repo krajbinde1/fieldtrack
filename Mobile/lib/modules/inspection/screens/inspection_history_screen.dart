@@ -76,7 +76,9 @@ class _InspectionHistoryScreenState extends State<InspectionHistoryScreen> {
                         Text('${row['inspector_name'] ?? ''} · ${row['inspector_designation'] ?? ''}'),
                         Text('${row['centre_stage_label'] ?? ''}'),
                         if (batchStages.isNotEmpty) Text(batchStages),
-                        Text('${row['compliance_label']} · DDU-GKY 2.0 Maharashtra Compliance'),
+                        Text(completed || row['submitted_at'] != null
+                            ? '${row['compliance_label']} · DDU-GKY 2.0 Maharashtra Compliance'
+                            : 'Inspection Completion: ${row['completion_percentage'] ?? 0}%'),
                         Text('${row['status_label']}'),
                         if (canOpenScorecard)
                           Wrap(spacing: 8, children: [

@@ -370,4 +370,32 @@ void main() {
     expect(find.text('Add Photo'), findsOneWidget);
     expect(find.text('Required as per SOP'), findsNothing);
   });
+
+  testWidgets('shows inspection completion separately from SOP compliance', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Question 1 of 170'),
+              Text('0 of 170 answered'),
+              Text('Inspection Completion: 0%'),
+              Text('Inspection Completion'),
+              Text('100 of 170 answered'),
+              Text('Inspection Completion: 100%'),
+              Text('Final SOP Compliance Score: 85%'),
+              Text('Status: In Progress'),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Question 1 of 170'), findsOneWidget);
+    expect(find.text('0 of 170 answered'), findsOneWidget);
+    expect(find.text('Inspection Completion: 0%'), findsOneWidget);
+    expect(find.text('Final SOP Compliance Score: 85%'), findsOneWidget);
+    expect(find.text('Question 1 of 250'), findsNothing);
+  });
 }

@@ -538,7 +538,10 @@ it('seeds 23 document verification rows and keeps dashboard centre cards honest'
 
     $after = collect($this->getJson('/api/inspections/dashboard')->json('data.centres'))->firstWhere('id', $org['centerA']->id);
     expect($after['inspection_status'])->toBe('In Progress')
-        ->and($after['compliance_label'])->toBe('Not Inspected');
+        ->and($after['compliance_label'])->toBe('Inspection Completion')
+        ->and($after['score_kind'])->toBe('completion')
+        ->and((float) $after['completion_percentage'])->toBeLessThan(100)
+        ->and($after['total_master_questions'])->toBe(170);
 });
 
 it('keeps centre stage independent from batch stage', function () {

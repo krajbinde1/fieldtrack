@@ -95,6 +95,8 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
     final stage = InspectionTheme.centreStages[centre['stage']] ?? InspectionTheme.centreStages['pre_opening_inspection']!;
     final score = centre['latest_compliance'];
     final notInspected = (centre['inspection_status'] ?? '') == 'Not Inspected';
+    final inProgress = (centre['score_kind'] ?? '') == 'completion';
+    final ringLabel = score == null ? '—' : '${_pretty(score)}%';
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
@@ -108,14 +110,18 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
             const SizedBox(height: 12),
             Row(
               children: [
-                ComplianceRing(label: score == null ? '—' : '${_pretty(score)}%'),
+                ComplianceRing(label: ringLabel),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (notInspected) const Text('Not Inspected', style: TextStyle(fontWeight: FontWeight.w700, height: 1.35)),
-                      const Text('DDU-GKY 2.0 Maharashtra Compliance', style: TextStyle(fontWeight: FontWeight.w700, height: 1.35)),
+                      Text(inProgress ? 'Inspection Completion' : 'DDU-GKY 2.0 Maharashtra Compliance', style: const TextStyle(fontWeight: FontWeight.w700, height: 1.35)),
+                      if (inProgress && centre['completed_master_questions'] != null)
+                        Text('${centre['completed_master_questions']} of ${centre['total_master_questions']} answered', style: const TextStyle(height: 1.35)),
+                      if (!inProgress && (centre['score_kind'] ?? '') == 'compliance')
+                        Text('Inspection Completion: ${centre['completion_percentage'] ?? 100}%', style: const TextStyle(height: 1.35)),
                     ],
                   ),
                 ),

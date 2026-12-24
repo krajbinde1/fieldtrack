@@ -37,10 +37,17 @@
                         <div>
                             @if (($centre['inspection_status'] ?? '') === 'Not Inspected')
                                 <strong>Not Inspected</strong>
+                            @elseif (($centre['score_kind'] ?? '') === 'completion')
+                                <strong>Inspection Completion</strong>
                             @elseif (in_array($centre['compliance_label'], ['Not Scorable', 'Partial inspection recorded'], true))
                                 <strong>{{ $centre['compliance_label'] }}</strong>
                             @endif
-                            <div>DDU-GKY 2.0 Maharashtra Compliance</div>
+                            <div>{{ ($centre['score_kind'] ?? '') === 'completion' ? 'Inspection Completion' : 'DDU-GKY 2.0 Maharashtra Compliance' }}</div>
+                            @if (($centre['score_kind'] ?? '') === 'completion' && !empty($centre['total_master_questions']))
+                                <div>{{ $centre['completed_master_questions'] ?? 0 }} of {{ $centre['total_master_questions'] }} answered</div>
+                            @elseif (($centre['score_kind'] ?? '') === 'compliance')
+                                <div>Inspection Completion: {{ $centre['completion_percentage'] ?? 100 }}%</div>
+                            @endif
                         </div>
                     </div>
                     <p>{{ $centre['inspection_type_label'] ?? 'Regular Centre Inspection' }}</p>

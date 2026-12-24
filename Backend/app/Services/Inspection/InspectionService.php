@@ -39,6 +39,7 @@ final class InspectionService
         private readonly StudentBatchService $studentBatches,
         private readonly AssetService $assets,
         private readonly InspectionMeasurementService $measurements,
+        private readonly InspectionCompletionService $completion,
     ) {}
 
     public function dashboard(User $user, array $filters = []): array
@@ -265,14 +266,14 @@ final class InspectionService
                 $this->seedDocumentVerifications($inspection, $inspection->center, $batches);
             }
         }
-        $inspection->load(['answers.parameter.section', 'answers.batch', 'answers.evidence', 'center.scheme', 'center.centerManagers', 'center.primaryCenterManager', 'center.coordinators', 'inspector', 'scores', 'correctiveActions.assignee', 'version.template', 'documentVerifications.type', 'documentVerifications.verifier', 'documentVerifications.batch']);
+        $inspection->load(['answers.parameter.section', 'answers.batch', 'answers.admission', 'answers.evidence', 'center.scheme', 'center.centerManagers', 'center.primaryCenterManager', 'center.coordinators', 'inspector', 'scores', 'correctiveActions.assignee', 'version.template', 'documentVerifications.type', 'documentVerifications.verifier', 'documentVerifications.batch']);
 
         return [
             'inspection' => $this->inspectionSummary($inspection),
             'basic_details' => $inspection->basic_details,
-            'answers' => $inspection->answers->sortBy(fn (InspectionAnswer $answer) => sprintf('%05d-%05d', (int) ($answer->parameter?->sort_order ?? 0), (int) $answer->id))->map(fn (InspectionAnswer $answer) => $this->answerPayload($answer, $inspection))->values()->all(),
+            'answers' => $this->groupedMasterAnswers($inspection),
             'erp_assist' => $this->erpAssist($inspection),
-            'scores' => $inspection->isFinalized() ? $this->scoring->frozenScores($inspection) : $this->scoring->scoreInspection($inspection),
+            'scores' => $this->visibleScores($inspection),
             'official_approvals' => $this->officialApprovals($inspection),
             'correction_audits' => $inspection->correctionAudits()->with('corrector')->latest('id')->get(),
             'documents' => $this->documentPayload($inspection->fresh(['documentVerifications.type', 'documentVerifications.verifier'])),
@@ -504,6 +505,7 @@ final class InspectionService
                 'qa_reverification_required' => false,
             ])->save();
             $this->syncProjectReadiness($inspection->fresh(['answers.parameter', 'center']));
+            $this->scoring->persistSnapshots($inspection->fresh(['answers.parameter', 'answers.batch', 'center', 'version']));
             $this->audit($inspection, $user, 'submitted', ['status' => $inspection->status]);
 
             return $inspection->fresh(['scores', 'correctiveActions']);
@@ -908,17 +910,23 @@ final class InspectionService
             ->whereIn('status', ['draft', 'verification_pending', 'returned_for_correction', 'pending_qa_verification', 'pending_coordinator_review'])->latest('id')->first();
         $submitted = Inspection::query()->with('inspector')->where('center_id', $center->id)->where($typeFilter)->whereIn('status', InspectionCatalog::finalizedStatuses())->where('scope', 'full_centre')->latest('submitted_at')->first();
         $latestAny = Inspection::query()->with('inspector')->where('center_id', $center->id)->where($typeFilter)->whereIn('status', InspectionCatalog::finalizedStatuses())->latest('submitted_at')->first();
-        $score = $submitted?->scores()->where('score_scope', 'overall_centre')->latest('id')->first();
+        $awaitingReview = $draft instanceof Inspection && filled($draft->submitted_at);
+        $scored = $submitted ?? ($awaitingReview ? $draft->loadMissing(['inspector', 'scores', 'version']) : null);
+        $score = $scored?->scores()->where('score_scope', 'overall_centre')->latest('id')->first();
         $stage = $center->centre_stage ?: 'pre_opening_inspection';
         $canInspect = $user instanceof User && $this->access->canInspect($user);
-        $hasCompleted = $submitted instanceof Inspection || $latestAny instanceof Inspection;
+        $hasCompleted = $scored instanceof Inspection || $latestAny instanceof Inspection;
+        $inProgress = $draft instanceof Inspection && in_array($draft->status, ['draft', 'verification_pending', 'returned_for_correction'], true);
+        $completion = $inProgress ? $this->completion->summarize($draft->loadMissing(['answers.parameter', 'answers.evidence', 'version'])) : null;
         $complianceLabel = 'Not Inspected';
-        if ($submitted instanceof Inspection) {
+        if ($inProgress) {
+            $complianceLabel = 'Inspection Completion';
+        } elseif ($scored instanceof Inspection) {
             $complianceLabel = $score?->scorable ? $score->compliance_percentage.'%' : 'Not Scorable';
         } elseif ($latestAny instanceof Inspection) {
             $complianceLabel = 'Partial inspection recorded';
         }
-        $report = $submitted ?? $latestAny;
+        $report = $scored ?? $latestAny;
         $inspector = $report?->inspector;
         $pendingReview = $draft instanceof Inspection && in_array($draft->status, ['pending_qa_verification', 'pending_coordinator_review'], true);
         $canViewReports = $user instanceof User && $this->access->canViewReports($user);
@@ -931,8 +939,12 @@ final class InspectionService
             'stage_label' => InspectionCatalog::centreStageLabel($stage),
             'stage_style' => InspectionCatalog::centreStages()[$stage] ?? InspectionCatalog::centreStages()['pre_opening_inspection'],
             'batch_count' => InspectionBatch::query()->where('center_id', $center->id)->where('is_active', true)->count(),
-            'latest_compliance' => $submitted instanceof Inspection ? $score?->compliance_percentage : null,
+            'latest_compliance' => $inProgress ? ($completion['percentage'] ?? 0) : ($scored instanceof Inspection ? $score?->compliance_percentage : null),
             'compliance_label' => $complianceLabel,
+            'completion_percentage' => $completion['percentage'] ?? ($scored instanceof Inspection ? 100 : null),
+            'completed_master_questions' => $completion['completed'] ?? ($scored instanceof Inspection ? ($scored->version?->parameters()->where('enabled', true)->count()) : null),
+            'total_master_questions' => $completion['total'] ?? ($scored?->version?->parameters()->where('enabled', true)->count()),
+            'score_kind' => $inProgress ? 'completion' : ($scored instanceof Inspection ? 'compliance' : 'none'),
             'compliance_name' => 'DDU-GKY 2.0 Maharashtra Compliance',
             'open_observations' => InspectionCorrectiveAction::query()->where('center_id', $center->id)->where('status', '!=', 'resolved')->count(),
             'last_inspection_date' => optional($report?->submitted_at)?->format('d F Y'),
@@ -1027,10 +1039,11 @@ final class InspectionService
 
     private function inspectionSummary(Inspection $inspection): array
     {
-        $inspection->loadMissing(['center', 'inspector', 'scores', 'answers.batch', 'qaVerifier', 'coordinatorReviewer', 'finalizer']);
+        $inspection->loadMissing(['center', 'inspector', 'scores', 'answers.parameter', 'answers.evidence', 'answers.batch', 'qaVerifier', 'coordinatorReviewer', 'finalizer', 'version']);
         $score = $inspection->scores->firstWhere('score_scope', 'overall_centre')
             ?? $inspection->scores()->where('score_scope', 'overall_centre')->latest('id')->first();
-        $completed = $inspection->isFinalized();
+        $completed = $inspection->isFinalized() || filled($inspection->submitted_at);
+        $completion = $this->completion->summarize($inspection);
         $frozenStage = $completed ? ($inspection->basic_details['centre_stage'] ?? null) : null;
         $batchStages = collect($inspection->basic_details['batches'] ?? [])->pluck('batch_stage')->filter()->unique()->values()->all();
         if ($batchStages === []) {
@@ -1045,6 +1058,10 @@ final class InspectionService
             'inspection_type_label' => InspectionCatalog::typeLabel($inspection->inspection_type ?: InspectionCatalog::TYPE_REGULAR),
             'master_entry_count' => $inspection->version?->parameters()->count(),
             'template_version' => $inspection->version?->version,
+            'completion_percentage' => $completion['percentage'],
+            'completed_master_questions' => $completion['completed'],
+            'total_master_questions' => $completion['total'],
+            'completion_complete' => $completion['complete'],
             'status' => $inspection->status,
             'status_label' => InspectionCatalog::statusLabel($inspection->status),
             'scope' => $inspection->scope,
@@ -1067,7 +1084,8 @@ final class InspectionService
             'submitted_at' => optional($inspection->submitted_at)?->toDateTimeString(),
             'inspection_date' => optional($inspection->submitted_at ?? $inspection->started_at)?->format('d F Y'),
             'compliance_percentage' => $completed ? $score?->compliance_percentage : null,
-            'compliance_label' => $completed ? ($score?->scorable ? $score->compliance_percentage.'%' : 'Not Scorable') : InspectionCatalog::statusLabel($inspection->status),
+            'compliance_label' => $completed ? ($score?->scorable ? $score->compliance_percentage.'%' : 'Not Scorable') : 'Inspection Completion',
+            'final_compliance_score' => $completed ? ($score?->scorable ? $score->compliance_percentage : null) : null,
             'reviewed_by' => $inspection->coordinatorReviewer?->name ?? $inspection->finalizer?->name,
             'qa_verified_by' => $inspection->qaVerifier?->name,
             'compliance_name' => 'DDU-GKY 2.0 Maharashtra Compliance',
@@ -1150,6 +1168,8 @@ final class InspectionService
             'trade_name' => $answer->batch?->trade_name,
             'batch_stage' => $answer->batch?->batch_stage,
             'batch_stage_label' => $answer->batch ? InspectionCatalog::batchStageLabel($answer->batch->batch_stage) : null,
+            'candidate_name' => $answer->admission?->full_name,
+            'repeat_label' => $this->repeatLabel($answer),
             'remarks_mr' => $answer->remarks_mr,
             'observation_mr' => $answer->observation_mr,
             'corrective_action_mr' => $answer->corrective_action_mr,
@@ -1494,15 +1514,12 @@ final class InspectionService
         $inspection->loadMissing(['answers.parameter', 'answers.evidence']);
         $incomplete = [];
         foreach ($inspection->answers as $answer) {
-            if ($answer->parameter?->enabled === false) {
+            if ($this->completion->unitComplete($answer)) {
                 continue;
             }
             $code = $answer->parameter?->code;
-            if ($answer->status === 'not_verified') {
+            if ($answer->status === 'not_verified' || blank($answer->status)) {
                 $incomplete[] = ['answer_id' => $answer->id, 'code' => $code, 'reason' => 'Answer is required.'];
-                continue;
-            }
-            if (in_array($answer->status, ['not_applicable', 'not_yet_due'], true)) {
                 continue;
             }
             if ($answer->parameter?->isDetails() && $answer->parameter->requires_yes_no !== true && $answer->status !== 'recorded' && $answer->status !== 'not_applicable') {
@@ -1519,7 +1536,113 @@ final class InspectionService
             }
         }
 
+        $summary = $this->completion->summarize($inspection);
+        if (! $summary['complete'] && $incomplete === []) {
+            $incomplete[] = ['answer_id' => 0, 'code' => null, 'reason' => 'Every master question must be complete before submission.'];
+        }
+
         return $incomplete;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function groupedMasterAnswers(Inspection $inspection): array
+    {
+        $units = $inspection->answers
+            ->sortBy(fn (InspectionAnswer $answer) => sprintf('%05d-%05d', (int) ($answer->parameter?->sort_order ?? 0), (int) $answer->id))
+            ->map(fn (InspectionAnswer $answer) => $this->answerPayload($answer, $inspection))
+            ->values();
+
+        $grouped = [];
+        foreach ($units as $unit) {
+            $code = (string) ($unit['code'] ?? $unit['id']);
+            if (! isset($grouped[$code])) {
+                $grouped[$code] = $unit;
+                $grouped[$code]['repeats'] = [];
+            }
+            $grouped[$code]['repeats'][] = $unit;
+        }
+
+        return collect($grouped)->map(function (array $question) {
+            $repeats = $question['repeats'];
+            $question['repeat_count'] = count($repeats);
+            $question['master_complete'] = collect($repeats)->every(function (array $repeat) {
+                if (($repeat['status'] ?? '') === 'not_verified') {
+                    return false;
+                }
+                if (in_array($repeat['status'] ?? '', ['not_applicable', 'not_yet_due'], true)) {
+                    return true;
+                }
+                if (($repeat['requires_details'] ?? false) && ($repeat['requires_yes_no'] ?? true) !== true && ($repeat['status'] ?? '') !== 'recorded') {
+                    return false;
+                }
+                if (($repeat['answer_mode'] ?? '') === 'measurable' && ($repeat['actual_value'] ?? null) === null) {
+                    return false;
+                }
+                if (in_array($repeat['status'] ?? '', ['no', 'partially_available', 'non_compliant'], true) && blank($repeat['remarks_mr'] ?? null) && blank($repeat['observation_mr'] ?? null)) {
+                    return false;
+                }
+                if (($repeat['evidence_requirement'] ?? '') === 'photo' && (($repeat['evidence'] ?? []) === [])) {
+                    return false;
+                }
+
+                return true;
+            });
+            if (count($repeats) <= 1) {
+                $question['repeats'] = [];
+            } else {
+                $question['status'] = $question['master_complete']
+                    ? (collect($repeats)->contains(fn (array $repeat) => in_array($repeat['status'] ?? '', ['no', 'non_compliant', 'partially_available'], true)) ? 'no' : ($repeats[0]['status'] ?? 'yes'))
+                    : 'not_verified';
+            }
+
+            return $question;
+        })->values()->all();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function visibleScores(Inspection $inspection): array
+    {
+        if ($inspection->submitted_at || $inspection->isFinalized()) {
+            return $inspection->scores->isNotEmpty()
+                ? $this->scoring->frozenScores($inspection)
+                : $this->scoring->scoreInspection($inspection);
+        }
+
+        $empty = $this->scoring->scoreAnswers(collect());
+        $empty['display'] = 'Inspection in Progress';
+        $empty['compliance_percentage'] = null;
+
+        return [
+            'common' => $empty,
+            'batches' => [],
+            'sections' => [],
+            'overall' => $empty,
+        ];
+    }
+
+    private function repeatLabel(InspectionAnswer $answer): string
+    {
+        if (filled($answer->admission?->full_name)) {
+            return (string) $answer->admission->full_name;
+        }
+        if (filled($answer->batch?->name) && str_starts_with((string) $answer->unit_key, 'batch-')) {
+            return (string) $answer->batch->name;
+        }
+        if (preg_match('/sample-(\d+)$/', (string) $answer->unit_key, $matches) === 1) {
+            return 'Sample '.$matches[1];
+        }
+        if (str_starts_with((string) $answer->unit_key, 'room-')) {
+            return 'Room '.substr((string) $answer->unit_key, 5);
+        }
+        if (str_starts_with((string) $answer->unit_key, 'trade-')) {
+            return 'Trade '.substr((string) $answer->unit_key, 6);
+        }
+
+        return (string) ($answer->unit_key ?: 'Response');
     }
 
     /**

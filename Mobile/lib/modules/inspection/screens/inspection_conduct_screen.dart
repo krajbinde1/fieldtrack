@@ -49,7 +49,12 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
   final _details = TextEditingController();
   final _required = TextEditingController();
   int? _replaceEvidenceId;
+  int? _pendingAnswerId;
   final Map<int, File> _thumbs = {};
+  final Map<int, String> _repeatStatus = {};
+  final Map<int, TextEditingController> _repeatRemarks = {};
+  final Map<int, TextEditingController> _repeatDetails = {};
+  final Map<int, TextEditingController> _repeatActual = {};
 
   InspectionApi get _api => InspectionApi(widget.auth);
   int get _userId => widget.auth.session?.user.id ?? 0;
@@ -77,6 +82,9 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     _functional.dispose();
     _details.dispose();
     _required.dispose();
+    for (final controller in [..._repeatRemarks.values, ..._repeatDetails.values, ..._repeatActual.values]) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -128,7 +136,12 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
       if (restoreIndex) {
         final lastId = int.tryParse('${payload['inspection']?['last_answer_id'] ?? local?['last_answer_id'] ?? ''}');
         if (lastId != null) {
-          final found = answers.indexWhere((item) => (item as Map)['id'] == lastId);
+          final found = answers.indexWhere((item) {
+            final map = item as Map;
+            if (map['id'] == lastId) return true;
+            final repeats = map['repeats'] as List? ?? const [];
+            return repeats.any((repeat) => (repeat as Map)['id'] == lastId);
+          });
           if (found >= 0) index = found;
         }
       }
@@ -179,6 +192,9 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
       _required.text = '${current['required_value'] ?? current['values']?['required'] ?? ''}';
     }
     unawaited(_loadThumbs(current));
+    for (final raw in (current['repeats'] as List? ?? const [])) {
+      unawaited(_loadThumbs(Map<String, dynamic>.from(raw as Map)));
+    }
   }
 
   Future<void> _restoreLocalDraft(Map<String, dynamic>? local) async {
@@ -313,24 +329,34 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     }
     try {
       await _persistLocal();
-      await _api.saveAnswer(widget.inspectionId, {
-        'answer_id': current['id'],
-        'draft': draft,
-        'last_answer_id': current['id'],
-        if (_selectedStatus != null) 'status': _selectedStatus,
-        'remarks_mr': _remarks.text,
-        if (_actual.text.trim().isNotEmpty && (_length.text.trim().isEmpty || _width.text.trim().isEmpty)) 'actual': _actual.text.trim(),
-        if (_length.text.trim().isNotEmpty) 'length': _length.text.trim(),
-        if (_width.text.trim().isNotEmpty) 'width': _width.text.trim(),
-        if (_functional.text.trim().isNotEmpty) 'functional_quantity': _functional.text.trim(),
-        if (_details.text.trim().isNotEmpty) 'details': _details.text.trim(),
-        if (_details.text.trim().isNotEmpty) 'selection': _details.text.trim(),
-        if (_required.text.trim().isNotEmpty) 'required': _required.text.trim(),
-      });
+      final repeats = (current['repeats'] as List? ?? const []).map((item) => Map<String, dynamic>.from(item as Map)).toList();
+      if (repeats.length > 1) {
+        for (final repeat in repeats) {
+          await _saveRepeat(repeat, draft: draft);
+        }
+      } else {
+        await _api.saveAnswer(widget.inspectionId, {
+          'answer_id': current['id'],
+          'draft': draft,
+          'last_answer_id': current['id'],
+          if (_selectedStatus != null) 'status': _selectedStatus,
+          'remarks_mr': _remarks.text,
+          if (_actual.text.trim().isNotEmpty && (_length.text.trim().isEmpty || _width.text.trim().isEmpty)) 'actual': _actual.text.trim(),
+          if (_length.text.trim().isNotEmpty) 'length': _length.text.trim(),
+          if (_width.text.trim().isNotEmpty) 'width': _width.text.trim(),
+          if (_functional.text.trim().isNotEmpty) 'functional_quantity': _functional.text.trim(),
+          if (_details.text.trim().isNotEmpty) 'details': _details.text.trim(),
+          if (_details.text.trim().isNotEmpty) 'selection': _details.text.trim(),
+          if (_required.text.trim().isNotEmpty) 'required': _required.text.trim(),
+        });
+      }
       if (_pendingPhoto != null && _pendingCapture != null) {
         await _uploadPending();
       }
       _rememberCurrentAnswer();
+      if (!silent) {
+        await _load(restoreIndex: false);
+      }
       final inspection = _payload?['inspection'];
       if (inspection is Map) {
         inspection['draft_saved_at'] = DateTime.now().toIso8601String().substring(0, 19).replaceFirst('T', ' ');
@@ -376,11 +402,13 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
       _error = null;
     });
     await _save(draft: true, silent: true);
+    await _load(restoreIndex: false);
   }
 
-  Future<void> _captureEvidence({int? replaceEvidenceId}) async {
+  Future<void> _captureEvidence({int? replaceEvidenceId, int? answerId}) async {
     final current = _current;
     if (current == null) return;
+    _pendingAnswerId = answerId;
     try {
       final captured = await InspectionEvidenceCapture.capture();
       setState(() {
@@ -415,7 +443,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
       final uploaded = await _api.uploadEvidence(
         widget.inspectionId,
         photo.path,
-        answerId: current['id'] as int,
+        answerId: _pendingAnswerId ?? current['id'] as int,
         latitude: captured.latitude,
         longitude: captured.longitude,
         accuracy: captured.accuracy,
@@ -433,6 +461,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
       _pendingCapture = null;
       _pendingUploadId = null;
       _replaceEvidenceId = null;
+      _pendingAnswerId = null;
       await _load(restoreIndex: false);
       if (mounted) setState(() => _syncLabel = 'Successfully synchronized');
     } catch (error) {
@@ -469,15 +498,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
   }
 
   Future<void> _submit() async {
-    final incompleteIndex = _answers.indexWhere((answer) {
-      if (answer['excluded'] == true) return false;
-      if (answer['status'] == 'not_verified') return true;
-      if (answer['requires_details'] == true && answer['requires_yes_no'] != true && !['recorded', 'not_applicable'].contains(answer['status'])) return true;
-      if (answer['answer_mode'] == 'measurable' && (answer['actual_value'] == null || '${answer['actual_value']}'.isEmpty)) return true;
-      if (['no', 'partially_available', 'non_compliant'].contains(answer['status']) && '${answer['remarks_mr'] ?? ''}'.trim().isEmpty) return true;
-      if (answer['evidence_requirement'] == 'photo' && ((answer['evidence'] as List?) ?? const []).isEmpty) return true;
-      return false;
-    });
+    final incompleteIndex = _answers.indexWhere((answer) => !_masterComplete(answer));
     if (incompleteIndex >= 0) {
       final answer = _answers[incompleteIndex];
       setState(() {
@@ -507,7 +528,9 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     final documents = (_payload?['documents'] as List? ?? const []);
     final reusable = (_payload?['reusable_documents'] as List? ?? const []);
     final inspection = Map<String, dynamic>.from(_payload?['inspection'] as Map? ?? {});
-    final answered = answers.where((answer) => answer['status'] != 'not_verified').length;
+    final answered = int.tryParse('${inspection['completed_master_questions'] ?? ''}') ?? answers.where(_masterComplete).length;
+    final completion = inspection['completion_percentage'] ?? 0;
+    final canSubmit = inspection['completion_complete'] == true;
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
     return PgPageScaffold(
@@ -526,16 +549,16 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
                         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                         children: [
                           if (_review) ...[
-                            Text('Review Answers · $answered/${answers.length} verified'),
+                            Text('Review Answers · $answered/${answers.length} answered · $completion% complete'),
                             const SizedBox(height: 8),
                             ...answers.where((answer) => answer['excluded'] != true).map(_reviewTile),
                             const SizedBox(height: 12),
                             const Text('Document Verification', style: TextStyle(fontWeight: FontWeight.w700)),
                             ...documents.map((raw) => _documentCard(Map<String, dynamic>.from(raw as Map), reusable)),
                           ] else if (current != null) ...[
-                            _header(inspection, current, answers.length, answered),
+                            _header(inspection, current, answers.length, answered, completion),
                             const SizedBox(height: 10),
-                            _questionCard(current),
+                            ((current['repeats'] as List?) ?? const []).length > 1 ? _repeatQuestionCard(current) : _questionCard(current),
                             const SizedBox(height: 8),
                             Text(_syncLabel, style: const TextStyle(color: InspectionTheme.slate, fontSize: 13)),
                             if ((inspection['draft_saved_at'] ?? '').toString().isNotEmpty)
@@ -579,6 +602,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
                                         ? null
                                         : () async {
                                             await _save(draft: true, silent: true);
+                                            await _load(restoreIndex: false);
                                             if (!mounted) return;
                                             setState(() => _index--);
                                             _syncFields();
@@ -600,8 +624,9 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
                                         return;
                                       }
                                       await _save(draft: true, silent: true);
+                                      await _load(restoreIndex: false);
                                       if (!mounted) return;
-                                      if (_index >= answers.length - 1) {
+                                      if (_index >= _answers.length - 1) {
                                         setState(() => _review = true);
                                       } else {
                                         setState(() => _index++);
@@ -617,7 +642,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
                                 ),
                                 if (_review) ...[
                                   const SizedBox(width: 8),
-                                  Expanded(child: FilledButton(onPressed: _submit, child: const Text('Submit Inspection'))),
+                                  Expanded(child: FilledButton(onPressed: canSubmit ? _submit : null, child: const Text('Submit Inspection'))),
                                 ],
                               ],
                             ),
@@ -629,14 +654,31 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     );
   }
 
-  Widget _header(Map<String, dynamic> inspection, Map<String, dynamic> current, int total, int answered) {
+  bool _masterComplete(Map<String, dynamic> answer) {
+    if (answer['master_complete'] == true) return true;
+    final repeats = (answer['repeats'] as List? ?? const []).map((item) => Map<String, dynamic>.from(item as Map)).toList();
+    final units = repeats.isEmpty ? [answer] : repeats;
+    return units.every((unit) {
+      if (unit['excluded'] == true) return true;
+      if (unit['status'] == 'not_verified') return false;
+      if (unit['requires_details'] == true && unit['requires_yes_no'] != true && !['recorded', 'not_applicable'].contains(unit['status'])) return false;
+      if (unit['answer_mode'] == 'measurable' && (unit['actual_value'] == null || '${unit['actual_value']}'.isEmpty)) return false;
+      if (['no', 'partially_available', 'non_compliant'].contains(unit['status']) && '${unit['remarks_mr'] ?? ''}'.trim().isEmpty) return false;
+      if (unit['evidence_requirement'] == 'photo' && ((unit['evidence'] as List?) ?? const []).isEmpty) return false;
+      return true;
+    });
+  }
+
+  Widget _header(Map<String, dynamic> inspection, Map<String, dynamic> current, int total, int answered, dynamic completion) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('${inspection['inspection_type_label'] ?? 'Centre Inspection'}', style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
         Text('${current['section'] ?? ''}', style: const TextStyle(color: InspectionTheme.slate)),
         const SizedBox(height: 4),
-        Text('Question ${_index + 1} of $total · $answered answered${inspection['master_entry_count'] != null ? ' · ${inspection['master_entry_count']} master entries' : ''}', style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text('Question ${_index + 1} of $total', style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text('$answered of $total answered', style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text('Inspection Completion: $completion%', style: const TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 6),
         LinearProgressIndicator(
           value: total == 0 ? 0 : answered / total,
@@ -645,6 +687,158 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
         ),
       ],
     );
+  }
+
+  Future<void> _saveRepeat(Map<String, dynamic> repeat, {bool draft = true}) async {
+    final id = repeat['id'] as int;
+    final status = _repeatStatus[id] ?? '${repeat['status'] ?? ''}';
+    final remarks = _repeatRemarks[id]?.text ?? '${repeat['remarks_mr'] ?? ''}';
+    final details = _repeatDetails[id]?.text ?? '';
+    final actual = _repeatActual[id]?.text ?? '';
+    await _api.saveAnswer(widget.inspectionId, {
+      'answer_id': id,
+      'draft': draft,
+      'last_answer_id': id,
+      if (['yes', 'no', 'partially_available', 'not_applicable'].contains(status)) 'status': status,
+      'remarks_mr': remarks,
+      if (details.trim().isNotEmpty) 'details': details.trim(),
+      if (details.trim().isNotEmpty) 'selection': details.trim(),
+      if (actual.trim().isNotEmpty) 'actual': actual.trim(),
+    });
+  }
+
+  TextEditingController _repeatController(Map<int, TextEditingController> store, int id, String value) {
+    return store.putIfAbsent(id, () => TextEditingController(text: value == 'null' ? '' : value));
+  }
+
+  Widget _repeatQuestionCard(Map<String, dynamic> current) {
+    final repeats = (current['repeats'] as List? ?? const []).map((item) => Map<String, dynamic>.from(item as Map)).toList();
+    final sf = '${current['sf_number'] ?? current['sf_reference'] ?? ''}'.trim();
+    final itemNumber = '${current['item_number'] ?? ''}'.trim();
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: InspectionTheme.navy, width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Question ${_index + 1}', style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
+          const SizedBox(height: 6),
+          Text('${current['question_en'] ?? ''}', style: const TextStyle(fontSize: 16, height: 1.4, color: InspectionTheme.navy, fontWeight: FontWeight.w600)),
+          if ('${current['question_mr'] ?? ''}'.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text('${current['question_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', fontSize: 16, height: 1.45, color: InspectionTheme.navy)),
+          ],
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: const Color(0xFFEEF3F7), borderRadius: BorderRadius.circular(10)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Required SOP Standard', style: TextStyle(fontWeight: FontWeight.w700)),
+                Text('${current['required_standard_en'] ?? current['required_standard'] ?? ''}'),
+                if ('${current['required_standard_mr'] ?? ''}'.trim().isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text('${current['required_standard_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', height: 1.4)),
+                ],
+                if (sf.isNotEmpty || itemNumber.isNotEmpty)
+                  Text('SF No.: ${sf.isEmpty ? '—' : sf}${itemNumber.isEmpty ? '' : ' · Item $itemNumber'}'),
+                if ('${current['source_note'] ?? ''}'.trim().isNotEmpty)
+                  Text('Source note: ${current['source_note']}', style: const TextStyle(fontSize: 12, color: InspectionTheme.slate)),
+              ],
+            ),
+          ),
+          for (final repeat in repeats) ...[
+            const SizedBox(height: 12),
+            Text('${repeat['repeat_label'] ?? repeat['unit_key'] ?? 'Response'}', style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
+            if (repeat['requires_details'] == true) ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: _repeatController(_repeatDetails, repeat['id'] as int, '${repeat['values']?['details'] ?? ''}'),
+                minLines: 2,
+                maxLines: 4,
+                decoration: const InputDecoration(labelText: 'Recorded details', border: OutlineInputBorder(), isDense: true),
+                onChanged: (_) => _scheduleSave(),
+              ),
+            ],
+            if (repeat['answer_mode'] == 'measurable') ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: _repeatController(_repeatActual, repeat['id'] as int, '${repeat['actual_value'] ?? ''}'),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(labelText: 'Actual Available', border: OutlineInputBorder(), isDense: true),
+                onChanged: (_) => _scheduleSave(),
+              ),
+            ],
+            if (repeat['requires_yes_no'] != false) ...[
+              RadioGroup<String>(
+                groupValue: _repeatStatus[repeat['id'] as int] ?? (['yes', 'no', 'partially_available', 'not_applicable'].contains('${repeat['status']}') ? '${repeat['status']}' : null),
+                onChanged: (value) {
+                  if (value == null) return;
+                  setState(() => _repeatStatus[repeat['id'] as int] = value);
+                  _scheduleSave();
+                },
+                child: Column(
+                  children: [
+                    const RadioListTile<String>(dense: true, contentPadding: EdgeInsets.zero, value: 'yes', title: Text('Yes')),
+                    const RadioListTile<String>(dense: true, contentPadding: EdgeInsets.zero, value: 'no', title: Text('No')),
+                    if (repeat['allows_partial'] == true)
+                      const RadioListTile<String>(dense: true, contentPadding: EdgeInsets.zero, value: 'partially_available', title: Text('Partially Available')),
+                    if (repeat['allows_na'] == true)
+                      const RadioListTile<String>(dense: true, contentPadding: EdgeInsets.zero, value: 'not_applicable', title: Text('Not Applicable')),
+                  ],
+                ),
+              ),
+            ],
+            TextField(
+              controller: _repeatController(_repeatRemarks, repeat['id'] as int, '${repeat['remarks_mr'] ?? ''}'),
+              minLines: 2,
+              maxLines: 3,
+              decoration: const InputDecoration(labelText: 'Remarks', border: OutlineInputBorder(), isDense: true),
+              onChanged: (_) => _scheduleSave(),
+            ),
+            ..._repeatPhotoSection(repeat),
+          ],
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _repeatPhotoSection(Map<String, dynamic> repeat) {
+    final evidence = (repeat['evidence'] as List? ?? const []).map((item) => Map<String, dynamic>.from(item as Map)).toList();
+    final status = _repeatStatus[repeat['id'] as int] ?? '${repeat['status'] ?? ''}';
+    final showPhoto = ['no', 'partially_available', 'not_applicable'].contains(status) || repeat['evidence_requirement'] == 'photo' || evidence.isNotEmpty;
+    if (!showPhoto) return const [];
+    return [
+      const SizedBox(height: 8),
+      const Text('Photo Evidence', style: TextStyle(fontWeight: FontWeight.w700)),
+      const Text('Camera Only · Automatic GPS Location · Automatic Date & Time', style: TextStyle(fontSize: 12, color: InspectionTheme.slate)),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: _uploading ? null : () => _captureEvidence(answerId: repeat['id'] as int),
+        icon: const Icon(Icons.photo_camera_outlined),
+        label: Text(_uploading ? 'Uploading...' : (evidence.isEmpty ? 'Capture Photo' : 'Add Photo')),
+      ),
+      for (final item in evidence) ...[
+        const SizedBox(height: 8),
+        if (_thumbs[item['id']] != null) Image.file(_thumbs[item['id']]!, height: 120, fit: BoxFit.cover),
+        Text('Captured: ${item['captured_at'] ?? '—'}'),
+        Text('GPS: ${item['latitude'] ?? '—'}, ${item['longitude'] ?? '—'}'),
+        Wrap(
+          spacing: 8,
+          children: [
+            TextButton(onPressed: () => _viewEvidence(item['id'] as int), child: const Text('View Photo')),
+            TextButton(onPressed: _uploading ? null : () => _captureEvidence(replaceEvidenceId: item['id'] as int, answerId: repeat['id'] as int), child: const Text('Retake Photo')),
+            TextButton(onPressed: () => _removeEvidence(item['id'] as int), child: const Text('Remove Photo')),
+          ],
+        ),
+      ],
+    ];
   }
 
   Widget _questionCard(Map<String, dynamic> current) {
@@ -879,7 +1073,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text('${answer['code']} · ${answer['question_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', height: 1.4)),
-      subtitle: Text('${answer['status']}'),
+      subtitle: Text(answer['master_complete'] == true ? 'Complete · ${answer['status']}' : 'Incomplete · ${answer['status']}'),
       onTap: () {
         final index = _answers.indexWhere((item) => item['id'] == answer['id']);
         if (index >= 0) {

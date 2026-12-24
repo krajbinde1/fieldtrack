@@ -16,9 +16,14 @@ final class InspectionPdfService
     public function download(Inspection $inspection, string $type = 'centre'): Response
     {
         $inspection->load(['center.scheme', 'inspector', 'answers.parameter.section', 'answers.batch', 'correctiveActions', 'version', 'scores', 'documentVerifications.type', 'documentVerifications.verifier', 'evidence']);
-        $scores = $inspection->isFinalized()
-            ? $this->scoring->frozenScores($inspection)
-            : $this->scoring->scoreInspection($inspection);
+        $scores = ($inspection->submitted_at || $inspection->isFinalized())
+            ? ($inspection->scores->isNotEmpty() ? $this->scoring->frozenScores($inspection) : $this->scoring->scoreInspection($inspection))
+            : [
+                'overall' => ['display' => 'Inspection in Progress', 'applicable_count' => 0, 'compliant_count' => 0, 'non_compliant_count' => 0, 'not_applicable_count' => 0, 'not_yet_due_count' => 0],
+                'common' => ['display' => 'Inspection in Progress', 'compliant_count' => 0, 'applicable_count' => 0],
+                'sections' => [],
+                'batches' => [],
+            ];
         $fontRegular = str_replace('\\', '/', resource_path('fonts/NotoSansDevanagari-Regular.ttf'));
         $fontBold = str_replace('\\', '/', resource_path('fonts/NotoSansDevanagari-Bold.ttf'));
 

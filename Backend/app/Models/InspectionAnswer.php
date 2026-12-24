@@ -63,6 +63,11 @@ class InspectionAnswer extends Model
         return $this->belongsTo(InspectionBatch::class, 'inspection_batch_id');
     }
 
+    public function admission(): BelongsTo
+    {
+        return $this->belongsTo(Admission::class);
+    }
+
     public function evidence(): HasMany
     {
         return $this->hasMany(InspectionEvidence::class);

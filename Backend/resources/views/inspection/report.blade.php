@@ -43,6 +43,7 @@
     <p><strong>Inspector:</strong> {{ $inspection->inspector?->name }} · {{ $inspection->inspector_designation }}</p>
     <p><strong>QA Verification:</strong> {{ $inspection->qaVerifier?->name ?? '—' }} · {{ optional($inspection->qa_verified_at)?->format('d F Y H:i') }}</p>
     <p><strong>Coordinator Review:</strong> {{ $inspection->coordinatorReviewer?->name ?? $inspection->finalizer?->name ?? '—' }} · {{ optional($inspection->finalized_at ?? $inspection->coordinator_reviewed_at)?->format('d F Y H:i') }}</p>
+    <p><strong>Inspection Completion:</strong> {{ $inspection->submitted_at || $inspection->isFinalized() ? '100%' : 'In Progress' }}</p>
     <p><strong>DDU-GKY 2.0 Maharashtra Compliance:</strong> {{ $scores['overall']['display'] }}</p>
     @if (!empty($scores['overall']['mandatory_total']))
         <p><strong>Mandatory Checks:</strong> {{ $scores['overall']['mandatory_passed'] }} / {{ $scores['overall']['mandatory_total'] }} · Readiness Status: {{ $scores['overall']['readiness_status'] }}</p>

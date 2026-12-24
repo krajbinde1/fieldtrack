@@ -24,8 +24,14 @@
         <p>Inspection Date: {{ $inspection['inspection_date'] }}</p>
         <p>{{ $inspection['inspector_name'] }} · {{ $inspection['inspector_designation'] }}</p>
         <p>Scope: {{ $inspection['scope_label'] }}</p>
-        <p><strong>{{ $scores['overall']['display'] }}</strong></p>
-        <p>Common Centre Inspection Score: {{ $scores['common']['display'] }}</p>
+        <p><strong>Inspection Completion:</strong> {{ $inspection['completion_percentage'] ?? '—' }}%</p>
+        <p>{{ $inspection['completed_master_questions'] ?? 0 }} of {{ $inspection['total_master_questions'] ?? $inspection['master_entry_count'] ?? 0 }} answered</p>
+        @if (!empty($inspection['submitted_at']) || !empty($inspection['final_compliance_score']) || in_array($inspection['status'] ?? '', ['submitted', 'finalized', 'pending_qa_verification', 'pending_coordinator_review'], true))
+            <p><strong>Final SOP Compliance Score:</strong> {{ $scores['overall']['display'] }}</p>
+            <p>Common Centre Inspection Score: {{ $scores['common']['display'] }}</p>
+        @else
+            <p><strong>Inspection in Progress</strong></p>
+        @endif
         <p>Applicable {{ $scores['overall']['applicable_count'] }} · Compliant {{ $scores['overall']['compliant_count'] }} · Non-Compliant {{ $scores['overall']['non_compliant_count'] }} · Not Applicable {{ $scores['overall']['not_applicable_count'] }} · Not Yet Due {{ $scores['overall']['not_yet_due_count'] }}</p>
         <p>
             <a href="{{ route('admin.inspection.pdf', $inspection['id']) }}" target="_blank">View PDF</a>
