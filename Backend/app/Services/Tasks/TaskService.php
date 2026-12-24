@@ -474,9 +474,6 @@ final class TaskService
     public function filterPeople(User $user): Collection
     {
         abort_unless($this->access->canViewShared($user), 403);
-        if ($this->canMonitor($user)) {
-            return $this->access->teamMembers($user);
-        }
 
         $ids = $this->teamTasks($user)
             ->flatMap(fn (Task $task): array => [$task->assignee_user_id, $task->assigned_by_user_id])
@@ -484,7 +481,14 @@ final class TaskService
             ->unique()
             ->values();
 
-        return User::query()->whereIn('id', $ids)->with('employee')->orderBy('name')->get();
+        $people = User::query()->whereIn('id', $ids)->with('employee')->orderBy('name')->get();
+        if ($this->canMonitor($user)) {
+            $people = $this->access->teamMembers($user)->merge($people)->unique('id');
+        }
+
+        return $people
+            ->sortBy(fn (User $person): string => mb_strtolower($person->name))
+            ->values();
     }
 
     public function notifyDueAndOverdue(): int

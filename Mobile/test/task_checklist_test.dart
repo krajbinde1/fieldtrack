@@ -50,7 +50,10 @@ void main() {
     expect(find.text('Assigned By'), findsOneWidget);
     expect(find.text('Assigned To'), findsOneWidget);
     expect(find.text('CM'), findsWidgets);
+    expect(find.text('Center Manager'), findsOneWidget);
     expect(find.text('Emp A'), findsOneWidget);
+    expect(find.text('Trainer'), findsOneWidget);
+    expect(find.textContaining('Center A'), findsOneWidget);
     expect(find.text('High'), findsOneWidget);
     expect(find.textContaining('days overdue'), findsOneWidget);
 

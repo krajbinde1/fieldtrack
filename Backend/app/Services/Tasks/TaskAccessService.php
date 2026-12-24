@@ -64,6 +64,11 @@ final class TaskAccessService
     public function scopedQuery(User $user): Builder
     {
         $query = Task::query();
+
+        if ($user->isEmployeeUser()) {
+            return $query->where('assignee_user_id', $user->id);
+        }
+
         $centerIds = $this->visibleCenterIds($user);
         if ($centerIds === null) {
             return $query;
@@ -78,7 +83,11 @@ final class TaskAccessService
 
     public function canView(User $user, Task $task): bool
     {
-        if (! $this->canViewShared($user) && (int) $task->assignee_user_id !== (int) $user->id) {
+        if ((int) $task->assignee_user_id === (int) $user->id) {
+            return true;
+        }
+
+        if (! $this->canMonitor($user)) {
             return false;
         }
 
@@ -87,9 +96,7 @@ final class TaskAccessService
             return true;
         }
 
-        return in_array((int) $task->center_id, $centerIds, true)
-            || (int) $task->assignee_user_id === (int) $user->id
-            || (int) $task->assigned_by_user_id === (int) $user->id;
+        return in_array((int) $task->center_id, $centerIds, true);
     }
 
     public function canComplete(User $user, Task $task): bool
