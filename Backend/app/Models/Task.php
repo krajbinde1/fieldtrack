@@ -6,6 +6,7 @@ use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Services\Tasks\TaskAccessService;
 use App\Services\Tasks\TaskStatusCalculator;
+use App\Services\Tasks\TaskStepService;
 use App\Support\AttendanceCalendar;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -82,6 +83,11 @@ class Task extends Model
         return $this->hasMany(TaskEvent::class)->orderBy('created_at')->orderBy('id');
     }
 
+    public function steps(): HasMany
+    {
+        return $this->hasMany(TaskStep::class)->orderBy('sort_order')->orderBy('id');
+    }
+
     public function isOverdue(): bool
     {
         return TaskStatusCalculator::isOverdue($this);
@@ -93,7 +99,9 @@ class Task extends Model
     public function toApiArray(User $viewer, bool $detailed = false): array
     {
         $access = app(TaskAccessService::class);
-        $this->loadMissing(['center', 'assignee.employee', 'assignedBy.employee', 'completedBy.employee', 'cancelledBy']);
+        $steps = app(TaskStepService::class);
+        $this->loadMissing(['center', 'assignee.employee', 'assignedBy.employee', 'completedBy.employee', 'cancelledBy', 'steps']);
+        $progress = $steps->progress($this);
 
         $completed = $this->completed_at?->timezone(AttendanceCalendar::TIMEZONE);
         $assignedAt = $this->assigned_at?->timezone(AttendanceCalendar::TIMEZONE);
@@ -149,11 +157,20 @@ class Task extends Model
             'can_complete' => $access->canComplete($viewer, $this) && $this->status !== TaskStatus::Completed,
             'can_edit' => $access->canEdit($viewer, $this),
             'can_cancel' => $access->canCancel($viewer, $this),
+            'can_manage_steps' => $steps->canManage($viewer, $this),
             'read_only' => ! $access->canComplete($viewer, $this) && ! $access->canEdit($viewer, $this),
+            'has_steps' => $progress['has_steps'],
+            'steps_total' => $progress['total'],
+            'steps_completed' => $progress['completed'],
+            'steps_in_progress' => $progress['in_progress'],
+            'steps_pending' => $progress['pending'],
+            'progress_percent' => $progress['percent'],
+            'progress_label' => $progress['label'],
         ];
 
         if ($detailed) {
             $payload['events'] = $this->historyPayload();
+            $payload['steps'] = $this->steps->map(fn (TaskStep $step): array => $step->toApiArray())->values()->all();
         }
 
         return $payload;
@@ -198,6 +215,13 @@ class Task extends Model
                     'completed' => 'Task Completed',
                     'cancelled' => 'Task Cancelled',
                     'reopened' => 'Task Reopened',
+                    'step_created' => 'Step Added',
+                    'step_updated' => 'Step Updated',
+                    'step_status_changed' => 'Step Status Changed',
+                    'step_completed' => 'Step Completed',
+                    'step_reopened' => 'Step Reopened',
+                    'step_deleted' => 'Step Deleted',
+                    'step_reordered' => 'Steps Reordered',
                     default => ucfirst(str_replace('_', ' ', $event->event_type)),
                 },
                 'actor_name' => $event->actor?->name,

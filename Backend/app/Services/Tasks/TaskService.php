@@ -20,6 +20,7 @@ final class TaskService
     public function __construct(
         private readonly TaskAccessService $access,
         private readonly WalletNotifier $notifier,
+        private readonly TaskStepService $steps,
     ) {}
 
     public function canAssign(User $user): bool
@@ -242,6 +243,7 @@ final class TaskService
         if ($task->status === TaskStatus::Cancelled) {
             throw ValidationException::withMessages(['status' => 'Cancelled tasks cannot be completed.']);
         }
+        $this->steps->assertParentCompletable($task);
 
         $task->forceFill([
             'status' => TaskStatus::Completed,
@@ -309,7 +311,7 @@ final class TaskService
 
     public function findVisible(User $user, int $taskId): Task
     {
-        $task = Task::query()->with(['center', 'assignee.employee', 'assignedBy.employee', 'completedBy.employee', 'events.actor'])->findOrFail($taskId);
+        $task = Task::query()->with(['center', 'assignee.employee', 'assignedBy.employee', 'completedBy.employee', 'events.actor', 'steps.completedBy', 'steps.createdBy', 'steps.updatedBy'])->findOrFail($taskId);
         abort_unless($this->access->canView($user, $task), 403);
 
         return $task;
@@ -561,7 +563,7 @@ final class TaskService
     public function filteredQuery(Builder $query, User $user, array $filters = [], bool $withRelations = true): Builder
     {
         if ($withRelations) {
-            $query->with(['center:id,name', 'assignee:id,name,role,employee_id,profile_photo_path', 'assignee.employee', 'assignedBy:id,name,role,employee_id,profile_photo_path', 'assignedBy.employee']);
+            $query->with(['center:id,name', 'assignee:id,name,role,employee_id,profile_photo_path', 'assignee.employee', 'assignedBy:id,name,role,employee_id,profile_photo_path', 'assignedBy.employee', 'steps']);
         }
 
         $status = (string) ($filters['status'] ?? $filters['filter'] ?? 'all');

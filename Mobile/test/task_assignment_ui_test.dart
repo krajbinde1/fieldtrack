@@ -107,6 +107,44 @@ void main() {
     await tester.tap(find.text('Select employee'));
     await tester.pumpAndSettle();
     expect(find.text('Yogesh Ghandge · Trainer'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    final search = tester.widget<TextField>(find.widgetWithText(TextField, 'Search'));
+    expect(search.autofocus, isFalse);
+    await tester.tap(find.text('Yogesh Ghandge · Trainer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Yogesh Ghandge · Trainer'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('employee search stays inline and filters without opening a sheet', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 980));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      _app(
+        const AssignTaskScreen(
+          previewForm: {
+            'centers': [
+              {'id': 1, 'name': 'Shabari Harsul'},
+            ],
+            'selected_center_id': 1,
+            'people': [
+              {'id': 9, 'name': 'Yogesh Ghandge', 'designation': 'Trainer', 'role': 'employee'},
+              {'id': 10, 'name': 'Anita Patil', 'designation': 'Mobilizer', 'role': 'employee'},
+            ],
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Select employee'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Search'), 'Anita');
+    await tester.pumpAndSettle();
+    expect(find.text('Anita Patil · Mobilizer'), findsOneWidget);
+    expect(find.text('Yogesh Ghandge · Trainer'), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('multiple centers stay unselected until a center is chosen', (tester) async {

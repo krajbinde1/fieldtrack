@@ -6,6 +6,10 @@
                 <p>{{ $task['description'] }}</p>
             @endif
             <p class="sn-task-muted">{{ $task['center_name'] }} · {{ $task['priority_label'] }} · Due {{ $task['due_date_label'] }}</p>
+            @if (! empty($task['has_steps']))
+                <p class="sn-task-muted">{{ $task['progress_label'] }}</p>
+                <div class="sn-task-progress"><span style="width: {{ (int) $task['progress_percent'] }}%"></span></div>
+            @endif
         </div>
         <span class="sn-task-status is-{{ $task['status_bucket'] }}">
             {{ $task['status_label'] }}

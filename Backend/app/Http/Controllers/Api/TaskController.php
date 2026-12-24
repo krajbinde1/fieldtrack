@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Task;
+use App\Models\TaskStep;
 use App\Models\User;
 use App\Services\Tasks\TaskAccessService;
 use App\Services\Tasks\TaskService;
+use App\Services\Tasks\TaskStepService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,6 +17,7 @@ class TaskController extends Controller
     public function __construct(
         private readonly TaskService $tasks,
         private readonly TaskAccessService $access,
+        private readonly TaskStepService $steps,
     ) {}
 
     public function mine(Request $request): JsonResponse
@@ -204,6 +207,51 @@ class TaskController extends Controller
         return response()->json([
             'success' => true,
             'data' => $task->toApiArray($request->user()),
+        ]);
+    }
+
+    public function storeStep(Request $request, Task $task): JsonResponse
+    {
+        $this->authorize('view', $task);
+        $task = $this->steps->add($request->user(), $task, $request->all());
+
+        return response()->json([
+            'success' => true,
+            'data' => $task->toApiArray($request->user(), true),
+        ], 201);
+    }
+
+    public function updateStep(Request $request, Task $task, TaskStep $step): JsonResponse
+    {
+        $this->authorize('view', $task);
+        $task = $this->steps->update($request->user(), $task, $step, $request->all());
+
+        return response()->json([
+            'success' => true,
+            'data' => $task->toApiArray($request->user(), true),
+        ]);
+    }
+
+    public function destroyStep(Request $request, Task $task, TaskStep $step): JsonResponse
+    {
+        $this->authorize('view', $task);
+        $task = $this->steps->delete($request->user(), $task, $step);
+
+        return response()->json([
+            'success' => true,
+            'data' => $task->toApiArray($request->user(), true),
+        ]);
+    }
+
+    public function reorderSteps(Request $request, Task $task): JsonResponse
+    {
+        $this->authorize('view', $task);
+        $ids = $request->input('step_ids', []);
+        $task = $this->steps->reorder($request->user(), $task, is_array($ids) ? $ids : []);
+
+        return response()->json([
+            'success' => true,
+            'data' => $task->toApiArray($request->user(), true),
         ]);
     }
 

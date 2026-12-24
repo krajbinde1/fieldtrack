@@ -29,6 +29,8 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
   String _priority = 'normal';
   bool _saving = false;
   bool _centerLocked = false;
+  bool _centerOpen = false;
+  bool _assigneeOpen = false;
 
   @override
   void initState() {
@@ -93,72 +95,12 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
       _centerId = centerId;
       _assigneeId = null;
       _people = const [];
+      _centerOpen = false;
+      _assigneeOpen = false;
     });
     if (widget.previewForm == null) {
       await _loadPeople(centerId);
     }
-  }
-
-  Future<void> _pickSearchable({
-    required String title,
-    required List<TaskPerson> items,
-    required String Function(TaskPerson item) labelOf,
-    required ValueChanged<TaskPerson> onSelected,
-  }) async {
-    final query = TextEditingController();
-    final chosen = await showModalBottomSheet<TaskPerson>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setSheet) {
-            final needle = query.text.trim().toLowerCase();
-            final visible = items.where((item) {
-              final label = labelOf(item).toLowerCase();
-              return needle.isEmpty || label.contains(needle);
-            }).toList();
-            return Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
-              child: SizedBox(
-                height: 420,
-                child: Column(
-                  children: [
-                    Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: query,
-                      autofocus: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Search',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      onChanged: (_) => setSheet(() {}),
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: ListView.builder(
-                        itemCount: visible.length,
-                        itemBuilder: (context, index) {
-                          final item = visible[index];
-                          return ListTile(
-                            dense: true,
-                            title: Text(labelOf(item)),
-                            onTap: () => Navigator.pop(context, item),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-    query.dispose();
-    if (chosen != null) onSelected(chosen);
   }
 
   Future<void> _pickCustomDate() async {
@@ -219,6 +161,7 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
         _dueChoice = 'today';
         _dueDate = _today();
         _priority = 'normal';
+        _assigneeOpen = false;
       });
       _message('Task assigned.');
     } catch (error) {
@@ -279,38 +222,41 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
                   padding: EdgeInsets.only(bottom: 12),
                   child: Text('No authorized center is available for task assignment.'),
                 ),
-              InkWell(
-                onTap: !canAssign || _centerLocked
-                    ? null
-                    : () => _pickSearchable(
-                          title: 'Select Center',
-                          items: _centers,
-                          labelOf: (center) => center.name,
-                          onSelected: (center) => _selectCenter(center.id),
-                        ),
-                child: InputDecorator(
-                  decoration: _decoration('Select Center'),
-                  child: Text(selectedCenter?.name ?? 'Select Center'),
-                ),
+              _InlineSearchSelect(
+                key: const ValueKey('assign-center'),
+                label: 'Select Center',
+                valueText: selectedCenter?.name ?? 'Select Center',
+                enabled: canAssign && !_centerLocked,
+                open: _centerOpen,
+                items: _centers,
+                labelOf: (center) => center.name,
+                emptyText: 'No authorized center is available.',
+                onToggle: () => setState(() {
+                  _centerOpen = !_centerOpen;
+                  _assigneeOpen = false;
+                }),
+                onSelected: (center) => _selectCenter(center.id),
               ),
               const SizedBox(height: 10),
-              InkWell(
-                onTap: _centerId == null
-                    ? null
-                    : () => _pickSearchable(
-                          title: 'Assign To',
-                          items: _people,
-                          labelOf: (person) => '${person.name} · ${person.designation}',
-                          onSelected: (person) => setState(() => _assigneeId = person.id),
-                        ),
-                child: InputDecorator(
-                  decoration: _decoration('Assign To'),
-                  child: Text(
-                    selectedPerson == null
-                        ? (_centerId == null ? 'Select a center first' : 'Select employee')
-                        : '${selectedPerson.name} · ${selectedPerson.designation}',
-                  ),
-                ),
+              _InlineSearchSelect(
+                key: const ValueKey('assign-employee'),
+                label: 'Assign To',
+                valueText: selectedPerson == null
+                    ? (_centerId == null ? 'Select a center first' : 'Select employee')
+                    : '${selectedPerson.name} · ${selectedPerson.designation}',
+                enabled: _centerId != null,
+                open: _assigneeOpen,
+                items: _people,
+                labelOf: (person) => '${person.name} · ${person.designation}',
+                emptyText: 'No eligible employees for this center.',
+                onToggle: () => setState(() {
+                  _assigneeOpen = !_assigneeOpen;
+                  _centerOpen = false;
+                }),
+                onSelected: (person) => setState(() {
+                  _assigneeId = person.id;
+                  _assigneeOpen = false;
+                }),
               ),
               const SizedBox(height: 10),
               TextField(
@@ -380,6 +326,125 @@ class _AssignTaskScreenState extends State<AssignTaskScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+class _InlineSearchSelect extends StatefulWidget {
+  const _InlineSearchSelect({
+    super.key,
+    required this.label,
+    required this.valueText,
+    required this.enabled,
+    required this.open,
+    required this.items,
+    required this.labelOf,
+    required this.emptyText,
+    required this.onToggle,
+    required this.onSelected,
+  });
+
+  final String label;
+  final String valueText;
+  final bool enabled;
+  final bool open;
+  final List<TaskPerson> items;
+  final String Function(TaskPerson item) labelOf;
+  final String emptyText;
+  final VoidCallback onToggle;
+  final ValueChanged<TaskPerson> onSelected;
+
+  @override
+  State<_InlineSearchSelect> createState() => _InlineSearchSelectState();
+}
+
+class _InlineSearchSelectState extends State<_InlineSearchSelect> {
+  final _query = TextEditingController();
+  final _focus = FocusNode();
+
+  @override
+  void didUpdateWidget(covariant _InlineSearchSelect oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.open && oldWidget.open) {
+      _query.clear();
+      _focus.unfocus();
+    }
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final needle = _query.text.trim().toLowerCase();
+    final visible = widget.items.where((item) {
+      final label = widget.labelOf(item).toLowerCase();
+      return needle.isEmpty || label.contains(needle);
+    }).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: widget.enabled ? widget.onToggle : null,
+          child: InputDecorator(
+            decoration: InputDecoration(
+              labelText: widget.label,
+              border: const OutlineInputBorder(),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              suffixIcon: Icon(widget.open ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+            ),
+            child: Text(widget.valueText),
+          ),
+        ),
+        if (widget.open) ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: _query,
+            focusNode: _focus,
+            autofocus: false,
+            decoration: const InputDecoration(
+              labelText: 'Search',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 220),
+            child: Material(
+              color: Theme.of(context).colorScheme.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: const BorderSide(color: Color(0xFFE4EAF3)),
+              ),
+              child: visible.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(widget.emptyText),
+                    )
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: visible.length,
+                      itemBuilder: (context, index) {
+                        final item = visible[index];
+                        return ListTile(
+                          dense: true,
+                          title: Text(widget.labelOf(item)),
+                          onTap: () => widget.onSelected(item),
+                        );
+                      },
+                    ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

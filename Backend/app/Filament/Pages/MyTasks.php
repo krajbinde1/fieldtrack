@@ -48,7 +48,7 @@ class MyTasks extends Page
         $user = auth()->user();
         abort_unless($user instanceof User, 403);
 
-        $task = Task::query()->findOrFail($taskId);
+        $task = Task::query()->with('steps')->findOrFail($taskId);
         app(TaskService::class)->complete($user, $task, $remarks !== '' ? $remarks : $this->remarks);
         $this->remarks = '';
     }

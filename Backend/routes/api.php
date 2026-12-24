@@ -77,6 +77,10 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
     Route::post('tasks/{task}/complete', [TaskController::class, 'complete'])->whereNumber('task');
     Route::post('tasks/{task}/reopen', [TaskController::class, 'reopen'])->whereNumber('task');
     Route::post('tasks/{task}/cancel', [TaskController::class, 'cancel'])->whereNumber('task');
+    Route::post('tasks/{task}/steps', [TaskController::class, 'storeStep'])->whereNumber('task');
+    Route::post('tasks/{task}/steps/reorder', [TaskController::class, 'reorderSteps'])->whereNumber('task');
+    Route::patch('tasks/{task}/steps/{step}', [TaskController::class, 'updateStep'])->whereNumber('task')->whereNumber('step');
+    Route::delete('tasks/{task}/steps/{step}', [TaskController::class, 'destroyStep'])->whereNumber('task')->whereNumber('step');
 
     Route::middleware('role:employee,center_manager')->group(function () {
         if (! app()->environment('production')) {

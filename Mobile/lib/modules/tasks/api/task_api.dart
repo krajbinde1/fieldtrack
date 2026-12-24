@@ -37,6 +37,15 @@ class TaskItem {
     this.statusBucket = '',
     this.canEdit = false,
     this.events = const [],
+    this.canManageSteps = false,
+    this.hasSteps = false,
+    this.stepsTotal = 0,
+    this.stepsCompleted = 0,
+    this.stepsInProgress = 0,
+    this.stepsPending = 0,
+    this.progressPercent = 0,
+    this.progressLabel = '',
+    this.steps = const [],
   });
 
   final int id;
@@ -70,11 +79,22 @@ class TaskItem {
   final String statusBucket;
   final bool canEdit;
   final List<TaskEventItem> events;
+  final bool canManageSteps;
+  final bool hasSteps;
+  final int stepsTotal;
+  final int stepsCompleted;
+  final int stepsInProgress;
+  final int stepsPending;
+  final int progressPercent;
+  final String progressLabel;
+  final List<TaskStepItem> steps;
 
   bool get completed => status == 'completed';
+  bool get stepsReady => !hasSteps || stepsCompleted >= stepsTotal;
 
   factory TaskItem.fromJson(Map<String, dynamic> json) {
     final events = json['events'];
+    final steps = json['steps'];
     return TaskItem(
       id: int.tryParse('${json['id']}') ?? 0,
       title: '${json['title'] ?? ''}',
@@ -112,6 +132,55 @@ class TaskItem {
               .map((row) => TaskEventItem.fromJson(Map<String, dynamic>.from(row)))
               .toList()
           : const [],
+      canManageSteps: json['can_manage_steps'] == true,
+      hasSteps: json['has_steps'] == true || (int.tryParse('${json['steps_total'] ?? 0}') ?? 0) > 0,
+      stepsTotal: int.tryParse('${json['steps_total'] ?? 0}') ?? 0,
+      stepsCompleted: int.tryParse('${json['steps_completed'] ?? 0}') ?? 0,
+      stepsInProgress: int.tryParse('${json['steps_in_progress'] ?? 0}') ?? 0,
+      stepsPending: int.tryParse('${json['steps_pending'] ?? 0}') ?? 0,
+      progressPercent: int.tryParse('${json['progress_percent'] ?? 0}') ?? 0,
+      progressLabel: '${json['progress_label'] ?? ''}',
+      steps: steps is List
+          ? steps
+              .whereType<Map>()
+              .map((row) => TaskStepItem.fromJson(Map<String, dynamic>.from(row)))
+              .toList()
+          : const [],
+    );
+  }
+}
+
+class TaskStepItem {
+  const TaskStepItem({
+    required this.id,
+    required this.title,
+    required this.status,
+    required this.statusLabel,
+    this.sortOrder = 0,
+    this.completed = false,
+    this.completedAtLabel = '',
+    this.completedByName = '',
+  });
+
+  final int id;
+  final String title;
+  final String status;
+  final String statusLabel;
+  final int sortOrder;
+  final bool completed;
+  final String completedAtLabel;
+  final String completedByName;
+
+  factory TaskStepItem.fromJson(Map<String, dynamic> json) {
+    return TaskStepItem(
+      id: int.tryParse('${json['id']}') ?? 0,
+      title: '${json['title'] ?? ''}',
+      status: '${json['status'] ?? 'pending'}',
+      statusLabel: '${json['status_label'] ?? ''}',
+      sortOrder: int.tryParse('${json['sort_order'] ?? 0}') ?? 0,
+      completed: json['completed'] == true || json['status'] == 'completed',
+      completedAtLabel: '${json['completed_at_label'] ?? ''}',
+      completedByName: '${json['completed_by_name'] ?? ''}',
     );
   }
 }
@@ -380,9 +449,40 @@ class TaskApi {
 
   Future<TaskItem> reopen(int id) => _post('/tasks/$id/reopen');
 
-  Future<TaskItem> _post(String path, [Map<String, dynamic>? data]) async {
+  Future<TaskItem> addStep(int taskId, String title) {
+    return _post('/tasks/$taskId/steps', {'title': title});
+  }
+
+  Future<TaskItem> updateStep(int taskId, int stepId, {String? title, String? status}) {
+    return _send(
+      'PATCH',
+      '/tasks/$taskId/steps/$stepId',
+      {
+        'title': ?title,
+        'status': ?status,
+      },
+    );
+  }
+
+  Future<TaskItem> deleteStep(int taskId, int stepId) {
+    return _send('DELETE', '/tasks/$taskId/steps/$stepId');
+  }
+
+  Future<TaskItem> reorderSteps(int taskId, List<int> stepIds) {
+    return _post('/tasks/$taskId/steps/reorder', {'step_ids': stepIds});
+  }
+
+  Future<TaskItem> _post(String path, [Map<String, dynamic>? data]) {
+    return _send('POST', path, data);
+  }
+
+  Future<TaskItem> _send(String method, String path, [Map<String, dynamic>? data]) async {
     try {
-      final response = await _dio.post(path, data: data);
+      final response = await _dio.request(
+        path,
+        data: data,
+        options: Options(method: method),
+      );
       return TaskItem.fromJson(Map<String, dynamic>.from(response.data['data'] as Map));
     } on DioException catch (error) {
       throw mapApiError(error);

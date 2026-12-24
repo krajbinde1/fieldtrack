@@ -42,8 +42,11 @@
     .sn-task-status.is-overdue { background: #fee2e2; color: #B91C1C; }
     .sn-task-status.is-completed { background: #dcfce7; color: #15803D; }
     .sn-task-status.is-pending { background: #ffedd5; color: #D97706; }
-    .sn-task-progress { height: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+    .sn-task-progress { height: 6px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin-top: 6px; }
     .sn-task-progress span { display: block; height: 100%; background: #15803D; }
+    .sn-task-step { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-top: 1px solid #E4EAF3; }
+    .sn-task-step small { display: block; color: #64748B; font-size: 0.75rem; }
+    .sn-task-step-actions { display: flex; flex-wrap: wrap; gap: 6px; }
     .sn-task-form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     .sn-task-form .full { grid-column: 1 / -1; }
     .sn-task-form label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.78rem; font-weight: 800; color: #475569; }
