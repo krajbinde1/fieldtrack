@@ -501,15 +501,16 @@ it('requires disposal approval and keeps historical asset records', function () 
 
 it('hides unassigned centre assets from a centre manager', function () {
     $org = opsOrg();
-    Sanctum::actingAs($org['admin']);
+    $org['centerManager']->managedCenters()->attach($org['centerB']->id);
+    Sanctum::actingAs($org['centerManager']);
     $this->postJson('/api/assets', [
         'center_id' => $org['centerB']->id,
         'asset_category_id' => AssetCategory::query()->where('code', 'IT')->value('id'),
         'tracking_mode' => 'individual',
         'name' => 'Hidden Computer',
         'serial_number' => 'HID-1',
-    ]);
-    // Admin API uses sanctum; centre manager must not see centre B.
+    ])->assertCreated();
+    $org['centerManager']->managedCenters()->detach($org['centerB']->id);
     Sanctum::actingAs($org['centerManager']);
     $names = collect($this->getJson('/api/assets')->json('data'))->pluck('name');
     expect($names)->not->toContain('Hidden Computer');

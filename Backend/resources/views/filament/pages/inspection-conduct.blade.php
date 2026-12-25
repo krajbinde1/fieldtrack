@@ -63,6 +63,8 @@
         $currentSectionName = ($openSection !== null && isset($sectionNames[$openSection])) ? $sectionNames[$openSection] : null;
         $currentAnswers = $currentSectionName ? $grouped[$currentSectionName] : [];
         $inProgress = empty($inspection['submitted_at']);
+        $domainLab = $payload['erp_assist']['domain_lab_equipment']['equipment'] ?? ($payload['erp_assist']['centre_assets']['domain_lab_equipment']['equipment'] ?? []);
+        $domainLabNote = $payload['erp_assist']['domain_lab_equipment']['note'] ?? ($payload['erp_assist']['centre_assets']['domain_lab_equipment']['note'] ?? 'Domain Lab Equipment quantities are a reference only. Independently verify the equipment before recording inspection answers.');
     @endphp
 
     <div class="card">
@@ -78,6 +80,16 @@
             <h2>{{ $currentSectionName }}</h2>
         @endif
     </div>
+
+    @if (!empty($domainLab))
+        <div class="card">
+            <h2>Domain Lab Equipment Reference</h2>
+            <p class="muted">{{ $domainLabNote }}</p>
+            @foreach ($domainLab as $row)
+                <p><strong>{{ $row['equipment_name'] ?? '' }}</strong> · {{ $row['job_role'] ?? '' }} · Required {{ $row['required_quantity'] ?? 0 }} · Actual {{ $row['actual_quantity'] ?? 0 }} · Working {{ $row['working_quantity'] ?? 0 }} · {{ $row['status'] ?? '' }}</p>
+            @endforeach
+        </div>
+    @endif
 
     @if ($currentSectionName === null)
         <div class="section-grid">

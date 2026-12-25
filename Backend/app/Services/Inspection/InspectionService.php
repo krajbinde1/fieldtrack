@@ -1198,7 +1198,8 @@ final class InspectionService
             'frozen' => false,
             'batches' => $batches->map(fn (InspectionBatch $batch) => $this->studentBatches->inspectionAssist($batch))->all(),
             'centre_assets' => $this->assets->inspectionAssist((int) $inspection->center_id),
-            'note' => 'ERP data assists verification. It does not mark a requirement Compliant.',
+            'domain_lab_equipment' => $this->assets->inspectionAssist((int) $inspection->center_id)['domain_lab_equipment'] ?? ['equipment' => [], 'note' => 'Domain Lab Equipment quantities are a reference only.'],
+            'note' => 'ERP data assists verification. It does not mark a requirement Compliant. Inspectors must independently verify Domain Lab Equipment before recording inspection answers.',
         ];
     }
 

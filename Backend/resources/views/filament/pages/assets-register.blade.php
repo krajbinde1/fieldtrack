@@ -2,10 +2,9 @@
     @include('filament.partials.ops-theme')
     @php $data = $this->payload(); @endphp
     <div class="ops-wrap">
-        <div class="ops-note">Individually tracked assets keep a stable Unique Asset ID and QR identity. Bulk items keep centre-wise and location-wise quantities. Allocation stays separate from condition.</div>
         <div class="ops-actions">
             @if (!empty($data['can_manage']))
-                <a href="{{ url('/admin/assets/register/create') }}">Add Asset</a>
+                <a href="{{ url('/admin/assets/register/create') }}">+ Add Asset</a>
             @endif
             <a href="{{ url('/admin/assets/qr-bulk') }}">Bulk QR Code Sticker Printing</a>
             <a href="{{ url('/admin/assets/qr') }}?search=1">Scan or Search Asset</a>
@@ -29,7 +28,6 @@
                         <th>Centre</th>
                         <th>Location</th>
                         <th>Condition</th>
-                        <th>Purchase Value</th>
                         <th>Available Actions</th>
                     </tr>
                 </thead>
@@ -43,13 +41,12 @@
                             <td>{{ $asset['centre'] }}</td>
                             <td>{{ $asset['location'] ?? '—' }}</td>
                             <td><span class="ops-badge" style="background: {{ $asset['condition_style']['background'] ?? '#E8EDF0' }}; color: {{ $asset['condition_style']['color'] ?? '#566773' }};">{{ $asset['condition_style']['label'] ?? $asset['condition'] }}</span></td>
-                            <td>{{ $asset['purchase_amount'] !== null ? '₹'.number_format((float) $asset['purchase_amount'], 2) : '—' }}</td>
                             <td>
                                 <a href="{{ url('/admin/assets/qr?asset='.$asset['id']) }}">View QR</a>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="9">No assets are registered for the assigned centres.</td></tr>
+                        <tr><td colspan="8">No assets are registered for the assigned centres.</td></tr>
                     @endforelse
                 </tbody>
             </table>

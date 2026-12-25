@@ -2,7 +2,6 @@
     @include('filament.partials.ops-theme')
     @php $data = $this->payload(); @endphp
     <div class="ops-wrap">
-        <div class="ops-note">Asset reports follow assigned-centre permissions. Condition and allocation remain separate dimensions.</div>
         <form class="ops-form">
             <div><label>Report</label><select wire:model.live="report">@foreach ($data['reports'] ?? [] as $key => $label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select></div>
         </form>

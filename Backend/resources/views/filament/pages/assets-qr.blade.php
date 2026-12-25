@@ -13,13 +13,9 @@
                 <p>Centre: {{ $asset['centre'] ?? '' }}</p>
                 <p>Location: {{ $asset['location'] ?? '—' }}</p>
                 <p>Condition: {{ $asset['condition'] ?? '' }} · Allocation: {{ $asset['allocation_status'] ?? '' }}</p>
-                @if (!empty($asset['purchase_amount']) || !empty($asset['expense_claim_number']))
-                    <p>Purchase: {{ $asset['purchased_on'] ?? '—' }} · ₹{{ $asset['purchase_amount'] ?? '—' }} · {{ $asset['supplier'] ?? '—' }}</p>
-                    <p>Invoice / Claim: {{ $asset['invoice_reference'] ?? $asset['expense_claim_number'] ?? '—' }}</p>
-                @endif
-                <p>Warranty: {{ $asset['warranty_expires_on'] ?? '—' }}</p>
-                @if (!empty($asset['sop_form_label']))
-                    <p>{{ $asset['sop_form_label'] }} · Available {{ $asset['quantity'] ?? 0 }} · Working {{ $asset['working_quantity'] ?? 0 }} · Non-Working {{ $asset['non_working_quantity'] ?? 0 }}@if(($asset['required_quantity'] ?? null) !== null) · Required {{ $asset['required_quantity'] }} · Shortage {{ $asset['shortage'] }}@endif</p>
+                <p>Quantity: {{ $asset['quantity'] ?? 0 }} · Working {{ $asset['working_quantity'] ?? 0 }} · Non-Working {{ $asset['non_working_quantity'] ?? 0 }} · Under Repair {{ $asset['under_repair_quantity'] ?? 0 }}</p>
+                @if(($asset['required_quantity'] ?? null) !== null)
+                    <p>Required {{ $asset['required_quantity'] }} · Physical Shortage {{ $asset['physical_shortage'] ?? 0 }} · Working Shortage {{ $asset['working_shortage'] ?? 0 }}</p>
                 @endif
                 <div>{!! $data['svg'] ?? '' !!}</div>
             </div>

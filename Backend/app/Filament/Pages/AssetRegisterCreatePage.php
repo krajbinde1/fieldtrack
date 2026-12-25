@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\User;
 use App\Services\Assets\AssetAccessService;
 use App\Services\Assets\AssetService;
+use App\Services\Assets\DomainLabEquipmentService;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
@@ -25,11 +26,7 @@ class AssetRegisterCreatePage extends Page
 
     protected string $view = 'filament.pages.assets-register-create';
 
-    public string $asset_source = 'manual';
-
-    public ?int $expense_claim_id = null;
-
-    public ?int $expense_item_id = null;
+    public string $asset_kind = '';
 
     public ?int $center_id = null;
 
@@ -51,16 +48,6 @@ class AssetRegisterCreatePage extends Page
 
     public string $serial_numbers = '';
 
-    public ?string $purchased_on = null;
-
-    public ?string $purchase_amount = null;
-
-    public string $supplier = '';
-
-    public string $invoice_reference = '';
-
-    public ?string $warranty_expires_on = null;
-
     public string $condition = 'working';
 
     public int $working_quantity = 1;
@@ -69,21 +56,25 @@ class AssetRegisterCreatePage extends Page
 
     public int $under_repair_quantity = 0;
 
-    public string $sop_form = '';
-
     public string $remarks = '';
 
     public $photo = null;
 
-    public $invoice = null;
-
     public ?string $message = null;
+
+    public string $job_role = '';
+
+    public ?int $domain_lab_equipment_id = null;
+
+    public int $required_quantity = 0;
+
+    public int $actual_quantity = 0;
 
     public static function canAccess(): bool
     {
         $user = auth()->user();
 
-        return $user instanceof User && app(AssetAccessService::class)->canManageRegister($user);
+        return $user instanceof User && app(AssetAccessService::class)->canRegister($user);
     }
 
     public function mount(): void
@@ -94,6 +85,13 @@ class AssetRegisterCreatePage extends Page
         if ($centres->count() === 1) {
             $this->center_id = (int) $centres->first()->id;
         }
+        $this->asset_kind = (string) request()->query('kind', '');
+    }
+
+    public function chooseKind(string $kind): void
+    {
+        $this->asset_kind = $kind;
+        $this->message = null;
     }
 
     public function updatedTrackingMode(): void
@@ -112,23 +110,16 @@ class AssetRegisterCreatePage extends Page
         }
     }
 
-    public function updatedExpenseClaimId(): void
+    public function updatedDomainLabEquipmentId(): void
     {
         $user = auth()->user();
-        if (! $user instanceof User || ! $this->expense_claim_id) {
+        if (! $user instanceof User || ! $this->center_id || ! $this->job_role || ! $this->domain_lab_equipment_id) {
             return;
         }
-        $claim = collect(app(AssetService::class)->eligibleExpenseClaims($user, $this->center_id))->firstWhere('id', $this->expense_claim_id);
-        if (! is_array($claim)) {
-            return;
-        }
-        $this->center_id = (int) $claim['center_id'];
-        $this->purchase_amount = (string) $claim['remaining_amount'];
-        $this->purchased_on = $claim['purchased_on'];
-        $this->supplier = (string) ($claim['supplier'] ?? '');
-        $this->invoice_reference = (string) $claim['claim_number'];
-        $this->name = $this->name !== '' ? $this->name : (string) (($claim['items'][0]['description'] ?? '') ?: 'Asset from '.$claim['claim_number']);
-        $this->expense_item_id = $claim['items'][0]['id'] ?? null;
+        $row = collect(app(DomainLabEquipmentService::class)->approvedList($user, $this->center_id, $this->job_role))
+            ->firstWhere('id', $this->domain_lab_equipment_id);
+        $this->required_quantity = (int) ($row['required_quantity'] ?? 0);
+        $this->name = (string) ($row['equipment_name'] ?? '');
     }
 
     public function registerAsset(): void
@@ -136,10 +127,25 @@ class AssetRegisterCreatePage extends Page
         $user = auth()->user();
         abort_unless($user instanceof User, 403);
         try {
+            if ($this->asset_kind === 'domain_lab') {
+                app(DomainLabEquipmentService::class)->register($user, [
+                    'center_id' => $this->center_id,
+                    'job_role' => $this->job_role,
+                    'domain_lab_equipment_id' => $this->domain_lab_equipment_id,
+                    'asset_location_id' => $this->asset_location_id,
+                    'quantity' => $this->actual_quantity,
+                    'working_quantity' => $this->working_quantity,
+                    'non_working_quantity' => $this->non_working_quantity,
+                    'under_repair_quantity' => $this->under_repair_quantity,
+                    'remarks' => $this->remarks ?: null,
+                    'photo' => $this->photo instanceof TemporaryUploadedFile ? $this->photo : null,
+                ], app(AssetService::class));
+                $this->redirect(DomainLabEquipmentPage::getUrl());
+
+                return;
+            }
+
             app(AssetService::class)->register($user, [
-                'asset_source' => $this->asset_source,
-                'expense_claim_id' => $this->expense_claim_id,
-                'expense_item_id' => $this->expense_item_id,
                 'center_id' => $this->center_id,
                 'asset_category_id' => $this->asset_category_id,
                 'asset_location_id' => $this->asset_location_id,
@@ -150,19 +156,12 @@ class AssetRegisterCreatePage extends Page
                 'model' => $this->model ?: null,
                 'serial_number' => $this->serial_number ?: null,
                 'serial_numbers' => $this->serial_numbers ?: null,
-                'purchased_on' => $this->purchased_on,
-                'purchase_amount' => $this->purchase_amount,
-                'supplier' => $this->supplier ?: null,
-                'invoice_reference' => $this->invoice_reference ?: null,
-                'warranty_expires_on' => $this->warranty_expires_on,
                 'condition' => $this->condition,
                 'working_quantity' => $this->working_quantity,
                 'non_working_quantity' => $this->non_working_quantity,
                 'under_repair_quantity' => $this->under_repair_quantity,
-                'sop_form' => $this->sop_form ?: null,
                 'remarks' => $this->remarks ?: null,
                 'photo' => $this->photo instanceof TemporaryUploadedFile ? $this->photo : null,
-                'invoice' => $this->invoice instanceof TemporaryUploadedFile ? $this->invoice : null,
             ]);
             $this->redirect(AssetRegisterPage::getUrl());
         } catch (\Throwable $exception) {
@@ -178,10 +177,14 @@ class AssetRegisterCreatePage extends Page
             return [];
         }
         $data = app(AssetService::class)->dashboard($user, ['center_id' => $this->center_id]);
-        $data['centres'] = app(AssetAccessService::class)->centerQuery($user)->with('scheme')->orderBy('name')->get(['id', 'name', 'scheme_id']);
-        $data['expense_claims'] = $this->asset_source === 'expense'
-            ? app(AssetService::class)->eligibleExpenseClaims($user, $this->center_id)
+        $data['centres'] = app(AssetAccessService::class)->centerQuery($user)->orderBy('name')->get(['id', 'name']);
+        $data['job_roles'] = $this->center_id
+            ? app(DomainLabEquipmentService::class)->jobRolesForCenter($user, $this->center_id)
             : [];
+        $data['approved_equipment'] = ($this->center_id && $this->job_role !== '')
+            ? app(DomainLabEquipmentService::class)->approvedList($user, $this->center_id, $this->job_role)
+            : [];
+        $data['lab_locations'] = collect($data['locations'] ?? [])->filter(fn ($location) => ($location['location_type'] ?? '') === 'domain_lab' || $this->asset_kind !== 'domain_lab')->values()->all();
 
         return $data;
     }

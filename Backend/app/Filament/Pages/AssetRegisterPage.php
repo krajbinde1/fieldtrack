@@ -16,7 +16,7 @@ class AssetRegisterPage extends Page
 
     protected static string|\UnitEnum|null $navigationGroup = 'Asset & Equipment Management';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'Asset Register';
 
@@ -135,7 +135,7 @@ class AssetRegisterPage extends Page
         $data = app(AssetService::class)->dashboard($user, $filters);
         $data['assets'] = app(AssetService::class)->records($user, $filters);
         $data['centres'] = app(AssetAccessService::class)->centerQuery($user)->orderBy('name')->get(['id', 'name']);
-        $data['can_manage'] = app(AssetAccessService::class)->canManageRegister($user);
+        $data['can_manage'] = app(AssetAccessService::class)->canRegister($user);
         $data['can_configure'] = app(AssetAccessService::class)->canConfigure($user);
         $data['can_manage_locations'] = app(AssetAccessService::class)->canManageLocations($user);
 

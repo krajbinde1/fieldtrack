@@ -73,9 +73,7 @@ class _AssetScanScreenState extends State<AssetScanScreen> {
               Text('Location: ${(_asset!['asset'] as Map?)?['location'] ?? '—'}'),
               Text('Condition: ${(_asset!['asset'] as Map?)?['condition'] ?? ''}'),
               Text('Allocation: ${(_asset!['asset'] as Map?)?['allocation_status'] ?? ''}'),
-              if ((_asset!['asset'] as Map?)?['purchase_amount'] != null)
-                Text('Purchase: ${(_asset!['asset'] as Map?)?['purchased_on'] ?? '—'} · ₹${(_asset!['asset'] as Map?)?['purchase_amount']} · ${(_asset!['asset'] as Map?)?['supplier'] ?? '—'}'),
-              Text('Warranty: ${(_asset!['asset'] as Map?)?['warranty_expires_on'] ?? '—'}'),
+              Text('Quantity: ${(_asset!['asset'] as Map?)?['quantity'] ?? 0} · Working ${(_asset!['asset'] as Map?)?['working_quantity'] ?? 0} · Non-Working ${(_asset!['asset'] as Map?)?['non_working_quantity'] ?? 0} · Under Repair ${(_asset!['asset'] as Map?)?['under_repair_quantity'] ?? 0}'),
               Text('Allocation details: ${((_asset!['history'] as Map?)?['allocations'] as List?)?.length ?? 0}'),
               Text('Repair history: ${((_asset!['history'] as Map?)?['repairs'] as List?)?.length ?? 0}'),
               Text('Transfer history: ${((_asset!['history'] as Map?)?['transfers'] as List?)?.length ?? 0}'),

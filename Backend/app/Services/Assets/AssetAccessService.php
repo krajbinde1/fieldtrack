@@ -29,6 +29,16 @@ final class AssetAccessService
         return $user->isAdmin() || $user->isCenterManager();
     }
 
+    public function canRegister(User $user): bool
+    {
+        return $user->isCenterManager();
+    }
+
+    public function canUpdatePhysical(User $user): bool
+    {
+        return $user->isCenterManager();
+    }
+
     public function canManageLocations(User $user): bool
     {
         return $user->isAdmin()
@@ -45,12 +55,7 @@ final class AssetAccessService
 
     public function canViewPurchase(User $user): bool
     {
-        return $user->isAdmin()
-            || $user->isDirector()
-            || $user->isProjectHead()
-            || $user->isCenterCoordinator()
-            || $user->isCenterManager()
-            || $user->isFinanceTeam();
+        return false;
     }
 
     public function canApprove(User $user): bool
@@ -60,7 +65,7 @@ final class AssetAccessService
 
     public function canConfigure(User $user): bool
     {
-        return $user->isAdmin() || $user->isDirector();
+        return $user->isAdmin();
     }
 
     public function centerQuery(User $user): Builder

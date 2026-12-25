@@ -17,8 +17,15 @@ class AssetMastersScreen extends StatefulWidget {
 class _AssetMastersScreenState extends State<AssetMastersScreen> {
   final _category = TextEditingController();
   final _location = TextEditingController();
+  final _jobRole = TextEditingController();
+  final _qpCode = TextEditingController();
+  final _equipmentName = TextEditingController();
+  final _specification = TextEditingController();
+  final _requiredQty = TextEditingController();
+  final _unit = TextEditingController(text: 'Nos');
   Map<String, dynamic> _dashboard = const {};
   List<Map<String, dynamic>> _categories = const [];
+  List<Map<String, dynamic>> _equipment = const [];
   String _locationType = 'classroom';
   int? _centerId;
   String? _message;
@@ -33,6 +40,12 @@ class _AssetMastersScreenState extends State<AssetMastersScreen> {
   void dispose() {
     _category.dispose();
     _location.dispose();
+    _jobRole.dispose();
+    _qpCode.dispose();
+    _equipmentName.dispose();
+    _specification.dispose();
+    _requiredQty.dispose();
+    _unit.dispose();
     super.dispose();
   }
 
@@ -40,11 +53,13 @@ class _AssetMastersScreenState extends State<AssetMastersScreen> {
     final dio = ApiClient(SessionStore(), onUnauthorized: widget.auth.sessionExpired).dio;
     final dashboard = await dio.get('/assets/dashboard');
     final categories = await dio.get('/assets/categories');
+    final equipment = await dio.get('/assets/equipment-masters');
     final data = Map<String, dynamic>.from((dashboard.data as Map)['data'] as Map);
     final centres = (data['centres'] as List? ?? const []).whereType<Map>().toList();
     setState(() {
       _dashboard = data;
       _categories = ((categories.data as Map)['data'] as List? ?? const []).whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+      _equipment = ((equipment.data as Map)['data'] as List? ?? const []).whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
       if (_centerId == null && (centres.length == 1 || data['selected_center_id'] != null)) {
         _centerId = int.tryParse('${data['selected_center_id'] ?? centres.first['id']}');
       }
@@ -130,6 +145,56 @@ class _AssetMastersScreenState extends State<AssetMastersScreen> {
                 child: const Text('Save Location'),
               ),
               ...locations.map((row) => ListTile(title: Text('${row['name']}'), subtitle: Text('${row['location_type_label']}'))),
+            ],
+            if (_dashboard['can_configure'] == true) ...[
+              const SizedBox(height: 16),
+              const Text('Domain Lab Equipment Master', style: TextStyle(fontWeight: FontWeight.w700)),
+              TextField(controller: _jobRole, decoration: const InputDecoration(labelText: 'Job Role / Trade', border: OutlineInputBorder())),
+              const SizedBox(height: 8),
+              TextField(controller: _qpCode, decoration: const InputDecoration(labelText: 'QP Code', border: OutlineInputBorder())),
+              const SizedBox(height: 8),
+              TextField(controller: _equipmentName, decoration: const InputDecoration(labelText: 'Equipment Name', border: OutlineInputBorder())),
+              const SizedBox(height: 8),
+              TextField(controller: _specification, decoration: const InputDecoration(labelText: 'Equipment Specification', border: OutlineInputBorder())),
+              const SizedBox(height: 8),
+              TextField(controller: _requiredQty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Required Quantity', border: OutlineInputBorder())),
+              const SizedBox(height: 8),
+              TextField(controller: _unit, decoration: const InputDecoration(labelText: 'Unit', border: OutlineInputBorder())),
+              FilledButton(
+                onPressed: () async {
+                  try {
+                    final dio = ApiClient(SessionStore(), onUnauthorized: widget.auth.sessionExpired).dio;
+                    await dio.post('/assets/equipment-masters', data: {
+                      'job_role': _jobRole.text.trim(),
+                      'qp_code': _qpCode.text.trim(),
+                      'equipment_name': _equipmentName.text.trim(),
+                      'specification': _specification.text.trim(),
+                      'required_quantity': int.tryParse(_requiredQty.text.trim()) ?? 0,
+                      'unit': _unit.text.trim(),
+                    });
+                    _equipmentName.clear();
+                    _requiredQty.clear();
+                    await _reload();
+                  } catch (error) {
+                    setState(() => _message = '$error');
+                  }
+                },
+                child: const Text('Add Equipment'),
+              ),
+              ..._equipment.map((row) => ListTile(
+                    title: Text('${row['equipment_name']}'),
+                    subtitle: Text('${row['job_role']} · Required ${row['required_quantity']} ${row['unit'] ?? ''}'),
+                    trailing: row['is_active'] == true || row['is_active'] == 1
+                        ? TextButton(
+                            onPressed: () async {
+                              final dio = ApiClient(SessionStore(), onUnauthorized: widget.auth.sessionExpired).dio;
+                              await dio.post('/assets/equipment-masters/${row['id']}', data: {'is_active': false});
+                              await _reload();
+                            },
+                            child: const Text('Deactivate'),
+                          )
+                        : const Text('Inactive'),
+                  )),
             ],
             if (_message != null) Text(_message!, style: const TextStyle(color: Color(0xFFA63E3E))),
           ],

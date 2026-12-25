@@ -18,7 +18,7 @@ class AssetReportsPage extends Page
 
     protected static string|\UnitEnum|null $navigationGroup = 'Asset & Equipment Management';
 
-    protected static ?int $navigationSort = 6;
+    protected static ?int $navigationSort = 7;
 
     protected static ?string $navigationLabel = 'Asset Reports';
 
@@ -70,17 +70,12 @@ class AssetReportsPage extends Page
             'metrics' => $service->dashboard($user)['metrics'] ?? [],
             'rows' => $service->reportRows($user, $this->report),
             'reports' => [
-                'register' => 'Centre-wise Asset Register',
-                'working' => 'Working/Non-Working Assets',
-                'repair_assets' => 'Under Repair Assets',
-                'allocation' => 'Asset Allocation Report',
-                'tablet' => 'Student Tablet Allocation Report',
-                'employee' => 'Employee Asset Allocation Report',
-                'transfer' => 'Asset Transfer History',
-                'repair' => 'Repair & Maintenance History',
+                'register' => 'General Asset Register',
+                'domain_lab' => 'Domain Lab Equipment Report',
+                'shortage' => 'Equipment Shortage Report',
+                'non_working' => 'Non-Working Equipment Report',
+                'repair' => 'Repair & Maintenance Report',
                 'verification' => 'Stock Verification Report',
-                'warranty' => 'Warranty Expiry Report',
-                'disposal' => 'Disposal/Scrap History',
             ],
         ];
     }

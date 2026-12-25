@@ -15,6 +15,7 @@ class Asset extends Model
         'location', 'purchased_on', 'purchase_amount', 'supplier', 'invoice_reference', 'warranty_expires_on', 'condition',
         'allocation_status', 'transfer_status', 'lifecycle', 'invoice_path', 'photo_path', 'remarks',
         'sop_form', 'required_quantity', 'asset_source',
+        'domain_lab_equipment_id', 'job_role', 'qp_code', 'unit', 'last_verified_at',
     ];
 
     protected function casts(): array
@@ -23,6 +24,7 @@ class Asset extends Model
             'registered_on' => 'date',
             'purchased_on' => 'date',
             'warranty_expires_on' => 'date',
+            'last_verified_at' => 'datetime',
         ];
     }
 
@@ -35,4 +37,5 @@ class Asset extends Model
     public function transfers(): HasMany { return $this->hasMany(AssetTransfer::class); }
     public function repairs(): HasMany { return $this->hasMany(AssetRepair::class); }
     public function verifications(): HasMany { return $this->hasMany(AssetStockVerification::class); }
+    public function domainLabEquipment(): BelongsTo { return $this->belongsTo(DomainLabEquipment::class, 'domain_lab_equipment_id'); }
 }

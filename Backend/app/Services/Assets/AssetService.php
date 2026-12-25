@@ -57,7 +57,6 @@ final class AssetService
         return [
             'metrics' => [
                 'total_units' => (clone $assets)->sum('quantity'),
-                'total_purchase_value' => number_format((float) (clone $assets)->sum('purchase_amount'), 2, '.', ''),
                 'working' => (clone $assets)->sum('working_quantity'),
                 'non_working' => (clone $assets)->sum('non_working_quantity'),
                 'under_repair' => (clone $assets)->sum('under_repair_quantity'),
@@ -71,13 +70,20 @@ final class AssetService
             'locations' => $this->locations($user, isset($filters['center_id']) ? (int) $filters['center_id'] : null),
             'centres' => $centres,
             'selected_center_id' => $centres->count() === 1 ? (int) $centres->first()->id : ($filters['center_id'] ?? null),
+            'hide_center_dropdown' => $centres->count() === 1,
             'location_types' => AssetCatalog::locationTypes(),
             'sop_forms' => AssetCatalog::sopForms(),
             'can_manage' => $this->access->canManageRegister($user),
+            'can_register' => $this->access->canRegister($user),
+            'can_update_physical' => $this->access->canUpdatePhysical($user),
+            'can_verify' => $this->access->canVerify($user),
             'can_configure' => $this->access->canConfigure($user),
             'can_manage_locations' => $this->access->canManageLocations($user),
-            'can_view_purchase' => $this->access->canViewPurchase($user),
-            'note' => 'Allocated is a separate dimension and is not added to condition counts.',
+            'can_view_purchase' => false,
+            'job_roles' => $centres->count() === 1
+                ? app(DomainLabEquipmentService::class)->jobRolesForCenter($user, (int) $centres->first()->id)
+                : [],
+            'note' => 'Physical asset tracking for assigned centres.',
             'statuses' => [
                 'condition' => AssetCatalog::conditions(),
                 'allocation' => AssetCatalog::allocationStatuses(),
@@ -89,18 +95,17 @@ final class AssetService
 
     public function register(User $user, array $input): Asset
     {
-        abort_unless($this->access->canManageRegister($user), 403);
+        abort_unless($this->access->canRegister($user), 403);
         $this->master->ensureSeeded();
         $center = $this->access->assertCanViewCenter($user, (int) $input['center_id']);
         $mode = $input['tracking_mode'] ?? 'individual';
         abort_unless(in_array($mode, ['individual', 'bulk'], true), 422);
-        $quantity = max(1, (int) ($input['quantity'] ?? 1));
-        $source = ($input['asset_source'] ?? 'manual') === 'expense' ? 'expense' : 'manual';
+        $quantity = ! empty($input['allow_zero_quantity'])
+            ? max(0, (int) ($input['quantity'] ?? 0))
+            : max(1, (int) ($input['quantity'] ?? 1));
+        $source = 'manual';
         $claim = null;
         $item = null;
-        if ($source === 'expense') {
-            [$claim, $item, $input] = $this->prepareExpenseRegistration($user, $center->id, $quantity, $input);
-        }
 
         $units = $this->individualUnits($mode, $quantity, $input);
         if ($mode === 'individual') {
@@ -113,7 +118,7 @@ final class AssetService
 
         $location = $this->resolveLocation($center->id, $input);
         $photoPath = $this->storeUpload($input['photo'] ?? null, 'asset-photos');
-        $invoicePath = $this->storeUpload($input['invoice'] ?? null, 'asset-invoices');
+        $invoicePath = null;
         $conditionQty = $this->conditionQuantities($mode, $quantity, $input);
 
         $created = DB::transaction(function () use ($user, $center, $input, $mode, $quantity, $units, $location, $photoPath, $invoicePath, $conditionQty, $source, $claim, $item) {
@@ -124,7 +129,7 @@ final class AssetService
                 'condition' => $input['condition'] ?? $this->dominantCondition($conditionQty),
             ]];
             foreach ($rows as $index => $unit) {
-                $unitQty = $mode === 'individual' ? 1 : $quantity;
+                $unitQty = $mode === 'individual' ? 1 : max($quantity, 0);
                 $unitCondition = $unit['condition'] ?? ($input['condition'] ?? 'working');
                 $unitCounts = $mode === 'individual'
                     ? $this->conditionQuantities('individual', 1, ['condition' => $unitCondition])
@@ -149,12 +154,10 @@ final class AssetService
                     'non_working_quantity' => $unitCounts['non_working'],
                     'under_repair_quantity' => $unitCounts['under_repair'],
                     'location' => $location?->name ?? ($input['location'] ?? null),
-                    'purchased_on' => $input['purchased_on'] ?? null,
-                    'purchase_amount' => $mode === 'individual' && $quantity > 1 && filled($input['purchase_amount'] ?? null)
-                        ? number_format(((float) $input['purchase_amount']) / $quantity, 2, '.', '')
-                        : ($input['purchase_amount'] ?? null),
-                    'supplier' => $input['supplier'] ?? null,
-                    'invoice_reference' => $input['invoice_reference'] ?? null,
+                    'purchased_on' => null,
+                    'purchase_amount' => null,
+                    'supplier' => null,
+                    'invoice_reference' => null,
                     'warranty_expires_on' => $input['warranty_expires_on'] ?? null,
                     'condition' => $unitCondition,
                     'allocation_status' => 'available',
@@ -166,16 +169,11 @@ final class AssetService
                     'sop_form' => $input['sop_form'] ?? null,
                     'required_quantity' => $input['required_quantity'] ?? null,
                     'asset_source' => $source,
+                    'domain_lab_equipment_id' => $input['domain_lab_equipment_id'] ?? null,
+                    'job_role' => $input['job_role'] ?? null,
+                    'qp_code' => $input['qp_code'] ?? null,
+                    'unit' => $input['unit'] ?? null,
                 ]);
-                if ($claim instanceof ExpenseClaim) {
-                    AssetExpenseLink::query()->create([
-                        'asset_id' => $asset->id,
-                        'expense_claim_id' => $claim->id,
-                        'expense_item_id' => $item?->id,
-                        'quantity' => $unitQty,
-                        'allocated_amount' => $asset->purchase_amount ?? 0,
-                    ]);
-                }
                 $this->audit($user, $asset, 'registered', ['quantity' => $unitQty, 'unit' => $index + 1]);
                 $assets[] = $asset;
             }
@@ -493,10 +491,13 @@ final class AssetService
             'missing_quantity' => $asset->quantity - $physical,
             'variance' => $physical - $asset->quantity,
             'verified_on' => $input['verified_on'] ?? now()->toDateString(),
+            'verified_at' => $input['verified_at'] ?? now(),
             'verified_by_user_id' => $user->id,
             'remarks' => $input['remarks'] ?? null,
+            'evidence_path' => $this->storeUpload($input['photo'] ?? $input['evidence'] ?? null, 'asset-verifications'),
             'discrepancy_status' => $physical === $asset->quantity ? 'matched' : 'adjustment_requested',
         ]);
+        $asset->forceFill(['last_verified_at' => $verification->verified_at ?? now()])->save();
         if ($physical !== $asset->quantity && $this->tasks->canAssign($user)) {
             $assignee = User::query()
                 ->where('role', 'employee')
@@ -605,7 +606,8 @@ final class AssetService
             'required_quantity' => null,
             'physically_verified_working_quantity' => null,
             'tablet_allocations' => $tabletAllocations,
-            'note' => 'Asset register quantities assist inspection. The inspector must record the physically verified working quantity. Required quantity is not assumed.',
+            'domain_lab_equipment' => app(DomainLabEquipmentService::class)->inspectionReference($centerId),
+            'note' => 'Asset register quantities assist inspection. The inspector must independently verify equipment and record the physically verified working quantity. Required quantity is not assumed and inspection answers are not marked automatically.',
         ];
     }
 
@@ -613,7 +615,21 @@ final class AssetService
     {
         $assets = $this->records($user);
 
+        $domainLab = app(DomainLabEquipmentService::class)->centreEquipment($user);
+
         return match ($report) {
+            'domain_lab' => array_merge(
+                [['Centre', 'Job Role', 'Equipment Name', 'Required Quantity', 'Actual Available Quantity', 'Working Quantity', 'Non-Working Quantity', 'Under Repair Quantity', 'Physical Shortage', 'Working Equipment Shortage', 'Status', 'Last Verified Date']],
+                collect($domainLab)->map(fn (array $row) => [$row['centre'], $row['job_role'], $row['equipment_name'], $row['required_quantity'], $row['actual_quantity'], $row['working_quantity'], $row['non_working_quantity'], $row['under_repair_quantity'], $row['physical_shortage'], $row['working_shortage'], $row['status'], $row['last_verified_at'] ?: '—'])->all(),
+            ),
+            'shortage' => array_merge(
+                [['Centre', 'Job Role', 'Equipment Name', 'Required Quantity', 'Actual Available Quantity', 'Working Quantity', 'Physical Shortage', 'Working Equipment Shortage', 'Status']],
+                collect($domainLab)->filter(fn (array $row) => $row['physical_shortage'] > 0 || $row['working_shortage'] > 0)->map(fn (array $row) => [$row['centre'], $row['job_role'], $row['equipment_name'], $row['required_quantity'], $row['actual_quantity'], $row['working_quantity'], $row['physical_shortage'], $row['working_shortage'], $row['status']])->values()->all(),
+            ),
+            'non_working' => array_merge(
+                [['Centre', 'Job Role', 'Equipment Name', 'Non-Working Quantity', 'Under Repair Quantity', 'Status']],
+                collect($domainLab)->filter(fn (array $row) => $row['non_working_quantity'] > 0)->map(fn (array $row) => [$row['centre'], $row['job_role'], $row['equipment_name'], $row['non_working_quantity'], $row['under_repair_quantity'], $row['status']])->values()->all(),
+            ),
             'allocation' => array_merge(
                 [['Asset', 'Unique Asset ID', 'Assignee', 'Status', 'Quantity']],
                 collect($this->allocations($user))->map(fn ($row) => [$row->asset?->name, $row->asset?->unique_asset_id, $row->admission?->full_name ?? $row->employee?->full_name, $row->status, $row->quantity])->all(),
@@ -635,8 +651,8 @@ final class AssetService
                 collect($this->repairs($user))->map(fn ($row) => [$row->asset?->name, $row->problem, $row->status])->all(),
             ),
             'verification' => array_merge(
-                [['Asset', 'Registered', 'Physical', 'Variance', 'Status']],
-                collect($this->verifications($user))->map(fn ($row) => [$row->asset?->name, $row->registered_quantity, $row->physical_quantity, $row->variance, $row->discrepancy_status])->all(),
+                [['Asset', 'Registered', 'Physical', 'Working', 'Non-Working', 'Under Repair', 'Verified On', 'Verified By', 'Remarks', 'Status']],
+                collect($this->verifications($user))->map(fn ($row) => [$row->asset?->name, $row->registered_quantity, $row->physical_quantity, $row->working_quantity, $row->non_working_quantity, $row->under_repair_quantity, optional($row->verified_at)?->toDateTimeString() ?: optional($row->verified_on)?->toDateString(), $row->verifier?->name, $row->remarks, $row->discrepancy_status])->all(),
             ),
             'warranty' => array_merge(
                 [['Asset', 'Unique Asset ID', 'Warranty Expiry']],
@@ -697,7 +713,7 @@ final class AssetService
     {
         $assetIds = $this->filtered($user, [])->pluck('id');
 
-        return AssetStockVerification::query()->whereIn('asset_id', $assetIds)->with('asset')->latest('id')->limit(300)->get()->all();
+        return AssetStockVerification::query()->whereIn('asset_id', $assetIds)->with(['asset', 'verifier'])->latest('id')->limit(300)->get()->all();
     }
 
     public function outstandingForAdmission(int $admissionId): array
@@ -887,9 +903,7 @@ final class AssetService
 
     private function assetCard(Asset $asset, ?User $user = null): array
     {
-        $asset->loadMissing(['category', 'center.scheme', 'assetLocation', 'expenseLinks.claim']);
-        $canViewPurchase = $user === null || $this->access->canViewPurchase($user);
-        $link = $asset->expenseLinks->first();
+        $asset->loadMissing(['category', 'center.scheme', 'assetLocation', 'domainLabEquipment']);
 
         return [
             'id' => $asset->id,
@@ -917,23 +931,24 @@ final class AssetService
             'brand' => $asset->brand,
             'model' => $asset->model,
             'serial_number' => $asset->serial_number,
-            'purchase_amount' => $canViewPurchase && $asset->purchase_amount !== null ? number_format((float) $asset->purchase_amount, 2, '.', '') : null,
-            'purchased_on' => $canViewPurchase ? optional($asset->purchased_on)?->toDateString() : null,
-            'supplier' => $canViewPurchase ? $asset->supplier : null,
-            'invoice_reference' => $canViewPurchase ? $asset->invoice_reference : null,
             'warranty_expires_on' => optional($asset->warranty_expires_on)?->toDateString(),
             'photo_path' => $asset->photo_path,
-            'invoice_path' => $canViewPurchase ? $asset->invoice_path : null,
-            'sop_form' => $asset->sop_form,
-            'sop_form_label' => AssetCatalog::sopForms()[$asset->sop_form] ?? null,
             'required_quantity' => $asset->required_quantity,
-            'available_for_sop' => $asset->quantity,
-            'shortage' => $asset->required_quantity !== null ? max(0, (int) $asset->required_quantity - (int) $asset->quantity) : null,
-            'asset_source' => $asset->asset_source,
-            'expense_claim_id' => $link?->expense_claim_id,
-            'expense_claim_number' => $canViewPurchase ? $link?->claim?->claimNumber() : null,
+            'physical_shortage' => $asset->required_quantity !== null ? max(0, (int) $asset->required_quantity - (int) $asset->quantity) : null,
+            'working_shortage' => $asset->required_quantity !== null ? max(0, (int) $asset->required_quantity - (int) $asset->working_quantity) : null,
+            'job_role' => $asset->job_role,
+            'qp_code' => $asset->qp_code,
+            'unit' => $asset->unit,
+            'domain_lab_equipment_id' => $asset->domain_lab_equipment_id,
+            'last_verified_at' => optional($asset->last_verified_at)?->toDateTimeString(),
             'remarks' => $asset->remarks,
         ];
+    }
+
+    /** @param  array{working: int, non_working: int, under_repair: int}  $counts */
+    public function dominantConditionPublic(array $counts): string
+    {
+        return $this->dominantCondition($counts);
     }
 
     /** @return list<array{serial_number: ?string, condition: string}> */

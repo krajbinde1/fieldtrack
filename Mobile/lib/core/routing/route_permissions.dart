@@ -80,6 +80,10 @@ class RoutePermissions {
       return role.isFinanceTeam;
     }
 
+    if (path == '/assets/register/create') {
+      return role.isCenterManager;
+    }
+
     if (path == '/assets' || path.startsWith('/assets/')) {
       return role.isAdmin ||
           role.isDirector ||

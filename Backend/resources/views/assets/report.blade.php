@@ -11,7 +11,7 @@
 </head>
 <body>
     <h1>{{ $title }}</h1>
-    <p>Condition and allocation are separate dimensions. Allocated units are not added to working stock.</p>
+    <p>Physical asset report. Purchase amounts are not included.</p>
     <table>
         @foreach ($rows as $row)
             <tr>

@@ -86,7 +86,7 @@ class _AssetRegisterScreenState extends State<AssetRegisterScreen> {
         .whereType<Map>()
         .where((row) => _centerId == null || '${row['center_id']}' == '$_centerId')
         .toList();
-    final canManage = _dashboard['can_manage'] == true;
+    final canManage = _dashboard['can_register'] == true;
     return PgPageScaffold(
       title: 'Asset Register',
       showBack: true,
@@ -177,8 +177,7 @@ class _AssetRegisterScreenState extends State<AssetRegisterScreen> {
                             child: ListTile(
                               title: Text('${asset['name']} · ${asset['unique_asset_id']}', style: const TextStyle(height: 1.35, fontWeight: FontWeight.w700)),
                               subtitle: Text(
-                                '${asset['category'] ?? '—'} · Qty ${asset['quantity']} · ${asset['centre'] ?? ''} · ${asset['location'] ?? '—'} · ${asset['condition']}'
-                                '${asset['purchase_amount'] != null ? ' · ₹${asset['purchase_amount']}' : ''}',
+                                '${asset['category'] ?? '—'} · Qty ${asset['quantity']} · ${asset['centre'] ?? ''} · ${asset['location'] ?? '—'} · ${asset['condition']}',
                                 style: const TextStyle(height: 1.35, color: InspectionTheme.slate),
                               ),
                               trailing: const Icon(Icons.qr_code_2),

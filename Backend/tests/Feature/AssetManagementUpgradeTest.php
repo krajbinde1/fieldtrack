@@ -115,76 +115,47 @@ it('registers individual units and bulk quantities with stable ids and condition
     ])->assertStatus(422);
 });
 
-it('registers assets from a settled expense claim without creating financial transactions', function () {
+it('registers assets without requiring a purchase or expense record', function () {
     $org = assetUpgradeOrg();
-    $claim = ExpenseClaim::query()->create([
-        'employee_id' => $org['empA']->id,
-        'center_id' => $org['centerA']->id,
-        'scheme_id' => $org['centerA']->scheme_id,
-        'created_by_user_id' => $org['userA']->id,
-        'claim_number' => 'EXP-ASSET-1',
-        'status' => ExpenseClaimStatus::Approved,
-        'payment_status' => ExpensePaymentStatus::Paid,
-        'payment_type' => ExpensePaymentType::Reimbursement,
-        'expense_classification' => ExpenseClassification::Asset,
-        'current_level' => 3,
-        'total_amount' => '15000.00',
-    ]);
-    $item = ExpenseItem::query()->create([
-        'expense_claim_id' => $claim->id,
-        'expense_date' => '2026-12-10',
-        'type' => 'other',
-        'expense_classification' => ExpenseClassification::Asset,
-        'amount' => '15000.00',
-        'description' => 'Desktop computers',
-    ]);
     $walletCount = CenterWalletTransaction::query()->count();
     $claimCount = ExpenseClaim::query()->count();
 
     Sanctum::actingAs($org['centerManager']);
-    $this->getJson('/api/assets/expense-claims?center_id='.$org['centerA']->id)
-        ->assertOk()
-        ->assertJsonPath('data.0.claim_number', 'EXP-ASSET-1');
+    $this->getJson('/api/assets/expense-claims?center_id='.$org['centerA']->id)->assertNotFound();
 
     $asset = $this->postJson('/api/assets', [
-        'asset_source' => 'expense',
-        'expense_claim_id' => $claim->id,
-        'expense_item_id' => $item->id,
         'center_id' => $org['centerA']->id,
         'asset_category_id' => AssetCategory::query()->where('code', 'IT')->value('id'),
         'tracking_mode' => 'individual',
         'name' => 'Desktop Computer',
         'serial_number' => 'PC-EXP-1',
-        'purchase_amount' => '15000.00',
     ])->assertCreated()->json('data');
 
-    expect($asset['invoice_reference'] ?? Asset::query()->find($asset['id'])?->invoice_reference)->toBe('EXP-ASSET-1')
+    expect($asset['purchase_amount'] ?? null)->toBeNull()
+        ->and(Asset::query()->find($asset['id'])?->purchase_amount)->toBeNull()
         ->and(ExpenseClaim::query()->count())->toBe($claimCount)
         ->and(CenterWalletTransaction::query()->count())->toBe($walletCount);
-
-    $this->postJson('/api/assets', [
-        'asset_source' => 'expense',
-        'expense_claim_id' => $claim->id,
-        'expense_item_id' => $item->id,
-        'center_id' => $org['centerA']->id,
-        'asset_category_id' => AssetCategory::query()->where('code', 'IT')->value('id'),
-        'tracking_mode' => 'individual',
-        'name' => 'Second Desktop',
-        'serial_number' => 'PC-EXP-2',
-        'purchase_amount' => '1.00',
-    ])->assertStatus(422);
 });
 
 it('lets finance and QA view assigned assets and keeps unassigned centres hidden', function () {
     $org = assetUpgradeOrg();
     Sanctum::actingAs($org['admin']);
     $this->postJson('/api/assets', [
+        'center_id' => $org['centerA']->id,
+        'asset_category_id' => AssetCategory::query()->where('code', 'IT')->value('id'),
+        'tracking_mode' => 'individual',
+        'name' => 'Admin Cannot Register',
+        'serial_number' => 'ADM-NO',
+    ])->assertForbidden();
+
+    $org['centerManager']->managedCenters()->attach($org['centerB']->id);
+    Sanctum::actingAs($org['centerManager']);
+    $this->postJson('/api/assets', [
         'center_id' => $org['centerB']->id,
         'asset_category_id' => AssetCategory::query()->where('code', 'IT')->value('id'),
         'tracking_mode' => 'individual',
         'name' => 'Hidden Finance Asset',
         'serial_number' => 'HID-FIN',
-        'purchase_amount' => '900.00',
     ])->assertCreated();
     $visible = $this->postJson('/api/assets', [
         'center_id' => $org['centerA']->id,
@@ -192,8 +163,8 @@ it('lets finance and QA view assigned assets and keeps unassigned centres hidden
         'tracking_mode' => 'individual',
         'name' => 'Visible Finance Asset',
         'serial_number' => 'VIS-FIN',
-        'purchase_amount' => '1200.00',
     ])->assertCreated()->json('data');
+    $org['centerManager']->managedCenters()->detach($org['centerB']->id);
 
     $finance = User::query()->create([
         'name' => 'Asset Finance',
@@ -207,7 +178,7 @@ it('lets finance and QA view assigned assets and keeps unassigned centres hidden
     Sanctum::actingAs($finance);
     $names = collect($this->getJson('/api/assets')->json('data'))->pluck('name');
     expect($names)->toContain('Visible Finance Asset')->not->toContain('Hidden Finance Asset');
-    $this->getJson('/api/assets/'.$visible['id'])->assertOk()->assertJsonPath('data.asset.purchase_amount', '1200.00');
+    $this->getJson('/api/assets/'.$visible['id'])->assertOk()->assertJsonMissingPath('data.asset.purchase_amount');
     $this->getJson('/api/assets/scan?token='.$visible['unique_asset_id'])->assertOk();
 
     $qa = User::query()->create([
@@ -230,6 +201,6 @@ it('lets finance and QA view assigned assets and keeps unassigned centres hidden
     ])->assertCreated();
 
     $this->flushSession();
-    $this->actingAs($finance, 'web')->get(AssetDashboard::getUrl())->assertOk()->assertSee('Total Purchase Value');
+    $this->actingAs($finance, 'web')->get(AssetDashboard::getUrl())->assertOk()->assertSee('Total Asset Units')->assertDontSee('Total Purchase Value');
     $this->actingAs($finance, 'web')->get(AssetRegisterPage::getUrl())->assertOk()->assertSee('Asset Register')->assertDontSee('Add Asset');
 });

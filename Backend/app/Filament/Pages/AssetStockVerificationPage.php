@@ -8,14 +8,18 @@ use App\Services\Assets\AssetService;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
 
 class AssetStockVerificationPage extends Page
 {
+    use WithFileUploads;
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Asset & Equipment Management';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 6;
 
     protected static ?string $navigationLabel = 'Stock Verification';
 
@@ -36,6 +40,8 @@ class AssetStockVerificationPage extends Page
     public int $under_repair_quantity = 0;
 
     public string $remarks = '';
+
+    public $photo = null;
 
     public ?string $message = null;
 
@@ -58,6 +64,7 @@ class AssetStockVerificationPage extends Page
                 'non_working_quantity' => $this->non_working_quantity,
                 'under_repair_quantity' => $this->under_repair_quantity,
                 'remarks' => $this->remarks ?: null,
+                'photo' => $this->photo instanceof TemporaryUploadedFile ? $this->photo : null,
             ]);
             $this->message = 'Stock verification recorded. Asset quantities were not overwritten.';
         } catch (\Throwable $exception) {
@@ -79,8 +86,8 @@ class AssetStockVerificationPage extends Page
             'metrics' => $service->dashboard($user)['metrics'] ?? [],
             'records' => $service->verifications($user),
             'assets' => $service->records($user),
-            'can_manage' => app(AssetAccessService::class)->canManageRegister($user),
-            'note' => 'Stock verification does not silently overwrite asset records. Allocated stock may also be Working.',
+            'can_manage' => app(AssetAccessService::class)->canVerify($user),
+            'note' => 'Record physical availability, quantity, condition, photo evidence and remarks.',
         ];
     }
 }

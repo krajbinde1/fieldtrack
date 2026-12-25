@@ -7,6 +7,9 @@ void main() {
     expect(RoutePermissions.canAccessPath('/assets', UserRole.centerManager), isTrue);
     expect(RoutePermissions.canAccessPath('/assets/register', UserRole.centerManager), isTrue);
     expect(RoutePermissions.canAccessPath('/assets/register/create', UserRole.centerManager), isTrue);
+    expect(RoutePermissions.canAccessPath('/assets/register/create', UserRole.admin), isFalse);
+    expect(RoutePermissions.canAccessPath('/assets/domain-lab', UserRole.centerCoordinator), isTrue);
+    expect(RoutePermissions.canAccessPath('/assets/domain-lab', UserRole.financeTeam), isTrue);
     expect(RoutePermissions.canAccessPath('/assets/allocation', UserRole.director), isTrue);
     expect(RoutePermissions.canAccessPath('/assets/transfer', UserRole.centerCoordinator), isTrue);
     expect(RoutePermissions.canAccessPath('/assets/repair', UserRole.projectHead), isTrue);

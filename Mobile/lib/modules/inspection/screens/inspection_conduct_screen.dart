@@ -629,6 +629,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
                               children: [
                                 _summary(inspection, answered, total, remaining, completion),
                                 const SizedBox(height: 12),
+                                _domainLabReference(),
                                 ..._sections.asMap().entries.map((entry) => _sectionCard(entry.key, entry.value)),
                                 const SizedBox(height: 12),
                                 const Text('Document Verification', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -744,6 +745,39 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
                       ),
                   ],
                 ),
+    );
+  }
+
+  Widget _domainLabReference() {
+    final assist = Map<String, dynamic>.from(_payload?['erp_assist'] as Map? ?? {});
+    final domain = Map<String, dynamic>.from(
+      (assist['domain_lab_equipment'] as Map?) ??
+          ((assist['centre_assets'] as Map?)?['domain_lab_equipment'] as Map?) ??
+          const {},
+    );
+    final rows = (domain['equipment'] as List? ?? const []).whereType<Map>().toList();
+    if (rows.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Domain Lab Equipment Reference', style: TextStyle(fontWeight: FontWeight.w700)),
+          Text(
+            '${domain['note'] ?? 'Independently verify the equipment before recording inspection answers.'}',
+            style: const TextStyle(color: InspectionTheme.slate, height: 1.35),
+          ),
+          ...rows.map((row) => Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  '${row['equipment_name'] ?? ''} · ${row['job_role'] ?? ''} · Required ${row['required_quantity'] ?? 0} · Actual ${row['actual_quantity'] ?? 0} · Working ${row['working_quantity'] ?? 0} · ${row['status'] ?? ''}',
+                  style: const TextStyle(height: 1.35),
+                ),
+              )),
+        ],
+      ),
     );
   }
 

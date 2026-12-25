@@ -454,6 +454,15 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->prefix('assets')->group(f
     Route::get('locations', [\App\Http\Controllers\Api\AssetController::class, 'locations']);
     Route::post('locations', [\App\Http\Controllers\Api\AssetController::class, 'storeLocation']);
     Route::get('expense-claims', [\App\Http\Controllers\Api\AssetController::class, 'expenseClaims']);
+    Route::get('equipment-masters', [\App\Http\Controllers\Api\AssetController::class, 'equipmentMasters']);
+    Route::post('equipment-masters', [\App\Http\Controllers\Api\AssetController::class, 'storeEquipmentMaster']);
+    Route::post('equipment-masters/import', [\App\Http\Controllers\Api\AssetController::class, 'importEquipmentMasters']);
+    Route::post('equipment-masters/{equipment}', [\App\Http\Controllers\Api\AssetController::class, 'updateEquipmentMaster'])->whereNumber('equipment');
+    Route::get('job-roles', [\App\Http\Controllers\Api\AssetController::class, 'jobRoles']);
+    Route::get('domain-lab/approved', [\App\Http\Controllers\Api\AssetController::class, 'approvedEquipment']);
+    Route::get('domain-lab', [\App\Http\Controllers\Api\AssetController::class, 'domainLabIndex']);
+    Route::post('domain-lab', [\App\Http\Controllers\Api\AssetController::class, 'storeDomainLab']);
+    Route::post('domain-lab/{asset}', [\App\Http\Controllers\Api\AssetController::class, 'updateDomainLab'])->whereNumber('asset');
     Route::get('/', [\App\Http\Controllers\Api\AssetController::class, 'index']);
     Route::post('/', [\App\Http\Controllers\Api\AssetController::class, 'store']);
     Route::get('scan', [\App\Http\Controllers\Api\AssetController::class, 'scan']);

@@ -55,32 +55,36 @@ class _AssetHubScreenState extends State<AssetHubScreen> {
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               children: [
-                const Text('Asset & Equipment Management', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
-                const SizedBox(height: 8),
-                Text('${data['note'] ?? 'Allocated is a separate dimension and is not added to condition counts.'}', style: const TextStyle(color: InspectionTheme.slate, height: 1.4)),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _metric('Total Asset Units', '${metrics['total_units'] ?? 0}'),
-                    _metric('Total Purchase Value', '${metrics['total_purchase_value'] ?? '0.00'}'),
-                    _metric('Working', '${metrics['working'] ?? 0}'),
-                    _metric('Non-Working', '${metrics['non_working'] ?? 0}'),
-                    _metric('Under Repair', '${metrics['under_repair'] ?? 0}'),
-                    _metric('Allocated', '${metrics['allocated'] ?? 0}'),
-                    _metric('Transfer Pending', '${metrics['transfer_pending'] ?? 0}'),
-                    _metric('Warranty Expiring', '${metrics['warranty_expiring'] ?? 0}'),
-                  ],
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Wrap(
+                      spacing: 16,
+                      runSpacing: 10,
+                      children: [
+                        _metric('Total Asset Units', '${metrics['total_units'] ?? 0}'),
+                        _metric('Working', '${metrics['working'] ?? 0}'),
+                        _metric('Non-Working', '${metrics['non_working'] ?? 0}'),
+                        _metric('Under Repair', '${metrics['under_repair'] ?? 0}'),
+                      ],
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 16),
+                if (data['can_register'] == true) ...[
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: () => context.push('/assets/register/create'),
+                    child: const Text('+ Add Asset'),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                _option(context, 'Domain Lab Equipment', '/assets/domain-lab'),
                 _option(context, 'Asset Register', '/assets/register'),
                 _option(context, 'Asset Allocation', '/assets/allocation'),
                 _option(context, 'Asset Transfer', '/assets/transfer'),
                 _option(context, 'Repair & Maintenance', '/assets/repair'),
                 _option(context, 'Stock Verification', '/assets/verification'),
-                _option(context, 'Scan Asset QR Code', '/assets/scan'),
-                _option(context, 'Reports', '/assets/reports'),
+                _option(context, 'Asset Reports', '/assets/reports'),
               ],
             );
           },
@@ -90,13 +94,10 @@ class _AssetHubScreenState extends State<AssetHubScreen> {
   }
 
   Widget _metric(String label, String value) {
-    return Container(
-      width: 160,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFE4E8EC))),
+    return SizedBox(
+      width: 140,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(label, style: const TextStyle(color: InspectionTheme.slate, height: 1.3)),
-        const SizedBox(height: 4),
         Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
       ]),
     );

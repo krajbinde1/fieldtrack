@@ -80,12 +80,15 @@ import '../../modules/student_batch/screens/student_batch_hub_screen.dart';
 import '../../modules/student_batch/screens/student_batch_list_screen.dart';
 import '../../modules/student_batch/screens/student_batch_records_screen.dart';
 import '../../modules/student_batch/screens/student_profile_screen.dart';
+import '../../modules/assets/screens/asset_domain_lab_screen.dart';
 import '../../modules/assets/screens/asset_form_screen.dart';
 import '../../modules/assets/screens/asset_hub_screen.dart';
 import '../../modules/assets/screens/asset_masters_screen.dart';
 import '../../modules/assets/screens/asset_records_screen.dart';
 import '../../modules/assets/screens/asset_register_screen.dart';
+import '../../modules/assets/screens/asset_reports_screen.dart';
 import '../../modules/assets/screens/asset_scan_screen.dart';
+import '../../modules/assets/screens/asset_verification_screen.dart';
 import '../../modules/updates/screens/force_update_screen.dart';
 import '../../modules/wallets/screens/add_funds_screen.dart';
 import '../../modules/wallets/screens/fund_return_screen.dart';
@@ -921,7 +924,11 @@ GoRouter createRouter(
         ),
         GoRoute(
           path: '/assets/register/create',
-          builder: (_, _) => AssetFormScreen(auth: auth),
+          builder: (_, state) => AssetFormScreen(auth: auth, initialKind: state.uri.queryParameters['kind']),
+        ),
+        GoRoute(
+          path: '/assets/domain-lab',
+          builder: (_, _) => AssetDomainLabScreen(auth: auth),
         ),
         GoRoute(
           path: '/assets/masters',
@@ -941,7 +948,7 @@ GoRouter createRouter(
         ),
         GoRoute(
           path: '/assets/verification',
-          builder: (_, _) => AssetRecordsScreen(auth: auth, title: 'Stock Verification', endpoint: '/assets/verifications', note: 'Physical verification does not silently overwrite asset records. Allocated stock may also be Working.'),
+          builder: (_, _) => AssetVerificationScreen(auth: auth),
         ),
         GoRoute(
           path: '/assets/scan',
@@ -949,7 +956,7 @@ GoRouter createRouter(
         ),
         GoRoute(
           path: '/assets/reports',
-          builder: (_, _) => AssetRecordsScreen(auth: auth, title: 'Asset Reports', endpoint: '/assets', note: 'Asset reports follow assigned-centre permissions and keep condition separate from allocation.'),
+          builder: (_, _) => AssetReportsScreen(auth: auth),
         ),
         GoRoute(
           path: '/inspections/pre-training',

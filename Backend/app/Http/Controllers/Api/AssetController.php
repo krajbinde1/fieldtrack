@@ -9,8 +9,10 @@ use App\Models\AssetAllocation;
 use App\Models\AssetDisposal;
 use App\Models\AssetRepair;
 use App\Models\AssetTransfer;
+use App\Models\DomainLabEquipment;
 use App\Services\Assets\AssetAccessService;
 use App\Services\Assets\AssetService;
+use App\Services\Assets\DomainLabEquipmentService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,6 +23,7 @@ class AssetController extends Controller
     public function __construct(
         private readonly AssetService $assets,
         private readonly AssetAccessService $access,
+        private readonly DomainLabEquipmentService $domainLab,
     ) {}
 
     public function dashboard(Request $request): JsonResponse
@@ -101,7 +104,70 @@ class AssetController extends Controller
 
     public function expenseClaims(Request $request): JsonResponse
     {
-        return response()->json(['data' => $this->assets->eligibleExpenseClaims($request->user(), $request->filled('center_id') ? $request->integer('center_id') : null)]);
+        abort(404);
+    }
+
+    public function equipmentMasters(Request $request): JsonResponse
+    {
+        abort_unless($this->access->canViewModule($request->user()), 403);
+
+        return response()->json(['data' => $this->domainLab->masters($request->input('job_role'), $request->boolean('active_only'))]);
+    }
+
+    public function storeEquipmentMaster(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->domainLab->saveMaster($request->user(), $request->all())], 201);
+    }
+
+    public function updateEquipmentMaster(Request $request, DomainLabEquipment $equipment): JsonResponse
+    {
+        return response()->json(['data' => $this->domainLab->saveMaster($request->user(), $request->all(), $equipment)]);
+    }
+
+    public function importEquipmentMasters(Request $request): JsonResponse
+    {
+        $request->validate(['file' => ['required', 'file']]);
+
+        return response()->json(['data' => $this->domainLab->importMasters($request->user(), $request->file('file'))]);
+    }
+
+    public function jobRoles(Request $request): JsonResponse
+    {
+        abort_unless($this->access->canViewModule($request->user()), 403);
+
+        return response()->json(['data' => $this->domainLab->jobRolesForCenter($request->user(), $request->integer('center_id'))]);
+    }
+
+    public function approvedEquipment(Request $request): JsonResponse
+    {
+        abort_unless($this->access->canViewModule($request->user()), 403);
+
+        return response()->json(['data' => $this->domainLab->approvedList(
+            $request->user(),
+            $request->integer('center_id'),
+            (string) $request->input('job_role'),
+            $request->input('qp_code'),
+        )]);
+    }
+
+    public function domainLabIndex(Request $request): JsonResponse
+    {
+        abort_unless($this->access->canViewModule($request->user()), 403);
+
+        return response()->json(['data' => $this->domainLab->centreEquipment($request->user(), $request->all())]);
+    }
+
+    public function storeDomainLab(Request $request): JsonResponse
+    {
+        $input = $request->all();
+        $input['photo'] = $request->file('photo');
+
+        return response()->json(['data' => $this->domainLab->equipmentCard($this->domainLab->register($request->user(), $input, $this->assets))], 201);
+    }
+
+    public function updateDomainLab(Request $request, Asset $asset): JsonResponse
+    {
+        return response()->json(['data' => $this->domainLab->equipmentCard($this->domainLab->updateQuantities($request->user(), $asset, $request->all()))]);
     }
 
     public function show(Request $request, Asset $asset): JsonResponse
@@ -163,7 +229,10 @@ class AssetController extends Controller
 
     public function verify(Request $request): JsonResponse
     {
-        return response()->json(['data' => $this->assets->verifyStock($request->user(), $request->all())], 201);
+        $input = $request->all();
+        $input['photo'] = $request->file('photo') ?: $request->file('evidence');
+
+        return response()->json(['data' => $this->assets->verifyStock($request->user(), $input)], 201);
     }
 
     public function dispose(Request $request, Asset $asset): JsonResponse
