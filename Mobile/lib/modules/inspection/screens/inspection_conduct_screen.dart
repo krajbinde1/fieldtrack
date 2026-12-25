@@ -907,7 +907,6 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     final selected = _status[id];
     final unitLabel = '${unit['measurement_unit'] ?? ''}'.trim();
     final showFollowUp = selected == 'no' || selected == 'partially_available' || selected == 'not_applicable';
-    final showPhoto = showFollowUp || unit['evidence_requirement'] == 'photo' || evidence.isNotEmpty || (_pendingPhoto != null && _pendingAnswerId == id);
     final options = (unit['selection_options'] as List? ?? const []).map((item) => '$item').where((item) => item.isNotEmpty).toList();
     return [
       if (requiresDetails || options.isNotEmpty) ...[
@@ -987,51 +986,48 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
           ),
         ),
       ],
-      if (showFollowUp || selected == 'yes' || !requiresYesNo) ...[
-        TextField(
-          controller: _controller(_remarks, id, ''),
-          minLines: 2,
-          maxLines: 4,
-          textInputAction: TextInputAction.newline,
-          keyboardType: TextInputType.multiline,
-          decoration: InputDecoration(
-            labelText: showFollowUp || !requiresYesNo ? 'Remarks' : 'Remarks (optional)',
-            border: const OutlineInputBorder(),
-            isDense: true,
-          ),
-          onChanged: (_) => _scheduleSave(),
+      const SizedBox(height: 8),
+      TextField(
+        controller: _controller(_remarks, id, ''),
+        minLines: 2,
+        maxLines: 4,
+        textInputAction: TextInputAction.newline,
+        keyboardType: TextInputType.multiline,
+        decoration: InputDecoration(
+          labelText: showFollowUp || !requiresYesNo ? 'Remarks' : 'Remarks (optional)',
+          border: const OutlineInputBorder(),
+          isDense: true,
         ),
-      ],
-      if (showPhoto) ...[
-        const SizedBox(height: 10),
-        const Text('Photo Evidence', style: TextStyle(fontWeight: FontWeight.w700)),
-        const Text('Camera Only · Automatic GPS Location · Automatic Date & Time', style: TextStyle(fontSize: 12, color: InspectionTheme.slate)),
+        onChanged: (_) => _scheduleSave(),
+      ),
+      const SizedBox(height: 10),
+      const Text('Photo Evidence', style: TextStyle(fontWeight: FontWeight.w700)),
+      const Text('Camera Only · Automatic GPS Location · Automatic Date & Time', style: TextStyle(fontSize: 12, color: InspectionTheme.slate)),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: _uploading ? null : () => _captureEvidence(answerId: id),
+        icon: const Icon(Icons.photo_camera_outlined),
+        label: Text(_uploading ? 'Uploading...' : (evidence.isEmpty ? 'Capture Photo' : 'Add Photo')),
+      ),
+      if (_pendingPhoto != null && _pendingAnswerId == id) ...[
         const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: _uploading ? null : () => _captureEvidence(answerId: id),
-          icon: const Icon(Icons.photo_camera_outlined),
-          label: Text(_uploading ? 'Uploading...' : (evidence.isEmpty ? 'Capture Photo' : 'Add Photo')),
+        Image.file(_pendingPhoto!, height: 120, fit: BoxFit.cover),
+        Text(_uploading ? 'Upload status: Uploading...' : 'Upload status: Pending retry'),
+        TextButton(onPressed: _uploading ? null : _uploadPending, child: const Text('Retry Upload')),
+      ],
+      for (final item in evidence) ...[
+        const SizedBox(height: 8),
+        if (_thumbs[item['id']] != null) Image.file(_thumbs[item['id']]!, height: 120, fit: BoxFit.cover),
+        Text('Captured: ${item['captured_at'] ?? '—'}'),
+        Text('GPS: ${item['latitude'] ?? '—'}, ${item['longitude'] ?? '—'}'),
+        Wrap(
+          spacing: 8,
+          children: [
+            TextButton(onPressed: () => _viewEvidence(item['id'] as int), child: const Text('View')),
+            TextButton(onPressed: _uploading ? null : () => _captureEvidence(replaceEvidenceId: item['id'] as int, answerId: id), child: const Text('Retake')),
+            TextButton(onPressed: () => _removeEvidence(item['id'] as int), child: const Text('Delete')),
+          ],
         ),
-        if (_pendingPhoto != null && _pendingAnswerId == id) ...[
-          const SizedBox(height: 8),
-          Image.file(_pendingPhoto!, height: 120, fit: BoxFit.cover),
-          Text(_uploading ? 'Upload status: Uploading...' : 'Upload status: Pending retry'),
-          TextButton(onPressed: _uploading ? null : _uploadPending, child: const Text('Retry Upload')),
-        ],
-        for (final item in evidence) ...[
-          const SizedBox(height: 8),
-          if (_thumbs[item['id']] != null) Image.file(_thumbs[item['id']]!, height: 120, fit: BoxFit.cover),
-          Text('Captured: ${item['captured_at'] ?? '—'}'),
-          Text('GPS: ${item['latitude'] ?? '—'}, ${item['longitude'] ?? '—'}'),
-          Wrap(
-            spacing: 8,
-            children: [
-              TextButton(onPressed: () => _viewEvidence(item['id'] as int), child: const Text('View Photo')),
-              TextButton(onPressed: _uploading ? null : () => _captureEvidence(replaceEvidenceId: item['id'] as int, answerId: id), child: const Text('Retake Photo')),
-              TextButton(onPressed: () => _removeEvidence(item['id'] as int), child: const Text('Remove Photo')),
-            ],
-          ),
-        ],
       ],
     ];
   }

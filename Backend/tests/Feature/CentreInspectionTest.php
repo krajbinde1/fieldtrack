@@ -1177,5 +1177,187 @@ it('replaces a selected evidence photo without increasing the attachment count',
         ->and($reopened['evidence'][0]['id'])->toBe($replaced->json('data.id'));
 });
 
+it('keeps photo evidence visible on every inspection module and preserves web capture across drafts and reports', function () {
+    $org = inspectionOrg();
+    Sanctum::actingAs($org['centerManager']);
+    $org['centerA']->forceFill(['residential_type' => 'residential'])->save();
+
+    foreach (['per', 'training_centre_dd', 'residential_dd', 'regular'] as $type) {
+        $inspectionId = $this->postJson('/api/inspections', [
+            'center_id' => $org['centerA']->id,
+            'inspection_type' => $type,
+        ])->assertCreated()->json('data.inspection.id');
+        $answer = InspectionAnswer::query()->where('inspection_id', $inspectionId)->with('parameter')->firstOrFail();
+        Storage::fake('local');
+
+        $this->actingAs($org['centerManager'], 'web')
+            ->get('/admin/centre-inspection/conduct/'.$inspectionId.'?section=0')
+            ->assertOk()
+            ->assertSee('Remarks')
+            ->assertSee('Photo Evidence')
+            ->assertSee('Capture Photo')
+            ->assertSee('Camera Only');
+
+        $draft = [
+            'answer_id' => $answer->id,
+            'draft' => true,
+            'remarks_mr' => 'होय',
+            'last_answer_id' => $answer->id,
+        ];
+        if ($answer->parameter?->isDetails() && $answer->parameter->requires_yes_no !== true) {
+            $draft['details'] = 'नोंद पूर्ण';
+        } else {
+            $draft['status'] = 'yes';
+            if ($answer->parameter?->isMeasurable()) {
+                $draft['actual'] = 100;
+            }
+        }
+        $this->postJson("/api/inspections/{$inspectionId}/answers", $draft)->assertOk();
+
+        $this->actingAs($org['centerManager'], 'web')
+            ->post('/admin/centre-inspection/conduct/'.$inspectionId.'/evidence', [
+                'file' => UploadedFile::fake()->image('camera.jpg'),
+                'answer_id' => $answer->id,
+            ], ['Accept' => 'application/json'])
+            ->assertStatus(422);
+
+        $upload = $this->actingAs($org['centerManager'], 'web')
+            ->post('/admin/centre-inspection/conduct/'.$inspectionId.'/evidence', [
+                'file' => UploadedFile::fake()->image('camera.jpg'),
+                'answer_id' => $answer->id,
+                'latitude' => 18.5204,
+                'longitude' => 73.8567,
+                'location_accuracy' => 6.2,
+                'captured_at' => now()->toIso8601String(),
+                'client_upload_id' => $type.'-web-1',
+            ], ['Accept' => 'application/json'])
+            ->assertCreated();
+
+        $evidenceId = $upload->json('data.id');
+        expect($upload->json('data.inspection_id'))->toBe($inspectionId)
+            ->and($upload->json('data.inspection_answer_id'))->toBe($answer->id)
+            ->and($upload->json('data.question_code'))->toBe($answer->parameter?->code);
+
+        $this->actingAs($org['centerManager'], 'web')
+            ->get('/admin/centre-inspection/conduct/'.$inspectionId.'?section=0')
+            ->assertOk()
+            ->assertSee('Photo Evidence')
+            ->assertSee('Add Photo')
+            ->assertSee('View')
+            ->assertSee('Retake')
+            ->assertSee('Delete')
+            ->assertSee('18.5204');
+
+        $retake = $this->actingAs($org['centerManager'], 'web')
+            ->post('/admin/centre-inspection/conduct/'.$inspectionId.'/evidence', [
+                'file' => UploadedFile::fake()->image('retake.jpg'),
+                'answer_id' => $answer->id,
+                'latitude' => 19.0760,
+                'longitude' => 72.8777,
+                'captured_at' => now()->toIso8601String(),
+                'client_upload_id' => $type.'-web-retake',
+                'replace_evidence_id' => $evidenceId,
+            ], ['Accept' => 'application/json'])
+            ->assertCreated();
+
+        $this->actingAs($org['centerManager'], 'web')
+            ->post('/admin/centre-inspection/conduct/'.$inspectionId.'/section', [
+                'section' => 0,
+                'next' => 0,
+                'answers' => [
+                    $answer->id => array_filter([
+                        'status' => ($answer->parameter?->isDetails() && $answer->parameter->requires_yes_no !== true) ? null : 'yes',
+                        'details' => ($answer->parameter?->isDetails() && $answer->parameter->requires_yes_no !== true) ? 'नोंद पूर्ण' : null,
+                        'actual' => $answer->parameter?->isMeasurable() ? 100 : null,
+                        'remarks_mr' => 'मसुदा जतन',
+                        'last_answer_id' => $answer->id,
+                    ], fn ($value) => $value !== null),
+                ],
+            ])
+            ->assertRedirect('/admin/centre-inspection/conduct/'.$inspectionId.'?section=0');
+
+        $saved = collect($this->getJson("/api/inspections/{$inspectionId}")->json('data.answers'))->firstWhere('id', $answer->id);
+        expect($saved['evidence'])->toHaveCount(1)
+            ->and($saved['evidence'][0]['id'])->toBe($retake->json('data.id'))
+            ->and($saved['remarks_mr'])->toBe('मसुदा जतन');
+
+        $this->actingAs($org['centerManager'], 'web')
+            ->get('/admin/centre-inspection/scorecard/'.$inspectionId)
+            ->assertOk()
+            ->assertSee('Draft Report')
+            ->assertSee('Photo Evidence')
+            ->assertSee('19.076');
+
+        $this->actingAs($org['centerManager'], 'web')
+            ->get('/admin/centre-inspection/'.$inspectionId.'/evidence/'.$retake->json('data.id'))
+            ->assertOk();
+
+        $this->actingAs($org['centerManager'], 'web')
+            ->post('/admin/centre-inspection/conduct/'.$inspectionId.'/evidence', [
+                'file' => UploadedFile::fake()->image('extra.jpg'),
+                'answer_id' => $answer->id,
+                'latitude' => 18.5204,
+                'longitude' => 73.8567,
+                'captured_at' => now()->toIso8601String(),
+                'client_upload_id' => $type.'-web-extra',
+            ], ['Accept' => 'application/json'])
+            ->assertCreated();
+
+        $withExtra = collect($this->getJson("/api/inspections/{$inspectionId}")->json('data.answers'))->firstWhere('id', $answer->id);
+        expect($withExtra['evidence'])->toHaveCount(2);
+
+        $this->actingAs($org['centerManager'], 'web')
+            ->post('/admin/centre-inspection/conduct/'.$inspectionId.'/evidence/'.$retake->json('data.id').'/delete', [], ['Accept' => 'application/json'])
+            ->assertOk();
+
+        $afterDelete = collect($this->getJson("/api/inspections/{$inspectionId}")->json('data.answers'))->firstWhere('id', $answer->id);
+        expect($afterDelete['evidence'])->toHaveCount(1);
+    }
+});
+
+it('shows saved photo evidence in the inspection pdf export', function () {
+    $org = inspectionOrg();
+    Sanctum::actingAs($org['centerManager']);
+    $inspectionId = $this->postJson('/api/inspections', [
+        'center_id' => $org['centerA']->id,
+        'inspection_type' => 'regular',
+    ])->json('data.inspection.id');
+    $answer = InspectionAnswer::query()->where('inspection_id', $inspectionId)->with('parameter')->firstOrFail();
+    Storage::fake('local');
+
+    $this->postJson("/api/inspections/{$inspectionId}/evidence", [
+        'file' => UploadedFile::fake()->image('proof.jpg'),
+        'answer_id' => $answer->id,
+        'latitude' => 18.5204,
+        'longitude' => 73.8567,
+        'captured_at' => now()->toDateTimeString(),
+        'client_upload_id' => 'pdf-photo-1',
+    ])->assertCreated();
+
+    $inspection = Inspection::query()->with(['center.scheme', 'inspector', 'answers.parameter.section', 'answers.batch', 'correctiveActions', 'version', 'scores', 'documentVerifications.type', 'documentVerifications.verifier', 'evidence'])->findOrFail($inspectionId);
+    $html = view('inspection.report', [
+        'inspection' => $inspection,
+        'scores' => [
+            'overall' => ['display' => 'Inspection in Progress', 'applicable_count' => 0, 'compliant_count' => 0, 'non_compliant_count' => 0, 'not_applicable_count' => 0, 'not_yet_due_count' => 0],
+            'common' => ['display' => 'Inspection in Progress', 'compliant_count' => 0, 'applicable_count' => 0],
+            'sections' => [],
+            'batches' => [],
+        ],
+        'type' => 'centre',
+        'answers' => InspectionCatalog::answerStatuses(),
+        'centreStages' => InspectionCatalog::centreStages(),
+        'batchStages' => InspectionCatalog::batchStages(),
+        'fontRegular' => '',
+        'fontBold' => '',
+        'logo' => '',
+    ])->render();
+
+    expect($html)->toContain($answer->parameter?->code)
+        ->and($html)->toContain('18.5204')
+        ->and($html)->toContain('data:image/jpeg;base64,');
+
+    $this->get("/api/inspections/{$inspectionId}/pdf")->assertOk();
+});
+
 
 

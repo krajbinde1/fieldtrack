@@ -96,15 +96,28 @@
             @if (!empty($reviewing))
                 <textarea name="{{ $prefix }}[correction_reason]" placeholder="Coordinator correction reason"></textarea>
             @endif
-            @if (!empty($unit['evidence']))
-                <div class="photos">
-                    <strong>Photo Evidence</strong>
-                    @foreach ($unit['evidence'] as $item)
-                        <p>Captured: {{ $item['captured_at'] ?? '—' }} · GPS: {{ $item['latitude'] ?? '—' }}, {{ $item['longitude'] ?? '—' }}</p>
-                        <p><a href="{{ $item['url'] }}">View Photo</a></p>
-                    @endforeach
-                </div>
-            @endif
+            <div class="photos">
+                <strong>Photo Evidence</strong>
+                <p class="muted">Camera Only · Automatic GPS Location · Automatic Date & Time</p>
+                @if (!empty($permissions['can_inspect']))
+                    <p>
+                        <button type="button" onclick="captureInspectionPhoto({{ $unitId }})">{{ empty($unit['evidence']) ? 'Capture Photo' : 'Add Photo' }}</button>
+                    </p>
+                @endif
+                @foreach (($unit['evidence'] ?? []) as $item)
+                    <p>
+                        <img src="{{ route('admin.inspection.evidence.download', [$inspection['id'], $item['id']]) }}" alt="Photo evidence" style="max-width:160px; max-height:120px; display:block; margin:6px 0;">
+                    </p>
+                    <p>Captured: {{ $item['captured_at'] ?? '—' }} · GPS: {{ $item['latitude'] ?? '—' }}, {{ $item['longitude'] ?? '—' }}</p>
+                    <p>
+                        <a href="{{ route('admin.inspection.evidence.download', [$inspection['id'], $item['id']]) }}" target="_blank">View</a>
+                        @if (!empty($permissions['can_inspect']))
+                            · <button type="button" class="btn-secondary" onclick="captureInspectionPhoto({{ $unitId }}, {{ $item['id'] }})">Retake</button>
+                            · <button type="button" class="btn-secondary" onclick="deleteInspectionPhoto({{ $item['id'] }})">Delete</button>
+                        @endif
+                    </p>
+                @endforeach
+            </div>
         </div>
     @endforeach
 </div>

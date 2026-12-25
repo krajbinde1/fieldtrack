@@ -36,6 +36,7 @@
         .bottom-bar button, .bottom-bar a { flex: 1; justify-content: center; }
         .unit { border-top: 1px solid #E4E8EC; margin-top: 10px; padding-top: 10px; }
         .photos { border: 1px solid #D5DEE7; border-radius: 10px; padding: 10px; margin-top: 8px; }
+        #inspection-photo-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
         a.section-card:hover { border-color: #287D80; }
     </style>
 </head>
@@ -197,6 +198,7 @@
                     'inspection' => $inspection,
                     'staff' => $staff,
                     'reviewing' => $reviewing,
+                    'permissions' => $permissions,
                     'questionNumber' => $answer['_number'],
                     'sectionIndex' => $openSection,
                 ])
@@ -215,6 +217,74 @@
                 @endif
             </div>
         </form>
+        <input type="file" id="inspection-photo-input" accept="image/*" capture="environment">
+        <script>
+            const inspectionPhotoInput = document.getElementById('inspection-photo-input');
+            let inspectionPhotoAnswerId = null;
+            let inspectionPhotoReplaceId = null;
+            async function persistInspectionSectionDraft() {
+                const form = document.getElementById('section-form');
+                if (!form) return;
+                const body = new FormData(form);
+                body.set('next', body.get('section') || '');
+                await fetch(form.action, { method: 'POST', body, credentials: 'same-origin' });
+            }
+            function captureInspectionPhoto(answerId, replaceId) {
+                inspectionPhotoAnswerId = answerId;
+                inspectionPhotoReplaceId = replaceId || null;
+                inspectionPhotoInput.value = '';
+                inspectionPhotoInput.click();
+            }
+            async function deleteInspectionPhoto(evidenceId) {
+                await persistInspectionSectionDraft();
+                const body = new FormData();
+                body.append('_token', '{{ csrf_token() }}');
+                const response = await fetch('{{ url('/admin/centre-inspection/conduct/'.$inspection['id'].'/evidence') }}/' + evidenceId + '/delete', {
+                    method: 'POST',
+                    body,
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json' },
+                });
+                if (!response.ok) {
+                    alert('Photo could not be deleted.');
+                    return;
+                }
+                window.location.reload();
+            }
+            inspectionPhotoInput?.addEventListener('change', async () => {
+                const file = inspectionPhotoInput.files && inspectionPhotoInput.files[0];
+                if (!file || !inspectionPhotoAnswerId) return;
+                if (!navigator.geolocation) {
+                    alert('GPS location is required to capture inspection evidence.');
+                    return;
+                }
+                navigator.geolocation.getCurrentPosition(async (position) => {
+                    await persistInspectionSectionDraft();
+                    const body = new FormData();
+                    body.append('_token', '{{ csrf_token() }}');
+                    body.append('file', file);
+                    body.append('answer_id', inspectionPhotoAnswerId);
+                    body.append('latitude', position.coords.latitude);
+                    body.append('longitude', position.coords.longitude);
+                    body.append('location_accuracy', position.coords.accuracy || '');
+                    body.append('captured_at', new Date().toISOString());
+                    body.append('client_upload_id', (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()));
+                    if (inspectionPhotoReplaceId) body.append('replace_evidence_id', inspectionPhotoReplaceId);
+                    const response = await fetch('{{ url('/admin/centre-inspection/conduct/'.$inspection['id'].'/evidence') }}', {
+                        method: 'POST',
+                        body,
+                        credentials: 'same-origin',
+                        headers: { 'Accept': 'application/json' },
+                    });
+                    if (!response.ok) {
+                        const payload = await response.json().catch(() => ({}));
+                        alert(payload.message || (payload.errors && Object.values(payload.errors)[0] && Object.values(payload.errors)[0][0]) || 'Photo evidence upload failed.');
+                        return;
+                    }
+                    window.location.reload();
+                }, () => alert('A valid GPS location could not be obtained. Retry capture.'), { enableHighAccuracy: true });
+            });
+        </script>
     @endif
 </body>
 </html>

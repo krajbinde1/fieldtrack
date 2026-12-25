@@ -88,8 +88,14 @@
                     @if (!empty($unit['actual_value'])) <p>Actual Value: {{ $unit['actual_value'] }} {{ $unit['measurement_unit'] ?? '' }}</p> @endif
                     @if (!empty($unit['values']['details'])) <p>Recorded details: {{ $unit['values']['details'] }}</p> @endif
                     @if (!empty($unit['remarks_mr'])) <p>Remarks: {{ $unit['remarks_mr'] }}</p> @endif
+                    @if (!empty($unit['evidence']))
+                        <p><strong>Photo Evidence</strong></p>
+                    @endif
                     @foreach (($unit['evidence'] ?? []) as $item)
-                        <p>Photo · {{ $item['captured_at'] ?? '—' }} · GPS: {{ $item['latitude'] ?? '—' }}, {{ $item['longitude'] ?? '—' }} · <a href="{{ $item['url'] }}">View Photo</a></p>
+                        <p>
+                            <img src="{{ route('admin.inspection.evidence.download', [$inspection['id'], $item['id']]) }}" alt="Photo evidence" style="max-width:180px; max-height:140px; display:block; margin:6px 0;">
+                            Photo · {{ $item['captured_at'] ?? '—' }} · GPS: {{ $item['latitude'] ?? '—' }}, {{ $item['longitude'] ?? '—' }} · <a href="{{ route('admin.inspection.evidence.download', [$inspection['id'], $item['id']]) }}" target="_blank">View</a>
+                        </p>
                     @endforeach
                 @endforeach
             </div>
@@ -97,6 +103,22 @@
     </div>
     @endif
     @if (!empty($submitted))
+    <div class="card">
+        <h2>Photo Evidence</h2>
+        @php $savedPhotos = collect($payload['answers'] ?? [])->flatMap(function ($answer) {
+            $repeats = $answer['repeats'] ?? [];
+            $units = count($repeats) > 1 ? $repeats : [$answer];
+            return collect($units)->flatMap(fn ($unit) => collect($unit['evidence'] ?? [])->map(fn ($item) => $item + ['question_code' => $unit['checklist_id'] ?? $unit['code'] ?? $answer['checklist_id'] ?? $answer['code'] ?? '']));
+        }); @endphp
+        @forelse ($savedPhotos as $item)
+            <p>
+                <img src="{{ route('admin.inspection.evidence.download', [$inspection['id'], $item['id']]) }}" alt="Photo evidence" style="max-width:180px; max-height:140px; display:block; margin:6px 0;">
+                {{ $item['question_code'] ?? '' }} · Photo · {{ $item['captured_at'] ?? '—' }} · GPS: {{ $item['latitude'] ?? '—' }}, {{ $item['longitude'] ?? '—' }} · <a href="{{ route('admin.inspection.evidence.download', [$inspection['id'], $item['id']]) }}" target="_blank">View</a>
+            </p>
+        @empty
+            <p>No photo evidence saved.</p>
+        @endforelse
+    </div>
     @foreach ($scores['batches'] as $batch)
         <div class="card">
             <strong>{{ $batch['batch_name'] }}</strong>

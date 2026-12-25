@@ -319,7 +319,10 @@ it('exposes exclusive Excel sections and keeps draft reports free of final compl
             ->assertSee('Save as Draft')
             ->assertSee('Next Section')
             ->assertSee($module['master']['parameters'][0]['question_en'])
-            ->assertSee($module['master']['parameters'][0]['question_mr']);
+            ->assertSee($module['master']['parameters'][0]['question_mr'])
+            ->assertSee('Photo Evidence')
+            ->assertSee('Capture Photo')
+            ->assertSee('Remarks');
 
         $this->actingAs($org['centerManager'], 'web')
             ->get('/admin/centre-inspection/scorecard/'.$inspectionId)

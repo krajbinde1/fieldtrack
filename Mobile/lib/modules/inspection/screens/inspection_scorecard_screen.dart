@@ -123,6 +123,27 @@ class _InspectionScorecardScreenState extends State<InspectionScorecardScreen> {
                   OutlinedButton(onPressed: () async { await InspectionApi(widget.auth).returnInspection(widget.inspectionId, 'Returned for correction'); setState(() => _future = InspectionApi(widget.auth).show(widget.inspectionId)); }, child: const Text('Return for Correction')),
                 const SizedBox(height: 16),
                 if (submitted) ...[
+                const Text('Photo Evidence', style: TextStyle(fontWeight: FontWeight.w700)),
+                ...answers.expand((raw) {
+                  final answer = Map<String, dynamic>.from(raw as Map);
+                  final repeats = (answer['repeats'] as List? ?? const []);
+                  final units = repeats.length > 1 ? repeats : [answer];
+                  return units.expand((unitRaw) {
+                    final unit = Map<String, dynamic>.from(unitRaw as Map);
+                    return ((unit['evidence'] as List?) ?? const []).map((item) {
+                      final photo = Map<String, dynamic>.from(item as Map);
+                      return Text('${unit['checklist_id'] ?? unit['code'] ?? answer['checklist_id'] ?? answer['code'] ?? ''} · Photo · ${photo['captured_at'] ?? '—'} · GPS: ${photo['latitude'] ?? '—'}, ${photo['longitude'] ?? '—'}');
+                    });
+                  });
+                }),
+                if (answers.every((raw) {
+                  final answer = Map<String, dynamic>.from(raw as Map);
+                  final repeats = (answer['repeats'] as List? ?? const []);
+                  final units = repeats.length > 1 ? repeats : [answer];
+                  return units.every((unitRaw) => (((Map<String, dynamic>.from(unitRaw as Map)['evidence'] as List?) ?? const []).isEmpty));
+                }))
+                  const Text('No photo evidence saved.'),
+                const SizedBox(height: 12),
                 const Text('Section-wise Scores', style: TextStyle(fontWeight: FontWeight.w700)),
                 ...sections.map((raw) {
                   final section = Map<String, dynamic>.from(raw as Map);
@@ -161,6 +182,8 @@ class _InspectionScorecardScreenState extends State<InspectionScorecardScreen> {
                                     if (unit['actual_value'] != null) Text('Actual Value: ${unit['actual_value']} ${unit['measurement_unit'] ?? ''}'),
                                     if ('${unit['values']?['details'] ?? ''}'.trim().isNotEmpty) Text('Recorded details: ${unit['values']['details']}'),
                                     if ('${unit['remarks_mr'] ?? ''}'.trim().isNotEmpty) Text('Remarks: ${unit['remarks_mr']}'),
+                                    if (((unit['evidence'] as List?) ?? const []).isNotEmpty)
+                                      const Text('Photo Evidence', style: TextStyle(fontWeight: FontWeight.w700)),
                                     ...((unit['evidence'] as List?) ?? const []).map((item) {
                                       final photo = Map<String, dynamic>.from(item as Map);
                                       return Text('Photo · ${photo['captured_at'] ?? '—'} · GPS: ${photo['latitude'] ?? '—'}, ${photo['longitude'] ?? '—'}');

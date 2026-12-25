@@ -134,6 +134,17 @@ Route::middleware(FilamentAuthenticate::class)->group(function () {
     Route::post('/admin/centre-inspection/conduct/{inspection}/section', [\App\Http\Controllers\InspectionAdminController::class, 'saveSection'])
         ->whereNumber('inspection')
         ->name('admin.inspection.section');
+    Route::post('/admin/centre-inspection/conduct/{inspection}/evidence', [\App\Http\Controllers\InspectionAdminController::class, 'storeEvidence'])
+        ->whereNumber('inspection')
+        ->name('admin.inspection.evidence.store');
+    Route::post('/admin/centre-inspection/conduct/{inspection}/evidence/{evidence}/delete', [\App\Http\Controllers\InspectionAdminController::class, 'deleteEvidence'])
+        ->whereNumber('inspection')
+        ->whereNumber('evidence')
+        ->name('admin.inspection.evidence.delete');
+    Route::get('/admin/centre-inspection/{inspection}/evidence/{evidence}', [\App\Http\Controllers\InspectionAdminController::class, 'downloadEvidence'])
+        ->whereNumber('inspection')
+        ->whereNumber('evidence')
+        ->name('admin.inspection.evidence.download');
     Route::post('/admin/centre-inspection/conduct/{inspection}/submit', [\App\Http\Controllers\InspectionAdminController::class, 'submit'])
         ->whereNumber('inspection')
         ->name('admin.inspection.submit');

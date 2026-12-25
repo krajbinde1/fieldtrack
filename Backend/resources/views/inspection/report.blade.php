@@ -132,7 +132,18 @@
 
     <h3>6. पुरावे</h3>
     @forelse ($inspection->evidence as $item)
-        <p>{{ $item->original_name }} · {{ $item->kind }}</p>
+        <div class="keep">
+            <p>{{ $item->question_code ?: $item->original_name }} · {{ $item->kind }} · {{ optional($item->captured_at)?->format('d M Y H:i') }} · GPS: {{ $item->latitude ?? '—' }}, {{ $item->longitude ?? '—' }}</p>
+            @php
+                $photoSrc = null;
+                if ($item->kind === 'photo' && \Illuminate\Support\Facades\Storage::disk($item->disk)->exists($item->path)) {
+                    $photoSrc = 'data:'.($item->mime_type ?: 'image/jpeg').';base64,'.base64_encode(\Illuminate\Support\Facades\Storage::disk($item->disk)->get($item->path));
+                }
+            @endphp
+            @if ($photoSrc)
+                <p><img src="{{ $photoSrc }}" alt="Photo evidence" style="max-width:240px; max-height:180px;"></p>
+            @endif
+        </div>
     @empty
         <p>कोणतेही अतिरिक्त पुरावे जोडलेले नाहीत.</p>
     @endforelse

@@ -6,6 +6,7 @@ use App\Models\Center;
 use App\Models\Inspection;
 use App\Models\InspectionCorrectiveAction;
 use App\Models\InspectionDocumentVerification;
+use App\Models\InspectionEvidence;
 use App\Models\User;
 use App\Services\Inspection\InspectionAccessService;
 use App\Services\Inspection\InspectionService;
@@ -183,6 +184,60 @@ class InspectionAdminController extends Controller
         $inspections->storeDocumentEvidence($user, $inspection, $verification, $request->file('file'));
 
         return back();
+    }
+
+    public function storeEvidence(Request $request, Inspection $inspection, InspectionService $inspections)
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+        $request->validate(
+            ['file' => ['required', 'file', 'max:8192', 'mimes:jpg,jpeg,png,webp']],
+            ['file.max' => 'Photo evidence must be 8 MB or smaller.', 'file.required' => 'Capture a photo before uploading evidence.', 'file.mimes' => 'Photo evidence must be captured with the camera.'],
+        );
+        try {
+            $evidence = $inspections->storeEvidence(
+                $user,
+                $inspection,
+                $request->file('file'),
+                $request->integer('answer_id') ?: null,
+                $request->only(['latitude', 'longitude', 'location_accuracy', 'captured_at', 'client_upload_id', 'replace_evidence_id']),
+            );
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            if ($request->expectsJson()) {
+                throw $exception;
+            }
+
+            return back()->with('inspection_error', collect($exception->errors())->flatten()->first());
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $evidence], 201);
+        }
+
+        return back();
+    }
+
+    public function deleteEvidence(Request $request, Inspection $inspection, InspectionEvidence $evidence, InspectionService $inspections)
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+        $inspections->deleteEvidence($user, $inspection, $evidence);
+
+        if ($request->expectsJson()) {
+            return response()->json(['data' => ['deleted' => true]]);
+        }
+
+        return back();
+    }
+
+    public function downloadEvidence(Request $request, Inspection $inspection, InspectionEvidence $evidence, InspectionAccessService $access)
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+        $access->assertCanViewInspection($user, $inspection);
+        abort_unless((int) $evidence->inspection_id === (int) $inspection->id, 404);
+
+        return \Illuminate\Support\Facades\Storage::disk($evidence->disk)->response($evidence->path, $evidence->original_name);
     }
 
     public function downloadDocument(Request $request, Inspection $inspection, InspectionDocumentVerification $verification, InspectionService $inspections)
