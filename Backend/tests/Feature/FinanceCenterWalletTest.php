@@ -113,7 +113,7 @@ it('shows finance only assigned center wallets with the shared ledger balances',
         ->assertSee('₹5,000.00');
     $this->get(CenterWalletLedger::getUrl().'?center='.$org['centerA']->id.'&from=2026-04-01&to=2027-03-31')
         ->assertOk()
-        ->assertSeeInOrder(['Claim', 'Center', 'Expense Type', 'Category', 'Date', 'Debit Amount (₹)', 'Description', 'Credit Amount (₹)', 'Running Balance (₹)'])
+        ->assertSeeInOrder(['Claim', 'Center', 'Expense Type', 'Category', 'Date', 'Description', 'Credit Amount (₹)', 'Debit Amount (₹)', 'Running Balance (₹)'])
         ->assertSee('Opening Balance')
         ->assertSee('Total Credit')
         ->assertSee('Total Debit')

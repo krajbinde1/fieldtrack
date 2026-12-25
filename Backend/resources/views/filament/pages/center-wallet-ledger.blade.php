@@ -65,10 +65,10 @@
                         <th>Expense Type</th>
                         <th>Category</th>
                         <th>Date</th>
-                        <th>Debit Amount (₹)</th>
                         <th>Description</th>
-                        <th>Credit Amount (₹)</th>
-                        <th>Running Balance (₹)</th>
+                        <th class="num">Credit Amount (₹)</th>
+                        <th class="num">Debit Amount (₹)</th>
+                        <th class="num">Running Balance (₹)</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -84,10 +84,10 @@
                             <td>{{ $row['expense_type'] ?? '' }}</td>
                             <td>{{ $row['category'] ?? '' }}</td>
                             <td>{{ $row['display_date'] ?? '' }}</td>
-                            <td class="ft-wallet-debit">{{ ($row['debit'] ?? '') !== '' ? '₹'.number_format((float) $row['debit'], 2) : '' }}</td>
                             <td class="ft-wallet-wrap">{{ $row['description'] ?? '' }}</td>
-                            <td class="ft-wallet-credit">{{ ($row['credit'] ?? '') !== '' ? '₹'.number_format((float) $row['credit'], 2) : '' }}</td>
-                            <td>₹{{ number_format((float) $row['running_balance'], 2) }}</td>
+                            <td class="num ft-wallet-credit">{{ ($row['credit'] ?? '') !== '' ? '₹'.number_format((float) $row['credit'], 2) : '' }}</td>
+                            <td class="num ft-wallet-debit">{{ ($row['debit'] ?? '') !== '' ? '₹'.number_format((float) $row['debit'], 2) : '' }}</td>
+                            <td class="num">₹{{ number_format((float) $row['running_balance'], 2) }}</td>
                         </tr>
                     @endforeach
                 </tbody>

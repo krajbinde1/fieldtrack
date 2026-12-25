@@ -11,6 +11,7 @@
     .ft-wallet-table-wrap { overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
     .ft-wallet-table { width: 100%; border-collapse: collapse; font-size: 14px; }
     .ft-wallet-table th, .ft-wallet-table td { padding: 8px 12px; text-align: left; border-top: 1px solid #e2e8f0; }
+    .ft-wallet-table th.num, .ft-wallet-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .ft-wallet-table thead th { background: #f8fafc; border-top: 0; color: #475569; font-weight: 600; }
     .ft-wallet-credit { color: #047857; font-weight: 600; }
     .ft-wallet-debit { color: #b91c1c; font-weight: 600; }

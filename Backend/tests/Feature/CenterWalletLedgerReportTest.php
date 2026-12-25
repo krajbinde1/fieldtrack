@@ -105,7 +105,7 @@ it('shows wallet ledger columns in the expense financial report sequence with li
     $html = $this->actingAs($org['admin'], 'web')
         ->get(CenterWalletLedger::getUrl().'?center='.$centerId.'&from=2026-04-01&to=2027-03-31')
         ->assertOk()
-        ->assertSeeInOrder(['Claim', 'Center', 'Expense Type', 'Category', 'Date', 'Debit Amount (₹)', 'Description', 'Credit Amount (₹)', 'Running Balance (₹)'])
+        ->assertSeeInOrder(['Claim', 'Center', 'Expense Type', 'Category', 'Date', 'Description', 'Credit Amount (₹)', 'Debit Amount (₹)', 'Running Balance (₹)'])
         ->assertSee($claim->claimNumber())
         ->assertSee('Wallet scenario 800.00')
         ->assertSee('UTR-LEDGER-1')
@@ -120,7 +120,7 @@ it('shows wallet ledger columns in the expense financial report sequence with li
     $print = $this->actingAs($org['admin'], 'web')
         ->get(route('admin.wallet-ledger.print', ['center' => $centerId, 'from' => '2026-04-01', 'to' => '2027-03-31']))
         ->assertOk()
-        ->assertSeeInOrder(['Claim', 'Center', 'Expense Type', 'Category', 'Date', 'Debit Amount (₹)', 'Description', 'Credit Amount (₹)', 'Running Balance (₹)'])
+        ->assertSeeInOrder(['Claim', 'Center', 'Expense Type', 'Category', 'Date', 'Description', 'Credit Amount (₹)', 'Debit Amount (₹)', 'Running Balance (₹)'])
         ->assertSee('Opening Balance')
         ->assertSee('Total Credit')
         ->assertSee('Total Debit')
@@ -131,6 +131,12 @@ it('shows wallet ledger columns in the expense financial report sequence with li
     expect($print)->toContain($claim->claimNumber())
         ->toContain('Wallet scenario 800.00')
         ->toContain('UTR-LEDGER-1');
+
+    preg_match('/<tr class="totals">(.*?)<\/tr>/s', $print, $totals);
+    expect($totals[1] ?? '')->toContain('Closing Balance')
+        ->and(substr_count($totals[1] ?? '', '<td'))->toBe(4)
+        ->and(strpos($totals[1], '5,000.00'))->toBeLessThan(strpos($totals[1], '800.00'))
+        ->and(strpos($totals[1], '800.00'))->toBeLessThan(strpos($totals[1], '4,200.00'));
 
     $this->actingAs($org['admin'], 'web')
         ->get(route('admin.wallet-ledger.pdf', ['center' => $centerId, 'from' => '2026-04-01', 'to' => '2027-03-31']))

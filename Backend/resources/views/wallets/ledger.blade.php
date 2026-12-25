@@ -48,9 +48,9 @@
                 <th>Expense Type</th>
                 <th>Category</th>
                 <th>Date</th>
-                <th class="num">Debit Amount (₹)</th>
                 <th>Description</th>
                 <th class="num">Credit Amount (₹)</th>
+                <th class="num">Debit Amount (₹)</th>
                 <th class="num">Running Balance (₹)</th>
             </tr>
         </thead>
@@ -67,17 +67,16 @@
                     <td>{{ $row['expense_type'] ?? '' }}</td>
                     <td>{{ $row['category'] ?? '' }}</td>
                     <td>{{ $row['display_date'] ?? '' }}</td>
-                    <td class="num debit">{{ ($row['debit'] ?? '') !== '' ? number_format((float) $row['debit'], 2) : '' }}</td>
                     <td class="wrap">{{ $row['description'] ?? '' }}</td>
                     <td class="num credit">{{ ($row['credit'] ?? '') !== '' ? number_format((float) $row['credit'], 2) : '' }}</td>
+                    <td class="num debit">{{ ($row['debit'] ?? '') !== '' ? number_format((float) $row['debit'], 2) : '' }}</td>
                     <td class="num">{{ number_format((float) $row['running_balance'], 2) }}</td>
                 </tr>
             @endforeach
             <tr class="totals">
-                <td colspan="5">Closing Balance</td>
-                <td class="num">{{ number_format((float) $ledger['total_debit'], 2) }}</td>
-                <td></td>
+                <td colspan="6">Closing Balance</td>
                 <td class="num">{{ number_format((float) $ledger['total_credit'], 2) }}</td>
+                <td class="num">{{ number_format((float) $ledger['total_debit'], 2) }}</td>
                 <td class="num">{{ number_format((float) $ledger['closing_balance'], 2) }}</td>
             </tr>
         </tbody>
