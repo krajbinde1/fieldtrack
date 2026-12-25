@@ -21,6 +21,10 @@
                         ·
                         <a href="{{ route('admin.inspection.pdf', $inspection) }}" target="_blank">Share PDF</a>
                     @endif
+                @elseif (! $submitted)
+                    <a href="{{ url('/admin/centre-inspection/conduct/'.$inspection->id) }}">Resume Inspection</a>
+                    ·
+                    <a href="{{ url('/admin/centre-inspection/scorecard/'.$inspection->id) }}">View Draft Report</a>
                 @endif
             </div>
         @empty

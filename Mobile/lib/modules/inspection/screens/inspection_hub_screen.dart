@@ -29,7 +29,9 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
   }
 
   Future<void> _reload() async {
-    setState(() => _future = InspectionApi(widget.auth).dashboard(inspectionType: widget.inspectionType));
+    setState(() {
+      _future = InspectionApi(widget.auth).dashboard(inspectionType: widget.inspectionType);
+    });
     await _future;
   }
 
@@ -146,6 +148,8 @@ class _InspectionHubScreenState extends State<InspectionHubScreen> {
                   ),
                 if (centre['can_open_review'] == true)
                   FilledButton(onPressed: () => _open('/inspections/${centre['review_inspection_id']}/scorecard'), child: const Text('Open Review')),
+                if (centre['can_view_draft_report'] == true)
+                  OutlinedButton(onPressed: () => _open('/inspections/${centre['draft_inspection_id']}/scorecard'), child: const Text('View Draft Report')),
                 if (centre['can_view_report'] == true)
                   OutlinedButton(onPressed: () => _open('/inspections/${centre['last_inspection_id']}/scorecard'), child: const Text('View Report')),
                 if (centre['can_share_pdf'] == true)

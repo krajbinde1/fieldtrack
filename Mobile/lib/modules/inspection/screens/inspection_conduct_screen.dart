@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/api/api_errors.dart';
+import '../../../core/navigation/navigation_guard.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../auth/providers/auth_controller.dart';
 import '../inspection_api.dart';
@@ -28,33 +29,27 @@ class InspectionConductScreen extends StatefulWidget {
 
 class _InspectionConductScreenState extends State<InspectionConductScreen> {
   Map<String, dynamic>? _payload;
-  int _index = 0;
+  int? _sectionIndex;
   String? _error;
   String _syncLabel = 'Saved locally';
   bool _saving = false;
   bool _uploading = false;
-  bool _review = false;
-  String? _selectedStatus;
   Timer? _debounce;
   File? _pendingPhoto;
   InspectionCaptureResult? _pendingCapture;
   String? _pendingUploadId;
   final _scroll = ScrollController();
-  final _remarksFocus = FocusNode();
-  final _remarks = TextEditingController();
-  final _actual = TextEditingController();
-  final _length = TextEditingController();
-  final _width = TextEditingController();
-  final _functional = TextEditingController();
-  final _details = TextEditingController();
-  final _required = TextEditingController();
   int? _replaceEvidenceId;
   int? _pendingAnswerId;
   final Map<int, File> _thumbs = {};
-  final Map<int, String> _repeatStatus = {};
-  final Map<int, TextEditingController> _repeatRemarks = {};
-  final Map<int, TextEditingController> _repeatDetails = {};
-  final Map<int, TextEditingController> _repeatActual = {};
+  final Map<int, String> _status = {};
+  final Map<int, TextEditingController> _remarks = {};
+  final Map<int, TextEditingController> _actual = {};
+  final Map<int, TextEditingController> _length = {};
+  final Map<int, TextEditingController> _width = {};
+  final Map<int, TextEditingController> _functional = {};
+  final Map<int, TextEditingController> _details = {};
+  final Map<int, TextEditingController> _required = {};
 
   InspectionApi get _api => InspectionApi(widget.auth);
   int get _userId => widget.auth.session?.user.id ?? 0;
@@ -62,11 +57,6 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
   @override
   void initState() {
     super.initState();
-    _remarksFocus.addListener(() {
-      if (_remarksFocus.hasFocus) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _ensureRemarksVisible());
-      }
-    });
     _load();
   }
 
@@ -74,15 +64,15 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
   void dispose() {
     _debounce?.cancel();
     _scroll.dispose();
-    _remarksFocus.dispose();
-    _remarks.dispose();
-    _actual.dispose();
-    _length.dispose();
-    _width.dispose();
-    _functional.dispose();
-    _details.dispose();
-    _required.dispose();
-    for (final controller in [..._repeatRemarks.values, ..._repeatDetails.values, ..._repeatActual.values]) {
+    for (final controller in [
+      ..._remarks.values,
+      ..._actual.values,
+      ..._length.values,
+      ..._width.values,
+      ..._functional.values,
+      ..._details.values,
+      ..._required.values,
+    ]) {
       controller.dispose();
     }
     super.dispose();
@@ -115,45 +105,20 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     return text;
   }
 
-  Future<void> _ensureRemarksVisible() async {
-    if (!_scroll.hasClients) return;
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-    if (!_scroll.hasClients) return;
-    await _scroll.animateTo(
-      _scroll.position.maxScrollExtent,
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOut,
-    );
-  }
-
-  Future<void> _load({bool restoreIndex = true}) async {
+  Future<void> _load({bool restoreSection = true}) async {
     try {
       final payload = await _api.show(widget.inspectionId);
       final local = await InspectionDraftStore.load(_userId, widget.inspectionId);
       if (!mounted) return;
-      final answers = ((payload['answers'] as List?) ?? const []);
-      var index = _index;
-      if (restoreIndex) {
-        final lastId = int.tryParse('${payload['inspection']?['last_answer_id'] ?? local?['last_answer_id'] ?? ''}');
-        if (lastId != null) {
-          final found = answers.indexWhere((item) {
-            final map = item as Map;
-            if (map['id'] == lastId) return true;
-            final repeats = map['repeats'] as List? ?? const [];
-            return repeats.any((repeat) => (repeat as Map)['id'] == lastId);
-          });
-          if (found >= 0) index = found;
-        }
-      }
       setState(() {
         _payload = payload;
-        _index = index;
         _error = null;
       });
-      _syncFields(preserveTyped: !restoreIndex);
-      if (restoreIndex) {
+      _hydrateControllers(overwrite: restoreSection);
+      if (restoreSection) {
         await _restoreLocalDraft(local);
       }
+      unawaited(_loadVisibleThumbs());
     } catch (error) {
       final local = await InspectionDraftStore.load(_userId, widget.inspectionId);
       if (!mounted) return;
@@ -169,67 +134,123 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     return raw.map((item) => Map<String, dynamic>.from(item as Map)).toList();
   }
 
-  Map<String, dynamic>? get _current {
-    final answers = _answers;
-    if (answers.isEmpty) return null;
-    return answers[_index.clamp(0, answers.length - 1)];
+  List<Map<String, dynamic>> get _sections {
+    final payloadSections = (_payload?['section_progress'] as List? ?? const [])
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
+    if (payloadSections.isNotEmpty) return payloadSections;
+    final grouped = <String, Map<String, dynamic>>{};
+    final order = <String>[];
+    for (final answer in _answers) {
+      final name = '${answer['section_en'] ?? answer['section'] ?? 'Section'}';
+      grouped.putIfAbsent(name, () {
+        order.add(name);
+        return {'section': name, 'total': 0, 'answered': 0, 'status': 'Not Started', 'percentage': 0};
+      });
+      grouped[name]!['total'] = (grouped[name]!['total'] as int) + 1;
+      if (_masterComplete(answer)) {
+        grouped[name]!['answered'] = (grouped[name]!['answered'] as int) + 1;
+      }
+    }
+    return [
+      for (var i = 0; i < order.length; i++)
+        {
+          ...grouped[order[i]]!,
+          'index': i,
+          'remaining': (grouped[order[i]]!['total'] as int) - (grouped[order[i]]!['answered'] as int),
+          'status': (grouped[order[i]]!['answered'] as int) == 0
+              ? 'Not Started'
+              : ((grouped[order[i]]!['answered'] as int) >= (grouped[order[i]]!['total'] as int) ? 'Completed' : 'In Progress'),
+        },
+    ];
   }
 
-  void _syncFields({bool preserveTyped = false}) {
-    final current = _current;
-    if (current == null) return;
-    if (!preserveTyped) {
-      final status = '${current['status'] ?? ''}';
-      _selectedStatus = ['yes', 'no', 'partially_available', 'not_applicable', 'compliant', 'non_compliant', 'recorded'].contains(status)
-          ? (status == 'compliant' ? 'yes' : status == 'non_compliant' ? 'no' : status == 'recorded' ? null : status)
-          : null;
-      _remarks.text = '${current['remarks_mr'] ?? ''}';
-      _actual.text = '${current['actual_value'] ?? current['values']?['actual'] ?? ''}';
-      _length.text = '${current['values']?['length'] ?? ''}';
-      _width.text = '${current['values']?['width'] ?? ''}';
-      _functional.text = '${current['values']?['functional_quantity'] ?? ''}';
-      _details.text = '${current['values']?['details'] ?? current['values']?['selection'] ?? current['values']?['amount'] ?? ''}';
-      _required.text = '${current['required_value'] ?? current['values']?['required'] ?? ''}';
-    }
-    unawaited(_loadThumbs(current));
-    for (final raw in (current['repeats'] as List? ?? const [])) {
-      unawaited(_loadThumbs(Map<String, dynamic>.from(raw as Map)));
+  List<Map<String, dynamic>> get _sectionAnswers {
+    if (_sectionIndex == null || _sections.isEmpty) return const [];
+    final name = '${_sections[_sectionIndex!.clamp(0, _sections.length - 1)]['section']}';
+    return _answers.where((answer) => '${answer['section_en'] ?? answer['section'] ?? 'Section'}' == name).toList();
+  }
+
+  int? _sectionIndexForAnswer(int answerId) {
+    final answers = _answers;
+    final found = answers.indexWhere((answer) {
+      if (answer['id'] == answerId) return true;
+      final repeats = answer['repeats'] as List? ?? const [];
+      return repeats.any((repeat) => (repeat as Map)['id'] == answerId);
+    });
+    if (found < 0) return null;
+    final name = '${answers[found]['section_en'] ?? answers[found]['section'] ?? 'Section'}';
+    final index = _sections.indexWhere((section) => '${section['section']}' == name);
+    return index >= 0 ? index : null;
+  }
+
+  int _masterNumber(Map<String, dynamic> answer) {
+    final index = _answers.indexWhere((item) => item['id'] == answer['id'] || item['code'] == answer['code']);
+    return index < 0 ? 1 : index + 1;
+  }
+
+  List<Map<String, dynamic>> _units(Map<String, dynamic> answer) {
+    final repeats = (answer['repeats'] as List? ?? const []).map((item) => Map<String, dynamic>.from(item as Map)).toList();
+    return repeats.length > 1 ? repeats : [answer];
+  }
+
+  TextEditingController _controller(Map<int, TextEditingController> store, int id, String value) {
+    return store.putIfAbsent(id, () => TextEditingController(text: value == 'null' ? '' : value));
+  }
+
+  void _hydrateControllers({required bool overwrite}) {
+    for (final answer in _answers) {
+      for (final unit in _units(answer)) {
+        final id = unit['id'] as int;
+        final status = '${unit['status'] ?? ''}';
+        if (overwrite || !_status.containsKey(id)) {
+          if (['yes', 'no', 'partially_available', 'not_applicable', 'compliant', 'non_compliant'].contains(status)) {
+            _status[id] = status == 'compliant' ? 'yes' : (status == 'non_compliant' ? 'no' : status);
+          } else if (overwrite) {
+            _status.remove(id);
+          }
+        }
+        void fill(Map<int, TextEditingController> store, String value) {
+          final controller = _controller(store, id, value);
+          if (overwrite && controller.text != value && value != 'null') {
+            controller.text = value == 'null' ? '' : value;
+          }
+        }
+        fill(_remarks, '${unit['remarks_mr'] ?? ''}');
+        fill(_actual, '${unit['actual_value'] ?? unit['values']?['actual'] ?? ''}');
+        fill(_length, '${unit['values']?['length'] ?? ''}');
+        fill(_width, '${unit['values']?['width'] ?? ''}');
+        fill(_functional, '${unit['values']?['functional_quantity'] ?? ''}');
+        fill(_details, '${unit['values']?['details'] ?? unit['values']?['selection'] ?? unit['values']?['amount'] ?? ''}');
+        fill(_required, '${unit['required_value'] ?? unit['values']?['required'] ?? ''}');
+      }
     }
   }
 
   Future<void> _restoreLocalDraft(Map<String, dynamic>? local) async {
     if (local == null) return;
-    final current = _current;
-    if (current == null) return;
-    if ('${local['last_answer_id'] ?? ''}' != '${current['id']}') return;
-    final remarks = '${local['remarks_mr'] ?? ''}';
-    if (remarks.isNotEmpty) {
-      _remarks.text = remarks;
-    }
-    final actual = '${local['actual'] ?? ''}';
-    if (actual.isNotEmpty) {
-      _actual.text = actual;
-    }
-    final status = '${local['status'] ?? ''}';
-    if (['yes', 'no', 'partially_available', 'not_applicable'].contains(status)) {
-      _selectedStatus = status;
-    }
-    final details = '${local['details'] ?? ''}';
-    if (details.isNotEmpty) {
-      _details.text = details;
-    }
-    final required = '${local['required'] ?? ''}';
-    if (required.isNotEmpty) {
-      _required.text = required;
+    final answers = local['answers'];
+    if (answers is Map) {
+      answers.forEach((key, raw) {
+        final id = int.tryParse('$key');
+        if (id == null || raw is! Map) return;
+        final item = Map<String, dynamic>.from(raw);
+        final status = '${item['status'] ?? ''}';
+        if (['yes', 'no', 'partially_available', 'not_applicable'].contains(status)) {
+          _status[id] = status;
+        }
+        if ('${item['remarks_mr'] ?? ''}'.isNotEmpty) _controller(_remarks, id, '').text = '${item['remarks_mr']}';
+        if ('${item['actual'] ?? ''}'.isNotEmpty) _controller(_actual, id, '').text = '${item['actual']}';
+        if ('${item['details'] ?? ''}'.isNotEmpty) _controller(_details, id, '').text = '${item['details']}';
+      });
     }
     final replaceId = int.tryParse('${local['replace_evidence_id'] ?? ''}');
-    if (replaceId != null) {
-      _replaceEvidenceId = replaceId;
-    }
+    if (replaceId != null) _replaceEvidenceId = replaceId;
     final pendingPath = '${local['pending_photo'] ?? ''}';
     if (pendingPath.isNotEmpty && File(pendingPath).existsSync()) {
       _pendingPhoto = File(pendingPath);
       _pendingUploadId = '${local['pending_upload_id'] ?? ''}';
+      _pendingAnswerId = int.tryParse('${local['pending_answer_id'] ?? ''}');
       final capturedAt = DateTime.tryParse('${local['captured_at'] ?? ''}');
       final latitude = double.tryParse('${local['latitude'] ?? ''}');
       final longitude = double.tryParse('${local['longitude'] ?? ''}');
@@ -246,26 +267,30 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _loadThumbs(Map<String, dynamic> current) async {
-    final evidence = (current['evidence'] as List? ?? const []);
-    for (final raw in evidence) {
-      final item = Map<String, dynamic>.from(raw as Map);
-      final id = item['id'] as int?;
-      if (id == null || _thumbs.containsKey(id)) continue;
-      try {
-        final file = await _api.downloadEvidence(widget.inspectionId, id);
-        if (mounted) setState(() => _thumbs[id] = file);
-      } catch (_) {}
+  Future<void> _loadVisibleThumbs() async {
+    if (_sectionIndex == null) return;
+    final units = _sectionAnswers.expand(_units);
+    for (final unit in units) {
+      for (final raw in (unit['evidence'] as List? ?? const [])) {
+        final item = Map<String, dynamic>.from(raw as Map);
+        final id = item['id'] as int?;
+        if (id == null || _thumbs.containsKey(id)) continue;
+        try {
+          final file = await _api.downloadEvidence(widget.inspectionId, id);
+          if (mounted) setState(() => _thumbs[id] = file);
+        } catch (_) {}
+      }
     }
   }
 
-  String? _expectedMeasurementStatus(Map<String, dynamic> current) {
-    final required = double.tryParse('${'${current['required_value'] ?? ''}'.trim().isNotEmpty ? current['required_value'] : _required.text}');
-    final actual = double.tryParse(_actual.text.trim().isNotEmpty
-        ? _actual.text.trim()
-        : ((_length.text.trim().isNotEmpty && _width.text.trim().isNotEmpty)
-            ? '${(double.tryParse(_length.text.trim()) ?? 0) * (double.tryParse(_width.text.trim()) ?? 0)}'
-            : ''));
+  String? _expectedMeasurementStatus(Map<String, dynamic> current, int id) {
+    final required = double.tryParse('${'${current['required_value'] ?? ''}'.trim().isNotEmpty ? current['required_value'] : (_required[id]?.text ?? '')}');
+    final actualText = _actual[id]?.text.trim() ?? '';
+    final length = _length[id]?.text.trim() ?? '';
+    final width = _width[id]?.text.trim() ?? '';
+    final actual = double.tryParse(actualText.isNotEmpty
+        ? actualText
+        : ((length.isNotEmpty && width.isNotEmpty) ? '${(double.tryParse(length) ?? 0) * (double.tryParse(width) ?? 0)}' : ''));
     if (required == null || actual == null) return null;
     final comparator = '${current['comparator'] ?? 'minimum'}';
     if (comparator == 'maximum') {
@@ -280,22 +305,31 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
   void _scheduleSave() {
     _debounce?.cancel();
     _persistLocal();
-    _debounce = Timer(const Duration(milliseconds: 800), () => _save(draft: true, silent: true));
+    _debounce = Timer(const Duration(milliseconds: 800), () => _saveSection(silent: true));
   }
 
   Future<void> _persistLocal() async {
-    final current = _current;
-    if (current == null) return;
+    final answers = <String, Map<String, dynamic>>{};
+    for (final answer in _sectionIndex == null ? _answers : _sectionAnswers) {
+      for (final unit in _units(answer)) {
+        final id = unit['id'] as int;
+        answers['$id'] = {
+          'status': _status[id],
+          'remarks_mr': _remarks[id]?.text ?? '',
+          'actual': _actual[id]?.text ?? '',
+          'details': _details[id]?.text ?? '',
+        };
+      }
+    }
+    final lastId = _sectionAnswers.isEmpty ? null : _units(_sectionAnswers.first).first['id'];
     await InspectionDraftStore.save(_userId, widget.inspectionId, {
-      'last_answer_id': current['id'],
-      'status': _selectedStatus,
-      'remarks_mr': _remarks.text,
-      'actual': _actual.text,
-      'details': _details.text,
-      'required': _required.text,
+      'last_answer_id': ?lastId,
+      'last_section': _sectionIndex,
+      'answers': answers,
       'replace_evidence_id': _replaceEvidenceId,
       'pending_photo': _pendingPhoto?.path,
       'pending_upload_id': _pendingUploadId,
+      'pending_answer_id': _pendingAnswerId,
       'latitude': _pendingCapture?.latitude,
       'longitude': _pendingCapture?.longitude,
       'accuracy': _pendingCapture?.accuracy,
@@ -304,21 +338,37 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     });
   }
 
-  void _rememberCurrentAnswer() {
-    final raw = _payload?['answers'];
-    if (raw is! List || _index < 0 || _index >= raw.length || raw[_index] is! Map) return;
-    final item = raw[_index] as Map;
-    if (_selectedStatus != null) item['status'] = _selectedStatus;
-    item['remarks_mr'] = _remarks.text;
-    if (_actual.text.trim().isNotEmpty) item['actual_value'] = _actual.text.trim();
+  Future<bool> _saveUnit(Map<String, dynamic> unit, {bool draft = true}) async {
+    final id = unit['id'] as int;
+    final status = _status[id];
+    final remarks = _remarks[id]?.text ?? '';
+    final details = _details[id]?.text ?? '';
+    final actual = _actual[id]?.text ?? '';
+    final length = _length[id]?.text ?? '';
+    final width = _width[id]?.text ?? '';
+    final functional = _functional[id]?.text ?? '';
+    final required = _required[id]?.text ?? '';
+    await _api.saveAnswer(widget.inspectionId, {
+      'answer_id': id,
+      'draft': draft,
+      'last_answer_id': id,
+      'status': ?status,
+      'remarks_mr': remarks,
+      if (actual.trim().isNotEmpty && (length.trim().isEmpty || width.trim().isEmpty)) 'actual': actual.trim(),
+      if (length.trim().isNotEmpty) 'length': length.trim(),
+      if (width.trim().isNotEmpty) 'width': width.trim(),
+      if (functional.trim().isNotEmpty) 'functional_quantity': functional.trim(),
+      if (details.trim().isNotEmpty) 'details': details.trim(),
+      if (details.trim().isNotEmpty) 'selection': details.trim(),
+      if (required.trim().isNotEmpty) 'required': required.trim(),
+    });
+    return true;
   }
 
-  Future<bool> _save({bool draft = true, bool silent = false, bool advance = false}) async {
-    final current = _current;
-    if (current == null) return false;
-    if (!draft && (_selectedStatus == 'no' || _selectedStatus == 'partially_available') && _remarks.text.trim().isEmpty) {
-      setState(() => _error = 'Remarks are required for No or Partially Available.');
-      return false;
+  Future<bool> _saveSection({bool silent = false}) async {
+    if (_sectionIndex == null) {
+      await _persistLocal();
+      return true;
     }
     if (!silent) {
       setState(() {
@@ -329,45 +379,20 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     }
     try {
       await _persistLocal();
-      final repeats = (current['repeats'] as List? ?? const []).map((item) => Map<String, dynamic>.from(item as Map)).toList();
-      if (repeats.length > 1) {
-        for (final repeat in repeats) {
-          await _saveRepeat(repeat, draft: draft);
+      for (final answer in _sectionAnswers) {
+        for (final unit in _units(answer)) {
+          await _saveUnit(unit);
         }
-      } else {
-        await _api.saveAnswer(widget.inspectionId, {
-          'answer_id': current['id'],
-          'draft': draft,
-          'last_answer_id': current['id'],
-          if (_selectedStatus != null) 'status': _selectedStatus,
-          'remarks_mr': _remarks.text,
-          if (_actual.text.trim().isNotEmpty && (_length.text.trim().isEmpty || _width.text.trim().isEmpty)) 'actual': _actual.text.trim(),
-          if (_length.text.trim().isNotEmpty) 'length': _length.text.trim(),
-          if (_width.text.trim().isNotEmpty) 'width': _width.text.trim(),
-          if (_functional.text.trim().isNotEmpty) 'functional_quantity': _functional.text.trim(),
-          if (_details.text.trim().isNotEmpty) 'details': _details.text.trim(),
-          if (_details.text.trim().isNotEmpty) 'selection': _details.text.trim(),
-          if (_required.text.trim().isNotEmpty) 'required': _required.text.trim(),
-        });
       }
       if (_pendingPhoto != null && _pendingCapture != null) {
         await _uploadPending();
       }
-      _rememberCurrentAnswer();
-      if (!silent) {
-        await _load(restoreIndex: false);
-      }
       final inspection = _payload?['inspection'];
       if (inspection is Map) {
         inspection['draft_saved_at'] = DateTime.now().toIso8601String().substring(0, 19).replaceFirst('T', ' ');
-        inspection['last_answer_id'] = current['id'];
       }
       if (!mounted) return true;
-      setState(() => _syncLabel = draft ? 'Draft saved successfully.' : 'Successfully synchronized');
-      if (advance && _index < _answers.length - 1) {
-        setState(() => _index++);
-        _syncFields();
-      }
+      setState(() => _syncLabel = 'Draft saved successfully.');
       return true;
     } catch (error) {
       await _persistLocal();
@@ -383,31 +408,46 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     }
   }
 
-  Future<void> _selectStatus(String status) async {
-    final current = _current;
-    if (current == null) return;
-    if (current['answer_mode'] == 'measurable') {
-      if (_actual.text.trim().isNotEmpty && double.tryParse(_actual.text.trim()) == null) {
+  Future<void> _openSection(int index) async {
+    if (_sectionIndex != null) {
+      final saved = await _saveSection();
+      if (!saved) return;
+    }
+    setState(() => _sectionIndex = index);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    unawaited(_loadVisibleThumbs());
+  }
+
+  Future<void> _leaveSection() async {
+    final saved = await _saveSection();
+    if (!saved || !mounted) return;
+    await _load(restoreSection: false);
+    if (!mounted) return;
+    setState(() => _sectionIndex = null);
+  }
+
+  Future<void> _selectStatus(Map<String, dynamic> unit, String status) async {
+    final id = unit['id'] as int;
+    if (unit['answer_mode'] == 'measurable') {
+      final actual = _actual[id]?.text.trim() ?? '';
+      if (actual.isNotEmpty && double.tryParse(actual) == null) {
         setState(() => _error = 'Actual quantity or area must be a number.');
         return;
       }
-      final expected = _expectedMeasurementStatus(current);
+      final expected = _expectedMeasurementStatus(unit, id);
       if (expected != null && status != expected) {
         setState(() => _error = 'The selected answer does not match the actual SOP measurement.');
         return;
       }
     }
     setState(() {
-      _selectedStatus = status;
+      _status[id] = status;
       _error = null;
     });
-    await _save(draft: true, silent: true);
-    await _load(restoreIndex: false);
+    _scheduleSave();
   }
 
-  Future<void> _captureEvidence({int? replaceEvidenceId, int? answerId}) async {
-    final current = _current;
-    if (current == null) return;
+  Future<void> _captureEvidence({int? replaceEvidenceId, required int answerId}) async {
     _pendingAnswerId = answerId;
     try {
       final captured = await InspectionEvidenceCapture.capture();
@@ -431,10 +471,10 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
   }
 
   Future<void> _uploadPending() async {
-    final current = _current;
     final captured = _pendingCapture;
     final photo = _pendingPhoto;
-    if (current == null || captured == null || photo == null) return;
+    final answerId = _pendingAnswerId;
+    if (captured == null || photo == null || answerId == null) return;
     setState(() {
       _uploading = true;
       _syncLabel = 'Evidence upload pending';
@@ -443,7 +483,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
       final uploaded = await _api.uploadEvidence(
         widget.inspectionId,
         photo.path,
-        answerId: _pendingAnswerId ?? current['id'] as int,
+        answerId: answerId,
         latitude: captured.latitude,
         longitude: captured.longitude,
         accuracy: captured.accuracy,
@@ -462,7 +502,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
       _pendingUploadId = null;
       _replaceEvidenceId = null;
       _pendingAnswerId = null;
-      await _load(restoreIndex: false);
+      await _load(restoreSection: false);
       if (mounted) setState(() => _syncLabel = 'Successfully synchronized');
     } catch (error) {
       if (!mounted) return;
@@ -478,7 +518,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
   Future<void> _removeEvidence(int evidenceId) async {
     await _api.deleteEvidence(widget.inspectionId, evidenceId);
     _thumbs.remove(evidenceId);
-    await _load(restoreIndex: false);
+    await _load(restoreSection: false);
   }
 
   Future<void> _viewEvidence(int evidenceId) async {
@@ -494,24 +534,26 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png']);
     if (files.isEmpty || files.first.path == null) return;
     await _api.uploadDocument(widget.inspectionId, verificationId, files.first.path!);
-    await _load(restoreIndex: false);
+    await _load(restoreSection: false);
   }
 
   Future<void> _submit() async {
-    final incompleteIndex = _answers.indexWhere((answer) => !_masterComplete(answer));
-    if (incompleteIndex >= 0) {
-      final answer = _answers[incompleteIndex];
+    if (_sectionIndex != null) {
+      final saved = await _saveSection();
+      if (!saved) return;
+      await _load(restoreSection: false);
+    }
+    final incomplete = _answers.where((answer) => !_masterComplete(answer)).toList();
+    if (incomplete.isNotEmpty) {
+      final answer = incomplete.first;
+      final section = _sectionIndexForAnswer(answer['id'] as int);
       setState(() {
-        _review = false;
-        _index = incompleteIndex;
-        _error = 'Question ${incompleteIndex + 1} (${answer['code']}) is incomplete.';
+        _sectionIndex = section;
+        _error = 'Question ${_masterNumber(answer)} (${answer['code']}) is incomplete.';
       });
-      _syncFields();
       return;
     }
     try {
-      final saved = await _save(draft: false);
-      if (!saved) return;
       await _api.submit(widget.inspectionId);
       await InspectionDraftStore.clear(_userId, widget.inspectionId);
       if (!mounted) return;
@@ -521,144 +563,9 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final answers = _answers;
-    final current = _current;
-    final documents = (_payload?['documents'] as List? ?? const []);
-    final reusable = (_payload?['reusable_documents'] as List? ?? const []);
-    final inspection = Map<String, dynamic>.from(_payload?['inspection'] as Map? ?? {});
-    final answered = int.tryParse('${inspection['completed_master_questions'] ?? ''}') ?? answers.where(_masterComplete).length;
-    final completion = inspection['completion_percentage'] ?? 0;
-    final canSubmit = inspection['completion_complete'] == true;
-    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-    final bottomSafe = MediaQuery.paddingOf(context).bottom;
-    return PgPageScaffold(
-      title: '${inspection['inspection_type_label'] ?? 'Centre Inspection'}',
-      showBack: true,
-      body: _payload == null
-          ? Center(child: _error == null ? const CircularProgressIndicator() : TextButton(onPressed: _load, child: Text(_error!)))
-          : answers.isEmpty
-              ? const Center(child: Text('No applicable inspection questions were returned.'))
-              : Column(
-                  children: [
-                    Expanded(
-                      child: ListView(
-                        controller: _scroll,
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                        children: [
-                          if (_review) ...[
-                            Text('Review Answers · $answered/${answers.length} answered · $completion% complete'),
-                            const SizedBox(height: 8),
-                            ...answers.where((answer) => answer['excluded'] != true).map(_reviewTile),
-                            const SizedBox(height: 12),
-                            const Text('Document Verification', style: TextStyle(fontWeight: FontWeight.w700)),
-                            ...documents.map((raw) => _documentCard(Map<String, dynamic>.from(raw as Map), reusable)),
-                          ] else if (current != null) ...[
-                            _header(inspection, current, answers.length, answered, completion),
-                            const SizedBox(height: 10),
-                            ((current['repeats'] as List?) ?? const []).length > 1 ? _repeatQuestionCard(current) : _questionCard(current),
-                            const SizedBox(height: 8),
-                            Text(_syncLabel, style: const TextStyle(color: InspectionTheme.slate, fontSize: 13)),
-                            if ((inspection['draft_saved_at'] ?? '').toString().isNotEmpty)
-                              Text('Last saved: ${inspection['draft_saved_at']}', style: const TextStyle(fontSize: 12, color: InspectionTheme.slate)),
-                          ],
-                          if (_error != null) ...[
-                            const SizedBox(height: 8),
-                            Text(_error!, style: const TextStyle(color: Color(0xFFA63E3E))),
-                            if (_syncLabel == 'Upload failed' || _pendingPhoto != null)
-                              TextButton(onPressed: _uploading ? null : _uploadPending, child: const Text('Retry Upload')),
-                            if (_syncLabel == 'Saved locally — synchronization pending' || _syncLabel == 'Save failed — Retry')
-                              TextButton(onPressed: _saving ? null : () => _save(draft: true), child: const Text('Retry Save')),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (!keyboardOpen)
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + bottomSafe),
-                        child: Column(
-                          children: [
-                            SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed: _saving ? null : () => _save(draft: true),
-                                icon: const Icon(Icons.save_outlined),
-                                label: Text(_saving ? 'Saving...' : 'Save as Draft'),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: InspectionTheme.navy,
-                                  side: const BorderSide(color: InspectionTheme.navy, width: 1.5),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: _review || _index == 0
-                                        ? null
-                                        : () async {
-                                            await _save(draft: true, silent: true);
-                                            await _load(restoreIndex: false);
-                                            if (!mounted) return;
-                                            setState(() => _index--);
-                                            _syncFields();
-                                          },
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: InspectionTheme.navy,
-                                      side: const BorderSide(color: InspectionTheme.navy),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                    ),
-                                    child: const Text('Previous'),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: FilledButton(
-                                    onPressed: () async {
-                                      if (_review) {
-                                        setState(() => _review = false);
-                                        return;
-                                      }
-                                      await _save(draft: true, silent: true);
-                                      await _load(restoreIndex: false);
-                                      if (!mounted) return;
-                                      if (_index >= _answers.length - 1) {
-                                        setState(() => _review = true);
-                                      } else {
-                                        setState(() => _index++);
-                                        _syncFields();
-                                      }
-                                    },
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: InspectionTheme.navy,
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                    ),
-                                    child: Text(_review ? 'Back' : (_index >= answers.length - 1 ? 'Review' : 'Next')),
-                                  ),
-                                ),
-                                if (_review) ...[
-                                  const SizedBox(width: 8),
-                                  Expanded(child: FilledButton(onPressed: canSubmit ? _submit : null, child: const Text('Submit Inspection'))),
-                                ],
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-    );
-  }
-
   bool _masterComplete(Map<String, dynamic> answer) {
     if (answer['master_complete'] == true) return true;
-    final repeats = (answer['repeats'] as List? ?? const []).map((item) => Map<String, dynamic>.from(item as Map)).toList();
-    final units = repeats.isEmpty ? [answer] : repeats;
-    return units.every((unit) {
+    return _units(answer).every((unit) {
       if (unit['excluded'] == true) return true;
       if (unit['status'] == 'not_verified') return false;
       if (unit['requires_details'] == true && unit['requires_yes_no'] != true && !['recorded', 'not_applicable'].contains(unit['status'])) return false;
@@ -669,19 +576,190 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     });
   }
 
-  Widget _header(Map<String, dynamic> inspection, Map<String, dynamic> current, int total, int answered, dynamic completion) {
+  Color _statusBackground(String status) {
+    return switch (status) {
+      'Completed' => const Color(0xFFE5F3E9),
+      'In Progress' => const Color(0xFFFAEFD9),
+      _ => const Color(0xFFE8EEF2),
+    };
+  }
+
+  Color _statusColor(String status) {
+    return switch (status) {
+      'Completed' => const Color(0xFF246B47),
+      'In Progress' => const Color(0xFF956820),
+      _ => const Color(0xFF52657C),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final answers = _answers;
+    final inspection = Map<String, dynamic>.from(_payload?['inspection'] as Map? ?? {});
+    final answered = int.tryParse('${inspection['completed_master_questions'] ?? ''}') ?? answers.where(_masterComplete).length;
+    final total = int.tryParse('${inspection['total_master_questions'] ?? ''}') ?? answers.length;
+    final remaining = int.tryParse('${inspection['remaining_master_questions'] ?? ''}') ?? (total - answered);
+    final completion = inspection['completion_percentage'] ?? 0;
+    final canSubmit = inspection['completion_complete'] == true;
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
+    final documents = (_payload?['documents'] as List? ?? const []);
+    final reusable = (_payload?['reusable_documents'] as List? ?? const []);
+    return PgPageScaffold(
+      title: '${inspection['inspection_type_label'] ?? 'Centre Inspection'}',
+      showBack: true,
+      onBack: () async {
+        if (_sectionIndex != null) {
+          await _leaveSection();
+          return;
+        }
+        if (context.mounted) smartBack(context);
+      },
+      body: _payload == null
+          ? Center(child: _error == null ? const CircularProgressIndicator() : TextButton(onPressed: _load, child: Text(_error!)))
+          : answers.isEmpty
+              ? const Center(child: Text('No applicable inspection questions were returned.'))
+              : Column(
+                  children: [
+                    Expanded(
+                      child: _sectionIndex == null
+                          ? ListView(
+                              controller: _scroll,
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                              children: [
+                                _summary(inspection, answered, total, remaining, completion),
+                                const SizedBox(height: 12),
+                                ..._sections.asMap().entries.map((entry) => _sectionCard(entry.key, entry.value)),
+                                const SizedBox(height: 12),
+                                const Text('Document Verification', style: TextStyle(fontWeight: FontWeight.w700)),
+                                ...documents.map((raw) => _documentCard(Map<String, dynamic>.from(raw as Map), reusable)),
+                                if (_error != null) ...[
+                                  const SizedBox(height: 8),
+                                  Text(_error!, style: const TextStyle(color: Color(0xFFA63E3E))),
+                                ],
+                              ],
+                            )
+                          : ListView.builder(
+                              controller: _scroll,
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                              itemCount: _sectionAnswers.length + 2,
+                              itemBuilder: (context, index) {
+                                if (index == 0) {
+                                  return Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      _summary(inspection, answered, total, remaining, completion),
+                                      const SizedBox(height: 8),
+                                      Text('${_sections[_sectionIndex!]['section']}', style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy, fontSize: 16)),
+                                      const SizedBox(height: 10),
+                                    ],
+                                  );
+                                }
+                                if (index == _sectionAnswers.length + 1) {
+                                  return Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(_syncLabel, style: const TextStyle(color: InspectionTheme.slate, fontSize: 13)),
+                                      if ((inspection['draft_saved_at'] ?? '').toString().isNotEmpty)
+                                        Text('Last saved: ${inspection['draft_saved_at']}', style: const TextStyle(fontSize: 12, color: InspectionTheme.slate)),
+                                      if (_error != null) ...[
+                                        const SizedBox(height: 8),
+                                        Text(_error!, style: const TextStyle(color: Color(0xFFA63E3E))),
+                                        if (_syncLabel == 'Upload failed' || _pendingPhoto != null)
+                                          TextButton(onPressed: _uploading ? null : _uploadPending, child: const Text('Retry Upload')),
+                                        if (_syncLabel == 'Saved locally — synchronization pending' || _syncLabel == 'Save failed — Retry')
+                                          TextButton(onPressed: _saving ? null : () => _saveSection(), child: const Text('Retry Save')),
+                                      ],
+                                    ],
+                                  );
+                                }
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: _questionCard(_sectionAnswers[index - 1]),
+                                );
+                              },
+                            ),
+                    ),
+                    if (!keyboardOpen)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + bottomSafe),
+                        child: _sectionIndex == null
+                            ? Column(
+                                children: [
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton.icon(
+                                      onPressed: _saving ? null : () => _saveSection(),
+                                      icon: const Icon(Icons.save_outlined),
+                                      label: Text(_saving ? 'Saving...' : 'Save as Draft'),
+                                    ),
+                                  ),
+                                  if (canSubmit) ...[
+                                    const SizedBox(height: 8),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: FilledButton(onPressed: _submit, child: const Text('Submit Inspection')),
+                                    ),
+                                  ],
+                                ],
+                              )
+                            : Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: () async {
+                                        if (_sectionIndex == 0) {
+                                          await _leaveSection();
+                                        } else {
+                                          await _openSection(_sectionIndex! - 1);
+                                        }
+                                      },
+                                      child: const Text('Previous Section'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: _saving ? null : () => _saveSection(),
+                                      child: Text(_saving ? 'Saving...' : 'Save as Draft'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: FilledButton(
+                                      onPressed: () async {
+                                        if (_sectionIndex! >= _sections.length - 1) {
+                                          await _leaveSection();
+                                        } else {
+                                          await _openSection(_sectionIndex! + 1);
+                                        }
+                                      },
+                                      style: FilledButton.styleFrom(backgroundColor: InspectionTheme.navy),
+                                      child: const Text('Next Section'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                  ],
+                ),
+    );
+  }
+
+  Widget _summary(Map<String, dynamic> inspection, int answered, int total, int remaining, dynamic completion) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('${inspection['inspection_type_label'] ?? 'Centre Inspection'}', style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
-        Text('${current['section'] ?? ''}', style: const TextStyle(color: InspectionTheme.slate)),
-        const SizedBox(height: 4),
-        Text('Question ${_index + 1} of $total', style: const TextStyle(fontWeight: FontWeight.w600)),
-        Text('$answered of $total answered', style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text('${inspection['inspection_type_label'] ?? 'Centre Inspection'}', style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy, fontSize: 16)),
+        Text('${inspection['centre_name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text('Status: ${inspection['status_label'] ?? inspection['status'] ?? ''}'),
         Text('Inspection Completion: $completion%', style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text('Answered Questions / Total Questions: $answered / $total', style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text('Remaining Questions: $remaining', style: const TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 6),
         LinearProgressIndicator(
-          value: total == 0 ? 0 : answered / total,
+          value: total == 0 ? 0 : (answered / total).clamp(0, 1),
           color: InspectionTheme.navy,
           backgroundColor: const Color(0xFFE4EAF3),
         ),
@@ -689,175 +767,52 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
     );
   }
 
-  Future<void> _saveRepeat(Map<String, dynamic> repeat, {bool draft = true}) async {
-    final id = repeat['id'] as int;
-    final status = _repeatStatus[id] ?? '${repeat['status'] ?? ''}';
-    final remarks = _repeatRemarks[id]?.text ?? '${repeat['remarks_mr'] ?? ''}';
-    final details = _repeatDetails[id]?.text ?? '';
-    final actual = _repeatActual[id]?.text ?? '';
-    await _api.saveAnswer(widget.inspectionId, {
-      'answer_id': id,
-      'draft': draft,
-      'last_answer_id': id,
-      if (['yes', 'no', 'partially_available', 'not_applicable'].contains(status)) 'status': status,
-      'remarks_mr': remarks,
-      if (details.trim().isNotEmpty) 'details': details.trim(),
-      if (details.trim().isNotEmpty) 'selection': details.trim(),
-      if (actual.trim().isNotEmpty) 'actual': actual.trim(),
-    });
-  }
-
-  TextEditingController _repeatController(Map<int, TextEditingController> store, int id, String value) {
-    return store.putIfAbsent(id, () => TextEditingController(text: value == 'null' ? '' : value));
-  }
-
-  Widget _repeatQuestionCard(Map<String, dynamic> current) {
-    final repeats = (current['repeats'] as List? ?? const []).map((item) => Map<String, dynamic>.from(item as Map)).toList();
-    final sf = '${current['sf_number'] ?? current['sf_reference'] ?? ''}'.trim();
-    final itemNumber = '${current['item_number'] ?? ''}'.trim();
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
+  Widget _sectionCard(int index, Map<String, dynamic> section) {
+    final status = '${section['status'] ?? 'Not Started'}';
+    final answered = int.tryParse('${section['answered'] ?? 0}') ?? 0;
+    final total = int.tryParse('${section['total'] ?? 0}') ?? 0;
+    final percentage = double.tryParse('${section['percentage'] ?? 0}') ?? 0;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: InkWell(
+        onTap: () => _openSection(index),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: InspectionTheme.navy, width: 1.2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Question ${_index + 1}', style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
-          const SizedBox(height: 6),
-          Text('${current['question_en'] ?? ''}', style: const TextStyle(fontSize: 16, height: 1.4, color: InspectionTheme.navy, fontWeight: FontWeight.w600)),
-          if ('${current['question_mr'] ?? ''}'.trim().isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text('${current['question_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', fontSize: 16, height: 1.45, color: InspectionTheme.navy)),
-          ],
-          const SizedBox(height: 10),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: const Color(0xFFEEF3F7), borderRadius: BorderRadius.circular(10)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Required SOP Standard', style: TextStyle(fontWeight: FontWeight.w700)),
-                Text('${current['required_standard_en'] ?? current['required_standard'] ?? ''}'),
-                if ('${current['required_standard_mr'] ?? ''}'.trim().isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text('${current['required_standard_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', height: 1.4)),
-                ],
-                if (sf.isNotEmpty || itemNumber.isNotEmpty)
-                  Text('SF No.: ${sf.isEmpty ? '—' : sf}${itemNumber.isEmpty ? '' : ' · Item $itemNumber'}'),
-                if ('${current['source_note'] ?? ''}'.trim().isNotEmpty)
-                  Text('Source note: ${current['source_note']}', style: const TextStyle(fontSize: 12, color: InspectionTheme.slate)),
-              ],
-            ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${section['section']}', style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy, height: 1.35)),
+              const SizedBox(height: 4),
+              Text('$answered / $total'),
+              const SizedBox(height: 6),
+              LinearProgressIndicator(
+                value: total == 0 ? 0 : (percentage / 100).clamp(0, 1),
+                color: _statusColor(status),
+                backgroundColor: const Color(0xFFE4EAF3),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(color: _statusBackground(status), borderRadius: BorderRadius.circular(999)),
+                child: Text(status, style: TextStyle(color: _statusColor(status), fontWeight: FontWeight.w700, fontSize: 12)),
+              ),
+            ],
           ),
-          for (final repeat in repeats) ...[
-            const SizedBox(height: 12),
-            Text('${repeat['repeat_label'] ?? repeat['unit_key'] ?? 'Response'}', style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
-            if (repeat['requires_details'] == true) ...[
-              const SizedBox(height: 8),
-              TextField(
-                controller: _repeatController(_repeatDetails, repeat['id'] as int, '${repeat['values']?['details'] ?? ''}'),
-                minLines: 2,
-                maxLines: 4,
-                decoration: const InputDecoration(labelText: 'Recorded details', border: OutlineInputBorder(), isDense: true),
-                onChanged: (_) => _scheduleSave(),
-              ),
-            ],
-            if (repeat['answer_mode'] == 'measurable') ...[
-              const SizedBox(height: 8),
-              TextField(
-                controller: _repeatController(_repeatActual, repeat['id'] as int, '${repeat['actual_value'] ?? ''}'),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Actual Available', border: OutlineInputBorder(), isDense: true),
-                onChanged: (_) => _scheduleSave(),
-              ),
-            ],
-            if (repeat['requires_yes_no'] != false) ...[
-              RadioGroup<String>(
-                groupValue: _repeatStatus[repeat['id'] as int] ?? (['yes', 'no', 'partially_available', 'not_applicable'].contains('${repeat['status']}') ? '${repeat['status']}' : null),
-                onChanged: (value) {
-                  if (value == null) return;
-                  setState(() => _repeatStatus[repeat['id'] as int] = value);
-                  _scheduleSave();
-                },
-                child: Column(
-                  children: [
-                    const RadioListTile<String>(dense: true, contentPadding: EdgeInsets.zero, value: 'yes', title: Text('Yes')),
-                    const RadioListTile<String>(dense: true, contentPadding: EdgeInsets.zero, value: 'no', title: Text('No')),
-                    if (repeat['allows_partial'] == true)
-                      const RadioListTile<String>(dense: true, contentPadding: EdgeInsets.zero, value: 'partially_available', title: Text('Partially Available')),
-                    if (repeat['allows_na'] == true)
-                      const RadioListTile<String>(dense: true, contentPadding: EdgeInsets.zero, value: 'not_applicable', title: Text('Not Applicable')),
-                  ],
-                ),
-              ),
-            ],
-            TextField(
-              controller: _repeatController(_repeatRemarks, repeat['id'] as int, '${repeat['remarks_mr'] ?? ''}'),
-              minLines: 2,
-              maxLines: 3,
-              decoration: const InputDecoration(labelText: 'Remarks', border: OutlineInputBorder(), isDense: true),
-              onChanged: (_) => _scheduleSave(),
-            ),
-            ..._repeatPhotoSection(repeat),
-          ],
-        ],
+        ),
       ),
     );
-  }
-
-  List<Widget> _repeatPhotoSection(Map<String, dynamic> repeat) {
-    final evidence = (repeat['evidence'] as List? ?? const []).map((item) => Map<String, dynamic>.from(item as Map)).toList();
-    final status = _repeatStatus[repeat['id'] as int] ?? '${repeat['status'] ?? ''}';
-    final showPhoto = ['no', 'partially_available', 'not_applicable'].contains(status) || repeat['evidence_requirement'] == 'photo' || evidence.isNotEmpty;
-    if (!showPhoto) return const [];
-    return [
-      const SizedBox(height: 8),
-      const Text('Photo Evidence', style: TextStyle(fontWeight: FontWeight.w700)),
-      const Text('Camera Only · Automatic GPS Location · Automatic Date & Time', style: TextStyle(fontSize: 12, color: InspectionTheme.slate)),
-      const SizedBox(height: 8),
-      OutlinedButton.icon(
-        onPressed: _uploading ? null : () => _captureEvidence(answerId: repeat['id'] as int),
-        icon: const Icon(Icons.photo_camera_outlined),
-        label: Text(_uploading ? 'Uploading...' : (evidence.isEmpty ? 'Capture Photo' : 'Add Photo')),
-      ),
-      for (final item in evidence) ...[
-        const SizedBox(height: 8),
-        if (_thumbs[item['id']] != null) Image.file(_thumbs[item['id']]!, height: 120, fit: BoxFit.cover),
-        Text('Captured: ${item['captured_at'] ?? '—'}'),
-        Text('GPS: ${item['latitude'] ?? '—'}, ${item['longitude'] ?? '—'}'),
-        Wrap(
-          spacing: 8,
-          children: [
-            TextButton(onPressed: () => _viewEvidence(item['id'] as int), child: const Text('View Photo')),
-            TextButton(onPressed: _uploading ? null : () => _captureEvidence(replaceEvidenceId: item['id'] as int, answerId: repeat['id'] as int), child: const Text('Retake Photo')),
-            TextButton(onPressed: () => _removeEvidence(item['id'] as int), child: const Text('Remove Photo')),
-          ],
-        ),
-      ],
-    ];
   }
 
   Widget _questionCard(Map<String, dynamic> current) {
-    final evidence = (current['evidence'] as List? ?? const []).map((item) => Map<String, dynamic>.from(item as Map)).toList();
-    final measurable = current['answer_mode'] == 'measurable';
-    final allowsPartial = current['allows_partial'] == true;
-    final allowsNa = current['allows_na'] == true;
-    final requiresYesNo = current['requires_yes_no'] != false;
-    final requiresDetails = current['requires_details'] == true;
     final sf = '${current['sf_number'] ?? current['sf_reference'] ?? ''}'.trim();
     final itemNumber = '${current['item_number'] ?? ''}'.trim();
-    final unit = '${current['measurement_unit'] ?? ''}'.trim();
-    final unitLabel = current['unit_key'] == null || current['unit_key'] == 'centre' || current['unit_key'] == 'scheme' || current['unit_key'] == 'facility'
-        ? ''
-        : ' · ${current['unit_key']}';
-    final showFollowUp = _selectedStatus == 'no' || _selectedStatus == 'partially_available' || _selectedStatus == 'not_applicable';
-    final showPhoto = showFollowUp || current['evidence_requirement'] == 'photo' || evidence.isNotEmpty || _pendingPhoto != null;
-    final options = (current['selection_options'] as List? ?? const []).map((item) => '$item').where((item) => item.isNotEmpty).toList();
+    final section = '${current['section_en'] ?? current['section'] ?? ''}'.trim();
+    final sopEn = '${current['required_standard_en'] ?? current['required_standard'] ?? ''}'.trim();
+    final sopMr = '${current['required_standard_mr'] ?? ''}'.trim();
+    final units = _units(current);
     return Container(
+      key: ValueKey('question-${current['id']}'),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -867,224 +822,184 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Question ${_index + 1}$unitLabel', style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
+          Text('Question ${_masterNumber(current)} · ${current['checklist_id'] ?? current['code']}', style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
+          const SizedBox(height: 4),
+          Text('SF No.: ${sf.isEmpty ? '—' : sf}${section.isEmpty ? '' : ' · $section'}${itemNumber.isEmpty ? '' : ' · Item $itemNumber'}', style: const TextStyle(color: InspectionTheme.slate)),
           const SizedBox(height: 6),
           Text('${current['question_en'] ?? ''}', style: const TextStyle(fontSize: 16, height: 1.4, color: InspectionTheme.navy, fontWeight: FontWeight.w600)),
           if ('${current['question_mr'] ?? ''}'.trim().isNotEmpty) ...[
             const SizedBox(height: 4),
             Text('${current['question_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', fontSize: 16, height: 1.45, color: InspectionTheme.navy)),
           ],
-          const SizedBox(height: 10),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEEF3F7),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Required SOP Standard', style: TextStyle(fontWeight: FontWeight.w700)),
-                Text('${current['required_standard_en'] ?? current['required_standard'] ?? ''}'),
-                if ('${current['required_standard_mr'] ?? ''}'.trim().isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text('${current['required_standard_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', height: 1.4)),
-                ],
-                if (sf.isNotEmpty || itemNumber.isNotEmpty)
-                  Text('SF No.: ${sf.isEmpty ? '—' : sf}${itemNumber.isEmpty ? '' : ' · Item $itemNumber'}'),
-                if ('${current['source_note'] ?? ''}'.trim().isNotEmpty)
-                  Text('Source note: ${current['source_note']}', style: const TextStyle(fontSize: 12, color: InspectionTheme.slate)),
-              ],
-            ),
-          ),
-          if (requiresDetails || options.isNotEmpty) ...[
+          if (sopEn.isNotEmpty || sopMr.isNotEmpty) ...[
             const SizedBox(height: 10),
-            if (options.isNotEmpty)
-              DropdownButtonFormField<String>(
-                initialValue: options.contains(_details.text) ? _details.text : null,
-                items: options.map((option) => DropdownMenuItem(value: option, child: Text(option))).toList(),
-                onChanged: (value) {
-                  _details.text = value ?? '';
-                  _scheduleSave();
-                },
-                decoration: const InputDecoration(labelText: 'Recorded selection', border: OutlineInputBorder(), isDense: true),
-              )
-            else
-              TextField(
-                controller: _details,
-                minLines: 2,
-                maxLines: 4,
-                decoration: const InputDecoration(labelText: 'Recorded details', border: OutlineInputBorder(), isDense: true),
-                onChanged: (_) => _scheduleSave(),
-              ),
-          ],
-          if (measurable) ...[
-            const SizedBox(height: 10),
-            if ('${current['required_value'] ?? ''}'.trim().isNotEmpty)
-              InputDecorator(
-                decoration: InputDecoration(
-                  labelText: 'Required as per SOP',
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                  suffixText: unit.isEmpty ? null : unit,
-                ),
-                child: Text('${current['required_value']}'),
-              )
-            else
-              TextField(
-                controller: _required,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(
-                  labelText: 'Required as per SOP',
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                  suffixText: unit.isEmpty ? null : unit,
-                ),
-                onChanged: (_) => _scheduleSave(),
-              ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _actual,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                labelText: 'Actual Available',
-                border: const OutlineInputBorder(),
-                isDense: true,
-                suffixText: unit.isEmpty ? null : unit,
-              ),
-              onChanged: (_) {
-                final expected = _expectedMeasurementStatus(current);
-                if (_selectedStatus != null && expected != null && _selectedStatus != expected) {
-                  _selectedStatus = null;
-                }
-                _scheduleSave();
-              },
-            ),
-            if (unit.isNotEmpty) Text('Measuring unit: $unit', style: const TextStyle(fontSize: 12, color: InspectionTheme.slate)),
-            if (['sq_ft', 'sq. ft.', 'sq_m'].contains(unit) || '${current['calculation_rule'] ?? ''}'.contains('sqft') || '${current['calculation_rule'] ?? ''}'.contains('area')) ...[
-              const SizedBox(height: 8),
-              TextField(controller: _length, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Length', border: OutlineInputBorder(), isDense: true), onChanged: (_) => _scheduleSave()),
-              const SizedBox(height: 8),
-              TextField(controller: _width, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Width', border: OutlineInputBorder(), isDense: true), onChanged: (_) => _scheduleSave()),
-            ],
-            if ('${current['calculation_rule'] ?? ''}' == 'functional_minimum') ...[
-              const SizedBox(height: 8),
-              TextField(controller: _functional, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Functional quantity', border: OutlineInputBorder(), isDense: true), onChanged: (_) => _scheduleSave()),
-            ],
-          ],
-          if (requiresYesNo) ...[
-            const SizedBox(height: 8),
-            const Text('Answer', style: TextStyle(fontWeight: FontWeight.w700)),
-            RadioGroup<String>(
-              groupValue: _selectedStatus,
-              onChanged: (value) {
-                if (value != null) _selectStatus(value);
-              },
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: const Color(0xFFEEF3F7), borderRadius: BorderRadius.circular(10)),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const RadioListTile<String>(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: 'yes',
-                    activeColor: Color(0xFF246B47),
-                    title: Text('Yes', style: TextStyle(color: Color(0xFF246B47), fontWeight: FontWeight.w700)),
-                  ),
-                  const RadioListTile<String>(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: 'no',
-                    activeColor: Color(0xFFA63E3E),
-                    title: Text('No', style: TextStyle(color: Color(0xFFA63E3E), fontWeight: FontWeight.w700)),
-                  ),
-                  if (allowsPartial)
-                    const RadioListTile<String>(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      value: 'partially_available',
-                      activeColor: Color(0xFF956820),
-                      title: Text('Partially Available', style: TextStyle(color: Color(0xFF956820), fontWeight: FontWeight.w700)),
-                    ),
-                  if (allowsNa)
-                    const RadioListTile<String>(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      value: 'not_applicable',
-                      title: Text('Not Applicable'),
-                    ),
+                  const Text('Required SOP Standard', style: TextStyle(fontWeight: FontWeight.w700)),
+                  if (sopEn.isNotEmpty) Text(sopEn),
+                  if (sopMr.isNotEmpty && sopMr != sopEn) ...[
+                    const SizedBox(height: 4),
+                    Text(sopMr, style: const TextStyle(fontFamily: 'NotoSansDevanagari', height: 1.4)),
+                  ],
                 ],
               ),
             ),
           ],
-          if (showFollowUp || (_selectedStatus == 'yes' && requiresYesNo)) ...[
-            TextField(
-              controller: _remarks,
-              focusNode: _remarksFocus,
-              minLines: 2,
-              maxLines: 4,
-              textInputAction: TextInputAction.newline,
-              keyboardType: TextInputType.multiline,
-              decoration: InputDecoration(
-                labelText: showFollowUp ? 'Remarks' : 'Remarks (optional)',
-                border: const OutlineInputBorder(),
-                isDense: true,
-              ),
-              onChanged: (_) => _scheduleSave(),
-            ),
-          ],
-          if (showPhoto) ...[
-            const SizedBox(height: 10),
-            const Text('Photo Evidence', style: TextStyle(fontWeight: FontWeight.w700)),
-            const Text('Camera Only · Automatic GPS Location · Automatic Date & Time', style: TextStyle(fontSize: 12, color: InspectionTheme.slate)),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _uploading ? null : _captureEvidence,
-              icon: const Icon(Icons.photo_camera_outlined),
-              label: Text(_uploading ? 'Uploading...' : (evidence.isEmpty ? 'Capture Photo' : 'Add Photo')),
-            ),
-            if (_pendingPhoto != null) ...[
-              const SizedBox(height: 8),
-              Image.file(_pendingPhoto!, height: 120, fit: BoxFit.cover),
-              Text(_uploading ? 'Upload status: Uploading...' : 'Upload status: Pending retry'),
-              TextButton(onPressed: _uploading ? null : _uploadPending, child: const Text('Retry Upload')),
+          for (final unit in units) ...[
+            if (units.length > 1) ...[
+              const SizedBox(height: 12),
+              Text('${unit['repeat_label'] ?? unit['unit_key'] ?? 'Response'}', style: const TextStyle(fontWeight: FontWeight.w700, color: InspectionTheme.navy)),
             ],
-            for (final item in evidence) ...[
-              const SizedBox(height: 8),
-              if (_thumbs[item['id']] != null) Image.file(_thumbs[item['id']]!, height: 120, fit: BoxFit.cover),
-              Text('Captured: ${item['captured_at'] ?? '—'}'),
-              Text('GPS: ${item['latitude'] ?? '—'}, ${item['longitude'] ?? '—'}'),
-              const Text('Upload status: Successfully stored'),
-              Wrap(
-                spacing: 8,
-                children: [
-                  TextButton(onPressed: () => _viewEvidence(item['id'] as int), child: const Text('View Photo')),
-                  TextButton(onPressed: _uploading ? null : () => _captureEvidence(replaceEvidenceId: item['id'] as int), child: const Text('Retake Photo')),
-                  TextButton(onPressed: () => _removeEvidence(item['id'] as int), child: const Text('Remove Photo')),
-                ],
-              ),
-            ],
+            ..._unitFields(unit),
           ],
         ],
       ),
     );
   }
 
-  Widget _reviewTile(Map<String, dynamic> answer) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text('${answer['code']} · ${answer['question_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', height: 1.4)),
-      subtitle: Text(answer['master_complete'] == true ? 'Complete · ${answer['status']}' : 'Incomplete · ${answer['status']}'),
-      onTap: () {
-        final index = _answers.indexWhere((item) => item['id'] == answer['id']);
-        if (index >= 0) {
-          setState(() {
-            _review = false;
-            _index = index;
-          });
-          _syncFields();
-        }
-      },
-    );
+  List<Widget> _unitFields(Map<String, dynamic> unit) {
+    final id = unit['id'] as int;
+    final evidence = (unit['evidence'] as List? ?? const []).map((item) => Map<String, dynamic>.from(item as Map)).toList();
+    final measurable = unit['answer_mode'] == 'measurable';
+    final allowsPartial = unit['allows_partial'] == true;
+    final allowsNa = unit['allows_na'] == true;
+    final requiresYesNo = unit['requires_yes_no'] != false;
+    final requiresDetails = unit['requires_details'] == true;
+    final selected = _status[id];
+    final unitLabel = '${unit['measurement_unit'] ?? ''}'.trim();
+    final showFollowUp = selected == 'no' || selected == 'partially_available' || selected == 'not_applicable';
+    final showPhoto = showFollowUp || unit['evidence_requirement'] == 'photo' || evidence.isNotEmpty || (_pendingPhoto != null && _pendingAnswerId == id);
+    final options = (unit['selection_options'] as List? ?? const []).map((item) => '$item').where((item) => item.isNotEmpty).toList();
+    return [
+      if (requiresDetails || options.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        if (options.isNotEmpty)
+          DropdownButtonFormField<String>(
+            initialValue: options.contains(_controller(_details, id, '').text) ? _controller(_details, id, '').text : null,
+            items: options.map((option) => DropdownMenuItem(value: option, child: Text(option))).toList(),
+            onChanged: (value) {
+              _controller(_details, id, '').text = value ?? '';
+              _scheduleSave();
+            },
+            decoration: const InputDecoration(labelText: 'Recorded selection', border: OutlineInputBorder(), isDense: true),
+          )
+        else
+          TextField(
+            controller: _controller(_details, id, ''),
+            minLines: 2,
+            maxLines: 4,
+            decoration: const InputDecoration(labelText: 'Recorded details', border: OutlineInputBorder(), isDense: true),
+            onChanged: (_) => _scheduleSave(),
+          ),
+      ],
+      if (measurable) ...[
+        const SizedBox(height: 10),
+        if ('${unit['required_value'] ?? ''}'.trim().isNotEmpty)
+          InputDecorator(
+            decoration: InputDecoration(
+              labelText: 'Required as per SOP',
+              border: const OutlineInputBorder(),
+              isDense: true,
+              suffixText: unitLabel.isEmpty ? null : unitLabel,
+            ),
+            child: Text('${unit['required_value']}'),
+          ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _controller(_actual, id, ''),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: 'Actual Available',
+            border: const OutlineInputBorder(),
+            isDense: true,
+            suffixText: unitLabel.isEmpty ? null : unitLabel,
+          ),
+          onChanged: (_) => _scheduleSave(),
+        ),
+        if (['sq_ft', 'sq. ft.', 'sq_m'].contains(unitLabel) || '${unit['calculation_rule'] ?? ''}'.contains('sqft') || '${unit['calculation_rule'] ?? ''}'.contains('area')) ...[
+          const SizedBox(height: 8),
+          TextField(controller: _controller(_length, id, ''), keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Length', border: OutlineInputBorder(), isDense: true), onChanged: (_) => _scheduleSave()),
+          const SizedBox(height: 8),
+          TextField(controller: _controller(_width, id, ''), keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Width', border: OutlineInputBorder(), isDense: true), onChanged: (_) => _scheduleSave()),
+        ],
+        if ('${unit['calculation_rule'] ?? ''}' == 'functional_minimum') ...[
+          const SizedBox(height: 8),
+          TextField(controller: _controller(_functional, id, ''), keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Functional quantity', border: OutlineInputBorder(), isDense: true), onChanged: (_) => _scheduleSave()),
+        ],
+      ],
+      if (requiresYesNo) ...[
+        const SizedBox(height: 8),
+        const Text('Answer', style: TextStyle(fontWeight: FontWeight.w700)),
+        Material(
+          type: MaterialType.transparency,
+          child: RadioGroup<String>(
+            groupValue: selected,
+            onChanged: (value) {
+              if (value != null) _selectStatus(unit, value);
+            },
+            child: Column(
+              children: [
+                const RadioListTile<String>(dense: true, contentPadding: EdgeInsets.zero, value: 'yes', title: Text('Yes')),
+                const RadioListTile<String>(dense: true, contentPadding: EdgeInsets.zero, value: 'no', title: Text('No')),
+                if (allowsPartial) const RadioListTile<String>(dense: true, contentPadding: EdgeInsets.zero, value: 'partially_available', title: Text('Partially Available')),
+                if (allowsNa) const RadioListTile<String>(dense: true, contentPadding: EdgeInsets.zero, value: 'not_applicable', title: Text('Not Applicable')),
+              ],
+            ),
+          ),
+        ),
+      ],
+      if (showFollowUp || selected == 'yes' || !requiresYesNo) ...[
+        TextField(
+          controller: _controller(_remarks, id, ''),
+          minLines: 2,
+          maxLines: 4,
+          textInputAction: TextInputAction.newline,
+          keyboardType: TextInputType.multiline,
+          decoration: InputDecoration(
+            labelText: showFollowUp || !requiresYesNo ? 'Remarks' : 'Remarks (optional)',
+            border: const OutlineInputBorder(),
+            isDense: true,
+          ),
+          onChanged: (_) => _scheduleSave(),
+        ),
+      ],
+      if (showPhoto) ...[
+        const SizedBox(height: 10),
+        const Text('Photo Evidence', style: TextStyle(fontWeight: FontWeight.w700)),
+        const Text('Camera Only · Automatic GPS Location · Automatic Date & Time', style: TextStyle(fontSize: 12, color: InspectionTheme.slate)),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _uploading ? null : () => _captureEvidence(answerId: id),
+          icon: const Icon(Icons.photo_camera_outlined),
+          label: Text(_uploading ? 'Uploading...' : (evidence.isEmpty ? 'Capture Photo' : 'Add Photo')),
+        ),
+        if (_pendingPhoto != null && _pendingAnswerId == id) ...[
+          const SizedBox(height: 8),
+          Image.file(_pendingPhoto!, height: 120, fit: BoxFit.cover),
+          Text(_uploading ? 'Upload status: Uploading...' : 'Upload status: Pending retry'),
+          TextButton(onPressed: _uploading ? null : _uploadPending, child: const Text('Retry Upload')),
+        ],
+        for (final item in evidence) ...[
+          const SizedBox(height: 8),
+          if (_thumbs[item['id']] != null) Image.file(_thumbs[item['id']]!, height: 120, fit: BoxFit.cover),
+          Text('Captured: ${item['captured_at'] ?? '—'}'),
+          Text('GPS: ${item['latitude'] ?? '—'}, ${item['longitude'] ?? '—'}'),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton(onPressed: () => _viewEvidence(item['id'] as int), child: const Text('View Photo')),
+              TextButton(onPressed: _uploading ? null : () => _captureEvidence(replaceEvidenceId: item['id'] as int, answerId: id), child: const Text('Retake Photo')),
+              TextButton(onPressed: () => _removeEvidence(item['id'] as int), child: const Text('Remove Photo')),
+            ],
+          ),
+        ],
+      ],
+    ];
   }
 
   Widget _documentCard(Map<String, dynamic> document, List reusable) {
@@ -1107,7 +1022,7 @@ class _InspectionConductScreenState extends State<InspectionConductScreen> {
                       'status': document['status'],
                       'reuse_verification_id': existing['verification_id'],
                     });
-                    await _load(restoreIndex: false);
+                    await _load(restoreSection: false);
                   },
                   child: Text('Reuse ${existing['reference_number']}'),
                 );

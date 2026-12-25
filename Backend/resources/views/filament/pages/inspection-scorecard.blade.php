@@ -26,18 +26,21 @@
         <p>Scope: {{ $inspection['scope_label'] }}</p>
         <p><strong>Inspection Completion:</strong> {{ $inspection['completion_percentage'] ?? '—' }}%</p>
         <p>{{ $inspection['completed_master_questions'] ?? 0 }} of {{ $inspection['total_master_questions'] ?? $inspection['master_entry_count'] ?? 0 }} answered</p>
-        @if (!empty($inspection['submitted_at']) || !empty($inspection['final_compliance_score']) || in_array($inspection['status'] ?? '', ['submitted', 'finalized', 'pending_qa_verification', 'pending_coordinator_review'], true))
+        @php $submitted = !empty($inspection['submitted_at']) || !empty($inspection['final_compliance_score']) || in_array($inspection['status'] ?? '', ['submitted', 'finalized', 'pending_qa_verification', 'pending_coordinator_review'], true); @endphp
+        @if ($submitted)
+            <p><strong>Inspection Completion:</strong> 100%</p>
             <p><strong>Final SOP Compliance Score:</strong> {{ $scores['overall']['display'] }}</p>
             <p>Common Centre Inspection Score: {{ $scores['common']['display'] }}</p>
+            <p>Applicable {{ $scores['overall']['applicable_count'] }} · Compliant {{ $scores['overall']['compliant_count'] }} · Non-Compliant {{ $scores['overall']['non_compliant_count'] }} · Not Applicable {{ $scores['overall']['not_applicable_count'] }} · Not Yet Due {{ $scores['overall']['not_yet_due_count'] }}</p>
+            <p>
+                <a href="{{ route('admin.inspection.pdf', $inspection['id']) }}" target="_blank">View PDF</a>
+                ·
+                <a href="{{ route('admin.inspection.pdf', $inspection['id']) }}">Download PDF</a>
+            </p>
         @else
             <p><strong>Inspection in Progress</strong></p>
+            <p><a href="{{ url('/admin/centre-inspection/conduct/'.$inspection['id']) }}">Resume Inspection</a></p>
         @endif
-        <p>Applicable {{ $scores['overall']['applicable_count'] }} · Compliant {{ $scores['overall']['compliant_count'] }} · Non-Compliant {{ $scores['overall']['non_compliant_count'] }} · Not Applicable {{ $scores['overall']['not_applicable_count'] }} · Not Yet Due {{ $scores['overall']['not_yet_due_count'] }}</p>
-        <p>
-            <a href="{{ route('admin.inspection.pdf', $inspection['id']) }}" target="_blank">View PDF</a>
-            ·
-            <a href="{{ route('admin.inspection.pdf', $inspection['id']) }}">Download PDF</a>
-        </p>
         <p>This compliance percentage is calculated by the application and is not a government-issued grade.</p>
         @if (!empty($permissions['can_qa_verify']))
             <form method="post" action="{{ route('admin.inspection.qa-verify', $inspection['id']) }}">
@@ -60,12 +63,40 @@
             <p><a href="{{ url('/admin/centre-inspection/conduct/'.$inspection['id']) }}">Review and correct answers</a></p>
         @endif
     </div>
+    @if (!empty($submitted))
     <div class="card">
         <h2>Section-wise Scores</h2>
         @foreach (($scores['sections'] ?? []) as $section)
             <p>{{ $section['section'] }} · {{ $section['score']['display'] ?? '' }}</p>
         @endforeach
     </div>
+    @else
+    <div class="card">
+        <h2>Draft Report</h2>
+        @foreach (($payload['answers'] ?? []) as $index => $answer)
+            @php
+                $repeats = $answer['repeats'] ?? [];
+                $units = count($repeats) > 1 ? $repeats : [$answer];
+            @endphp
+            <div class="card">
+                <strong>Question {{ $index + 1 }} · {{ $answer['checklist_id'] ?? $answer['code'] }}</strong>
+                <p>{{ $answer['question_en'] }}</p>
+                @if (!empty($answer['question_mr'])) <p>{{ $answer['question_mr'] }}</p> @endif
+                @foreach ($units as $unit)
+                    @if (count($units) > 1) <p><strong>{{ $unit['repeat_label'] ?? 'Response' }}</strong></p> @endif
+                    <p>Answer: {{ $unit['status_label'] ?? $unit['status'] ?? '—' }}</p>
+                    @if (!empty($unit['actual_value'])) <p>Actual Value: {{ $unit['actual_value'] }} {{ $unit['measurement_unit'] ?? '' }}</p> @endif
+                    @if (!empty($unit['values']['details'])) <p>Recorded details: {{ $unit['values']['details'] }}</p> @endif
+                    @if (!empty($unit['remarks_mr'])) <p>Remarks: {{ $unit['remarks_mr'] }}</p> @endif
+                    @foreach (($unit['evidence'] ?? []) as $item)
+                        <p>Photo · {{ $item['captured_at'] ?? '—' }} · GPS: {{ $item['latitude'] ?? '—' }}, {{ $item['longitude'] ?? '—' }} · <a href="{{ $item['url'] }}">View Photo</a></p>
+                    @endforeach
+                @endforeach
+            </div>
+        @endforeach
+    </div>
+    @endif
+    @if (!empty($submitted))
     @foreach ($scores['batches'] as $batch)
         <div class="card">
             <strong>{{ $batch['batch_name'] }}</strong>
@@ -74,6 +105,7 @@
             <p>Applicable {{ $batch['score']['applicable_count'] }} · Compliant {{ $batch['score']['compliant_count'] }} · Non-Compliant {{ $batch['score']['non_compliant_count'] }}</p>
         </div>
     @endforeach
+    @endif
     <div class="card">
         <h2>Corrective Actions</h2>
         @forelse ($payload['corrective_actions'] as $action)

@@ -62,6 +62,7 @@ class _InspectionHistoryScreenState extends State<InspectionHistoryScreen> {
                 if (_busy != null && index == 0) return Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_busy!));
                 final row = rows[_busy == null ? index : index - 1];
                 final completed = row['status'] == 'submitted' || row['status'] == 'finalized';
+                final inProgress = !completed && row['submitted_at'] == null && !['pending_qa_verification', 'pending_coordinator_review'].contains(row['status']);
                 final canOpenScorecard = completed || row['status'] == 'pending_qa_verification' || row['status'] == 'pending_coordinator_review';
                 final batchStages = (row['batch_stage_labels'] as List? ?? const []).join(', ');
                 return Card(
@@ -84,6 +85,11 @@ class _InspectionHistoryScreenState extends State<InspectionHistoryScreen> {
                           Wrap(spacing: 8, children: [
                             TextButton(onPressed: () => context.push('/inspections/${row['id']}/scorecard'), child: Text(completed ? 'View Report' : 'Open Review')),
                             if (completed) TextButton(onPressed: () => _share(row['id'] as int), child: const Text('Share PDF')),
+                          ])
+                        else if (inProgress)
+                          Wrap(spacing: 8, children: [
+                            TextButton(onPressed: () => context.push('/inspections/${row['id']}'), child: const Text('Resume Inspection')),
+                            TextButton(onPressed: () => context.push('/inspections/${row['id']}/scorecard'), child: const Text('View Draft Report')),
                           ]),
                       ],
                     ),

@@ -69,6 +69,8 @@ class _InspectionScorecardScreenState extends State<InspectionScorecardScreen> {
             final sections = (scores['sections'] as List? ?? const []);
             final actions = (data['corrective_actions'] as List? ?? const []);
             final documents = (data['documents'] as List? ?? const []);
+            final answers = (data['answers'] as List? ?? const []);
+            final submitted = inspection['submitted_at'] != null || inspection['compliance_percentage'] != null;
             final stage = InspectionTheme.centreStages[inspection['centre_stage']] ?? InspectionTheme.centreStages['pre_opening_inspection']!;
             return ListView(
               padding: const EdgeInsets.all(16),
@@ -89,26 +91,29 @@ class _InspectionScorecardScreenState extends State<InspectionScorecardScreen> {
                 Text('${inspection['inspector_name']} · ${inspection['inspector_designation']}'),
                 Text('Scope: ${inspection['scope_label'] ?? ''}'),
                 const SizedBox(height: 12),
-                ComplianceRing(label: inspection['submitted_at'] != null || inspection['compliance_percentage'] != null ? '${overall['display']}' : '${inspection['completion_percentage'] ?? 0}%'),
+                ComplianceRing(label: submitted ? '${overall['display']}' : '${inspection['completion_percentage'] ?? 0}%'),
                 const SizedBox(height: 8),
-                if (inspection['submitted_at'] != null || inspection['compliance_percentage'] != null) ...[
-                  Text('Inspection Completion: 100%'),
+                if (submitted) ...[
+                  const Text('Inspection Completion: 100%'),
                   Text('Final SOP Compliance Score: ${overall['display']}'),
                   Text('Common Centre Inspection Score: ${common['display']}'),
                   Text('Applicable ${overall['applicable_count']} · Compliant ${overall['compliant_count']} · Non-Compliant ${overall['non_compliant_count']}'),
                   Text('Not Applicable ${overall['not_applicable_count']} · Not Yet Due ${overall['not_yet_due_count']}'),
-                ] else
-                  const Text('Inspection Completion'),
+                ] else ...[
+                  const Text('Inspection in Progress'),
+                  TextButton(onPressed: () => context.push('/inspections/${widget.inspectionId}'), child: const Text('Resume Inspection')),
+                ],
                 Text('PIA: ${details['pia_legal_name'] ?? '—'}'),
                 const SizedBox(height: 8),
                 const Text('This compliance percentage is calculated by the application and is not a government-issued grade.'),
                 const SizedBox(height: 12),
                 if (_busy != null) Text(_busy!),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  OutlinedButton(onPressed: _busy == null ? () => _pdf(share: false, viewOnly: true) : null, child: const Text('View PDF')),
-                  OutlinedButton(onPressed: _busy == null ? () => _pdf(share: false) : null, child: const Text('Download PDF')),
-                  FilledButton(onPressed: _busy == null ? () => _pdf(share: true) : null, child: const Text('Share PDF')),
-                ]),
+                if (submitted)
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    OutlinedButton(onPressed: _busy == null ? () => _pdf(share: false, viewOnly: true) : null, child: const Text('View PDF')),
+                    OutlinedButton(onPressed: _busy == null ? () => _pdf(share: false) : null, child: const Text('Download PDF')),
+                    FilledButton(onPressed: _busy == null ? () => _pdf(share: true) : null, child: const Text('Share PDF')),
+                  ]),
                 TextButton(onPressed: () => context.push('/inspections/corrective-actions?center_id=${inspection['center_id']}'), child: const Text('Corrective Actions')),
                 if ((data['permissions'] as Map?)?['can_qa_verify'] == true)
                   FilledButton(onPressed: () async { await InspectionApi(widget.auth).qaVerify(widget.inspectionId); setState(() => _future = InspectionApi(widget.auth).show(widget.inspectionId)); }, child: const Text('Complete QA Verification')),
@@ -117,6 +122,7 @@ class _InspectionScorecardScreenState extends State<InspectionScorecardScreen> {
                 if ((data['permissions'] as Map?)?['can_review'] == true && inspection['status'] == 'pending_coordinator_review')
                   OutlinedButton(onPressed: () async { await InspectionApi(widget.auth).returnInspection(widget.inspectionId, 'Returned for correction'); setState(() => _future = InspectionApi(widget.auth).show(widget.inspectionId)); }, child: const Text('Return for Correction')),
                 const SizedBox(height: 16),
+                if (submitted) ...[
                 const Text('Section-wise Scores', style: TextStyle(fontWeight: FontWeight.w700)),
                 ...sections.map((raw) {
                   final section = Map<String, dynamic>.from(raw as Map);
@@ -127,7 +133,50 @@ class _InspectionScorecardScreenState extends State<InspectionScorecardScreen> {
                     subtitle: Text('${score['display'] ?? ''}'),
                   );
                 }),
+                ] else ...[
+                  const Text('Draft Report', style: TextStyle(fontWeight: FontWeight.w700)),
+                  ...answers.asMap().entries.map((entry) {
+                    final answer = Map<String, dynamic>.from(entry.value as Map);
+                    final repeats = (answer['repeats'] as List? ?? const []);
+                    final units = repeats.length > 1 ? repeats : [answer];
+                    return Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Question ${entry.key + 1} · ${answer['checklist_id'] ?? answer['code']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                            Text('${answer['question_en'] ?? ''}'),
+                            if ('${answer['question_mr'] ?? ''}'.trim().isNotEmpty)
+                              Text('${answer['question_mr']}', style: const TextStyle(fontFamily: 'NotoSansDevanagari', height: 1.4)),
+                            ...units.map((raw) {
+                              final unit = Map<String, dynamic>.from(raw as Map);
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (units.length > 1) Text('${unit['repeat_label'] ?? 'Response'}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                                    Text('Answer: ${unit['status_label'] ?? unit['status'] ?? '—'}'),
+                                    if (unit['actual_value'] != null) Text('Actual Value: ${unit['actual_value']} ${unit['measurement_unit'] ?? ''}'),
+                                    if ('${unit['values']?['details'] ?? ''}'.trim().isNotEmpty) Text('Recorded details: ${unit['values']['details']}'),
+                                    if ('${unit['remarks_mr'] ?? ''}'.trim().isNotEmpty) Text('Remarks: ${unit['remarks_mr']}'),
+                                    ...((unit['evidence'] as List?) ?? const []).map((item) {
+                                      final photo = Map<String, dynamic>.from(item as Map);
+                                      return Text('Photo · ${photo['captured_at'] ?? '—'} · GPS: ${photo['latitude'] ?? '—'}, ${photo['longitude'] ?? '—'}');
+                                    }),
+                                  ],
+                                ),
+                              );
+                            }),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                ],
                 const SizedBox(height: 12),
+                if (submitted)
                 ...batches.map((raw) {
                   final batch = Map<String, dynamic>.from(raw as Map);
                   final batchStage = InspectionTheme.batchStages[batch['batch_stage']] ?? InspectionTheme.batchStages['admission_enrollment']!;

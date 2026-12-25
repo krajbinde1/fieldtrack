@@ -68,9 +68,9 @@ void main() {
                       const SizedBox(height: 8),
                       Row(
                         children: [
-                          Expanded(child: OutlinedButton(onPressed: () {}, child: const Text('Previous'))),
+                          Expanded(child: OutlinedButton(onPressed: () {}, child: const Text('Previous Section'))),
                           const SizedBox(width: 8),
-                          Expanded(child: FilledButton(onPressed: () {}, child: const Text('Next'))),
+                          Expanded(child: FilledButton(onPressed: () {}, child: const Text('Next Section'))),
                         ],
                       ),
                     ],
@@ -85,8 +85,8 @@ void main() {
 
     expect(find.byType(SafeArea), findsWidgets);
     expect(find.text('Save as Draft'), findsOneWidget);
-    expect(find.text('Previous'), findsOneWidget);
-    expect(find.text('Next'), findsOneWidget);
+    expect(find.text('Previous Section'), findsOneWidget);
+    expect(find.text('Next Section'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -341,13 +341,13 @@ void main() {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Project Execution Readiness (PER)'),
-              Text('Question 1 of 85 · 0 answered · 85 master entries'),
+              Text('Answered Questions / Total Questions: 0 / 85'),
               Text('Due Diligence of Training Centre'),
-              Text('Question 1 of 216 · 0 answered · 216 master entries'),
+              Text('Answered Questions / Total Questions: 0 / 216'),
               Text('Due Diligence of Residential Facilities'),
-              Text('Question 1 of 94 · 0 answered · 94 master entries'),
+              Text('Answered Questions / Total Questions: 0 / 94'),
               Text('Regular Centre Inspection'),
-              Text('Question 1 of 170 · 0 answered · 170 master entries'),
+              Text('Answered Questions / Total Questions: 0 / 170'),
               Text('Required SOP Standard'),
               Text('Record the corresponding official project/facility information.'),
               Text('Retake Photo'),
@@ -359,13 +359,13 @@ void main() {
     );
 
     expect(find.text('Project Execution Readiness (PER)'), findsOneWidget);
-    expect(find.text('Question 1 of 85 · 0 answered · 85 master entries'), findsOneWidget);
+    expect(find.text('Answered Questions / Total Questions: 0 / 85'), findsOneWidget);
     expect(find.text('Due Diligence of Training Centre'), findsOneWidget);
-    expect(find.text('Question 1 of 216 · 0 answered · 216 master entries'), findsOneWidget);
+    expect(find.text('Answered Questions / Total Questions: 0 / 216'), findsOneWidget);
     expect(find.text('Due Diligence of Residential Facilities'), findsOneWidget);
-    expect(find.text('Question 1 of 94 · 0 answered · 94 master entries'), findsOneWidget);
+    expect(find.text('Answered Questions / Total Questions: 0 / 94'), findsOneWidget);
     expect(find.text('Regular Centre Inspection'), findsOneWidget);
-    expect(find.text('Question 1 of 170 · 0 answered · 170 master entries'), findsOneWidget);
+    expect(find.text('Answered Questions / Total Questions: 0 / 170'), findsOneWidget);
     expect(find.text('Retake Photo'), findsOneWidget);
     expect(find.text('Add Photo'), findsOneWidget);
     expect(find.text('Required as per SOP'), findsNothing);
@@ -378,9 +378,12 @@ void main() {
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Question 1 of 170'),
-              Text('0 of 170 answered'),
+              Text('Answered Questions / Total Questions: 0 / 170'),
+              Text('Remaining Questions: 170'),
               Text('Inspection Completion: 0%'),
+              Text('Not Started'),
+              Text('In Progress'),
+              Text('Completed'),
               Text('Inspection Completion'),
               Text('100 of 170 answered'),
               Text('Inspection Completion: 100%'),
@@ -392,10 +395,11 @@ void main() {
       ),
     );
 
-    expect(find.text('Question 1 of 170'), findsOneWidget);
-    expect(find.text('0 of 170 answered'), findsOneWidget);
+    expect(find.text('Answered Questions / Total Questions: 0 / 170'), findsOneWidget);
+    expect(find.text('Remaining Questions: 170'), findsOneWidget);
     expect(find.text('Inspection Completion: 0%'), findsOneWidget);
     expect(find.text('Final SOP Compliance Score: 85%'), findsOneWidget);
+    expect(find.text('Not Started'), findsOneWidget);
     expect(find.text('Question 1 of 250'), findsNothing);
   });
 }

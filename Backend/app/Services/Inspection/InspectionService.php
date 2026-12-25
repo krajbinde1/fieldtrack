@@ -268,10 +268,13 @@ final class InspectionService
         }
         $inspection->load(['answers.parameter.section', 'answers.batch', 'answers.admission', 'answers.evidence', 'center.scheme', 'center.centerManagers', 'center.primaryCenterManager', 'center.coordinators', 'inspector', 'scores', 'correctiveActions.assignee', 'version.template', 'documentVerifications.type', 'documentVerifications.verifier', 'documentVerifications.batch']);
 
+        $answers = $this->groupedMasterAnswers($inspection);
+
         return [
             'inspection' => $this->inspectionSummary($inspection),
             'basic_details' => $inspection->basic_details,
-            'answers' => $this->groupedMasterAnswers($inspection),
+            'answers' => $answers,
+            'section_progress' => $this->sectionProgress($answers),
             'erp_assist' => $this->erpAssist($inspection),
             'scores' => $this->visibleScores($inspection),
             'official_approvals' => $this->officialApprovals($inspection),
@@ -963,6 +966,7 @@ final class InspectionService
             'scope' => $report?->scope,
             'can_start' => $canInspect && ! $draft instanceof Inspection,
             'can_view_report' => $report instanceof Inspection && $canViewReports,
+            'can_view_draft_report' => $inProgress && $canViewReports,
             'can_share_pdf' => $report instanceof Inspection && $canViewReports,
             'can_open_review' => $pendingReview && $canViewReports,
             'start_label' => $hasCompleted ? 'Start New Inspection' : 'Start Inspection',
@@ -1061,6 +1065,7 @@ final class InspectionService
             'completion_percentage' => $completion['percentage'],
             'completed_master_questions' => $completion['completed'],
             'total_master_questions' => $completion['total'],
+            'remaining_master_questions' => max(0, $completion['total'] - $completion['completed']),
             'completion_complete' => $completion['complete'],
             'status' => $inspection->status,
             'status_label' => InspectionCatalog::statusLabel($inspection->status),
@@ -1542,6 +1547,57 @@ final class InspectionService
         }
 
         return $incomplete;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $answers
+     * @return list<array<string, mixed>>
+     */
+    public function sectionProgress(array $answers): array
+    {
+        $order = [];
+        $sections = [];
+        foreach ($answers as $answer) {
+            $name = trim((string) (($answer['section_en'] ?? '') !== '' ? $answer['section_en'] : ($answer['section'] ?? 'Section')));
+            if ($name === '') {
+                $name = 'Section';
+            }
+            if (! isset($sections[$name])) {
+                $order[] = $name;
+                $sections[$name] = [
+                    'section' => $name,
+                    'section_mr' => $answer['section_mr'] ?? $name,
+                    'total' => 0,
+                    'answered' => 0,
+                ];
+            }
+            $sections[$name]['total']++;
+            if (! empty($answer['master_complete'])) {
+                $sections[$name]['answered']++;
+            }
+        }
+
+        $progress = [];
+        foreach ($order as $index => $name) {
+            $row = $sections[$name];
+            $total = (int) $row['total'];
+            $answered = (int) $row['answered'];
+            $complete = $total > 0 && $answered >= $total;
+            $percentage = $total === 0 ? 0.0 : ($answered / $total) * 100;
+            $percentage = $complete ? 100.0 : min(99.99, floor($percentage * 100) / 100);
+            $progress[] = [
+                'index' => $index,
+                'section' => $name,
+                'section_mr' => $row['section_mr'],
+                'total' => $total,
+                'answered' => $answered,
+                'remaining' => max(0, $total - $answered),
+                'percentage' => $percentage,
+                'status' => $answered === 0 ? 'Not Started' : ($complete ? 'Completed' : 'In Progress'),
+            ];
+        }
+
+        return $progress;
     }
 
     /**

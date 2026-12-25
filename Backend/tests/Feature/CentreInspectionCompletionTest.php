@@ -6,6 +6,7 @@ use App\Models\InspectionScoreSnapshot;
 use App\Models\InspectionTemplateVersion;
 use App\Services\Inspection\InspectionCompletionService;
 use App\Services\Inspection\InspectionScoringService;
+use App\Support\Inspection\InspectionCatalog;
 use Laravel\Sanctum\Sanctum;
 
 function completeInspectionAnswer($test, int $inspectionId, InspectionAnswer $answer, array $org, ?string $status = null): void
@@ -252,5 +253,79 @@ it('completes each Excel module only after every master question is valid', func
         $submitted = $this->getJson("/api/inspections/{$inspectionId}")->assertOk();
         expect($submitted->json('data.inspection.final_compliance_score'))->not->toBeNull()
             ->and($submitted->json('data.scores.overall.compliance_percentage'))->not->toBeNull();
+    }
+});
+
+it('exposes exclusive Excel sections and keeps draft reports free of final compliance scores', function () {
+    $org = inspectionOrg();
+    Sanctum::actingAs($org['centerManager']);
+    $org['centerA']->forceFill(['residential_type' => 'residential'])->save();
+
+    $modules = [
+        'per' => ['count' => 85, 'label' => 'Project Execution Readiness (PER)', 'master' => InspectionCatalog::perMaster()],
+        'training_centre_dd' => ['count' => 216, 'label' => 'Due Diligence of Training Centre', 'master' => InspectionCatalog::trainingCentreMaster()],
+        'residential_dd' => ['count' => 94, 'label' => 'Due Diligence of Residential Facilities', 'master' => InspectionCatalog::residentialMaster()],
+        'regular' => ['count' => 170, 'label' => 'Regular Centre Inspection', 'master' => InspectionCatalog::regularMaster()],
+    ];
+
+    foreach ($modules as $type => $module) {
+        $inspectionId = $this->postJson('/api/inspections', [
+            'center_id' => $org['centerA']->id,
+            'inspection_type' => $type,
+        ])->assertCreated()->json('data.inspection.id');
+        $show = $this->getJson("/api/inspections/{$inspectionId}")->assertOk();
+        $answers = collect($show->json('data.answers'));
+        $sections = collect($show->json('data.section_progress'));
+        $expectedSections = collect($module['master']['parameters'])->pluck('section')->unique()->values();
+
+        expect($show->json('data.inspection.inspection_type_label'))->toBe($module['label'])
+            ->and($answers)->toHaveCount($module['count'])
+            ->and($answers->pluck('section_en')->unique()->values()->all())->toBe($expectedSections->all())
+            ->and($sections->pluck('section')->all())->toBe($expectedSections->all())
+            ->and($sections->sum('total'))->toBe($module['count'])
+            ->and($sections->every(fn ($section) => $section['status'] === 'Not Started'))->toBeTrue()
+            ->and($show->json('data.scores.overall.display'))->toBe('Inspection in Progress')
+            ->and($show->json('data.inspection.final_compliance_score'))->toBeNull();
+
+        $first = $answers->first();
+        $payload = ['answer_id' => $first['id'], 'draft' => true, 'last_answer_id' => $first['id']];
+        if (($first['requires_details'] ?? false) && ($first['requires_yes_no'] ?? true) !== true) {
+            $payload['details'] = 'नोंद पूर्ण';
+        } else {
+            $payload['status'] = 'yes';
+            $payload['remarks_mr'] = 'पडताळणी पूर्ण';
+        }
+        $this->postJson("/api/inspections/{$inspectionId}/answers", $payload)->assertOk();
+        $after = $this->getJson("/api/inspections/{$inspectionId}")->assertOk();
+        $firstSection = collect($after->json('data.section_progress'))->first();
+        expect($firstSection['answered'])->toBeGreaterThanOrEqual(0)
+            ->and($firstSection['status'])->toBeIn(['Not Started', 'In Progress', 'Completed'])
+            ->and((float) $after->json('data.inspection.completion_percentage'))->toBeLessThan(100);
+
+        $this->actingAs($org['centerManager'], 'web')
+            ->get('/admin/centre-inspection/conduct/'.$inspectionId)
+            ->assertOk()
+            ->assertSee($module['label'])
+            ->assertSee('Answered Questions / Total Questions')
+            ->assertSee('Remaining Questions')
+            ->assertSee($expectedSections->first())
+            ->assertDontSee('Question 1 of '.$module['count']);
+
+        $this->actingAs($org['centerManager'], 'web')
+            ->get('/admin/centre-inspection/conduct/'.$inspectionId.'?section=0')
+            ->assertOk()
+            ->assertSee($expectedSections->first())
+            ->assertSee('Previous Section')
+            ->assertSee('Save as Draft')
+            ->assertSee('Next Section')
+            ->assertSee($module['master']['parameters'][0]['question_en'])
+            ->assertSee($module['master']['parameters'][0]['question_mr']);
+
+        $this->actingAs($org['centerManager'], 'web')
+            ->get('/admin/centre-inspection/scorecard/'.$inspectionId)
+            ->assertOk()
+            ->assertSee('Draft Report')
+            ->assertSee('Inspection in Progress')
+            ->assertDontSee('Final SOP Compliance Score');
     }
 });

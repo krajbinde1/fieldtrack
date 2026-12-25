@@ -67,6 +67,7 @@ class InspectionAdminController extends Controller
         return view('filament.pages.inspection-conduct', [
             'payload' => $inspections->show($user, $inspection),
             'error' => session('inspection_error'),
+            'sectionIndex' => $request->query('section'),
         ]);
     }
 
@@ -78,6 +79,48 @@ class InspectionAdminController extends Controller
             $inspections->saveAnswer($user, $inspection, $request->all());
         } catch (\Illuminate\Validation\ValidationException $exception) {
             return back()->with('inspection_error', collect($exception->errors())->flatten()->first());
+        }
+
+        $section = $request->input('section');
+        if ($section !== null && $section !== '') {
+            return redirect('/admin/centre-inspection/conduct/'.$inspection->id.'?section='.$section);
+        }
+
+        return back();
+    }
+
+    public function saveSection(Request $request, Inspection $inspection, InspectionService $inspections)
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User, 403);
+        try {
+            foreach ((array) $request->input('answers', []) as $answerId => $fields) {
+                if (! is_array($fields)) {
+                    continue;
+                }
+                $payload = $fields;
+                $payload['answer_id'] = (int) $answerId;
+                $payload['draft'] = true;
+                if (($payload['status'] ?? '') === '') {
+                    unset($payload['status']);
+                }
+                $inspections->saveAnswer($user, $inspection, $payload);
+            }
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            return back()->with('inspection_error', collect($exception->errors())->flatten()->first());
+        }
+
+        $next = (string) $request->input('next', '');
+        if ($next === 'workspace') {
+            return redirect('/admin/centre-inspection/conduct/'.$inspection->id);
+        }
+        if ($next !== '' && is_numeric($next)) {
+            return redirect('/admin/centre-inspection/conduct/'.$inspection->id.'?section='.$next);
+        }
+
+        $section = $request->input('section');
+        if ($section !== null && $section !== '') {
+            return redirect('/admin/centre-inspection/conduct/'.$inspection->id.'?section='.$section);
         }
 
         return back();

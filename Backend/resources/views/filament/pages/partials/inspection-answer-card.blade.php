@@ -1,62 +1,110 @@
-<div class="card" style="border: 1.5px solid #18374D; border-radius: 12px;">
-    <strong>Question · {{ $answer['checklist_id'] ?? $answer['code'] }}</strong>
+@php
+    $repeats = $answer['repeats'] ?? [];
+    $units = count($repeats) > 1 ? $repeats : [$answer];
+    $questionNumber = $questionNumber ?? ($answer['checklist_id'] ?? $answer['code']);
+    $sf = $answer['sf_number'] ?? $answer['sf_reference'] ?? '';
+    $sectionName = $answer['section_en'] ?? $answer['section'] ?? '';
+    $itemNumber = $answer['item_number'] ?? '';
+    $sopEn = trim((string) ($answer['required_standard_en'] ?? $answer['required_standard'] ?? ''));
+    $sopMr = trim((string) ($answer['required_standard_mr'] ?? ''));
+    $sectionIndex = $sectionIndex ?? request('section');
+@endphp
+<div class="q-card">
+    <div class="q-meta">Question {{ $questionNumber }} · {{ $answer['checklist_id'] ?? $answer['code'] }}</div>
+    <p class="q-ref">SF No.: {{ $sf !== '' ? $sf : '—' }}@if ($sectionName !== '') · {{ $sectionName }}@endif @if ($itemNumber !== '') · Item {{ $itemNumber }}@endif</p>
     <p class="q">{{ $answer['question_en'] }}</p>
     @if (!empty($answer['question_mr']))
-        <p>{{ $answer['question_mr'] }}</p>
+        <p class="q-mr">{{ $answer['question_mr'] }}</p>
     @endif
-    <div style="background:#EEF3F7;border:1px solid #D5DEE7;border-radius:10px;padding:10px;margin:8px 0;">
-        <strong>Required SOP Standard</strong>
-        <p>{{ $answer['required_standard_en'] ?? $answer['required_standard'] ?? '' }}</p>
-        @if (!empty($answer['required_standard_mr']))
-            <p>{{ $answer['required_standard_mr'] }}</p>
-        @endif
-        @if (!empty($answer['sf_number']) || !empty($answer['sf_reference']) || !empty($answer['item_number']))
-            <p>SF No.: {{ $answer['sf_number'] ?? $answer['sf_reference'] }}@if (!empty($answer['item_number'])) · Item {{ $answer['item_number'] }}@endif</p>
-        @endif
-    </div>
+    @if ($sopEn !== '' || $sopMr !== '')
+        <div class="sop">
+            <strong>Required SOP Standard</strong>
+            @if ($sopEn !== '')
+                <p>{{ $sopEn }}</p>
+            @endif
+            @if ($sopMr !== '' && $sopMr !== $sopEn)
+                <p class="q-mr">{{ $sopMr }}</p>
+            @endif
+        </div>
+    @endif
     @if (!empty($answer['applicability_reason']) && !empty($answer['excluded']))
         <p class="muted">Excluded: {{ $answer['applicability_reason'] }}</p>
     @endif
-    <form method="post" action="{{ route('admin.inspection.answer', $inspection['id']) }}">
-        @csrf
-        <input type="hidden" name="answer_id" value="{{ $answer['id'] }}">
-        <input type="hidden" name="draft" value="1">
-        @if (($answer['answer_mode'] ?? '') === 'measurable')
-            <div style="display:flex;gap:8px;">
-                <label style="flex:1;">Required Quantity / Area
-                    <input type="text" value="{{ $answer['required_value'] ?? '—' }} {{ $answer['measurement_unit'] ?? '' }}" readonly>
-                </label>
-                <label style="flex:1;">Actual Quantity / Area
-                    <input type="number" step="0.01" name="actual" value="{{ $answer['actual_value'] ?? ($answer['values']['actual'] ?? '') }}">
-                </label>
-            </div>
-            <input type="number" step="0.01" name="length" value="{{ $answer['values']['length'] ?? '' }}" placeholder="Length">
-            <input type="number" step="0.01" name="width" value="{{ $answer['values']['width'] ?? '' }}" placeholder="Width">
-            <input type="number" step="0.01" name="functional_quantity" value="{{ $answer['values']['functional_quantity'] ?? '' }}" placeholder="Functional quantity">
-        @endif
-        <div class="answers" style="display:block;border:1px solid #D5DEE7;border-radius:10px;padding:8px;">
-            <strong>Compliance Status</strong>
-            <label style="display:flex;color:#246B47;"><input type="radio" name="status" value="yes" @checked(in_array($answer['status'] ?? '', ['yes', 'compliant'], true))> Yes</label>
-            <label style="display:flex;color:#A63E3E;"><input type="radio" name="status" value="no" @checked(in_array($answer['status'] ?? '', ['no', 'non_compliant'], true))> No</label>
-            @if (!empty($answer['allows_partial']))
-                <label style="display:flex;color:#956820;"><input type="radio" name="status" value="partially_available" @checked(($answer['status'] ?? '') === 'partially_available')> Partially Available</label>
+
+    @foreach ($units as $unit)
+        @php
+            $unitId = $unit['id'];
+            $prefix = 'answers['.$unitId.']';
+            $status = $unit['status'] ?? '';
+            $selected = in_array($status, ['yes', 'compliant'], true) ? 'yes' : (in_array($status, ['no', 'non_compliant'], true) ? 'no' : (in_array($status, ['partially_available', 'not_applicable'], true) ? $status : ''));
+            $requiresYesNo = ($unit['requires_yes_no'] ?? true) !== false;
+            $requiresDetails = !empty($unit['requires_details']);
+            $measurable = ($unit['answer_mode'] ?? '') === 'measurable';
+            $options = $unit['selection_options'] ?? [];
+            $detailsValue = $unit['values']['details'] ?? $unit['values']['selection'] ?? $unit['values']['amount'] ?? '';
+        @endphp
+        <div class="unit">
+            @if (count($units) > 1)
+                <strong>{{ $unit['repeat_label'] ?? $unit['unit_key'] ?? 'Response' }}</strong>
+            @endif
+            <input type="hidden" name="{{ $prefix }}[last_answer_id]" value="{{ $unitId }}">
+            @if ($measurable)
+                <div class="measure">
+                    @if (!empty($unit['required_value']))
+                        <label>Required as per SOP
+                            <input type="text" value="{{ $unit['required_value'] }} {{ $unit['measurement_unit'] ?? '' }}" readonly>
+                        </label>
+                    @endif
+                    <label>Actual Available
+                        <input type="number" step="0.01" name="{{ $prefix }}[actual]" value="{{ $unit['actual_value'] ?? ($unit['values']['actual'] ?? '') }}">
+                    </label>
+                </div>
+                @if (in_array($unit['measurement_unit'] ?? '', ['sq_ft', 'sq. ft.', 'sq_m'], true) || str_contains((string) ($unit['calculation_rule'] ?? ''), 'sqft') || str_contains((string) ($unit['calculation_rule'] ?? ''), 'area'))
+                    <input type="number" step="0.01" name="{{ $prefix }}[length]" value="{{ $unit['values']['length'] ?? '' }}" placeholder="Length">
+                    <input type="number" step="0.01" name="{{ $prefix }}[width]" value="{{ $unit['values']['width'] ?? '' }}" placeholder="Width">
+                @endif
+                @if (($unit['calculation_rule'] ?? '') === 'functional_minimum')
+                    <input type="number" step="0.01" name="{{ $prefix }}[functional_quantity]" value="{{ $unit['values']['functional_quantity'] ?? '' }}" placeholder="Functional quantity">
+                @endif
+            @endif
+            @if ($requiresDetails || $options !== [])
+                @if ($options !== [])
+                    <select name="{{ $prefix }}[selection]">
+                        <option value="">Select</option>
+                        @foreach ($options as $option)
+                            <option value="{{ $option }}" @selected((string) $detailsValue === (string) $option)>{{ $option }}</option>
+                        @endforeach
+                    </select>
+                    <input type="hidden" name="{{ $prefix }}[details]" value="{{ $detailsValue }}">
+                @else
+                    <textarea name="{{ $prefix }}[details]" placeholder="Recorded details">{{ $detailsValue }}</textarea>
+                @endif
+            @endif
+            @if ($requiresYesNo)
+                <div class="answers">
+                    <label class="yes"><input type="radio" name="{{ $prefix }}[status]" value="yes" @checked($selected === 'yes')> Yes</label>
+                    <label class="no"><input type="radio" name="{{ $prefix }}[status]" value="no" @checked($selected === 'no')> No</label>
+                    @if (!empty($unit['allows_partial']))
+                        <label class="partial"><input type="radio" name="{{ $prefix }}[status]" value="partially_available" @checked($selected === 'partially_available')> Partially Available</label>
+                    @endif
+                    @if (!empty($unit['allows_na']))
+                        <label><input type="radio" name="{{ $prefix }}[status]" value="not_applicable" @checked($selected === 'not_applicable')> Not Applicable</label>
+                    @endif
+                </div>
+            @endif
+            <textarea name="{{ $prefix }}[remarks_mr]" placeholder="Remarks">{{ $unit['remarks_mr'] ?? '' }}</textarea>
+            @if (!empty($reviewing))
+                <textarea name="{{ $prefix }}[correction_reason]" placeholder="Coordinator correction reason"></textarea>
+            @endif
+            @if (!empty($unit['evidence']))
+                <div class="photos">
+                    <strong>Photo Evidence</strong>
+                    @foreach ($unit['evidence'] as $item)
+                        <p>Captured: {{ $item['captured_at'] ?? '—' }} · GPS: {{ $item['latitude'] ?? '—' }}, {{ $item['longitude'] ?? '—' }}</p>
+                        <p><a href="{{ $item['url'] }}">View Photo</a></p>
+                    @endforeach
+                </div>
             @endif
         </div>
-        @if (!in_array($answer['status'] ?? 'not_verified', ['not_verified'], true))
-            <textarea name="remarks_mr" placeholder="{{ in_array($answer['status'] ?? '', ['yes', 'compliant'], true) ? 'Remarks (optional)' : 'Remarks' }}">{{ $answer['remarks_mr'] }}</textarea>
-        @endif
-        @if (!empty($reviewing))
-            <textarea name="correction_reason" placeholder="Coordinator correction reason" required></textarea>
-        @endif
-        <button type="submit">Save as Draft</button>
-    </form>
-    @if (!empty($answer['evidence']))
-        <div style="border:1.2px solid #18374D;border-radius:10px;padding:10px;margin-top:8px;">
-            <strong>Photo Evidence</strong>
-            @foreach ($answer['evidence'] as $item)
-                <p>Captured: {{ $item['captured_at'] ?? '—' }} · GPS: {{ $item['latitude'] ?? '—' }}, {{ $item['longitude'] ?? '—' }}</p>
-                <p><a href="{{ $item['url'] }}">View Photo</a></p>
-            @endforeach
-        </div>
-    @endif
+    @endforeach
 </div>

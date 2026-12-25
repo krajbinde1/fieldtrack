@@ -68,9 +68,12 @@
                             <a class="ci-secondary" href="{{ route('admin.inspection.pdf', $centre['last_inspection_id']) }}">Download PDF</a>
                         @endif
                         @if (!empty($centre['can_continue']))
-                            <a class="ci-primary" href="{{ url('/admin/centre-inspection/conduct/'.$centre['draft_inspection_id']) }}">Continue Inspection</a>
+                            <a class="ci-primary" href="{{ url('/admin/centre-inspection/conduct/'.$centre['draft_inspection_id']) }}">Resume Inspection</a>
                         @elseif (!empty($centre['can_start']))
                             <a class="ci-primary" href="{{ url('/admin/centre-inspection/start/'.$centre['id'].'?inspection_type='.($centre['inspection_type'] ?? 'regular')) }}">{{ $centre['start_label'] ?? 'Start Inspection' }}</a>
+                        @endif
+                        @if (!empty($centre['can_view_draft_report']))
+                            <a class="ci-secondary" href="{{ url('/admin/centre-inspection/scorecard/'.$centre['draft_inspection_id']) }}">View Draft Report</a>
                         @endif
                         <a class="ci-secondary" href="{{ url('/admin/centre-inspection/history?center_id='.$centre['id']) }}">Inspection History</a>
                     </div>
