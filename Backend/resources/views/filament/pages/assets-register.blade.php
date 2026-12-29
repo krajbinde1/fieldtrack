@@ -2,6 +2,11 @@
     @include('filament.partials.ops-theme')
     @php $data = $this->payload(); @endphp
     <div class="ops-wrap">
+        <div class="sn-admin-hub-kpis">
+            @foreach (($data['summary'] ?? []) as $label => $value)
+                <div><span>{{ $label }}</span><strong>{{ $value }}</strong></div>
+            @endforeach
+        </div>
         <div class="ops-actions">
             @if (!empty($data['can_manage']))
                 <a href="{{ url('/admin/assets/register/create') }}">+ Add Asset</a>
@@ -11,10 +16,12 @@
         </div>
         <form class="ops-form" wire:submit.prevent="$refresh">
             <div><label>Search</label><input wire:model.live="search" placeholder="Asset ID, name, serial or location"></div>
+            <div><label>Project</label><select wire:model.live="scheme_id"><option value="">All projects</option>@foreach ($data['projects'] ?? [] as $project)<option value="{{ $project->id }}">{{ $project->name }}</option>@endforeach</select></div>
             <div><label>Centre</label><select wire:model.live="center_id"><option value="">All assigned centres</option>@foreach ($data['centres'] ?? [] as $centre)<option value="{{ $centre->id }}">{{ $centre->name }}</option>@endforeach</select></div>
             <div><label>Category</label><select wire:model.live="asset_category_id"><option value="">All categories</option>@foreach ($data['categories'] ?? [] as $category)<option value="{{ $category->id }}">{{ $category->name }}</option>@endforeach</select></div>
             <div><label>Location</label><select wire:model.live="asset_location_id"><option value="">All locations</option>@foreach ($data['locations'] ?? [] as $location)<option value="{{ $location['id'] }}">{{ $location['name'] }}</option>@endforeach</select></div>
             <div><label>Condition</label><select wire:model.live="condition"><option value="">All conditions</option><option value="working">Working</option><option value="non_working">Non-Working</option><option value="under_repair">Under Repair</option></select></div>
+            <div><label>Asset status</label><select wire:model.live="allocation_status"><option value="">All statuses</option><option value="available">Available</option><option value="allocated">Allocated</option></select></div>
         </form>
         @if ($message)<div class="ops-ok">{{ $message }}</div>@endif
         <div class="ops-section">

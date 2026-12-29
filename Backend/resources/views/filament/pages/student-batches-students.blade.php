@@ -4,9 +4,9 @@
     <div class="ops-wrap">
         <div class="ops-note">Students. Assigned-centre permissions apply. Full names and stages wrap.</div>
         <div class="ops-kpis">
-            @foreach ($metrics as $key => $value)
-                <div class="ops-kpi"><span>{{ str_replace('_', ' ', $key) }}</span><strong>{{ is_scalar($value) ? $value : '—' }}</strong></div>
-            @endforeach
+            <div class="ops-kpi"><span>Total students</span><strong>{{ $metrics['total_students'] ?? 0 }}</strong></div>
+            <div class="ops-kpi"><span>Active students</span><strong>{{ $metrics['active_students'] ?? 0 }}</strong></div>
+            <div class="ops-kpi"><span>Confirmed admissions</span><strong>{{ $metrics['total_students'] ?? 0 }}</strong></div>
         </div>
         <div class="ops-grid">
             @forelse ($data['students'] ?? [] as $student)

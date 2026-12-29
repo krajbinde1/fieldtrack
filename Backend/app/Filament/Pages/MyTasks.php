@@ -35,6 +35,10 @@ class MyTasks extends Page
 
         return $user instanceof User && app(TaskService::class)->canViewOwn($user) && $user->roleEnum()->canAccessWeb();
     }
+    public static function shouldRegisterNavigation(): bool
+    {
+        return \App\Filament\Support\AdminNavigation::registerMergedItem(static::canAccess());
+    }
 
     public function setFilter(string $filter): void
     {

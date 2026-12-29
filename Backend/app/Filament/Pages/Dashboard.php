@@ -154,7 +154,6 @@ class Dashboard extends BaseDashboard
         if ($user instanceof User && $user->isAdmin() && $this->showsOrganizationWideDashboard()) {
             return [
                 AdminMainDashboardWidget::class,
-                ExpenseInterestSummaryWidget::class,
             ];
         }
 

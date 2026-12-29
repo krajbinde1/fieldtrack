@@ -30,6 +30,8 @@ class AllTeamTasks extends Page
 
     public string $status = 'all';
 
+    public ?int $projectId = null;
+
     public ?int $centerId = null;
 
     public ?int $assignedById = null;
@@ -52,6 +54,10 @@ class AllTeamTasks extends Page
 
         return $user instanceof User && app(TaskAccessService::class)->canViewShared($user) && $user->roleEnum()->canAccessWeb();
     }
+    public static function shouldRegisterNavigation(): bool
+    {
+        return \App\Filament\Support\AdminNavigation::registerMergedItem(static::canAccess());
+    }
 
     public function mount(): void
     {
@@ -71,7 +77,7 @@ class AllTeamTasks extends Page
 
     public function resetFilters(): void
     {
-        $this->reset(['assignment', 'status', 'centerId', 'assignedById', 'assigneeId', 'role', 'priority', 'from', 'to', 'search']);
+        $this->reset(['assignment', 'status', 'projectId', 'centerId', 'assignedById', 'assigneeId', 'role', 'priority', 'from', 'to', 'search']);
         $this->assignment = 'all';
         $this->status = 'all';
     }
@@ -105,10 +111,19 @@ class AllTeamTasks extends Page
             return [];
         }
 
-        return app(TaskService::class)
+        $rows = app(TaskService::class)
             ->teamTasks($user, $this->filters())
-            ->map(fn (Task $task): array => $task->toApiArray($user))
-            ->all();
+            ->map(fn (Task $task): array => $task->toApiArray($user));
+
+        if ($this->projectId) {
+            $centerIds = app(TaskService::class)->centersFor($user)
+                ->where('scheme_id', $this->projectId)
+                ->pluck('id')
+                ->all();
+            $rows = $rows->filter(fn (array $task): bool => in_array((int) ($task['center_id'] ?? 0), $centerIds, true));
+        }
+
+        return $rows->values()->all();
     }
 
     /**
@@ -122,7 +137,26 @@ class AllTeamTasks extends Page
         }
 
         return app(TaskService::class)->centersFor($user)
+            ->when($this->projectId, fn ($centers) => $centers->where('scheme_id', $this->projectId))
             ->map(fn ($center): array => ['id' => (int) $center->id, 'name' => (string) $center->name])
+            ->all();
+    }
+
+    /**
+     * @return list<array{id: int, name: string}>
+     */
+    public function projectOptions(): array
+    {
+        $user = auth()->user();
+        if (! $user instanceof User) {
+            return [];
+        }
+
+        return \App\Models\Scheme::query()
+            ->whereIn('id', app(TaskService::class)->centersFor($user)->pluck('scheme_id')->filter()->unique())
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(fn ($project): array => ['id' => (int) $project->id, 'name' => (string) $project->name])
             ->all();
     }
 

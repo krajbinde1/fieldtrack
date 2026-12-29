@@ -24,6 +24,8 @@
         <table class="ops-table">
             <thead>
                 <tr>
+                    <th>Center</th>
+                    <th>Domain</th>
                     <th>Equipment Name</th>
                     <th>Required</th>
                     <th>Actual</th>
@@ -40,7 +42,9 @@
             <tbody>
                 @forelse ($data['rows'] ?? [] as $row)
                     <tr>
-                        <td>{{ $row['equipment_name'] }}<br><small>{{ $row['centre'] }} · {{ $row['job_role'] }}</small></td>
+                        <td>{{ $row['centre'] }}</td>
+                        <td>{{ $row['job_role'] }}</td>
+                        <td>{{ $row['equipment_name'] }}</td>
                         <td>{{ $row['required_quantity'] }}</td>
                         <td>{{ $row['actual_quantity'] }}</td>
                         <td>{{ $row['working_quantity'] }}</td>
@@ -57,7 +61,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="11">No Domain Lab Equipment is registered for the selected centre.</td></tr>
+                    <tr><td colspan="13">No Domain Lab Equipment is registered for the selected centre.</td></tr>
                 @endforelse
             </tbody>
         </table>

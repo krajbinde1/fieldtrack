@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\HighlightsAdminNavigation;
 use App\Models\Inspection;
 use App\Models\User;
 use App\Services\Inspection\InspectionAccessService;
@@ -11,11 +12,25 @@ use Filament\Support\Icons\Heroicon;
 
 class InspectionReports extends Page
 {
+    use HighlightsAdminNavigation;
+
+    /**
+     * @return list<string>
+     */
+    public static function adminNavigationActivePaths(): array
+    {
+        return [
+            'admin/centre-inspection/reports',
+            'admin/centre-inspection/scorecards',
+            'admin/centre-inspection/corrective-actions',
+        ];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentText;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Centre Inspection';
 
-    protected static ?int $navigationSort = 6;
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $navigationLabel = 'Inspection Reports';
 
@@ -37,6 +52,6 @@ class InspectionReports extends Page
         $user = auth()->user();
         $ids = app(InspectionAccessService::class)->centerQuery($user)->pluck('id');
 
-        return Inspection::query()->with('center')->whereIn('center_id', $ids)->where('status', 'submitted')->latest('submitted_at')->limit(100)->get();
+        return Inspection::query()->with(['center', 'scores', 'correctiveActions'])->whereIn('center_id', $ids)->where('status', 'submitted')->latest('submitted_at')->limit(100)->get();
     }
 }

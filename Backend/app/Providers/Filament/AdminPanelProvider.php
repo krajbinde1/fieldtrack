@@ -145,6 +145,17 @@ class AdminPanelProvider extends PanelProvider
                 constant(PanelsRenderHook::class.'::HEAD_END'),
                 fn () => view('filament.partials.admin-main-dashboard-theme'),
             );
+            $panel = $panel->renderHook(
+                constant(PanelsRenderHook::class.'::HEAD_END'),
+                fn () => view('filament.partials.admin-compact-theme'),
+            );
+        }
+
+        if ($this->renderHookExists('PAGE_START')) {
+            $panel = $panel->renderHook(
+                constant(PanelsRenderHook::class.'::PAGE_START'),
+                fn () => view('filament.partials.admin-module-tabs'),
+            );
         }
 
         if ($userHook !== null) {

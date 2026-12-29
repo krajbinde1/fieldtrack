@@ -16,7 +16,7 @@ class StudentPlacementPage extends Page
 
     protected static string|\UnitEnum|null $navigationGroup = 'Student & Batch Management';
 
-    protected static ?int $navigationSort = 7;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Placement & Retention';
 

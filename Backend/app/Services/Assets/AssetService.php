@@ -879,6 +879,9 @@ final class AssetService
                 $query->where($field, $filters[$field]);
             }
         }
+        if (! empty($filters['scheme_id'])) {
+            $query->whereHas('center', fn ($center) => $center->where('scheme_id', (int) $filters['scheme_id']));
+        }
         if (! empty($filters['search'])) {
             $search = '%'.addcslashes((string) $filters['search'], '%_\\').'%';
             $query->where(function ($inner) use ($search): void {

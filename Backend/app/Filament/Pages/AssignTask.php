@@ -52,6 +52,10 @@ class AssignTask extends Page
 
         return $user instanceof User && app(TaskService::class)->canAssign($user);
     }
+    public static function shouldRegisterNavigation(): bool
+    {
+        return \App\Filament\Support\AdminNavigation::registerMergedItem(static::canAccess());
+    }
 
     public function mount(): void
     {

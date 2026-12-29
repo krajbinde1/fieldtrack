@@ -38,6 +38,11 @@ class VendorResource extends Resource
         return (bool) ($user?->isAdmin() || $user?->isDirector() || $user?->isFinanceTeam());
     }
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return \App\Filament\Support\AdminNavigation::registerMergedItem(static::canAccess());
+    }
+
     public static function form(Schema $schema): Schema
     {
         $user = auth()->user();

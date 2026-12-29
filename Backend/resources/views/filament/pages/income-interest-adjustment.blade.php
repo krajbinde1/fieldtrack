@@ -24,12 +24,14 @@
                     @endforeach
                 </select>
             </label>
+            @unless (auth()->user()?->isAdmin())
             <div class="sn-interest-row">
                 <button type="button" wire:click="$set('section', 'receipts')" class="rounded border px-3 py-1">Income Receipts</button>
                 <button type="button" wire:click="$set('section', 'adjust')" class="rounded border px-3 py-1">Interest Adjustment</button>
                 <button type="button" wire:click="$set('section', 'history')" class="rounded border px-3 py-1">Adjustment History</button>
                 <button type="button" wire:click="$set('section', 'dates')" class="rounded border px-3 py-1">Paid Date Verification</button>
             </div>
+            @endunless
         </div>
 
         <div class="sn-interest-cards">

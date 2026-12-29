@@ -18,8 +18,10 @@
     </style>
     <div class="ci-wrap">
         <div class="ci-actions" style="margin-bottom: 16px;">
+            @unless (auth()->user()?->isAdmin())
             <a class="{{ in_array(($data['inspection_type'] ?? 'regular'), ['pre_training', 'per', 'training_centre_dd', 'residential_dd'], true) ? 'ci-primary' : 'ci-secondary' }}" href="{{ url('/admin/centre-inspection/pre-training') }}">Pre-Training Readiness</a>
             <a class="{{ ($data['inspection_type'] ?? 'regular') === 'regular' ? 'ci-primary' : 'ci-secondary' }}" href="{{ url('/admin/centre-inspection') }}">Regular Centre Inspection</a>
+            @endunless
             @if (in_array(($data['inspection_type'] ?? ''), ['pre_training', 'per', 'training_centre_dd', 'residential_dd'], true))
                 <a class="{{ ($data['inspection_type'] ?? '') === 'per' ? 'ci-primary' : 'ci-secondary' }}" href="{{ url('/admin/centre-inspection/pre-training?inspection_type=per') }}">Project Execution Readiness (PER)</a>
                 <a class="{{ ($data['inspection_type'] ?? '') === 'training_centre_dd' ? 'ci-primary' : 'ci-secondary' }}" href="{{ url('/admin/centre-inspection/pre-training?inspection_type=training_centre_dd') }}">Due Diligence of Training Centre</a>
@@ -82,5 +84,19 @@
                 <div class="ci-card">No authorised centres are available.</div>
             @endforelse
         </div>
+        @if (!empty($data['history']) && auth()->user()?->isAdmin())
+            <h2 style="margin:16px 0 8px;">Inspection History</h2>
+            <div class="ci-grid">
+                @foreach ($data['history'] as $inspection)
+                    @php $score = $inspection->scores->firstWhere('score_scope', 'overall_centre'); @endphp
+                    <div class="ci-card">
+                        <strong>{{ $inspection->center?->name }}</strong>
+                        <p>{{ optional($inspection->submitted_at ?? $inspection->started_at)?->format('d M Y') }} · {{ $inspection->inspection_type ?? $inspection->scope }}</p>
+                        <p>{{ $inspection->status }} · {{ $score?->compliance_percentage !== null ? $score->compliance_percentage.'%' : '—' }}</p>
+                        <a href="{{ url('/admin/centre-inspection/scorecard/'.$inspection->id) }}">View Report</a>
+                    </div>
+                @endforeach
+            </div>
+        @endif
     </div>
 </x-filament-panels::page>

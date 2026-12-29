@@ -136,11 +136,8 @@ function taskSidebarLabels(): array
 function adminTaskSidebarLabels(): array
 {
     return [
-        'Task Dashboard',
-        'My Tasks',
-        'All Team Tasks',
-        'Center-wise Tasks',
-        'Team-wise Tasks',
+        'Tasks',
+        'Team Tasks',
     ];
 }
 
@@ -166,18 +163,50 @@ function financeReportSidebarLabels(): array
     ];
 }
 
+function adminFinanceSidebarLabels(): array
+{
+    return [
+        'Income & Interest Adjustment',
+        'Financial Reports',
+        'Expense Masters',
+    ];
+}
+
+function adminInspectionSidebarLabels(): array
+{
+    return [
+        'Centre Inspection',
+        'Inspection Reports',
+    ];
+}
+
+function adminStudentSidebarLabels(): array
+{
+    return [
+        'Students',
+        'Batches',
+        'Training & Assessment',
+        'Placement & Retention',
+    ];
+}
+
+function adminAssetSidebarLabels(): array
+{
+    return [
+        'Asset Register',
+        'Domain Lab Equipment',
+        'Equipment Master',
+    ];
+}
+
 function adminMainSidebarLabels(): array
 {
     return [
         ...mainSidebarLabels(),
-        ...financeReportSidebarLabels(),
-        'Holiday Master',
-        'App Update Settings',
-        'Device Management',
-        'Account Deletion Requests',
+        ...adminFinanceSidebarLabels(),
+        'System Settings',
         ...adminTaskSidebarLabels(),
-        ...inspectionSidebarLabels(), ...studentBatchSidebarLabels(), ...assetSidebarLabels(),
-        'Equipment Master',
+        ...adminInspectionSidebarLabels(), ...adminStudentSidebarLabels(), ...adminAssetSidebarLabels(),
     ];
 }
 
@@ -185,14 +214,10 @@ function adminCenterSidebarLabels(): array
 {
     return [
         ...centerSidebarLabels(),
-        ...financeReportSidebarLabels(),
-        'Holiday Master',
-        'App Update Settings',
-        'Device Management',
-        'Account Deletion Requests',
+        ...adminFinanceSidebarLabels(),
+        'System Settings',
         ...adminTaskSidebarLabels(),
-        ...inspectionSidebarLabels(), ...studentBatchSidebarLabels(), ...assetSidebarLabels(),
-        'Equipment Master',
+        ...adminInspectionSidebarLabels(), ...adminStudentSidebarLabels(), ...adminAssetSidebarLabels(),
     ];
 }
 
@@ -324,8 +349,10 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
 
     expect(coordinatorSidebarLabels())->toEqualCanonicalizing(adminMainSidebarLabels())
         ->and(array_values(array_intersect($removed, coordinatorSidebarLabels())))->toBe([])
-        ->and(AppUpdateSettings::shouldRegisterNavigation())->toBeTrue()
-        ->and(DeviceManagement::shouldRegisterNavigation())->toBeTrue()
+        ->and(AppUpdateSettings::shouldRegisterNavigation())->toBeFalse()
+        ->and(DeviceManagement::shouldRegisterNavigation())->toBeFalse()
+        ->and(AppUpdateSettings::canAccess())->toBeTrue()
+        ->and(DeviceManagement::canAccess())->toBeTrue()
         ->and(OrgUserResource::shouldRegisterNavigation())->toBeTrue()
         ->and(OrgUserResource::getNavigationLabel())->toBe('Team Management')
         ->and(EmployeeResource::shouldRegisterNavigation())->toBeFalse();

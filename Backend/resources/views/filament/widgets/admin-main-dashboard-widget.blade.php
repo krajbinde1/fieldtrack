@@ -17,7 +17,7 @@
                 <div>
                     <p class="sn-admin-kicker">{{ $overview['welcome']['subtitle'] }}</p>
                     <h2>{{ $overview['welcome']['title'] }}</h2>
-                    <p class="sn-admin-welcome-meta">{{ $overview['welcome']['date'] }} · {{ $overview['welcome']['user_name'] }}</p>
+                    <p class="sn-admin-welcome-meta">{{ $overview['welcome']['date'] }} · {{ $overview['welcome']['role'] ?? 'Administrator' }} · {{ $overview['welcome']['user_name'] }}</p>
                 </div>
             </header>
 
@@ -92,6 +92,27 @@
                 </div>
             </section>
 
+            <section class="sn-admin-panel">
+                <div class="sn-admin-table-head">
+                    <h3 class="sn-admin-section-title">Expense & Interest Summary</h3>
+                    <a href="{{ $overview['interest']['report_url'] ?? '#' }}" class="sn-admin-link">View Financial Report</a>
+                </div>
+                <p class="sn-admin-welcome-meta">Calculation as of {{ $overview['interest']['as_of'] ?? 'today' }}. Unverified paid-date principal is excluded from interest-bearing principal.</p>
+                <div class="sn-admin-finance-grid">
+                    @foreach (($overview['interest']['cards'] ?? []) as $card)
+                        <div class="sn-admin-kpi sn-admin-kpi--slate">
+                            <span class="sn-admin-kpi-value has-exact" tabindex="0" title="Exact amount: {{ $card['exact'] }}" data-exact="Exact amount: {{ $card['exact'] }}">{{ $card['value'] }}</span>
+                            <span class="sn-admin-kpi-label">{{ $card['label'] }}</span>
+                        </div>
+                    @endforeach
+                </div>
+                <div class="sn-admin-hub-kpis" style="margin-top:8px;">
+                    @foreach (($overview['interest']['links'] ?? []) as $link)
+                        <div><span>{{ $link['label'] }}</span><strong>{{ $link['value'] }}</strong></div>
+                    @endforeach
+                </div>
+            </section>
+
             <div class="sn-admin-split">
                 <section class="sn-admin-panel">
                     <h3 class="sn-admin-section-title">Pending Actions</h3>
@@ -120,20 +141,24 @@
             </div>
 
             <section class="sn-admin-panel">
-                <h3 class="sn-admin-section-title">Monthly Expense Trend</h3>
-                @if (array_sum($overview['trend']['values']) <= 0)
-                    <p class="sn-admin-empty">No approved expenses in the last six months for the selected filters.</p>
+                <h3 class="sn-admin-section-title">Monthly Income vs Expenses Trend</h3>
+                <p class="sn-admin-welcome-meta">Income: {{ $overview['trend']['income_basis'] ?? 'Recorded center income' }}. Expenses: {{ $overview['trend']['expense_basis'] ?? 'Approved expense items' }}. Approved expenses are reporting values, not cash payments.</p>
+                @if (array_sum($overview['trend']['expense_values'] ?? $overview['trend']['values']) <= 0 && array_sum($overview['trend']['income_values'] ?? []) <= 0)
+                    <p class="sn-admin-empty">No recorded income or approved expenses in the last six months for the selected filters.</p>
                 @else
-                    <div class="sn-admin-trend" role="img" aria-label="Last six months of expenses">
+                    <div class="sn-admin-trend" role="img" aria-label="Last six months of income versus expenses">
                         @foreach ($overview['trend']['labels'] as $index => $label)
                             @php
-                                $value = $overview['trend']['values'][$index];
-                                $heightPx = $value > 0 ? (int) max(8, round(($value / $overview['trend']['max']) * 148)) : 0;
+                                $expense = $overview['trend']['expense_values'][$index] ?? $overview['trend']['values'][$index];
+                                $income = $overview['trend']['income_values'][$index] ?? 0;
+                                $expenseHeight = $expense > 0 ? (int) max(6, round(($expense / $overview['trend']['max']) * 88)) : 0;
+                                $incomeHeight = $income > 0 ? (int) max(6, round(($income / $overview['trend']['max']) * 88)) : 0;
                             @endphp
-                            <div class="sn-admin-trend-col" title="{{ $label }}: {{ $overview['trend']['formatted'][$index] }}">
-                                <strong class="sn-admin-trend-value">{{ $overview['trend']['formatted'][$index] }}</strong>
-                                <div class="sn-admin-trend-bar-wrap">
-                                    <div class="sn-admin-trend-bar" style="height: {{ $heightPx }}px"></div>
+                            <div class="sn-admin-trend-col" title="{{ $label }} · Income {{ $overview['trend']['income_formatted'][$index] ?? '' }} · Expenses {{ $overview['trend']['expense_formatted'][$index] ?? $overview['trend']['formatted'][$index] }}">
+                                <strong class="sn-admin-trend-value">{{ $overview['trend']['income_formatted'][$index] ?? '' }} / {{ $overview['trend']['expense_formatted'][$index] ?? $overview['trend']['formatted'][$index] }}</strong>
+                                <div class="sn-admin-trend-bar-wrap sn-admin-trend-bar-wrap--dual">
+                                    <div class="sn-admin-trend-bar sn-admin-trend-bar--income" style="height: {{ $incomeHeight }}px"></div>
+                                    <div class="sn-admin-trend-bar" style="height: {{ $expenseHeight }}px"></div>
                                 </div>
                                 <span>{{ $label }}</span>
                             </div>
@@ -155,29 +180,33 @@
                                 <th><button type="button" wire:click="sortBy('employees')">Total Employees</button></th>
                                 <th><button type="button" wire:click="sortBy('attendance')">Today's Attendance</button></th>
                                 <th><button type="button" wire:click="sortBy('students')">Active Students</button></th>
-                                <th><button type="button" wire:click="sortBy('activity')">Today's Activity</button></th>
                                 <th><button type="button" wire:click="sortBy('expenses')">Monthly Expenses</button></th>
                                 <th><button type="button" wire:click="sortBy('pending_expenses')">Pending Expense Payments</button></th>
+                                <th><button type="button" wire:click="sortBy('income')">Total Income</button></th>
+                                <th><button type="button" wire:click="sortBy('accrued_interest')">Accrued Interest</button></th>
+                                <th><button type="button" wire:click="sortBy('net_outstanding')">Net Outstanding</button></th>
                                 <th>View Center Dashboard</th>
                             </tr>
                         </thead>
                         <tbody>
                             @forelse ($table['rows'] as $row)
                                 <tr>
-                                    <td>{{ $row['name'] }}</td>
+                                    <td><button type="button" class="sn-admin-link" wire:click="openCenter({{ $row['id'] }}, 'dashboard')">{{ $row['name'] }}</button></td>
                                     <td>{{ $row['employees'] }}</td>
                                     <td>{{ $row['attendance_label'] }}</td>
                                     <td>{{ $row['students'] }}</td>
-                                    <td>{{ $row['activity'] }}</td>
                                     <td>{{ $row['expenses_label'] }}</td>
                                     <td>{{ $row['pending_expenses_label'] }}</td>
+                                    <td>{{ $row['income_label'] ?? '₹0.00' }}</td>
+                                    <td>{{ $row['accrued_interest_label'] ?? '₹0.00' }}</td>
+                                    <td>{{ $row['net_outstanding_label'] ?? '₹0.00' }}</td>
                                     <td>
                                         <button type="button" class="sn-admin-link" wire:click="openCenter({{ $row['id'] }}, 'dashboard')">View Center Dashboard</button>
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="8" class="sn-admin-empty">No centers match the current filters.</td>
+                                    <td colspan="10" class="sn-admin-empty">No centers match the current filters.</td>
                                 </tr>
                             @endforelse
                         </tbody>

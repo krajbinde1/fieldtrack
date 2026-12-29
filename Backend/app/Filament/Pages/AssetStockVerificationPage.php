@@ -51,6 +51,10 @@ class AssetStockVerificationPage extends Page
 
         return $user instanceof User && app(AssetAccessService::class)->canViewModule($user);
     }
+    public static function shouldRegisterNavigation(): bool
+    {
+        return \App\Filament\Support\AdminNavigation::registerMergedItem(static::canAccess());
+    }
 
     public function verifyStock(): void
     {

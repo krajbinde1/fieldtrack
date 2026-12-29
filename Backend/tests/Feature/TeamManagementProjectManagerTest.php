@@ -140,18 +140,14 @@ it('shows the merged finance and expenses group in the requested order', functio
     expect($groups['People'] ?? [])->toBe(['Team Management'])
         ->and($groups['Finance & Expenses'] ?? [])->toBe([
             'Expenses',
-            'Expense Financial Reports',
-            'Payment Reports',
-            'Vendors',
-            'Expense Categories',
+            'Income & Interest Adjustment',
+            'Financial Reports',
+            'Expense Masters',
         ])
         ->and($groups['Center Wallets'] ?? [])->toBe(['Center Wallet'])
         ->and($groups['Payroll Management'] ?? [])->toBe(['Payroll', 'Payroll Reports'])
         ->and($groups['System'] ?? [])->toBe([
-            'App Update Settings',
-            'Device Management',
-            'Holiday Master',
-            'Account Deletion Requests',
+            'System Settings',
         ])
         ->and(array_key_exists('Finance', $groups))->toBeFalse()
         ->and(array_key_exists('Expenses', $groups))->toBeFalse()

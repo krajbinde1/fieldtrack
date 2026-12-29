@@ -31,6 +31,10 @@ class InspectionCorrectiveActions extends Page
 
         return $user instanceof User && app(InspectionAccessService::class)->canViewModule($user) && ! $user->isEmployeeUser();
     }
+    public static function shouldRegisterNavigation(): bool
+    {
+        return \App\Filament\Support\AdminNavigation::registerMergedItem(static::canAccess());
+    }
 
     public function records()
     {

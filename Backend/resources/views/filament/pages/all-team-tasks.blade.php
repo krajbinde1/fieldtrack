@@ -13,6 +13,14 @@
         </div>
         <div class="sn-task-panel sn-task-filters">
             <label>Search<input type="search" wire:model.live.debounce.300ms="search" placeholder="Title or employee"></label>
+            <label>Project
+                <select wire:model.live="projectId">
+                    <option value="">All projects</option>
+                    @foreach ($this->projectOptions() as $project)
+                        <option value="{{ $project['id'] }}">{{ $project['name'] }}</option>
+                    @endforeach
+                </select>
+            </label>
             <label>Center
                 <select wire:model.live="centerId">
                     <option value="">All centers</option>

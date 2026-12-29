@@ -52,6 +52,14 @@ class ExpenseFinancialReports extends Page
 
     public int $perPage = 25;
 
+    public function mount(): void
+    {
+        $report = (string) request()->query('report', '');
+        if (in_array($report, ['item_wise', 'asset_expenses', 'operating_expenses', 'interest'], true)) {
+            $this->report = $report;
+        }
+    }
+
     public function applyFilters(): void
     {
         $this->page = 1;
@@ -205,7 +213,7 @@ class ExpenseFinancialReports extends Page
 
     public static function shouldRegisterNavigation(): bool
     {
-        return static::canAccess();
+        return \App\Filament\Support\AdminNavigation::registerMergedItem(static::canAccess());
     }
 
     public static function getNavigationGroup(): ?string

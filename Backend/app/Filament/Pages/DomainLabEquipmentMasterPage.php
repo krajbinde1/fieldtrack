@@ -20,7 +20,7 @@ class DomainLabEquipmentMasterPage extends Page
 
     protected static string|\UnitEnum|null $navigationGroup = 'Asset & Equipment Management';
 
-    protected static ?int $navigationSort = 8;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $navigationLabel = 'Equipment Master';
 

@@ -31,6 +31,10 @@ class InspectionHistory extends Page
 
         return $user instanceof User && app(InspectionAccessService::class)->canViewReports($user);
     }
+    public static function shouldRegisterNavigation(): bool
+    {
+        return \App\Filament\Support\AdminNavigation::registerMergedItem(static::canAccess());
+    }
 
     public function records()
     {

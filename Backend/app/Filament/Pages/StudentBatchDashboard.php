@@ -46,6 +46,10 @@ class StudentBatchDashboard extends Page
 
         return $user instanceof User && app(StudentBatchAccessService::class)->canViewModule($user) && ! $user->isFinanceTeam();
     }
+    public static function shouldRegisterNavigation(): bool
+    {
+        return \App\Filament\Support\AdminNavigation::registerMergedItem(static::canAccess());
+    }
 
     /** @return array<string, mixed> */
     public function payload(): array

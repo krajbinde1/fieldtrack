@@ -74,8 +74,7 @@ it('opens the main admin dashboard across all authorized centers', function () {
         ->assertSee('Centers')
         ->assertSee('Team Management')
         ->assertSee('System')
-        ->assertSee('App Update Settings')
-        ->assertSee('Device Management')
+        ->assertSee('System Settings')
         ->assertDontSee('Change Center')
         ->assertDontSee('Back to All Centers');
 
@@ -85,51 +84,31 @@ it('opens the main admin dashboard across all authorized centers', function () {
             'Main Dashboard',
             'Team Management',
             'Expenses',
-            'Payment Reports',
-            'Expense Financial Reports',
-            'Vendors',
-            'Expense Categories',
+            'Income & Interest Adjustment',
+            'Financial Reports',
+            'Expense Masters',
             'Payroll',
             'Payroll Reports',
             'Center Wallet',
-            'Holiday Master',
-            'App Update Settings',
-            'Device Management',
-            'Account Deletion Requests',
-            'Task Dashboard',
-            'My Tasks',
-            'All Team Tasks',
-            'Center-wise Tasks',
-            'Team-wise Tasks',
-            'Pre-Training Readiness',
-            'Regular Centre Inspection',
-            'Inspection History',
-            'Compliance Scorecards',
-            'Corrective Actions',
+            'System Settings',
+            'Tasks',
+            'Team Tasks',
+            'Centre Inspection',
             'Inspection Reports',
-            'Student Dashboard',
             'Students',
             'Batches',
-            'Student Attendance',
-            'Student Entitlements',
-            'On-the-Job Training',
-            'Assessment & Certification',
+            'Training & Assessment',
             'Placement & Retention',
-            'Student Reports',
-            'Asset Dashboard',
-            'Domain Lab Equipment',
             'Asset Register',
-            'Asset Allocation',
-            'Asset Transfer',
-            'Repair & Maintenance',
-            'Stock Verification',
-            'Asset Reports',
+            'Domain Lab Equipment',
             'Equipment Master',
         ])
         ->and(CenterResource::getNavigationLabel())->toBe('Center Dashboard')
         ->and(CenterResource::shouldRegisterNavigation())->toBeFalse()
-        ->and(AppUpdateSettings::shouldRegisterNavigation())->toBeTrue()
-        ->and(DeviceManagement::shouldRegisterNavigation())->toBeTrue()
+        ->and(AppUpdateSettings::shouldRegisterNavigation())->toBeFalse()
+        ->and(DeviceManagement::shouldRegisterNavigation())->toBeFalse()
+        ->and(AppUpdateSettings::canAccess())->toBeTrue()
+        ->and(DeviceManagement::canAccess())->toBeTrue()
         ->and(OrgUserResource::shouldRegisterNavigation())->toBeTrue()
         ->and(OrgUserResource::getNavigationLabel())->toBe('Team Management');
 
@@ -288,8 +267,7 @@ it('persists the selected center and scopes lists, filters, and direct urls', fu
         ->assertDontSee('ft-coord-modules', false)
         ->assertDontSee('Center modules', false)
         ->assertSee('System')
-        ->assertSee('App Update Settings')
-        ->assertSee('Device Management');
+        ->assertSee('System Settings');
 
     expect(centerContextNavLabels())->toEqualCanonicalizing([
         'Main Dashboard',
@@ -301,46 +279,24 @@ it('persists the selected center and scopes lists, filters, and direct urls', fu
         'Leave Requests',
         'Reports',
         'Expenses',
-        'Payment Reports',
-        'Expense Financial Reports',
-        'Vendors',
-        'Expense Categories',
+        'Income & Interest Adjustment',
+        'Financial Reports',
+        'Expense Masters',
         'Payroll',
         'Payroll Reports',
         'Center Wallet',
-        'Holiday Master',
-        'App Update Settings',
-        'Device Management',
-        'Account Deletion Requests',
-        'Task Dashboard',
-        'My Tasks',
-        'All Team Tasks',
-        'Center-wise Tasks',
-        'Team-wise Tasks',
-            'Pre-Training Readiness',
-            'Regular Centre Inspection',
-            'Inspection History',
-            'Compliance Scorecards',
-            'Corrective Actions',
-            'Inspection Reports',
-            'Student Dashboard',
-            'Students',
-            'Batches',
-            'Student Attendance',
-            'Student Entitlements',
-            'On-the-Job Training',
-            'Assessment & Certification',
-            'Placement & Retention',
-            'Student Reports',
-            'Asset Dashboard',
-            'Domain Lab Equipment',
-            'Asset Register',
-            'Asset Allocation',
-            'Asset Transfer',
-            'Repair & Maintenance',
-            'Stock Verification',
-            'Asset Reports',
-            'Equipment Master',
+        'System Settings',
+        'Tasks',
+        'Team Tasks',
+        'Centre Inspection',
+        'Inspection Reports',
+        'Students',
+        'Batches',
+        'Training & Assessment',
+        'Placement & Retention',
+        'Asset Register',
+        'Domain Lab Equipment',
+        'Equipment Master',
     ]);
 
     $this->actingAs($org['admin'])

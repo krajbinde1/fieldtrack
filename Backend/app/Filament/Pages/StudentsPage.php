@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\HighlightsAdminNavigation;
 use App\Models\User;
 use App\Services\StudentBatch\StudentBatchAccessService;
 use App\Services\StudentBatch\StudentBatchService;
@@ -11,6 +12,22 @@ use Filament\Support\Icons\Heroicon;
 
 class StudentsPage extends Page
 {
+    use HighlightsAdminNavigation;
+
+    /**
+     * @return list<string>
+     */
+    public static function adminNavigationActivePaths(): array
+    {
+        return [
+            'admin/student-batches',
+            'admin/student-batches/students',
+            'admin/student-batches/student-profile',
+            'admin/student-batches/entitlements',
+            'admin/student-batches/reports',
+        ];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Student & Batch Management';

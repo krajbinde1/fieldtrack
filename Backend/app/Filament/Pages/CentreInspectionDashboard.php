@@ -2,6 +2,8 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\HighlightsAdminNavigation;
+use App\Models\Inspection;
 use App\Models\User;
 use App\Services\Inspection\InspectionAccessService;
 use App\Services\Inspection\InspectionService;
@@ -11,6 +13,22 @@ use Filament\Support\Icons\Heroicon;
 
 class CentreInspectionDashboard extends Page
 {
+    use HighlightsAdminNavigation;
+
+    /**
+     * @return list<string>
+     */
+    public static function adminNavigationActivePaths(): array
+    {
+        return [
+            'admin/centre-inspection',
+            'admin/centre-inspection/pre-training',
+            'admin/centre-inspection/history',
+            'admin/centre-inspection/checklist-a',
+            'admin/centre-inspection/checklist-b',
+        ];
+    }
+
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentCheck;
 
     protected static string|\UnitEnum|null $navigationGroup = 'Centre Inspection';
@@ -20,6 +38,11 @@ class CentreInspectionDashboard extends Page
     protected static ?string $navigationLabel = 'Regular Centre Inspection';
 
     protected static ?string $title = 'Regular Centre Inspection';
+
+    public static function getNavigationLabel(): string
+    {
+        return auth()->user()?->isAdmin() === true ? 'Centre Inspection' : 'Regular Centre Inspection';
+    }
 
     protected static ?string $slug = 'centre-inspection';
 
@@ -42,7 +65,14 @@ class CentreInspectionDashboard extends Page
 
         return app(InspectionService::class)->dashboard($user, [
             'inspection_type' => request()->query('inspection_type', 'regular'),
-        ]);
+        ]) + [
+            'history' => Inspection::query()
+                ->with(['center', 'scores'])
+                ->whereIn('center_id', app(InspectionAccessService::class)->centerQuery($user)->pluck('id'))
+                ->latest('id')
+                ->limit(12)
+                ->get(),
+        ];
     }
 
     public function startInspection(int $centerId): void

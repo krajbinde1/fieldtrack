@@ -30,6 +30,10 @@ class TaskDashboard extends Page
 
         return $user instanceof User && app(TaskService::class)->canMonitor($user);
     }
+    public static function shouldRegisterNavigation(): bool
+    {
+        return \App\Filament\Support\AdminNavigation::registerMergedItem(static::canAccess());
+    }
 
     /**
      * @return array{total: int, pending: int, completed: int, overdue: int}

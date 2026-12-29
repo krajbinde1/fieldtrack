@@ -25,8 +25,10 @@ use App\Filament\Support\FilamentFilterUrl;
 use App\Models\Admission;
 use App\Models\Attendance;
 use App\Models\AttendanceCorrectionRequest;
+use App\Enums\CenterIncomeStatus;
 use App\Models\Center;
 use App\Models\CenterHoliday;
+use App\Models\CenterIncome;
 use App\Models\CenterPayrollSetting;
 use App\Models\CenterWallet;
 use App\Models\Employee;
@@ -40,8 +42,10 @@ use App\Models\SalaryAdvanceRequest;
 use App\Models\Scheme;
 use App\Models\User;
 use App\Services\Attendance\AttendanceStatusCalculator;
+use App\Services\Expenses\IncomeAdjustmentService;
 use App\Support\AttendanceCalendar;
 use App\Support\Inr;
+use App\Support\Money;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -110,7 +114,8 @@ final class AdminDashboardService
         $activityCount = $this->activityCount($centerIds, $today);
         $finance = $this->finance($centerIds, $scope['month'], $scope['year']);
         $pending = $this->pendingActions($user, $centerIds);
-        $trend = $this->expenseTrend($centerIds, $scope['month'], $scope['year']);
+        $trend = $this->incomeExpenseTrend($centerIds, $scope['month'], $scope['year']);
+        $interest = $this->interestSummary($user, $centerIds, $scope['center_id'], $scope['project_id']);
 
         return [
             'filters' => $scope,
@@ -119,9 +124,11 @@ final class AdminDashboardService
                 'subtitle' => 'Organization Overview',
                 'date' => $today->format('l, d M Y'),
                 'user_name' => (string) $user->name,
+                'role' => 'Administrator',
             ],
             'kpis' => $this->kpiCards($user, $centers, $employees, $attendance, $activityCount, $scope),
             'finance' => $finance,
+            'interest' => $interest,
             'pending' => $pending,
             'attendance' => $attendance,
             'trend' => $trend,
@@ -157,7 +164,7 @@ final class AdminDashboardService
 
         $sort = (string) ($filters['sort'] ?? 'name');
         $direction = strtolower((string) ($filters['direction'] ?? 'asc')) === 'desc' ? 'desc' : 'asc';
-        $allowed = ['name', 'employees', 'attendance', 'students', 'activity', 'expenses', 'pending_expenses'];
+        $allowed = ['name', 'employees', 'attendance', 'students', 'activity', 'expenses', 'pending_expenses', 'income', 'accrued_interest', 'net_outstanding'];
         if (! in_array($sort, $allowed, true)) {
             $sort = 'name';
         }
@@ -506,7 +513,7 @@ final class AdminDashboardService
                 'key' => 'centers',
                 'label' => 'Total Centers',
                 'value' => (string) $centers->count(),
-                'hint' => 'Open center list and dashboards',
+                'hint' => '',
                 'url' => CenterResource::getUrl(),
                 'tone' => 'navy',
                 'icon' => 'centers',
@@ -515,7 +522,7 @@ final class AdminDashboardService
                 'key' => 'employees',
                 'label' => 'Total Employees',
                 'value' => (string) $employees->count(),
-                'hint' => 'Active employees',
+                'hint' => '',
                 'url' => $employeeUrl,
                 'tone' => 'royal',
                 'icon' => 'employees',
@@ -525,20 +532,11 @@ final class AdminDashboardService
                 'key' => 'students',
                 'label' => 'Active Students',
                 'value' => (string) $students,
-                'hint' => 'Confirmed admissions',
+                'hint' => '',
                 'url' => FilamentFilterUrl::for(AdmissionResource::class, $studentFilters),
                 'tone' => 'teal',
                 'icon' => 'students',
                 'select_center' => $scope['center_id'],
-            ],
-            [
-                'key' => 'activity',
-                'label' => "Today's Activity",
-                'value' => (string) $activityCount,
-                'hint' => 'Activity records for today',
-                'url' => AdminTodayActivity::getUrl(),
-                'tone' => 'sky',
-                'icon' => 'activity',
             ],
             [
                 'key' => 'attendance',
@@ -550,6 +548,15 @@ final class AdminDashboardService
                 'tone' => 'mint',
                 'icon' => 'attendance',
                 'progress' => $attendance['percent'],
+            ],
+            [
+                'key' => 'activity',
+                'label' => "Today's Activity",
+                'value' => (string) $activityCount,
+                'hint' => 'Today',
+                'url' => AdminTodayActivity::getUrl(),
+                'tone' => 'sky',
+                'icon' => 'activity',
             ],
         ];
     }
@@ -628,7 +635,7 @@ final class AdminDashboardService
                 'value' => $this->compactInr($monthlyExpenses),
                 'exact' => $this->inr($monthlyExpenses),
                 'raw' => $monthlyExpenses,
-                'hint' => 'Approved expenses this month',
+                'hint' => 'Selected month',
                 'url' => ExpenseFinancialReports::getUrl().'?from='.$monthStart.'&to='.$monthEnd,
                 'tone' => 'peach',
                 'icon' => 'receipt',
@@ -638,7 +645,7 @@ final class AdminDashboardService
                 'value' => $this->compactInr($pendingExpenses),
                 'exact' => $this->inr($pendingExpenses),
                 'raw' => $pendingExpenses,
-                'hint' => 'Approved claims awaiting payment',
+                'hint' => 'Current outstanding',
                 'url' => ExpenseClaimResource::getUrl().'?tab=pending',
                 'tone' => 'amber',
                 'icon' => 'pending-pay',
@@ -648,7 +655,7 @@ final class AdminDashboardService
                 'value' => $this->compactInr($walletBalance),
                 'exact' => $this->inr($walletBalance),
                 'raw' => $walletBalance,
-                'hint' => 'Current wallet balances',
+                'hint' => 'Current balance',
                 'url' => CenterWalletOverview::getUrl(),
                 'tone' => 'teal',
                 'icon' => 'wallet',
@@ -658,7 +665,7 @@ final class AdminDashboardService
                 'value' => $this->compactInr($netPayroll),
                 'exact' => $this->inr($netPayroll),
                 'raw' => $netPayroll,
-                'hint' => 'Net salary for this payroll month',
+                'hint' => 'Selected month',
                 'url' => PayrollPage::getUrl().'?section=history&month='.$month.'&year='.$year,
                 'tone' => 'purple',
                 'icon' => 'payroll',
@@ -668,7 +675,7 @@ final class AdminDashboardService
                 'value' => $this->compactInr($salaryPaid),
                 'exact' => $this->inr($salaryPaid),
                 'raw' => $salaryPaid,
-                'hint' => 'Salary payments dated this month',
+                'hint' => 'Selected month',
                 'url' => PayrollPage::getUrl().'?section=payments&month='.$month.'&year='.$year,
                 'tone' => 'mint',
                 'icon' => 'paid',
@@ -678,7 +685,7 @@ final class AdminDashboardService
                 'value' => $this->compactInr($pendingSalary),
                 'exact' => $this->inr($pendingSalary),
                 'raw' => $pendingSalary,
-                'hint' => 'Approved unpaid salary this month',
+                'hint' => 'Current outstanding',
                 'url' => PayrollPage::getUrl().'?section=payments&month='.$month.'&year='.$year,
                 'tone' => 'rose',
                 'icon' => 'outstanding',
@@ -772,41 +779,147 @@ final class AdminDashboardService
 
     /**
      * @param  list<int>  $centerIds
-     * @return array{labels: list<string>, values: list<float>, formatted: list<string>, max: float}
+     * @return array<string, mixed>
      */
-    private function expenseTrend(array $centerIds, int $month, int $year): array
+    private function incomeExpenseTrend(array $centerIds, int $month, int $year): array
     {
         $end = Carbon::create($year, $month, 1, 0, 0, 0, AttendanceCalendar::TIMEZONE)->startOfMonth();
         $ids = $centerIds === [] ? [-1] : $centerIds;
         $labels = [];
-        $values = [];
-        $formatted = [];
+        $expenseValues = [];
+        $incomeValues = [];
+        $expenseFormatted = [];
+        $incomeFormatted = [];
 
         for ($i = 5; $i >= 0; $i--) {
             $cursor = $end->copy()->subMonths($i);
-            $amount = (float) ExpenseItem::query()
+            $from = $cursor->copy()->startOfMonth()->toDateString();
+            $to = $cursor->copy()->endOfMonth()->toDateString();
+            $expense = (float) ExpenseItem::query()
                 ->whereHas('claim', function (Builder $claim) use ($ids): void {
                     $claim->whereIn('center_id', $ids)
                         ->where('status', ExpenseClaimStatus::Approved->value);
                 })
-                ->whereDate('expense_date', '>=', $cursor->copy()->startOfMonth()->toDateString())
-                ->whereDate('expense_date', '<=', $cursor->copy()->endOfMonth()->toDateString())
+                ->whereDate('expense_date', '>=', $from)
+                ->whereDate('expense_date', '<=', $to)
                 ->where(function (Builder $query): void {
                     $query->whereNull('type')
                         ->orWhere('type', '!=', CenterExpenseCategory::StaffSalary->value);
                 })
                 ->sum('amount');
+            $income = (float) CenterIncome::query()
+                ->whereIn('center_id', $ids)
+                ->where('status', '!=', CenterIncomeStatus::Cancelled->value)
+                ->whereDate('income_date', '>=', $from)
+                ->whereDate('income_date', '<=', $to)
+                ->sum('amount');
             $labels[] = $cursor->format('M Y');
-            $values[] = $amount;
-            $formatted[] = $this->inr($amount);
+            $expenseValues[] = $expense;
+            $incomeValues[] = $income;
+            $expenseFormatted[] = $this->inr($expense);
+            $incomeFormatted[] = $this->inr($income);
         }
 
         return [
             'labels' => $labels,
-            'values' => $values,
-            'formatted' => $formatted,
-            'max' => max(1, ...$values),
+            'values' => $expenseValues,
+            'formatted' => $expenseFormatted,
+            'expense_values' => $expenseValues,
+            'income_values' => $incomeValues,
+            'expense_formatted' => $expenseFormatted,
+            'income_formatted' => $incomeFormatted,
+            'expense_basis' => 'Approved expense items excluding staff salary',
+            'income_basis' => 'Recorded center income excluding cancelled receipts',
+            'max' => max(1, ...array_merge($expenseValues, $incomeValues)),
         ];
+    }
+
+    /**
+     * @param  list<int>  $centerIds
+     * @return array<string, mixed>
+     */
+    private function interestSummary(User $user, array $centerIds, ?int $centerId, ?int $projectId): array
+    {
+        $service = app(IncomeAdjustmentService::class);
+        if ($centerId !== null) {
+            $summary = $service->dashboard($user, $centerId);
+        } elseif ($projectId !== null && $centerIds !== []) {
+            $summary = $this->mergeInterestSummaries($user, $centerIds);
+        } elseif (count($centerIds) === 1) {
+            $summary = $service->dashboard($user, $centerIds[0]);
+        } else {
+            $summary = $service->dashboard($user);
+        }
+
+        $cards = [
+            ['label' => 'Total Paid Expenses', 'value' => $this->compactInr($summary['total_paid_expenses'] ?? 0), 'exact' => $this->inr($summary['total_paid_expenses'] ?? 0)],
+            ['label' => 'Total Income Received', 'value' => $this->compactInr($summary['total_income_received'] ?? 0), 'exact' => $this->inr($summary['total_income_received'] ?? 0)],
+            ['label' => 'Total Accrued Interest', 'value' => $this->compactInr($summary['total_accrued_interest'] ?? 0), 'exact' => $this->inr($summary['total_accrued_interest'] ?? 0)],
+            ['label' => 'Interest Closed Principal', 'value' => $this->compactInr($summary['interest_closed_principal'] ?? 0), 'exact' => $this->inr($summary['interest_closed_principal'] ?? 0)],
+            ['label' => 'Interest Active Principal', 'value' => $this->compactInr($summary['interest_active_principal'] ?? 0), 'exact' => $this->inr($summary['interest_active_principal'] ?? 0)],
+            ['label' => 'Net Outstanding Including Interest', 'value' => $this->compactInr($summary['net_outstanding_including_interest'] ?? 0), 'exact' => $this->inr($summary['net_outstanding_including_interest'] ?? 0)],
+        ];
+
+        return $summary + [
+            'cards' => $cards,
+            'links' => [
+                ['label' => 'Total Expenses Including Interest', 'value' => $this->inr($summary['total_expenses_including_interest'] ?? 0)],
+                ['label' => 'Current Monthly Interest', 'value' => $this->inr($summary['current_monthly_interest'] ?? 0)],
+                ['label' => 'Unallocated Income', 'value' => $this->inr($summary['total_unadjusted_income'] ?? 0)],
+                ['label' => 'Paid Dates Pending Verification', 'value' => (string) ($summary['paid_dates_pending_verification'] ?? 0)],
+            ],
+            'url' => \App\Filament\Pages\IncomeInterestAdjustment::getUrl(),
+            'report_url' => ExpenseFinancialReports::getUrl().'?report=interest',
+        ];
+    }
+
+    /**
+     * @param  list<int>  $centerIds
+     * @return array<string, mixed>
+     */
+    private function mergeInterestSummaries(User $user, array $centerIds): array
+    {
+        $service = app(IncomeAdjustmentService::class);
+        $merged = [
+            'as_of' => null,
+            'total_paid_expenses' => '0.00',
+            'total_income_received' => '0.00',
+            'total_adjusted_income' => '0.00',
+            'total_unadjusted_income' => '0.00',
+            'interest_closed_principal' => '0.00',
+            'interest_active_principal' => '0.00',
+            'unverified_principal' => '0.00',
+            'total_accrued_interest' => '0.00',
+            'total_expenses_including_interest' => '0.00',
+            'net_outstanding_including_interest' => '0.00',
+            'current_monthly_interest' => '0.00',
+            'paid_dates_pending_verification' => 0,
+            'centers' => [],
+        ];
+
+        foreach ($centerIds as $id) {
+            $part = $service->dashboard($user, $id);
+            $merged['as_of'] = $part['as_of'] ?? $merged['as_of'];
+            foreach ([
+                'total_paid_expenses',
+                'total_income_received',
+                'total_adjusted_income',
+                'total_unadjusted_income',
+                'interest_closed_principal',
+                'interest_active_principal',
+                'unverified_principal',
+                'total_accrued_interest',
+                'total_expenses_including_interest',
+                'net_outstanding_including_interest',
+                'current_monthly_interest',
+            ] as $key) {
+                $merged[$key] = Money::add($merged[$key], (string) ($part[$key] ?? '0.00'));
+            }
+            $merged['paid_dates_pending_verification'] += (int) ($part['paid_dates_pending_verification'] ?? 0);
+            $merged['centers'] = array_merge($merged['centers'], $part['centers'] ?? []);
+        }
+
+        return $merged;
     }
 
     /**
@@ -860,13 +973,32 @@ final class AdminDashboardService
             ->pluck('total', 'center_id');
 
         $employeeCounts = $employees->groupBy('center_id')->map->count();
+        $income = CenterIncome::query()
+            ->selectRaw('center_id, COALESCE(SUM(amount), 0) as total')
+            ->whereIn('center_id', $centerIds)
+            ->where('status', '!=', CenterIncomeStatus::Cancelled->value)
+            ->groupBy('center_id')
+            ->pluck('total', 'center_id');
+        $interestByCenter = [];
+        $admin = auth()->user();
+        if ($admin instanceof User && $admin->isAdmin()) {
+            foreach (app(IncomeAdjustmentService::class)->dashboard($admin)['centers'] ?? [] as $row) {
+                $interestByCenter[(int) $row['center_id']] = $row;
+            }
+        }
 
-        return $centers->map(function (Center $center) use ($classified, $activity, $students, $expenses, $pending, $employeeCounts): array {
+        return $centers->map(function (Center $center) use ($classified, $activity, $students, $expenses, $pending, $employeeCounts, $income, $interestByCenter): array {
             $eligible = $classified->where('center_id', (int) $center->id)->where('eligible', true);
             $present = $eligible->where('bucket', 'present')->count();
             $eligibleCount = $eligible->count();
             $expenseTotal = (float) ($expenses[$center->id] ?? 0);
             $pendingTotal = (float) ($pending[$center->id] ?? 0);
+            $incomeTotal = (float) ($income[$center->id] ?? 0);
+            $interestRow = $interestByCenter[(int) $center->id] ?? [];
+            $accrued = (float) ($interestRow['total_accrued_interest'] ?? 0);
+            $paid = (string) ($interestRow['total_paid_expenses'] ?? '0.00');
+            $active = (string) ($interestRow['interest_active_principal'] ?? '0.00');
+            $net = (float) Money::add($active, (string) ($interestRow['total_accrued_interest'] ?? '0.00'));
 
             return [
                 'id' => (int) $center->id,
@@ -880,6 +1012,13 @@ final class AdminDashboardService
                 'expenses_label' => $this->inr($expenseTotal),
                 'pending_expenses' => $pendingTotal,
                 'pending_expenses_label' => $this->inr($pendingTotal),
+                'income' => $incomeTotal,
+                'income_label' => $this->inr($incomeTotal),
+                'accrued_interest' => $accrued,
+                'accrued_interest_label' => $this->inr($accrued),
+                'net_outstanding' => $net,
+                'net_outstanding_label' => $this->inr($net),
+                'paid_expenses' => $paid,
             ];
         })->all();
     }

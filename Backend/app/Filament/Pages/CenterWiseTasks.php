@@ -44,6 +44,10 @@ class CenterWiseTasks extends Page
 
         return $user instanceof User && app(TaskService::class)->canMonitor($user);
     }
+    public static function shouldRegisterNavigation(): bool
+    {
+        return \App\Filament\Support\AdminNavigation::registerMergedItem(static::canAccess());
+    }
 
     public function mount(): void
     {

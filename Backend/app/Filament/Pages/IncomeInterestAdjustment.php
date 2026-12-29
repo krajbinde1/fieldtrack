@@ -90,6 +90,10 @@ class IncomeInterestAdjustment extends Page
         $this->effectiveDate = $this->incomeDate;
         $this->rateDate = $this->incomeDate;
         $this->reversalDate = $this->incomeDate;
+        $section = (string) request()->query('section', $this->section);
+        if (in_array($section, ['receipts', 'adjust', 'history', 'dates'], true)) {
+            $this->section = $section;
+        }
     }
 
     public function updatedCenterId(): void
@@ -304,7 +308,22 @@ class IncomeInterestAdjustment extends Page
 
     public static function shouldRegisterNavigation(): bool
     {
-        return false;
+        return auth()->user()?->isAdmin() === true && static::canAccess();
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return 'Income & Interest Adjustment';
+    }
+
+    public static function getNavigationGroup(): ?string
+    {
+        return 'Finance & Expenses';
+    }
+
+    public static function getNavigationSort(): ?int
+    {
+        return 2;
     }
 
     private function actor(): User
