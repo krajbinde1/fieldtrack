@@ -112,7 +112,7 @@ final class AdminDashboardService
         $employees = $this->activeEmployees($user, $centerIds);
         $attendance = $this->attendanceSummary($employees, $centers, $today);
         $activityCount = $this->activityCount($centerIds, $today);
-        $finance = $this->finance($centerIds, $scope['month'], $scope['year']);
+        $finance = $this->finance($centerIds, $scope['month'], $scope['year'], $scope['project_id'], $scope['center_id']);
         $pending = $this->pendingActions($user, $centerIds);
         $trend = $this->incomeExpenseTrend($centerIds, $scope['month'], $scope['year']);
         $interest = $this->interestSummary($user, $centerIds, $scope['center_id'], $scope['project_id']);
@@ -565,7 +565,7 @@ final class AdminDashboardService
      * @param  list<int>  $centerIds
      * @return list<array<string, mixed>>
      */
-    private function finance(array $centerIds, int $month, int $year): array
+    private function finance(array $centerIds, int $month, int $year, ?int $projectId = null, ?int $centerId = null): array
     {
         $from = Carbon::create($year, $month, 1, 0, 0, 0, AttendanceCalendar::TIMEZONE)->startOfMonth();
         $to = $from->copy()->endOfMonth();
@@ -628,15 +628,41 @@ final class AdminDashboardService
 
         $monthStart = $from->toDateString();
         $monthEnd = $to->toDateString();
+        $asOf = now(AttendanceCalendar::TIMEZONE)->toDateString();
+        $monthlyInterest = 0.0;
+        $claimIds = ExpenseItem::query()
+            ->whereHas('claim', function (Builder $claim) use ($ids): void {
+                $claim->whereIn('center_id', $ids)
+                    ->where('status', ExpenseClaimStatus::Approved->value);
+            })
+            ->whereDate('expense_date', '>=', $monthStart)
+            ->whereDate('expense_date', '<=', $monthEnd)
+            ->where(function (Builder $query): void {
+                $query->whereNull('type')
+                    ->orWhere('type', '!=', CenterExpenseCategory::StaffSalary->value);
+            })
+            ->pluck('expense_claim_id')
+            ->unique()
+            ->all();
+        $calculator = app(\App\Services\Expenses\ExpenseInterestCalculator::class);
+        foreach (ExpenseClaim::query()->whereIn('id', $claimIds === [] ? [-1] : $claimIds)->get() as $claim) {
+            $monthlyInterest += (float) $calculator->statement($claim, $asOf)['accrued_interest'];
+        }
+        $monthlyIncluding = $monthlyExpenses + $monthlyInterest;
 
         return [
             [
                 'label' => 'Monthly Expenses',
-                'value' => $this->compactInr($monthlyExpenses),
-                'exact' => $this->inr($monthlyExpenses),
-                'raw' => $monthlyExpenses,
-                'hint' => 'Selected month',
-                'url' => ExpenseFinancialReports::getUrl().'?from='.$monthStart.'&to='.$monthEnd,
+                'value' => $this->compactInr($monthlyIncluding),
+                'exact' => $this->inr($monthlyIncluding),
+                'raw' => $monthlyIncluding,
+                'hint' => 'Selected month · Original '.$this->inr($monthlyExpenses).' · Interest '.$this->inr($monthlyInterest).' · as of '.$asOf,
+                'url' => ExpenseFinancialReports::getUrl().'?'.http_build_query(array_filter([
+                    'from' => $monthStart,
+                    'to' => $monthEnd,
+                    'scheme_id' => $projectId,
+                    'center_id' => $centerId,
+                ])),
                 'tone' => 'peach',
                 'icon' => 'receipt',
             ],

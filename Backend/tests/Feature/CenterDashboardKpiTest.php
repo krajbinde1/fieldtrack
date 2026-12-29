@@ -97,8 +97,9 @@ it('scopes a selected center dashboard and keeps total centers on the main dashb
         ->instance()
         ->getCards();
 
-    expect($mainCards[0]['label'])->toBe('Total Centers')
-        ->and((int) $mainCards[0]['value'])->toBe(2);
+    expect($mainCards[0]['label'])->toBe('Total Expenses')
+        ->and($mainCards[1]['label'])->toBe('Total Centers')
+        ->and((int) $mainCards[1]['value'])->toBe(2);
 
     $coordinator = User::query()->create([
         'name' => 'Coordinator',

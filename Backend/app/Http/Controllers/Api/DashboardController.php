@@ -107,8 +107,13 @@ class DashboardController extends Controller
                 'confirmed_admissions' => $admissionCounts['confirmed'],
                 'pending_leaves' => $leaveQuery->count(),
                 'pending_expenses' => app(ExpenseClaimService::class)->pendingCountFor($user),
-                'interest_summary' => ($user->isDirector() || $user->isAdmin())
+                'interest_summary' => ($user->isDirector() || $user->isAdmin() || $user->isCenterCoordinator())
                     ? app(\App\Services\Expenses\IncomeAdjustmentService::class)->dashboard($user, $centerId)
+                    : null,
+                'expense_financial_summary' => ($user->isDirector() || $user->isAdmin() || $user->isCenterCoordinator() || $user->isFinanceTeam())
+                    ? app(\App\Services\Expenses\ExpenseFinancialReportService::class)->summary($user, 'item_wise', array_filter([
+                        'center_id' => $centerId,
+                    ]))
                     : null,
                 'my_pending_expenses' => $user->isCenterManager()
                     ? app(ExpenseClaimService::class)->ownPendingCount($user)

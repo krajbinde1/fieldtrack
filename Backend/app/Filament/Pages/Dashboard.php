@@ -140,6 +140,7 @@ class Dashboard extends BaseDashboard
                 $scope(DirectorTodayTeamActivityWidget::class),
                 CenterWalletSummaryWidget::class,
                 ExpensePendingWidget::class,
+                ExpenseInterestSummaryWidget::class,
             ];
         }
 

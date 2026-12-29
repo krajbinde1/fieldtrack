@@ -210,10 +210,12 @@ class ExpenseClaim extends Model
 
     public function financeListStatusColor(): string
     {
-        return match ($this->financeListStatus()) {
-            'Pending Payment' => 'warning',
-            'Direct Paid to Vendor', 'Settled with Center Wallet' => 'success',
-            'Rejected by Finance', 'Rejected' => 'danger',
+        $status = $this->financeListStatus();
+
+        return match (true) {
+            $status === 'Pending Payment' => 'warning',
+            in_array($status, ['Direct Paid to Vendor', 'Settled with Center Wallet'], true) => 'success',
+            str_contains($status, 'Rejected') => 'danger',
             default => 'gray',
         };
     }

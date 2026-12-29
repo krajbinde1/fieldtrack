@@ -19,7 +19,7 @@ class ExpenseInterestSummaryWidget extends Widget
     {
         $user = auth()->user();
 
-        return $user instanceof User && ($user->isDirector() || $user->isAdmin());
+        return $user instanceof User && ($user->isDirector() || $user->isAdmin() || $user->isCenterCoordinator());
     }
 
     /**

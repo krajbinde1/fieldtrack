@@ -79,7 +79,8 @@ it('shows director admin management summary without scheme count or admission ta
     $statsHtml = Livewire::actingAs($org['director'])
         ->test(DirectorAdminStatsWidget::class)
         ->html();
-    expect(substr_count($statsHtml, 'ft-dash-card '))->toBe(8)
+    expect(substr_count($statsHtml, 'ft-dash-card '))->toBe(9)
+        ->and($statsHtml)->toContain('Total Expenses')
         ->and($statsHtml)->toContain('ft-dash-stats')
         ->and($statsHtml)->toContain('fi-grid-col');
 

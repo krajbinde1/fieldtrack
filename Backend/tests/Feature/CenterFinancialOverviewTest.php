@@ -102,6 +102,9 @@ it('calculates center profit and loss with verified income and approved expenses
         ->assertJsonPath('data.salary_expenses', 3000)
         ->assertJsonPath('data.operating_expenses', 4200)
         ->assertJsonPath('data.total_expenses', 6700)
+        ->assertJsonPath('data.original_expenses', 6700)
+        ->assertJsonPath('data.accrued_interest', 0)
+        ->assertJsonPath('data.total_expenses_including_interest', 6700)
         ->assertJsonPath('data.net_profit_loss', 3300)
         ->assertJsonPath('data.profit_loss_margin', 33)
         ->assertJsonPath('data.outstanding_payments', 1200);

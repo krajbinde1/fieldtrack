@@ -122,6 +122,29 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text('Total Pending Amount ${_money(data['pending_amount'])} · Total Paid Amount ${_money(data['paid_amount'])}', style: const TextStyle(color: AppColors.textSecondary)),
+                const SizedBox(height: 12),
+                InkWell(
+                  onTap: () => _open('/expense-financial-summary'),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('TOTAL EXPENSES', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFB91C1C))),
+                        const SizedBox(height: 4),
+                        Text('${data['total_expenses_including_interest'] ?? '₹0.00'}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF991B1B))),
+                        Text('Original Expenses: ${data['total_original_expenses'] ?? '₹0.00'}'),
+                        Text('Accrued Interest: ${data['total_accrued_interest'] ?? '₹0.00'}'),
+                        Text('As of ${data['interest_as_of'] ?? ''}'),
+                      ],
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 16),
                 DashboardSectionHeader('Modules'),
                 DashboardModuleGrid(

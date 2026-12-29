@@ -46,6 +46,10 @@ class FinanceMobileController extends Controller
                 'pending_amount' => $payments['pending_amount'],
                 'paid_count' => $payments['paid_count'],
                 'paid_amount' => $payments['paid_amount'],
+                'total_original_expenses' => $payments['total_original_expenses'] ?? '₹0.00',
+                'total_accrued_interest' => $payments['total_accrued_interest'] ?? '₹0.00',
+                'total_expenses_including_interest' => $payments['total_expenses_including_interest'] ?? '₹0.00',
+                'interest_as_of' => $payments['interest_as_of'] ?? now('Asia/Kolkata')->toDateString(),
                 'wallet_balance' => $wallet['current_balance'],
                 'centers' => $centers->map(function (Center $center) use ($balances, $paidByCenter, $pendingByCenter): array {
                     $summary = $balances->get($center->id);

@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Services\OrganizationAccessService;
 use App\Services\Vendors\VendorLedgerService;
+use App\Support\Money;
 use Illuminate\Database\Eloquent\Builder;
 
 class ExpenseFinancialReportService
@@ -26,6 +27,9 @@ class ExpenseFinancialReportService
     public function __construct(
         private readonly OrganizationAccessService $access,
         private readonly VendorLedgerService $vendorLedger,
+        private readonly ExpenseInterestCalculator $calculator,
+        private readonly IncomeAdjustmentService $adjustments,
+        private readonly ExpenseInterestAccess $interestAccess,
     ) {}
 
     /**
@@ -132,38 +136,55 @@ class ExpenseFinancialReportService
      */
     private function itemWise(User $actor, array $filters, ?string $title = null): array
     {
+        $asOf = $this->calculator->businessDate(isset($filters['as_of']) ? (string) $filters['as_of'] : null);
         $items = $this->itemQuery($actor, $filters)
-            ->with(['claim:id,claim_number,center_id,payment_type,payment_status,vendor_id,status,wallet_transaction_id', 'claim.center:id,name', 'claim.vendor:id,name', 'claim.payment', 'claim.walletTransaction'])
+            ->with(['claim:id,claim_number,center_id,payment_type,payment_status,vendor_id,status,wallet_transaction_id,actual_paid_date,paid_date_verified_at,total_amount', 'claim.center:id,name', 'claim.vendor:id,name', 'claim.payment', 'claim.walletTransaction', 'claim.items'])
             ->orderByDesc('expense_date')
             ->orderByDesc('id')
             ->get()
             ->unique('id')
             ->values();
 
-        $body = $items->map(function (ExpenseItem $item): array {
+        $statements = [];
+        $allocated = [];
+        $original = '0.00';
+        $accrued = '0.00';
+        $body = [];
+        foreach ($items as $item) {
             $claim = $item->claim;
-
-            return [
+            $interest = $this->itemInterest($item, $asOf, $statements, $allocated);
+            if (! empty($filters['interest_status']) && $interest['interest_status'] !== $filters['interest_status']) {
+                continue;
+            }
+            $original = Money::add($original, Money::decimal($item->amount));
+            $accrued = Money::add($accrued, $interest['accrued_interest']);
+            $body[] = [
                 $claim?->claimNumber() ?? '—',
                 $claim?->center?->name ?? '—',
                 $item->expense_classification?->label() ?? '—',
                 $this->categoryLabel($item),
                 $item->expense_date?->format('d-m-Y') ?? '—',
+                $interest['actual_paid_date'],
                 $this->inr((float) $item->amount),
+                $this->inr((float) $interest['accrued_interest']),
+                $this->inr((float) $interest['total_including_interest']),
+                $interest['interest_status_label'],
                 (string) $item->description,
                 $claim instanceof ExpenseClaim ? $claim->displayPaymentTypeLabel() : '—',
                 $claim?->vendor?->name ?? '—',
                 $claim instanceof ExpenseClaim ? $this->reportPaymentStatus($claim) : '—',
+                $claim instanceof ExpenseClaim ? (string) $claim->id : '',
             ];
-        })->all();
+        }
 
-        $total = $this->inr((float) $items->sum(fn (ExpenseItem $i): float => (float) $i->amount));
+        $including = Money::add($original, $accrued);
 
         return [
             'title' => $title ?? 'Item-wise Expense Report',
-            'columns' => ['Claim', 'Center', 'Expense Type', 'Category', 'Date', 'Amount (₹)', 'Description', 'Payment Type', 'Vendor', 'Payment Status'],
+            'columns' => ['Claim', 'Center', 'Expense Type', 'Category', 'Expense Date', 'Actual Paid Date', 'Original Expense Amount', 'Accrued Interest', 'Total Amount Including Interest', 'Interest Status', 'Description', 'Payment Type', 'Vendor', 'Payment Status', 'View Expense'],
             'rows' => $body,
-            'totals' => ['', '', '', '', '', $total, '', '', '', ''],
+            'totals' => ['', '', '', '', '', 'Grand Total', $this->inr((float) $original), $this->inr((float) $accrued), $this->inr((float) $including), '', '', '', '', '', ''],
+            'as_of' => $asOf,
         ];
     }
 
@@ -181,6 +202,9 @@ class ExpenseFinancialReportService
                     ->whereDoesntHave('approvals', fn (Builder $approvals): Builder => $approvals->where('action', 'rejected'));
                 if (! empty($filters['center_id'])) {
                     $claim->where('center_id', (int) $filters['center_id']);
+                }
+                if (! empty($filters['scheme_id'])) {
+                    $claim->where('scheme_id', (int) $filters['scheme_id']);
                 }
                 if (! empty($filters['payment_status'])) {
                     if ($filters['payment_status'] === ExpensePaymentStatus::Unpaid->value) {
@@ -263,31 +287,82 @@ class ExpenseFinancialReportService
         }
 
         $items = $this->itemQuery($actor, $filters)
-            ->with(['claim:id,payment_status,status'])
-            ->get(['id', 'expense_claim_id', 'amount'])
+            ->with(['claim', 'claim.items', 'claim.payment', 'claim.walletTransaction'])
+            ->get()
             ->unique('id')
             ->values();
 
-        $paid = 0.0;
-        $pending = 0.0;
-        $total = 0.0;
+        $asOf = $this->calculator->businessDate(isset($filters['as_of']) ? (string) $filters['as_of'] : null);
+        $paid = '0.00';
+        $pending = '0.00';
+        $total = '0.00';
+        $accrued = '0.00';
+        $unverified = '0.00';
+        $statements = [];
+        $allocated = [];
+        $kept = 0;
+        $claimIds = [];
         foreach ($items as $item) {
-            $amount = (float) $item->amount;
-            $total += $amount;
+            $item->loadMissing(['claim.items', 'claim.payment', 'claim.walletTransaction']);
+            $interest = $this->itemInterest($item, $asOf, $statements, $allocated);
+            if (! empty($filters['interest_status']) && $interest['interest_status'] !== $filters['interest_status']) {
+                continue;
+            }
+            $kept++;
+            $amount = Money::decimal($item->amount);
+            $total = Money::add($total, $amount);
+            $accrued = Money::add($accrued, $interest['accrued_interest']);
             $claim = $item->claim;
             $status = $claim?->payment_status;
             if ($status === ExpensePaymentStatus::Paid || $status === ExpensePaymentStatus::SettledViaWallet) {
-                $paid += $amount;
+                $paid = Money::add($paid, $amount);
             } elseif ($claim instanceof ExpenseClaim && $this->isFullyApprovedUnpaid($claim)) {
-                $pending += $amount;
+                $pending = Money::add($pending, $amount);
+            }
+            if ($claim instanceof ExpenseClaim) {
+                $claimIds[$claim->id] = $claim;
             }
         }
+        foreach ($claimIds as $claim) {
+            $statement = $statements[$claim->id] ?? $this->calculator->statement($claim, $asOf);
+            $unverified = Money::add($unverified, $statement['unverified_principal']);
+        }
+
+        $including = Money::add($total, $accrued);
+        $income = ['total_income_received' => '0.00', 'total_adjusted_income' => '0.00'];
+        $adjusted = '0.00';
+        $active = '0.00';
+        if ($this->interestAccess->canView($actor)) {
+            $centerId = ! empty($filters['center_id']) ? (int) $filters['center_id'] : null;
+            $income = $this->adjustments->incomeSummary(
+                $actor,
+                $centerId,
+                $asOf,
+                ! empty($filters['income_from']) ? (string) $filters['income_from'] : null,
+                ! empty($filters['income_to']) ? (string) $filters['income_to'] : null,
+            );
+            foreach ($claimIds as $claim) {
+                $statement = $statements[$claim->id] ?? $this->calculator->statement($claim, $asOf);
+                $adjusted = Money::add($adjusted, $statement['adjusted_principal']);
+                $active = Money::add($active, $statement['active_principal']);
+            }
+        }
+        $outstanding = Money::sub(Money::add($paid, $accrued), $adjusted);
 
         return [
-            'total_expenses' => $this->inr($total),
-            'paid_amount' => $this->inr($paid),
-            'pending_payment' => $this->inr($pending),
-            'item_count' => $items->count(),
+            'total_expenses' => $this->inr((float) $total),
+            'total_original_expenses' => $this->inr((float) $total),
+            'paid_amount' => $this->inr((float) $paid),
+            'pending_payment' => $this->inr((float) $pending),
+            'item_count' => $kept,
+            'total_accrued_interest' => $this->inr((float) $accrued),
+            'total_expenses_including_interest' => $this->inr((float) $including),
+            'total_income_received' => $this->inr((float) ($income['total_income_received'] ?? 0)),
+            'adjusted_principal' => $this->inr((float) $adjusted),
+            'remaining_active_principal' => $this->inr((float) $active),
+            'net_outstanding_including_interest' => $this->inr((float) $outstanding),
+            'paid_date_verification_pending_amount' => $this->inr((float) $unverified),
+            'as_of' => $asOf,
         ];
     }
 
@@ -311,6 +386,65 @@ class ExpenseFinancialReportService
         asort($options, SORT_NATURAL | SORT_FLAG_CASE);
 
         return $this->categoryOptionCache = $options;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $statements
+     * @param  array<int, array{remaining_interest: string, remaining_amount: string}>  $allocated
+     * @return array{actual_paid_date: string, accrued_interest: string, total_including_interest: string, interest_status: string, interest_status_label: string}
+     */
+    private function itemInterest(ExpenseItem $item, string $asOf, array &$statements, array &$allocated): array
+    {
+        $claim = $item->claim;
+        $original = Money::decimal($item->amount);
+        if (! $claim instanceof ExpenseClaim) {
+            return [
+                'actual_paid_date' => '—',
+                'accrued_interest' => '0.00',
+                'total_including_interest' => $original,
+                'interest_status' => 'not_applicable',
+                'interest_status_label' => '—',
+            ];
+        }
+
+        $statements[$claim->id] ??= $this->calculator->statement($claim, $asOf);
+        $statement = $statements[$claim->id];
+        $paid = $claim->payment_status === ExpensePaymentStatus::Paid
+            || $claim->payment_status === ExpensePaymentStatus::SettledViaWallet;
+        $claimAmount = Money::decimal($claim->total_amount ?: $claim->items->sum('amount'));
+        if (! isset($allocated[$claim->id])) {
+            $allocated[$claim->id] = [
+                'remaining_interest' => $statement['accrued_interest'],
+                'remaining_amount' => $claimAmount,
+            ];
+        }
+        $share = '0.00';
+        if ($paid && Money::compare($allocated[$claim->id]['remaining_amount'], '0.00') > 0) {
+            if (Money::compare($original, $allocated[$claim->id]['remaining_amount']) >= 0) {
+                $share = $allocated[$claim->id]['remaining_interest'];
+            } else {
+                $share = Money::fromMinor((int) round(
+                    Money::minor($statement['accrued_interest']) * Money::minor($original) / max(1, Money::minor($claimAmount))
+                ));
+            }
+            $allocated[$claim->id]['remaining_interest'] = Money::sub($allocated[$claim->id]['remaining_interest'], $share);
+            $allocated[$claim->id]['remaining_amount'] = Money::sub($allocated[$claim->id]['remaining_amount'], $original);
+        }
+
+        $paidDate = '—';
+        if ($paid) {
+            $paidDate = $statement['paid_date_verified']
+                ? (string) ($statement['actual_paid_date'] ?? '—')
+                : 'Paid Date Verification Pending';
+        }
+
+        return [
+            'actual_paid_date' => $paidDate,
+            'accrued_interest' => $share,
+            'total_including_interest' => Money::add($original, $share),
+            'interest_status' => $paid ? $statement['interest_status'] : 'not_applicable',
+            'interest_status_label' => $paid ? $statement['interest_status_label'] : 'Not applicable',
+        ];
     }
 
     private function constrainFullyApprovedUnpaid(Builder $claim): void

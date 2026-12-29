@@ -10,6 +10,7 @@ use App\Filament\Resources\Centers\CenterResource;
 use App\Filament\Resources\EmployeeRoutes\EmployeeRouteResource;
 use App\Filament\Resources\Employees\EmployeeResource;
 use App\Filament\Resources\LeaveRequests\LeaveRequestResource;
+use App\Filament\Pages\ExpenseFinancialReports;
 use App\Filament\Resources\OrgUsers\OrgUserResource;
 use App\Filament\Support\FilamentFilterUrl;
 use App\Filament\Widgets\Concerns\UsesOrganizationWideDashboardScope;
@@ -18,6 +19,7 @@ use App\Models\User;
 use App\Services\AdminCenterContext;
 use App\Services\Attendance\AttendanceStatusCalculator;
 use App\Services\DirectorWorkforceService;
+use App\Services\Expenses\ExpenseFinancialReportService;
 use App\Services\OrganizationAccessService;
 use App\Support\AttendanceCalendar;
 use Filament\Widgets\Widget;
@@ -249,7 +251,19 @@ class DirectorAdminStatsWidget extends Widget
             ];
         }
 
+        $financial = $user instanceof User
+            ? app(ExpenseFinancialReportService::class)->summary($user, 'item_wise', [])
+            : [];
+
         return [
+            [
+                'label' => 'Total Expenses',
+                'value' => (string) ($financial['total_expenses_including_interest'] ?? '₹0.00'),
+                'hint' => 'Original Expenses: '.($financial['total_original_expenses'] ?? '₹0.00').' · Accrued Interest: '.($financial['total_accrued_interest'] ?? '₹0.00').' · as of '.($financial['as_of'] ?? now('Asia/Kolkata')->toDateString()),
+                'url' => ExpenseFinancialReports::getUrl(),
+                'tone' => 'peach',
+                'icon' => 'expenses',
+            ],
             [
                 'label' => 'Total Centers',
                 'value' => (string) $access->centerQuery($user)->count(),

@@ -14,6 +14,18 @@
 <body>
     <h1>{{ $title }}</h1>
     <p>Generated: {{ $generatedAt }}</p>
+    @if (! empty($as_of) || ! empty($summary['as_of']))
+        <p>Calculation as-of date: {{ $as_of ?? $summary['as_of'] }}</p>
+    @endif
+    @if (! empty($summary))
+        <p>
+            Original Expenses: {{ $summary['total_original_expenses'] ?? $summary['total_expenses'] ?? '' }}
+            · Paid Amount: {{ $summary['paid_amount'] ?? '' }}
+            · Pending Payment: {{ $summary['pending_payment'] ?? '' }}
+            · Accrued Interest: {{ $summary['total_accrued_interest'] ?? '' }}
+            · Total Including Interest: {{ $summary['total_expenses_including_interest'] ?? '' }}
+        </p>
+    @endif
     <table>
         <thead>
         <tr>

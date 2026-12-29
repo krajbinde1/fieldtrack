@@ -28,6 +28,8 @@ class ExpenseFinancialReports extends Page
 
     public string $report = 'item_wise';
 
+    public ?int $schemeId = null;
+
     public ?int $centerId = null;
 
     public ?int $vendorId = null;
@@ -58,6 +60,24 @@ class ExpenseFinancialReports extends Page
         if (in_array($report, ['item_wise', 'asset_expenses', 'operating_expenses', 'interest'], true)) {
             $this->report = $report;
         }
+        $this->schemeId = request()->integer('scheme_id') ?: null;
+        $this->centerId = request()->integer('center_id') ?: $this->centerId;
+        $this->from = (string) request()->query('from', $this->from);
+        $this->to = (string) request()->query('to', $this->to);
+        $this->asOf = (string) request()->query('as_of', $this->asOf);
+        $user = auth()->user();
+        if ($user instanceof User && $this->centerId !== null) {
+            abort_unless(
+                app(OrganizationAccessService::class)->centerQuery($user)->whereKey($this->centerId)->exists(),
+                403,
+            );
+        }
+        if ($user instanceof User && $this->centerId === null) {
+            $ids = app(OrganizationAccessService::class)->visibleCenterIds($user);
+            if (is_array($ids) && count($ids) === 1) {
+                $this->centerId = (int) $ids[0];
+            }
+        }
     }
 
     public function applyFilters(): void
@@ -68,6 +88,7 @@ class ExpenseFinancialReports extends Page
     public function resetFilters(): void
     {
         $this->report = 'item_wise';
+        $this->schemeId = null;
         $this->centerId = null;
         $this->vendorId = null;
         $this->from = '';
@@ -90,6 +111,7 @@ class ExpenseFinancialReports extends Page
     {
         return route('admin.expense-financial.report.'.$format, array_filter([
             'report' => $this->report,
+            'scheme_id' => $this->schemeId,
             'center_id' => $this->centerId,
             'vendor_id' => $this->vendorId,
             'from' => $this->from !== '' ? $this->from : null,
@@ -101,6 +123,25 @@ class ExpenseFinancialReports extends Page
             'income_from' => $this->incomeFrom !== '' ? $this->incomeFrom : null,
             'income_to' => $this->incomeTo !== '' ? $this->incomeTo : null,
         ]));
+    }
+
+    /**
+     * @return Collection<int, Center>
+     */
+    /**
+     * @return Collection<int, \App\Models\Scheme>
+     */
+    public function projectOptions(): Collection
+    {
+        $user = auth()->user();
+        $ids = $user instanceof User
+            ? app(OrganizationAccessService::class)->visibleCenterIds($user)
+            : [];
+
+        return \App\Models\Scheme::query()
+            ->orderBy('name')
+            ->when(is_array($ids), fn ($q) => $q->whereHas('centers', fn ($centers) => $centers->whereIn('centers.id', $ids === [] ? [-1] : $ids)))
+            ->get(['id', 'name']);
     }
 
     /**
@@ -181,6 +222,9 @@ class ExpenseFinancialReports extends Page
             'page' => $this->page,
             'pages' => $pages,
             'total_rows' => $totalRows,
+            'from' => $this->from,
+            'to' => $this->to,
+            'as_of' => $built['as_of'] ?? ($this->asOf !== '' ? $this->asOf : now('Asia/Kolkata')->toDateString()),
         ];
     }
 
@@ -190,6 +234,7 @@ class ExpenseFinancialReports extends Page
     private function filters(): array
     {
         return [
+            'scheme_id' => $this->schemeId,
             'center_id' => $this->centerId,
             'vendor_id' => $this->vendorId,
             'from' => $this->from !== '' ? $this->from : null,
@@ -208,12 +253,16 @@ class ExpenseFinancialReports extends Page
         $user = auth()->user();
 
         return $user instanceof User
-            && ($user->isAdmin() || $user->isDirector() || $user->isFinanceTeam());
+            && ($user->isAdmin() || $user->isDirector() || $user->isFinanceTeam() || $user->isCenterCoordinator());
     }
 
     public static function shouldRegisterNavigation(): bool
     {
-        return \App\Filament\Support\AdminNavigation::registerMergedItem(static::canAccess());
+        $user = auth()->user();
+
+        return $user instanceof User
+            && ! $user->isCenterCoordinator()
+            && \App\Filament\Support\AdminNavigation::registerMergedItem(static::canAccess());
     }
 
     public static function getNavigationGroup(): ?string

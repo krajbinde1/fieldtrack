@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\EmployeeFieldActivityController;
 use App\Http\Controllers\Api\EmployeeLeaveController;
 use App\Http\Controllers\Api\EmployeeRoutePointController;
 use App\Http\Controllers\Api\ExpenseApprovalController;
+use App\Http\Controllers\Api\ExpenseFinancialSummaryController;
 use App\Http\Controllers\Api\ExpenseInterestController;
 use App\Http\Controllers\Api\InspectionController;
 use App\Http\Controllers\Api\ExpenseCatalogController;
@@ -52,6 +53,7 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
     Route::post('profile-photo', [ProfilePhotoController::class, 'store']);
     Route::delete('profile-photo', [ProfilePhotoController::class, 'destroy']);
     Route::get('dashboard', DashboardController::class);
+    Route::get('expense-financial-summary', ExpenseFinancialSummaryController::class);
     Route::get('notifications', [AppNotificationController::class, 'index']);
     Route::post('notifications/read-all', [AppNotificationController::class, 'markAllRead']);
     Route::post('notifications/dismiss-all', [AppNotificationController::class, 'dismissAll']);
@@ -247,7 +249,7 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
         Route::post('expenses/{expenseClaim}/reject', [ExpenseApprovalController::class, 'reject'])->whereNumber('expenseClaim');
     });
 
-    Route::middleware('role:finance_team,admin,director')->prefix('interest')->group(function () {
+    Route::middleware('role:finance_team,admin,director,center_coordinator')->prefix('interest')->group(function () {
         Route::get('centers', [ExpenseInterestController::class, 'centers']);
         Route::get('summary', [ExpenseInterestController::class, 'summary']);
         Route::get('paid-dates', [ExpenseInterestController::class, 'paidDates']);

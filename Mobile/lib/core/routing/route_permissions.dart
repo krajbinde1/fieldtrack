@@ -80,6 +80,13 @@ class RoutePermissions {
       return role.isFinanceTeam;
     }
 
+    if (path.startsWith('/expense-financial-summary')) {
+      return role.isAdmin ||
+          role.isDirector ||
+          role.isCenterCoordinator ||
+          role.isFinanceTeam;
+    }
+
     if (path == '/assets/register/create') {
       return role.isCenterManager;
     }

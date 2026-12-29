@@ -11,7 +11,7 @@ final class ExpenseInterestAccess
 
     public function canView(User $user): bool
     {
-        return $user->isFinanceTeam() || $user->isAdmin() || $user->isDirector();
+        return $user->isFinanceTeam() || $user->isAdmin() || $user->isDirector() || $user->isCenterCoordinator();
     }
 
     public function canRecord(User $user): bool

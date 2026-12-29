@@ -361,7 +361,11 @@ class DirectorDashboardView extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
-          if (role.isDirector || role.isAdmin) _InterestSummary(data: data, onOpen: onOpen),
+          if (!_centerScoped &&
+              (role.isDirector || role.isAdmin || role.isCenterCoordinator))
+            _TotalExpensesCard(data: data, onOpen: onOpen),
+          if (role.isDirector || role.isAdmin || role.isCenterCoordinator)
+            _InterestSummary(data: data, onOpen: onOpen),
           _DirectorSummaryGrid(
             tiles: _tiles,
             onOpen: _openTile,
@@ -510,6 +514,48 @@ class _DirectorSummaryCard extends StatelessWidget {
         background: tile.background,
       ),
       onTap: onTap,
+    );
+  }
+}
+
+class _TotalExpensesCard extends StatelessWidget {
+  const _TotalExpensesCard({required this.data, required this.onOpen});
+
+  final Map<String, dynamic> data;
+  final ValueChanged<String> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = data['expense_financial_summary'];
+    if (summary is! Map) return const SizedBox.shrink();
+    final values = Map<String, dynamic>.from(summary);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: InkWell(
+        onTap: () => onOpen('/expense-financial-summary'),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFEF2F2),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('TOTAL EXPENSES', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFB91C1C))),
+              const SizedBox(height: 4),
+              Text(
+                '${values['total_expenses_including_interest'] ?? '₹0.00'}',
+                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF991B1B)),
+              ),
+              Text('Original Expenses: ${values['total_original_expenses'] ?? values['total_expenses'] ?? '₹0.00'}'),
+              Text('Accrued Interest: ${values['total_accrued_interest'] ?? '₹0.00'}'),
+              Text('As of ${values['as_of'] ?? ''}'),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

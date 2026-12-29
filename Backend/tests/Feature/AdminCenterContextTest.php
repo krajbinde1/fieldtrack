@@ -145,9 +145,10 @@ it('opens the main admin dashboard across all authorized centers', function () {
         ->instance()
         ->getCards();
 
-    expect($cards[0]['label'])->toBe('Total Centers')
-        ->and($cards[0]['value'])->toBe('2')
-        ->and($cards[0]['url'])->toContain('/admin/centers');
+    expect($cards[0]['label'])->toBe('Total Expenses')
+        ->and($cards[1]['label'])->toBe('Total Centers')
+        ->and($cards[1]['value'])->toBe('2')
+        ->and($cards[1]['url'])->toContain('/admin/centers');
 
     Livewire::actingAs($org['admin'])
         ->test(DirectorConfirmedAdmissionsByCenterWidget::class)
@@ -408,7 +409,7 @@ it('selects a center from the centers list and can return to every center', func
         ->test(DirectorAdminStatsWidget::class)
         ->instance()
         ->getCards();
-    $allEmployees = (int) $cards[1]['value'];
+    $allEmployees = (int) $cards[2]['value'];
 
     Livewire::actingAs($org['admin'])
         ->test(ListCenters::class)
@@ -447,8 +448,9 @@ it('selects a center from the centers list and can return to every center', func
         ->instance()
         ->getCards();
 
-    expect($mainCards[0]['label'])->toBe('Total Centers')
-        ->and((int) $mainCards[1]['value'])->toBe($allEmployees);
+    expect($mainCards[0]['label'])->toBe('Total Expenses')
+        ->and($mainCards[1]['label'])->toBe('Total Centers')
+        ->and((int) $mainCards[2]['value'])->toBe($allEmployees);
 
     $scoped = Livewire::actingAs($org['admin'])
         ->test(DirectorAdminStatsWidget::class)

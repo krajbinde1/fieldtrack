@@ -32,6 +32,7 @@ import '../../modules/director/screens/director_route_tracking_screen.dart';
 import '../../modules/director/screens/director_today_attendance_screen.dart';
 import '../../modules/expenses/screens/expense_dashboard_screen.dart';
 import '../../modules/expenses/screens/expense_detail_screen.dart';
+import '../../modules/expenses/screens/expense_financial_summary_screen.dart';
 import '../../modules/expenses/screens/expense_form_screen.dart';
 import '../../modules/expenses/screens/expense_queue_screen.dart';
 import '../../modules/notifications/screens/notification_list_screen.dart';
@@ -207,6 +208,20 @@ GoRouter createRouter(
         GoRoute(
           path: '/director/interest',
           builder: (_, _) => IncomeInterestScreen(auth: auth, readOnly: true),
+        ),
+        GoRoute(
+          path: '/expense-financial-summary',
+          builder: (_, state) {
+            final qp = state.uri.queryParameters;
+            return ExpenseFinancialSummaryScreen(
+              auth: auth,
+              centerId: int.tryParse(qp['center_id'] ?? ''),
+              schemeId: int.tryParse(qp['scheme_id'] ?? ''),
+              from: qp['from'],
+              to: qp['to'],
+              asOf: qp['as_of'],
+            );
+          },
         ),
         GoRoute(
           path: '/finance/wallets',

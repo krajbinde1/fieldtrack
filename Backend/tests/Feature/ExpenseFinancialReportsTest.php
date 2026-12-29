@@ -57,10 +57,15 @@ it('renders the styled expense financial report with summary cards and category 
     $html = $this->actingAs($org['admin'])
         ->get('/admin/expense-financial-reports')
         ->assertOk()
-        ->assertSee('Total Expenses')
+        ->assertSee('Total Original Expenses')
         ->assertSee('Paid Amount')
         ->assertSee('Pending Payment')
+        ->assertSee('Total Accrued Interest')
+        ->assertSee('Total Expenses Including Interest')
         ->assertSee('Total Expense Items')
+        ->assertSee('Actual Paid Date')
+        ->assertSee('Original Expense Amount')
+        ->assertSee('Interest Status')
         ->assertSee('Apply Filters')
         ->assertSee('Reset Filters')
         ->assertSee('Office Expenses')
@@ -215,5 +220,94 @@ it('blocks a center manager from expense financial reports', function () {
 
     $this->actingAs($org['centerManager'])
         ->get('/admin/expense-financial-reports')
+        ->assertForbidden();
+});
+
+it('adds interest columns, excludes unverified paid dates from interest, and keeps grand totals across pages', function () {
+    $org = seedOrg();
+    $paid = financialReportClaim($org, 'FR-INT-PAID', ExpensePaymentStatus::Paid->value, 500000, 'food', '2026-01-01');
+    $paid->update([
+        'actual_paid_date' => '2026-01-01',
+        'paid_date_verified_at' => now(),
+    ]);
+    $unverified = financialReportClaim($org, 'FR-INT-UNVERIFIED', ExpensePaymentStatus::Paid->value, 1000, 'food', '2026-01-02');
+    $unpaid = financialReportClaim($org, 'FR-INT-UNPAID', ExpensePaymentStatus::Unpaid->value, 250, 'food', '2026-01-03');
+    $rejected = financialReportClaim($org, 'FR-INT-REJECTED', ExpensePaymentStatus::Paid->value, 900, 'food', '2026-01-04');
+    $rejected->update(['status' => ExpenseClaimStatus::Rejected, 'rejected_at' => now()]);
+
+    $service = app(ExpenseFinancialReportService::class);
+    $report = $service->build($org['admin'], 'item_wise', ['as_of' => '2026-01-31']);
+    $summary = $service->summary($org['admin'], 'item_wise', ['as_of' => '2026-01-31']);
+
+    expect($report['columns'])->toContain('Actual Paid Date')
+        ->and($report['columns'])->toContain('Original Expense Amount')
+        ->and($report['columns'])->toContain('Accrued Interest')
+        ->and($report['columns'])->toContain('Total Amount Including Interest')
+        ->and($report['columns'])->toContain('Interest Status')
+        ->and(collect($report['rows'])->pluck(0)->all())->not->toContain('FR-INT-REJECTED')
+        ->and($report['totals'][5])->toBe('Grand Total')
+        ->and($summary['total_original_expenses'])->toBe('₹5,01,250.00')
+        ->and($summary['paid_amount'])->toBe('₹5,01,000.00')
+        ->and($summary['pending_payment'])->toBe('₹250.00')
+        ->and($summary['total_accrued_interest'])->toBe('₹10,333.33')
+        ->and($summary['total_expenses_including_interest'])->toBe('₹5,11,583.33')
+        ->and($summary['paid_date_verification_pending_amount'])->toBe('₹1,000.00');
+
+    $unverifiedRow = collect($report['rows'])->first(fn (array $row): bool => $row[0] === 'FR-INT-UNVERIFIED');
+    $unpaidRow = collect($report['rows'])->first(fn (array $row): bool => $row[0] === 'FR-INT-UNPAID');
+    expect($unverifiedRow[5])->toBe('Paid Date Verification Pending')
+        ->and($unverifiedRow[7])->toBe('₹0.00')
+        ->and($unpaidRow[7])->toBe('₹0.00')
+        ->and($unpaidRow[9])->toBe('Not applicable');
+
+    Livewire::actingAs($org['admin'])
+        ->test(ExpenseFinancialReports::class)
+        ->set('asOf', '2026-01-31')
+        ->set('perPage', 1)
+        ->call('applyFilters')
+        ->assertSee('Grand Total')
+        ->assertSee('₹5,01,250.00')
+        ->assertSee('₹10,333.33')
+        ->assertSee('₹5,11,583.33');
+});
+
+it('lets a coordinator view assigned center financial reports and blocks other centers', function () {
+    $org = seedOrg();
+    financialReportClaim($org, 'FR-COORD-A', ExpensePaymentStatus::Unpaid->value, 300, 'food', '2026-06-10');
+    $coordinator = \App\Models\User::query()->create([
+        'name' => 'Report Coord',
+        'email' => 'report-coord@test.local',
+        'login_id' => 'reportcoord',
+        'password' => \Illuminate\Support\Facades\Hash::make('Coordinator@123'),
+        'role' => 'center_coordinator',
+        'is_active' => true,
+    ]);
+    $coordinator->coordinatedCenters()->attach($org['centerA']->id);
+
+    $this->actingAs($coordinator)
+        ->get('/admin/expense-financial-reports?center_id='.$org['centerA']->id)
+        ->assertOk()
+        ->assertSee('FR-COORD-A');
+
+    $this->actingAs($coordinator)
+        ->get('/admin/expense-financial-reports?center_id='.$org['centerB']->id)
+        ->assertForbidden();
+
+    $this->actingAs($coordinator, 'sanctum')
+        ->getJson('/api/expense-financial-summary?center_id='.$org['centerB']->id)
+        ->assertForbidden();
+
+    $this->actingAs($coordinator, 'sanctum')
+        ->getJson('/api/expense-financial-summary?center_id='.$org['centerA']->id)
+        ->assertOk()
+        ->assertJsonPath('data.summary.total_original_expenses', '₹300.00');
+
+    $this->actingAs($coordinator, 'sanctum')
+        ->postJson('/api/interest/incomes', [
+            'center_id' => $org['centerA']->id,
+            'amount' => '100.00',
+            'income_date' => '2026-06-10',
+            'source' => 'Fees',
+        ])
         ->assertForbidden();
 });

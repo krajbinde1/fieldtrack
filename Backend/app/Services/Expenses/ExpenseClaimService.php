@@ -2551,6 +2551,7 @@ final class ExpenseClaimService
         $centerIds = $this->access->visibleCenterIds($user);
         $pending = $this->pendingPaymentQuery($user);
         $paid = $this->paidTabQuery($user);
+        $financial = app(ExpenseFinancialReportService::class)->summary($user, 'item_wise', []);
 
         return [
             'assigned_centers' => $centerIds === null ? Center::query()->count() : count($centerIds),
@@ -2558,6 +2559,10 @@ final class ExpenseClaimService
             'pending_amount' => number_format((float) (clone $pending)->sum('total_amount'), 2, '.', ''),
             'paid_count' => (clone $paid)->count(),
             'paid_amount' => number_format((float) (clone $paid)->sum('total_amount'), 2, '.', ''),
+            'total_original_expenses' => $financial['total_original_expenses'] ?? $financial['total_expenses'],
+            'total_accrued_interest' => $financial['total_accrued_interest'] ?? '₹0.00',
+            'total_expenses_including_interest' => $financial['total_expenses_including_interest'] ?? $financial['total_expenses'],
+            'interest_as_of' => $financial['as_of'] ?? now('Asia/Kolkata')->toDateString(),
             'recent' => $this->recentPayments($user, 8),
             'recent_settlements' => $this->recentSettlements($user, 8),
             'centers' => $this->centerPaymentSummary($user),

@@ -8,6 +8,7 @@
             }
         }
         $statusIndex = array_search('Payment Status', $data['columns'], true);
+        $viewIndex = array_search('View Expense', $data['columns'], true);
         $wrapColumns = [];
         foreach ($data['columns'] as $index => $column) {
             if (in_array($column, ['Center', 'Description', 'Vendor', 'Reference'], true)) {
@@ -19,8 +20,8 @@
     <div class="sn-fin-report">
         <div class="sn-fin-cards">
             <article class="sn-fin-card">
-                <span>Total Expenses</span>
-                <strong>{{ $data['summary']['total_expenses'] }}</strong>
+                <span>Total Original Expenses</span>
+                <strong>{{ $data['summary']['total_original_expenses'] ?? $data['summary']['total_expenses'] }}</strong>
             </article>
             <article class="sn-fin-card is-paid">
                 <span>Paid Amount</span>
@@ -31,10 +32,28 @@
                 <strong>{{ $data['summary']['pending_payment'] }}</strong>
             </article>
             <article class="sn-fin-card">
+                <span>Total Accrued Interest</span>
+                <strong>{{ $data['summary']['total_accrued_interest'] ?? '₹0.00' }}</strong>
+            </article>
+            <article class="sn-fin-card">
+                <span>Total Expenses Including Interest</span>
+                <strong>{{ $data['summary']['total_expenses_including_interest'] ?? $data['summary']['total_expenses'] }}</strong>
+            </article>
+            <article class="sn-fin-card">
                 <span>Total Expense Items</span>
                 <strong>{{ $data['summary']['item_count'] }}</strong>
             </article>
         </div>
+        @if (isset($data['summary']['total_income_received']))
+            <div class="sn-fin-cards">
+                <article class="sn-fin-card"><span>Total Income Received</span><strong>{{ $data['summary']['total_income_received'] }}</strong></article>
+                <article class="sn-fin-card"><span>Adjusted Principal</span><strong>{{ $data['summary']['adjusted_principal'] ?? '₹0.00' }}</strong></article>
+                <article class="sn-fin-card"><span>Remaining Active Principal</span><strong>{{ $data['summary']['remaining_active_principal'] ?? '₹0.00' }}</strong></article>
+                <article class="sn-fin-card"><span>Net Outstanding Including Interest</span><strong>{{ $data['summary']['net_outstanding_including_interest'] ?? '₹0.00' }}</strong></article>
+                <article class="sn-fin-card"><span>Paid Date Verification Pending Amount</span><strong>{{ $data['summary']['paid_date_verification_pending_amount'] ?? '₹0.00' }}</strong></article>
+            </div>
+        @endif
+        <p>Calculation as-of date: {{ $data['summary']['as_of'] ?? ($data['as_of'] ?? now('Asia/Kolkata')->toDateString()) }}@if(!empty($data['from']) || !empty($data['to'])) · Reporting period: {{ $data['from'] ?: 'start' }} to {{ $data['to'] ?: 'today' }}@endif</p>
         @if (! empty($data['summary']['unverified_principal']))
             <div class="sn-fin-cards">
                 <article class="sn-fin-card">
@@ -64,6 +83,14 @@
                     <option value="asset_expenses">Asset / Capital Expenses</option>
                     <option value="operating_expenses">Revenue / Operating Expenses</option>
                     <option value="interest">Expense Interest</option>
+                </select>
+            </label>
+            <label>Project
+                <select wire:model="schemeId" class="sn-fin-control">
+                    <option value="">All projects</option>
+                    @foreach ($this->projectOptions() as $project)
+                        <option value="{{ $project->id }}">{{ $project->name }}</option>
+                    @endforeach
                 </select>
             </label>
             <label>Center
@@ -170,6 +197,8 @@
                                             'is-wallet' => $cell === 'Settled via Wallet',
                                             'is-rejected' => $cell === 'Rejected',
                                         ])>{{ $cell }}</span>
+                                    @elseif ($viewIndex === $index && $cell !== '')
+                                        <a href="{{ \App\Filament\Resources\ExpenseClaims\ExpenseClaimResource::getUrl('view', ['record' => $cell]) }}">View Expense</a>
                                     @else
                                         {{ $cell }}
                                     @endif

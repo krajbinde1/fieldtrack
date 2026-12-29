@@ -64,7 +64,7 @@ it('shows wallet ledger columns in the expense financial report sequence with li
         'payment_status' => 'settled_via_wallet',
     ]);
     $reportRow = collect($report['rows'])->first(fn (array $row): bool => $row[0] === $claim->claimNumber());
-    expect($report['columns'])->toBe(['Claim', 'Center', 'Expense Type', 'Category', 'Date', 'Amount (₹)', 'Description', 'Payment Type', 'Vendor', 'Payment Status'])
+    expect($report['columns'])->toBe(['Claim', 'Center', 'Expense Type', 'Category', 'Expense Date', 'Actual Paid Date', 'Original Expense Amount', 'Accrued Interest', 'Total Amount Including Interest', 'Interest Status', 'Description', 'Payment Type', 'Vendor', 'Payment Status', 'View Expense'])
         ->and($reportRow)->not->toBeNull();
 
     $ledger = app(WalletService::class)->ledger($org['admin'], $centerId, [
@@ -84,7 +84,9 @@ it('shows wallet ledger columns in the expense financial report sequence with li
         ->and($expenseRow['expense_type'])->toBe($reportRow[2])
         ->and($expenseRow['category'])->toBe($reportRow[3])
         ->and($expenseRow['display_date'])->toBe($reportRow[4])
-        ->and($expenseRow['description'])->toBe($reportRow[6])
+        ->and($expenseRow['debit'])->toBe('800.00')
+        ->and($reportRow[6])->toBe('₹800.00')
+        ->and($expenseRow['description'])->toBe($reportRow[10])
         ->and($expenseRow['debit'])->toBe('800.00')
         ->and($expenseRow['credit'])->toBe('')
         ->and($expenseRow['description'])->not->toContain('Approved Wallet Expense')

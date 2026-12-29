@@ -12,13 +12,19 @@ use App\Models\ExpenseClaim;
 use App\Models\ExpenseItem;
 use App\Models\PayrollPayment;
 use App\Models\User;
+use App\Services\Expenses\ExpenseInterestCalculator;
 use App\Services\OrganizationAccessService;
 use App\Support\CenterFinancialPeriod;
+use App\Support\Money;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+
 class CenterFinancialOverviewService
 {
-    public function __construct(private readonly OrganizationAccessService $access) {}
+    public function __construct(
+        private readonly OrganizationAccessService $access,
+        private readonly ExpenseInterestCalculator $calculator,
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -39,6 +45,9 @@ class CenterFinancialOverviewService
         $totalExpenses = round($asset + $operating, 2);
         $net = round($totalIncome - $totalExpenses, 2);
         $margin = $totalIncome > 0 ? round(($net / $totalIncome) * 100, 2) : null;
+        $asOf = $this->calculator->businessDate(null);
+        $accrued = $this->accruedInterest($centerId, $window['from_date'], $window['to_date'], $asOf);
+        $including = Money::add(Money::decimal($totalExpenses), $accrued);
 
         return [
             'center_id' => $centerId,
@@ -47,6 +56,10 @@ class CenterFinancialOverviewService
             'to' => $window['to'],
             'total_income' => $totalIncome,
             'total_expenses' => $totalExpenses,
+            'original_expenses' => $totalExpenses,
+            'accrued_interest' => (float) $accrued,
+            'total_expenses_including_interest' => (float) $including,
+            'interest_as_of' => $asOf,
             'asset_expenses' => $asset,
             'operating_expenses' => $operating,
             'salary_expenses' => $salaryPayroll,
@@ -173,6 +186,21 @@ class CenterFinancialOverviewService
             ->when($from, fn (Builder $q) => $q->whereDate('payment_date', '>=', $from))
             ->when($to, fn (Builder $q) => $q->whereDate('payment_date', '<=', $to))
             ->sum('amount');
+    }
+
+    private function accruedInterest(int $centerId, ?CarbonInterface $from, ?CarbonInterface $to, string $asOf): string
+    {
+        $claimIds = $this->approvedExpenseItemsQuery($centerId, $from, $to)
+            ->pluck('expense_claim_id')
+            ->unique()
+            ->filter()
+            ->all();
+        $accrued = '0.00';
+        foreach (ExpenseClaim::query()->whereIn('id', $claimIds === [] ? [-1] : $claimIds)->get() as $claim) {
+            $accrued = Money::add($accrued, $this->calculator->statement($claim, $asOf)['accrued_interest']);
+        }
+
+        return $accrued;
     }
 
     private function outstandingPayments(int $centerId): float

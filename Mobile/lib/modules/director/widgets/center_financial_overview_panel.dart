@@ -241,12 +241,21 @@ class _CenterFinancialOverviewPanelState
                   Expanded(
                     child: _CompactAmountCard(
                       title: 'Total Expenses',
-                      amount: _money(data['total_expenses']),
+                      amount: _money(
+                        data['total_expenses_including_interest'] ??
+                            data['total_expenses'],
+                      ),
+                      subtitle:
+                          'Original Expenses: ${_money(data['original_expenses'] ?? data['total_expenses'])}\nAccrued Interest: ${_money(data['accrued_interest'] ?? 0)}\nAs of ${data['interest_as_of'] ?? ''}',
                       backgroundColor: const Color(0xFFFEF2F2),
                       labelColor: const Color(0xFFB91C1C),
                       amountColor: const Color(0xFF991B1B),
-                      onTap: () =>
-                          _openTransactions('operating', 'Expenses'),
+                      onTap: () => context.push(
+                        '/expense-financial-summary'
+                        '?center_id=${widget.centerId}'
+                        '${data['from'] != null ? '&from=${data['from']}' : (_from != null ? '&from=$_from' : '')}'
+                        '${data['to'] != null ? '&to=${data['to']}' : (_to != null ? '&to=$_to' : '')}',
+                      ),
                     ),
                   ),
                 ],
@@ -312,11 +321,13 @@ class _CompactAmountCard extends StatelessWidget {
     required this.backgroundColor,
     required this.labelColor,
     required this.amountColor,
+    this.subtitle,
     this.onTap,
   });
 
   final String title;
   final String amount;
+  final String? subtitle;
   final Color backgroundColor;
   final Color labelColor;
   final Color amountColor;
@@ -365,6 +376,17 @@ class _CompactAmountCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle!,
+                        style: TextStyle(
+                          fontSize: 10,
+                          height: 1.2,
+                          color: labelColor,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
