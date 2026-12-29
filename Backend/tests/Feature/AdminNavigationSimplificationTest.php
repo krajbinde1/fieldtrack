@@ -69,7 +69,7 @@ it('shows the sixteen reviewed admin sidebar entries and hides merged items', fu
         'Team Tasks',
         'System Settings',
         'Expenses',
-        'Income & Interest Adjustment',
+        'Center Budget & Fund Management',
         'Financial Reports',
         'Expense Masters',
     ];
@@ -121,7 +121,7 @@ it('keeps merged admin routes reachable and redirects hub pages to existing scre
     $this->actingAs($org['admin'])->get(DeviceManagement::getUrl())->assertOk();
     $this->actingAs($org['admin'])->get(HolidayMaster::getUrl())->assertOk();
     $this->actingAs($org['admin'])->get(AccountDeletionRequests::getUrl())->assertOk();
-    $this->actingAs($org['admin'])->get(IncomeInterestAdjustment::getUrl(['section' => 'adjust']))->assertOk()->assertSee('Income Receipts');
+    $this->actingAs($org['admin'])->get(\App\Filament\Pages\CenterBudgetManagement::getUrl(['section' => 'dashboard']))->assertOk()->assertSee('Available Budget');
     $this->actingAs($org['admin'])->get(FinancialReports::getUrl())->assertRedirect(ExpenseFinancialReports::getUrl());
     $this->actingAs($org['admin'])->get(ExpenseFinancialReports::getUrl().'?report=interest')->assertOk();
     $this->actingAs($org['admin'])->get(FinancePaymentReports::getUrl())->assertOk();
@@ -170,14 +170,13 @@ it('keeps dashboard interest totals aligned with the income adjustment service',
     $org = seedOrg();
 
     $overview = app(AdminDashboardService::class)->overview($org['admin'], []);
-    $service = app(IncomeAdjustmentService::class)->dashboard($org['admin']);
+    $service = app(\App\Services\Budget\CenterBudgetService::class)->dashboard($org['admin']);
 
-    expect($overview['interest']['total_paid_expenses'])->toBe($service['total_paid_expenses'])
-        ->and($overview['interest']['total_income_received'])->toBe($service['total_income_received'])
-        ->and($overview['interest']['total_accrued_interest'])->toBe($service['total_accrued_interest'])
-        ->and($overview['interest']['interest_active_principal'])->toBe($service['interest_active_principal'])
-        ->and($overview['interest']['net_outstanding_including_interest'])->toBe($service['net_outstanding_including_interest'])
-        ->and($overview['interest']['as_of'])->toBe($service['as_of'])
+    expect($overview['interest']['available_budget'])->toBe($service['summary']['available_budget'])
+        ->and($overview['interest']['total_income_received'])->toBe($service['summary']['total_income_received'])
+        ->and($overview['interest']['total_accrued_interest'])->toBe($service['summary']['total_accrued_interest'])
+        ->and($overview['interest']['outstanding_company_principal'])->toBe($service['summary']['outstanding_company_principal'])
+        ->and($overview['interest']['as_of'])->toBe($service['summary']['as_of'])
         ->and($overview['trend']['income_values'])->toHaveCount(6)
         ->and($overview['trend']['expense_values'])->toHaveCount(6);
 });

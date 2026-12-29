@@ -110,6 +110,9 @@ class DashboardController extends Controller
                 'interest_summary' => ($user->isDirector() || $user->isAdmin() || $user->isCenterCoordinator())
                     ? app(\App\Services\Expenses\IncomeAdjustmentService::class)->dashboard($user, $centerId)
                     : null,
+                'center_budget' => ($user->isCenterManager() || $user->isCenterCoordinator() || $user->isDirector() || $user->isAdmin() || $user->isFinanceTeam())
+                    ? app(\App\Services\Budget\CenterBudgetService::class)->dashboard($user, $centerId)
+                    : null,
                 'expense_financial_summary' => ($user->isDirector() || $user->isAdmin() || $user->isCenterCoordinator() || $user->isFinanceTeam())
                     ? app(\App\Services\Expenses\ExpenseFinancialReportService::class)->summary($user, 'item_wise', array_filter([
                         'center_id' => $centerId,

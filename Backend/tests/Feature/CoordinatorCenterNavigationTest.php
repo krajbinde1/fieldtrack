@@ -115,6 +115,7 @@ function centerSidebarLabels(): array
         'Leave Requests',
         'Reports',
         'Expenses',
+        'Center Budget & Fund Management',
         'Payroll',
         'Payroll Reports',
         'Center Wallet',
@@ -147,6 +148,7 @@ function mainSidebarLabels(): array
         'Main Dashboard',
         'Team Management',
         'Expenses',
+        'Center Budget & Fund Management',
         'Payroll',
         'Payroll Reports',
         'Center Wallet',
@@ -166,7 +168,6 @@ function financeReportSidebarLabels(): array
 function adminFinanceSidebarLabels(): array
 {
     return [
-        'Income & Interest Adjustment',
         'Financial Reports',
         'Expense Masters',
     ];
@@ -330,6 +331,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         ->and(array_values(array_intersect(mainSidebarLabels(), coordinatorSidebarLabels())))->toBe([
             'Main Dashboard',
             'Expenses',
+            'Center Budget & Fund Management',
             'Payroll',
             'Payroll Reports',
             'Center Wallet',
@@ -427,6 +429,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         'Main Dashboard',
         'Users',
         'Expenses',
+        'Center Budget & Fund Management',
         'Payroll',
         'Payroll Reports',
         'Center Wallet',
@@ -469,6 +472,7 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         'Main Dashboard',
         'Users',
         'Expenses',
+        'Center Budget & Fund Management',
         'Payroll',
         'Payroll Reports',
         'Center Wallet',

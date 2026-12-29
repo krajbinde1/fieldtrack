@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Widgets\CenterBudgetOverviewWidget;
 use App\Filament\Widgets\CenterFinancialOverviewWidget;
 use App\Models\User;
 use App\Services\AdminCenterContext;
@@ -85,6 +86,13 @@ class CenterDashboard extends Dashboard
         $user = auth()->user();
         if ($user instanceof User && CenterFinancialOverviewWidget::canView()) {
             array_unshift($widgets, CenterFinancialOverviewWidget::class);
+        }
+        if ($user instanceof User && CenterBudgetOverviewWidget::canView()) {
+            $widgets = array_values(array_filter(
+                $widgets,
+                fn ($widget): bool => $widget !== CenterBudgetOverviewWidget::class,
+            ));
+            array_unshift($widgets, CenterBudgetOverviewWidget::class);
         }
 
         return $widgets;

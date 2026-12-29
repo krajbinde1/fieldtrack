@@ -140,7 +140,7 @@ it('shows the merged finance and expenses group in the requested order', functio
     expect($groups['People'] ?? [])->toBe(['Team Management'])
         ->and($groups['Finance & Expenses'] ?? [])->toBe([
             'Expenses',
-            'Income & Interest Adjustment',
+            'Center Budget & Fund Management',
             'Financial Reports',
             'Expense Masters',
         ])

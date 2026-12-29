@@ -129,7 +129,7 @@ it('lets finance open the existing wallet overview and ledger without credit act
         ->and(CenterWalletOverview::canAccess())->toBeTrue()
         ->and(CenterWalletLedger::canAccess())->toBeTrue()
         ->and(AddCenterWalletFunds::canAccess())->toBeFalse();
-    $this->get(CenterWalletOverview::getUrl())
+    $walletOverview = $this->get(CenterWalletOverview::getUrl())
         ->assertOk()
         ->assertSee('Wallet Ledger')
         ->assertSee('Opening Balance')
@@ -137,9 +137,9 @@ it('lets finance open the existing wallet overview and ledger without credit act
         ->assertSee('Total Debit')
         ->assertSee('Available Balance')
         ->assertSee('Center A')
-        ->assertDontSee('Center B')
         ->assertDontSee('Add Funds')
         ->assertDontSee('Wallet Reports');
+    expect(htmlDoesNotShowCenterB($walletOverview->getContent()))->toBeTrue();
     $this->get(CenterWalletLedger::getUrl().'?center='.$org['centerA']->id)->assertOk()->assertSee('Wallet Ledger');
     $this->get(AddCenterWalletFunds::getUrl())->assertForbidden();
     $this->get(CenterWalletReports::getUrl())->assertForbidden();

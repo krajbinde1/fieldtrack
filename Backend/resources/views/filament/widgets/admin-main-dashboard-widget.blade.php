@@ -94,10 +94,10 @@
 
             <section class="sn-admin-panel">
                 <div class="sn-admin-table-head">
-                    <h3 class="sn-admin-section-title">Expense & Interest Summary</h3>
-                    <a href="{{ $overview['interest']['report_url'] ?? '#' }}" class="sn-admin-link">View Financial Report</a>
+                    <h3 class="sn-admin-section-title">Center Budget & Fund Management</h3>
+                    <a href="{{ $overview['interest']['report_url'] ?? '#' }}" class="sn-admin-link">View Budget Report</a>
                 </div>
-                <p class="sn-admin-welcome-meta">Calculation as of {{ $overview['interest']['as_of'] ?? 'today' }}. Unverified paid-date principal is excluded from interest-bearing principal.</p>
+                <p class="sn-admin-welcome-meta">Available budget and company principal as of {{ $overview['interest']['as_of'] ?? 'today' }}. Interest is charged only on outstanding company principal.</p>
                 <div class="sn-admin-finance-grid">
                     @foreach (($overview['interest']['cards'] ?? []) as $card)
                         <div class="sn-admin-kpi sn-admin-kpi--slate">

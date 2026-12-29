@@ -1,0 +1,389 @@
+<?php
+
+namespace App\Services\Budget;
+
+use App\Enums\CenterIncomeStatus;
+use App\Enums\ExpensePaymentStatus;
+use App\Models\CenterBudget;
+use App\Models\CenterBudgetReservation;
+use App\Models\CenterBudgetSetting;
+use App\Models\CenterBudgetWithdrawal;
+use App\Models\CenterFundCredit;
+use App\Models\CenterIncome;
+use App\Models\CenterInterestSettlement;
+use App\Models\CenterPrincipalRepayment;
+use App\Models\ExpenseClaim;
+use App\Models\FundRaiseRequest;
+use App\Support\AttendanceCalendar;
+use App\Support\Money;
+use Illuminate\Support\Carbon;
+
+/**
+ * Shared center budget, principal, and simple-interest calculator.
+ * Daily interest uses a 30-day month, 2% monthly rate, and integer paise.
+ */
+final class CenterBudgetCalculator
+{
+    public const MONTHLY_RATE = '2.00';
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function snapshot(int $centerId, ?string $asOf = null): array
+    {
+        $asOfDate = $this->businessDate($asOf);
+        $settings = CenterBudgetSetting::current();
+        $budget = CenterBudget::query()->where('center_id', $centerId)->first();
+        $active = $budget instanceof CenterBudget && $budget->isActive();
+        if (! $active) {
+            $pendingRequests = FundRaiseRequest::query()
+                ->where('center_id', $centerId)
+                ->whereNotIn('status', ['budget_credited', 'rejected'])
+                ->count();
+
+            return [
+                'center_id' => $centerId,
+                'as_of' => $asOfDate,
+                'activated' => false,
+                'enforcement_enabled' => false,
+                'cutover_date' => $settings->cutover_date?->toDateString(),
+                'opening_status' => $budget?->opening_status ?? 'unverified',
+                'opening_available_budget' => '0.00',
+                'opening_principal' => '0.00',
+                'opening_accrued_interest' => '0.00',
+                'available_budget' => '0.00',
+                'total_company_fund_credited' => '0.00',
+                'total_income_received' => '0.00',
+                'total_paid_expenses' => '0.00',
+                'reserved_budget' => '0.00',
+                'total_withdrawal_to_company' => '0.00',
+                'outstanding_company_principal' => '0.00',
+                'current_monthly_interest' => '0.00',
+                'total_accrued_interest' => '0.00',
+                'interest_settled' => '0.00',
+                'outstanding_accrued_interest' => '0.00',
+                'pending_fund_raise_requests' => $pendingRequests,
+                'monthly_rate' => self::MONTHLY_RATE,
+            ];
+        }
+        $openingDate = $budget->opening_as_of?->toDateString();
+        $openingAvailable = $active ? Money::decimal($budget->opening_available_budget) : '0.00';
+        $openingPrincipal = $active ? Money::decimal($budget->opening_principal) : '0.00';
+        $openingAccrued = $active ? Money::decimal($budget->opening_accrued_interest) : '0.00';
+
+        $credits = $this->fundCredits($centerId, $asOfDate);
+        $incomes = $this->incomeCredits($centerId, $asOfDate, $openingDate);
+        $paid = $this->paidExpenses($centerId, $asOfDate, $openingDate);
+        $withdrawals = $this->withdrawals($centerId, $asOfDate);
+        $reserved = $this->reservedAmount($centerId, $asOfDate);
+        $principalRepaid = $this->principalRepaid($centerId, $asOfDate);
+        $outstanding = Money::sub(Money::add($openingPrincipal, $credits), $principalRepaid);
+        if (Money::compare($outstanding, '0.00') < 0) {
+            $outstanding = '0.00';
+        }
+        $available = Money::sub(
+            Money::sub(
+                Money::sub(Money::add(Money::add($openingAvailable, $credits), $incomes), $paid),
+                $withdrawals,
+            ),
+            $reserved,
+        );
+        $accrued = Money::add($openingAccrued, $this->accruedInterest($centerId, $asOfDate, $openingPrincipal, $openingDate));
+        $settled = $this->interestSettled($centerId, $asOfDate);
+        $pendingRequests = FundRaiseRequest::query()
+            ->where('center_id', $centerId)
+            ->whereNotIn('status', ['budget_credited', 'rejected'])
+            ->count();
+
+        return [
+            'center_id' => $centerId,
+            'as_of' => $asOfDate,
+            'activated' => $active,
+            'enforcement_enabled' => (bool) $settings->budget_enforcement_enabled && $active,
+            'cutover_date' => $settings->cutover_date?->toDateString(),
+            'opening_status' => $budget?->opening_status ?? 'unverified',
+            'opening_available_budget' => $openingAvailable,
+            'opening_principal' => $openingPrincipal,
+            'opening_accrued_interest' => $openingAccrued,
+            'available_budget' => $available,
+            'total_company_fund_credited' => $credits,
+            'total_income_received' => $incomes,
+            'total_paid_expenses' => $paid,
+            'reserved_budget' => $reserved,
+            'total_withdrawal_to_company' => $withdrawals,
+            'outstanding_company_principal' => $outstanding,
+            'current_monthly_interest' => $this->monthlyInterest($outstanding),
+            'total_accrued_interest' => $accrued,
+            'interest_settled' => $settled,
+            'outstanding_accrued_interest' => Money::sub($accrued, $settled),
+            'pending_fund_raise_requests' => $pendingRequests,
+            'monthly_rate' => self::MONTHLY_RATE,
+        ];
+    }
+
+    public function monthlyInterest(string $principal): string
+    {
+        $numerator = Money::minor($principal) * Money::minor(self::MONTHLY_RATE);
+
+        return Money::fromMinor(intdiv($numerator + 5000, 10000));
+    }
+
+    public function accruedInterest(int $centerId, string $asOf, string $openingPrincipal, ?string $openingDate): string
+    {
+        $lots = $this->lots($centerId, $asOf, $openingPrincipal, $openingDate);
+        if ($lots === []) {
+            return '0.00';
+        }
+        $start = collect($lots)->min('start');
+        $end = Carbon::parse($asOf, AttendanceCalendar::TIMEZONE)->startOfDay();
+        $cursor = Carbon::parse($start, AttendanceCalendar::TIMEZONE)->startOfDay();
+        if ($end->lt($cursor)) {
+            return '0.00';
+        }
+
+        $repayments = CenterPrincipalRepayment::query()
+            ->where('center_id', $centerId)
+            ->whereDate('repaid_on', '<=', $asOf)
+            ->orderBy('repaid_on')
+            ->orderBy('id')
+            ->get();
+        $numerator = 0;
+        $rateHundredths = Money::minor(self::MONTHLY_RATE);
+        for ($day = $cursor->copy(); $day->lte($end); $day->addDay()) {
+            $key = $day->toDateString();
+            foreach ($repayments as $repayment) {
+                if ($repayment->repaid_on?->toDateString() !== $key) {
+                    continue;
+                }
+                $this->applyRepayment($lots, $repayment);
+            }
+            $outstandingMinor = 0;
+            foreach ($lots as $lot) {
+                if ($lot['start'] <= $key) {
+                    $outstandingMinor += Money::minor($lot['remaining']);
+                }
+            }
+            $numerator += $outstandingMinor * $rateHundredths;
+        }
+
+        return $this->roundInterest($numerator);
+    }
+
+    public function businessDate(?string $asOf = null): string
+    {
+        if ($asOf === null || trim($asOf) === '') {
+            return AttendanceCalendar::today()->toDateString();
+        }
+
+        return Carbon::parse($asOf, AttendanceCalendar::TIMEZONE)->toDateString();
+    }
+
+    public function enforcementActive(int $centerId): bool
+    {
+        $settings = CenterBudgetSetting::current();
+        if (! $settings->budget_enforcement_enabled) {
+            return false;
+        }
+        $budget = CenterBudget::query()->where('center_id', $centerId)->first();
+
+        return $budget instanceof CenterBudget && $budget->isActive();
+    }
+
+    public function expenseInterestDisabled(): bool
+    {
+        return CenterBudgetSetting::current()->expense_interest_disabled_at !== null;
+    }
+
+    public function cutoverDate(): string
+    {
+        return CenterBudgetSetting::current()->cutover_date?->toDateString()
+            ?? AttendanceCalendar::today()->toDateString();
+    }
+
+    private function fundCredits(int $centerId, string $asOf): string
+    {
+        $total = '0.00';
+        foreach (CenterFundCredit::query()
+            ->where('center_id', $centerId)
+            ->whereNull('reversed_at')
+            ->whereDate('credited_on', '<=', $asOf)
+            ->get() as $credit) {
+            $total = Money::add($total, $credit->amount);
+        }
+
+        return $total;
+    }
+
+    private function incomeCredits(int $centerId, string $asOf, ?string $openingDate): string
+    {
+        $query = CenterIncome::query()
+            ->where('center_id', $centerId)
+            ->where('status', CenterIncomeStatus::Verified)
+            ->whereDate('income_date', '<=', $asOf);
+        if ($openingDate !== null) {
+            $query->whereDate('income_date', '>', $openingDate);
+        }
+        $total = '0.00';
+        foreach ($query->get() as $income) {
+            $total = Money::add($total, $income->amount);
+        }
+
+        return $total;
+    }
+
+    private function paidExpenses(int $centerId, string $asOf, ?string $openingDate): string
+    {
+        $claims = ExpenseClaim::query()
+            ->with(['payment'])
+            ->where('center_id', $centerId)
+            ->whereIn('payment_status', [ExpensePaymentStatus::Paid, ExpensePaymentStatus::SettledViaWallet])
+            ->get();
+        $total = '0.00';
+        foreach ($claims as $claim) {
+            $paidOn = $this->paidDate($claim);
+            if ($paidOn === null || $paidOn > $asOf) {
+                continue;
+            }
+            if ($openingDate !== null && $paidOn <= $openingDate) {
+                continue;
+            }
+            $total = Money::add($total, $claim->total_amount);
+        }
+
+        return $total;
+    }
+
+    private function withdrawals(int $centerId, string $asOf): string
+    {
+        $total = '0.00';
+        foreach (CenterBudgetWithdrawal::query()
+            ->where('center_id', $centerId)
+            ->whereNull('reversed_at')
+            ->whereDate('withdrawn_on', '<=', $asOf)
+            ->get() as $row) {
+            $total = Money::add($total, $row->amount);
+        }
+
+        return $total;
+    }
+
+    private function reservedAmount(int $centerId, string $asOf): string
+    {
+        $end = Carbon::parse($asOf, AttendanceCalendar::TIMEZONE)->endOfDay();
+        $total = '0.00';
+        foreach (CenterBudgetReservation::query()
+            ->where('center_id', $centerId)
+            ->where('reserved_at', '<=', $end)
+            ->get() as $row) {
+            if ($row->released_at !== null && $row->released_at->lte($end)) {
+                continue;
+            }
+            if ($row->utilized_at !== null && $row->utilized_at->lte($end)) {
+                continue;
+            }
+            $total = Money::add($total, $row->amount);
+        }
+
+        return $total;
+    }
+
+    private function principalRepaid(int $centerId, string $asOf): string
+    {
+        $total = '0.00';
+        foreach (CenterPrincipalRepayment::query()
+            ->where('center_id', $centerId)
+            ->whereDate('repaid_on', '<=', $asOf)
+            ->get() as $row) {
+            $total = Money::add($total, $row->amount);
+        }
+
+        return $total;
+    }
+
+    private function interestSettled(int $centerId, string $asOf): string
+    {
+        $total = '0.00';
+        foreach (CenterInterestSettlement::query()
+            ->where('center_id', $centerId)
+            ->whereDate('settled_on', '<=', $asOf)
+            ->get() as $row) {
+            $total = Money::add($total, $row->amount);
+        }
+
+        return $total;
+    }
+
+    /**
+     * @return list<array{id: string, start: string, remaining: string, opening: bool}>
+     */
+    private function lots(int $centerId, string $asOf, string $openingPrincipal, ?string $openingDate): array
+    {
+        $lots = [];
+        if ($openingDate !== null && Money::isPositive($openingPrincipal)) {
+            $lots[] = [
+                'id' => 'opening',
+                'start' => $openingDate,
+                'remaining' => Money::decimal($openingPrincipal),
+                'opening' => true,
+            ];
+        }
+        foreach (CenterFundCredit::query()
+            ->where('center_id', $centerId)
+            ->whereNull('reversed_at')
+            ->whereDate('credited_on', '<=', $asOf)
+            ->orderBy('credited_on')
+            ->orderBy('id')
+            ->get() as $credit) {
+            $lots[] = [
+                'id' => (string) $credit->id,
+                'start' => $credit->credited_on->toDateString(),
+                'remaining' => Money::decimal($credit->amount),
+                'opening' => false,
+            ];
+        }
+
+        return $lots;
+    }
+
+    /**
+     * @param  list<array{id: string, start: string, remaining: string, opening: bool}>  $lots
+     */
+    private function applyRepayment(array &$lots, CenterPrincipalRepayment $repayment): void
+    {
+        foreach ($lots as &$lot) {
+            $match = $repayment->opening_principal
+                ? $lot['opening']
+                : (string) $repayment->center_fund_credit_id === $lot['id'];
+            if (! $match) {
+                continue;
+            }
+            $lot['remaining'] = Money::sub($lot['remaining'], $repayment->amount);
+            if (Money::compare($lot['remaining'], '0.00') < 0) {
+                $lot['remaining'] = '0.00';
+            }
+        }
+        unset($lot);
+    }
+
+    private function paidDate(ExpenseClaim $claim): ?string
+    {
+        if ($claim->actual_paid_date !== null) {
+            return $claim->actual_paid_date->toDateString();
+        }
+        if ($claim->payment?->paid_on !== null) {
+            return Carbon::parse($claim->payment->paid_on)->toDateString();
+        }
+        if ($claim->wallet_settled_at !== null) {
+            return Carbon::parse($claim->wallet_settled_at, AttendanceCalendar::TIMEZONE)->toDateString();
+        }
+
+        return null;
+    }
+
+    private function roundInterest(int $numerator): string
+    {
+        $denominator = 100 * 100 * 30;
+
+        return Money::fromMinor(intdiv($numerator + intdiv($denominator, 2), $denominator));
+    }
+}

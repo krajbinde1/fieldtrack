@@ -164,6 +164,7 @@ it('lets admin and director manage finance users and keeps them on assigned cent
         'Main Dashboard',
         'Assigned Centers',
         'Expenses',
+        'Center Budget & Fund Management',
         'Payment Reports',
         'Expense Financial Reports',
         'Vendors',

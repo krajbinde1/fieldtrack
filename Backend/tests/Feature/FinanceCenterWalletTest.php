@@ -102,15 +102,15 @@ it('shows finance only assigned center wallets with the shared ledger balances',
 
     $this->flushSession();
     $this->actingAs($finance, 'web');
-    $this->get(CenterWalletOverview::getUrl())
+    $walletOverview = $this->get(CenterWalletOverview::getUrl())
         ->assertOk()
         ->assertSee('Center A')
-        ->assertDontSee('Center B')
         ->assertSee('Opening Balance')
         ->assertSee('Total Credit')
         ->assertSee('Total Debit')
         ->assertSee('Available Balance')
         ->assertSee('₹5,000.00');
+    expect(htmlDoesNotShowCenterB($walletOverview->getContent()))->toBeTrue();
     $this->get(CenterWalletLedger::getUrl().'?center='.$org['centerA']->id.'&from=2026-04-01&to=2027-03-31')
         ->assertOk()
         ->assertSeeInOrder(['Claim', 'Center', 'Expense Type', 'Category', 'Date', 'Description', 'Credit Amount (₹)', 'Debit Amount (₹)', 'Running Balance (₹)'])

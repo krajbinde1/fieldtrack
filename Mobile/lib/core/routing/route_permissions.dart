@@ -76,6 +76,14 @@ class RoutePermissions {
       return role.canAccessDirectorRoutes();
     }
 
+    if (path.startsWith('/center-budget')) {
+      return role.isCenterManager ||
+          role.isCenterCoordinator ||
+          role.isDirector ||
+          role.isAdmin ||
+          role.isFinanceTeam;
+    }
+
     if (path.startsWith('/finance')) {
       return role.isFinanceTeam;
     }

@@ -137,9 +137,8 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
                       children: [
                         const Text('TOTAL EXPENSES', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFB91C1C))),
                         const SizedBox(height: 4),
-                        Text('${data['total_expenses_including_interest'] ?? '₹0.00'}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF991B1B))),
+                        Text('${data['total_original_expenses'] ?? data['total_expenses'] ?? '₹0.00'}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF991B1B))),
                         Text('Original Expenses: ${data['total_original_expenses'] ?? '₹0.00'}'),
-                        Text('Accrued Interest: ${data['total_accrued_interest'] ?? '₹0.00'}'),
                         Text('As of ${data['interest_as_of'] ?? ''}'),
                       ],
                     ),
@@ -168,12 +167,12 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
                       return DashboardModuleCard(
                         data: const DashboardModuleCardData(
                           icon: Icon(Icons.percent_rounded),
-                          title: 'Income & Interest',
-                          subtitle: 'Receipts and adjustments',
+                          title: 'Center Budget',
+                          subtitle: 'Fund requests, credits, and interest',
                           accent: Color(0xFF7C3AED),
                           background: Color(0xFFF0E9FF),
                         ),
-                        onTap: () => _open('/finance/interest'),
+                        onTap: () => _open('/center-budget'),
                       );
                     }
                     if (index == 2) {

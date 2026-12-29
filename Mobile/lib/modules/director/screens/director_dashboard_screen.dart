@@ -351,6 +351,18 @@ class DirectorDashboardView extends StatelessWidget {
               avatarRadius: 36,
             ),
           const SizedBox(height: 12),
+          if (data['center_budget'] is Map) ...[
+            InkWell(
+              onTap: () => onOpen('/center-budget${centerId != null ? '?center_id=$centerId' : ''}'),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'Available Budget ₹${((data['center_budget'] as Map)['summary'] as Map?)?['available_budget'] ?? '0.00'}',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ],
           if (_centerScoped &&
               auth != null &&
               (role.isDirector || role.isCenterCoordinator)) ...[
@@ -547,11 +559,10 @@ class _TotalExpensesCard extends StatelessWidget {
               const Text('TOTAL EXPENSES', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFB91C1C))),
               const SizedBox(height: 4),
               Text(
-                '${values['total_expenses_including_interest'] ?? '₹0.00'}',
+                '${values['total_original_expenses'] ?? values['total_expenses'] ?? '₹0.00'}',
                 style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF991B1B)),
               ),
               Text('Original Expenses: ${values['total_original_expenses'] ?? values['total_expenses'] ?? '₹0.00'}'),
-              Text('Accrued Interest: ${values['total_accrued_interest'] ?? '₹0.00'}'),
               Text('As of ${values['as_of'] ?? ''}'),
             ],
           ),
@@ -569,23 +580,21 @@ class _InterestSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final summary = data['interest_summary'];
-    if (summary is! Map) return const SizedBox.shrink();
-    final values = Map<String, dynamic>.from(summary);
+    final budget = data['center_budget'];
+    if (budget is! Map) return const SizedBox.shrink();
+    final values = Map<String, dynamic>.from((budget['summary'] as Map?) ?? budget);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: InkWell(
-        onTap: () => onOpen('/director/interest'),
+        onTap: () => onOpen('/center-budget'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Expense & Interest Summary', style: TextStyle(fontWeight: FontWeight.w800)),
+            const Text('Center Budget & Fund Management', style: TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
-            Text('Paid expenses ₹${values['total_paid_expenses'] ?? '0.00'} · Accrued interest ₹${values['total_accrued_interest'] ?? '0.00'}'),
-            Text('Active principal ₹${values['interest_active_principal'] ?? '0.00'} · Monthly interest ₹${values['current_monthly_interest'] ?? '0.00'}'),
-            Text('Unadjusted income ₹${values['total_unadjusted_income'] ?? '0.00'} · Paid dates pending ${values['paid_dates_pending_verification'] ?? 0}'),
-            for (final center in (values['centers'] as List? ?? const []).whereType<Map>().take(5))
-              Text('${center['center_name'] ?? 'Center'} · Paid ₹${center['total_paid_expenses'] ?? '0.00'} · Interest ₹${center['total_accrued_interest'] ?? '0.00'}'),
+            Text('Available budget ₹${values['available_budget'] ?? '0.00'} · Paid expenses ₹${values['total_paid_expenses'] ?? '0.00'}'),
+            Text('Outstanding principal ₹${values['outstanding_company_principal'] ?? '0.00'} · Monthly interest ₹${values['current_monthly_interest'] ?? '0.00'}'),
+            Text('Income ₹${values['total_income_received'] ?? '0.00'} · Accrued interest ₹${values['total_accrued_interest'] ?? '0.00'}'),
           ],
         ),
       ),

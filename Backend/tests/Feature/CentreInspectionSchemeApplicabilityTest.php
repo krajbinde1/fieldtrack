@@ -185,12 +185,12 @@ it('keeps historical inspections for non-applicable centers out of current compl
 it('hides inspection navigation when the selected center is not DDU-GKY 2.0', function () {
     $org = inspectionOrg();
 
-    $this->actingAs($org['admin'])
+    $inspectionDashboard = $this->actingAs($org['admin'])
         ->withSession([AdminCenterContext::SESSION_KEY => $org['centerA']->id])
         ->get(CentreInspectionDashboard::getUrl())
         ->assertOk()
-        ->assertSee('Center A')
-        ->assertDontSee('Center B');
+        ->assertSee('Center A');
+    expect(htmlDoesNotShowCenterB($inspectionDashboard->getContent()))->toBeTrue();
 
     $this->actingAs($org['admin'])
         ->withSession([AdminCenterContext::SESSION_KEY => $org['centerB']->id]);

@@ -2,7 +2,7 @@
 
 namespace App\Filament\Widgets;
 
-use App\Filament\Pages\IncomeInterestAdjustment;
+use App\Filament\Pages\CenterBudgetManagement;
 use App\Models\User;
 use App\Services\Expenses\IncomeAdjustmentService;
 use Filament\Widgets\Widget;
@@ -17,9 +17,7 @@ class ExpenseInterestSummaryWidget extends Widget
 
     public static function canView(): bool
     {
-        $user = auth()->user();
-
-        return $user instanceof User && ($user->isDirector() || $user->isAdmin() || $user->isCenterCoordinator());
+        return false;
     }
 
     /**
@@ -33,7 +31,7 @@ class ExpenseInterestSummaryWidget extends Widget
         }
 
         return app(IncomeAdjustmentService::class)->dashboard($user) + [
-            'url' => IncomeInterestAdjustment::getUrl(),
+            'url' => CenterBudgetManagement::getUrl(),
         ];
     }
 }

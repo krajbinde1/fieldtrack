@@ -44,6 +44,13 @@ class FinanceDashboard extends Page
             return [];
         }
 
-        return app(ExpenseClaimService::class)->financeDashboard($user);
+        $stats = app(ExpenseClaimService::class)->financeDashboard($user);
+        $budget = app(\App\Services\Budget\CenterBudgetService::class)->dashboard($user);
+        $summary = $budget['summary'] ?? [];
+        $stats['available_budget'] = '₹'.($summary['available_budget'] ?? '0.00');
+        $stats['outstanding_company_principal'] = '₹'.($summary['outstanding_company_principal'] ?? '0.00');
+        $stats['interest_as_of'] = $summary['as_of'] ?? now('Asia/Kolkata')->toDateString();
+
+        return $stats;
     }
 }

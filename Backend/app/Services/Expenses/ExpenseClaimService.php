@@ -25,6 +25,7 @@ use App\Models\User;
 use App\Services\AdminCenterContext;
 use App\Services\Notifications\ExpensePushNotifier;
 use App\Services\OrganizationAccessService;
+use App\Services\Budget\CenterBudgetReservationService;
 use App\Services\Wallets\WalletService;
 use App\Support\AttendanceCalendar;
 use App\Support\Money;
@@ -52,6 +53,7 @@ final class ExpenseClaimService
         private readonly ExpenseApprovalTimeline $timeline,
         private readonly ExpenseDirectorApprovals $directorApprovals,
         private readonly WalletService $wallets,
+        private readonly CenterBudgetReservationService $budgets,
     ) {}
 
     /**
@@ -152,6 +154,11 @@ final class ExpenseClaimService
                 $vendorId,
                 $editing,
             );
+            $claim->refresh();
+            $this->budgets->assertCanSpend($claim);
+            if ($editing) {
+                $this->budgets->recalculate($claim);
+            }
             if ($editing) {
                 $claim->increment('content_revision');
                 ExpenseClaimEdit::query()->create([
@@ -286,6 +293,7 @@ final class ExpenseClaimService
                 'rejection_remarks' => $remarks,
             ]);
             $this->selfTravel->release($claim);
+            $this->budgets->release($claim);
             $fresh = $claim->fresh();
             $walletNote = $fresh->usesCenterWallet()
                 ? ' The center wallet balance was not changed.'
@@ -356,6 +364,7 @@ final class ExpenseClaimService
                 'rejection_remarks' => $remarks,
             ]);
             $this->selfTravel->release($claim);
+            $this->budgets->release($claim);
             $fresh = $claim->fresh($this->relations());
             $this->dismissPendingPaymentNotifications($fresh);
             $this->notifyFinanceRejection($fresh, $user, $remarks);
@@ -525,6 +534,7 @@ final class ExpenseClaimService
             'wallet_settled_at' => $claim->wallet_settled_at ?? now(),
         ]);
         app(ExpensePaidDateService::class)->verifyOnPayment($claim, $user, $paidOn);
+        $this->budgets->utilize($claim->fresh(), $user, $paidOn);
         $fresh = $claim->fresh();
         $this->tellMobilizer(
             $fresh,
@@ -608,6 +618,7 @@ final class ExpenseClaimService
             'final_approved_at' => $claim->final_approved_at ?? now(),
         ]);
         app(ExpensePaidDateService::class)->verifyOnPayment($claim, $user, (string) $payload['paid_on']);
+        $this->budgets->utilize($claim->fresh(), $user, (string) $payload['paid_on']);
         $this->tellMobilizer(
             $claim->fresh(),
             'expense_paid',
@@ -1319,6 +1330,8 @@ final class ExpenseClaimService
         if ($claim->usesCenterWallet()) {
             $this->wallets->assertCanAllocate($claim);
         }
+        $this->budgets->assertCanSpend($claim);
+        $this->budgets->reserve($claim);
         $claim->loadMissing(['createdBy', 'center']);
         if ($claim->createdBy?->isCenterManager() === true) {
             $center = $claim->center;

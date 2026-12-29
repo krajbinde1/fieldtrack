@@ -247,6 +247,13 @@ function submitFilamentCreateOption(Testable $test, string $schemaComponent, arr
 /**
  * @param  list<int|string>  $managerIds
  */
+function htmlDoesNotShowCenterB(string $html): bool
+{
+    $decoded = html_entity_decode($html, ENT_QUOTES | ENT_HTML5);
+
+    return preg_match('/Center B(?!udget)/u', $decoded) !== 1;
+}
+
 function assignManagersViaListModal(User $actor, Center $center, array $managerIds): Testable
 {
     return Livewire::actingAs($actor)

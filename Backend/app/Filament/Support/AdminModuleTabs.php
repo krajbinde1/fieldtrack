@@ -21,6 +21,7 @@ use App\Filament\Pages\DeviceManagement;
 use App\Filament\Pages\ExpenseFinancialReports;
 use App\Filament\Pages\FinancePaymentReports;
 use App\Filament\Pages\HolidayMaster;
+use App\Filament\Pages\CenterBudgetManagement;
 use App\Filament\Pages\IncomeInterestAdjustment;
 use App\Filament\Pages\InspectionCorrectiveActions;
 use App\Filament\Pages\InspectionHistory;
@@ -230,12 +231,16 @@ final class AdminModuleTabs
                 ],
             ],
             [
-                'match' => ['admin/income-interest-adjustment'],
+                'match' => ['admin/center-budget', 'admin/income-interest-adjustment'],
                 'tabs' => [
-                    self::tab('Income Receipts', IncomeInterestAdjustment::getUrl(['section' => 'receipts']), ['admin/income-interest-adjustment'], IncomeInterestAdjustment::canAccess(), ['section' => 'receipts']),
-                    self::tab('Interest Adjustment', IncomeInterestAdjustment::getUrl(['section' => 'adjust']), ['admin/income-interest-adjustment'], IncomeInterestAdjustment::canAccess(), ['section' => 'adjust']),
-                    self::tab('Adjustment History', IncomeInterestAdjustment::getUrl(['section' => 'history']), ['admin/income-interest-adjustment'], IncomeInterestAdjustment::canAccess(), ['section' => 'history']),
-                    self::tab('Paid Date Verification', IncomeInterestAdjustment::getUrl(['section' => 'dates']), ['admin/income-interest-adjustment'], IncomeInterestAdjustment::canAccess(), ['section' => 'dates']),
+                    self::tab('Budget Dashboard', CenterBudgetManagement::getUrl(['section' => 'dashboard']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'dashboard']),
+                    self::tab('Fund Raise Requests', CenterBudgetManagement::getUrl(['section' => 'requests']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'requests']),
+                    self::tab('Fund Credits', CenterBudgetManagement::getUrl(['section' => 'credits']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'credits']),
+                    self::tab('Income Received', CenterBudgetManagement::getUrl(['section' => 'income']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'income']),
+                    self::tab('Budget Withdrawal', CenterBudgetManagement::getUrl(['section' => 'withdrawals']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'withdrawals']),
+                    self::tab('Budget Ledger', CenterBudgetManagement::getUrl(['section' => 'ledger']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'ledger']),
+                    self::tab('Interest Statement', CenterBudgetManagement::getUrl(['section' => 'interest']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'interest']),
+                    self::tab('Financial Reports', CenterBudgetManagement::getUrl(['section' => 'reports']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'reports']),
                 ],
             ],
             [
@@ -296,7 +301,7 @@ final class AdminModuleTabs
             $active = self::pathMatches($path, $tab['prefixes']);
             if ($active && $tab['query'] !== []) {
                 foreach ($tab['query'] as $key => $value) {
-                    $current = (string) request()->query($key, $key === 'section' ? 'receipts' : '');
+                    $current = (string) request()->query($key, $key === 'section' ? 'dashboard' : '');
                     if ($current !== (string) $value) {
                         $active = false;
                     }

@@ -588,6 +588,13 @@ class SupervisorDashboardView extends StatelessWidget {
             onSelected: onSelectCenter ?? (_) {},
           ),
         ],
+        if (data['center_budget'] is Map) ...[
+          const SizedBox(height: 12),
+          _CenterBudgetCard(
+            data: Map<String, dynamic>.from(data['center_budget'] as Map),
+            onOpen: () => onOpen(_path('/center-budget')),
+          ),
+        ],
         const SizedBox(height: 12),
         _AttendanceStatusCard(
           pulse: role.isCenterManager
@@ -1208,6 +1215,30 @@ class _ModuleCard extends StatelessWidget {
         background: background,
       ),
       onTap: onTap,
+    );
+  }
+}
+
+class _CenterBudgetCard extends StatelessWidget {
+  const _CenterBudgetCard({required this.data, required this.onOpen});
+
+  final Map<String, dynamic> data;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = data['summary'] is Map
+        ? Map<String, dynamic>.from(data['summary'] as Map)
+        : data;
+    return Card(
+      color: const Color(0xFFD1FAE5),
+      child: ListTile(
+        title: const Text('Center Budget', style: TextStyle(fontWeight: FontWeight.w800)),
+        subtitle: Text(
+          'Available ₹${summary['available_budget'] ?? '0.00'} · Principal ₹${summary['outstanding_company_principal'] ?? '0.00'} · Monthly interest ₹${summary['current_monthly_interest'] ?? '0.00'}',
+        ),
+        onTap: onOpen,
+      ),
     );
   }
 }

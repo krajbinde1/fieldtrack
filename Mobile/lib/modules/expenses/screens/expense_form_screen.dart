@@ -816,7 +816,13 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       if (mounted) context.pop();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+        final message = '$error';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(message),
+          action: message.contains('Insufficient center budget')
+              ? SnackBarAction(label: 'Request Fund', onPressed: () => context.push('/center-budget'))
+              : null,
+        ));
       }
     } finally {
       if (mounted) setState(() => _saving = false);

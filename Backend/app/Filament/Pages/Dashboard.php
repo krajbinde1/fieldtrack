@@ -4,12 +4,12 @@ namespace App\Filament\Pages;
 
 use App\Filament\Widgets\AdminMainDashboardWidget;
 use App\Filament\Widgets\AdmissionTargetPerformanceWidget;
+use App\Filament\Widgets\CenterBudgetOverviewWidget;
 use App\Filament\Widgets\CenterManagerDashboardWidget;
 use App\Filament\Widgets\CenterWalletSummaryWidget;
 use App\Filament\Widgets\DirectorAdminStatsWidget;
 use App\Filament\Widgets\DirectorConfirmedAdmissionsByCenterWidget;
 use App\Filament\Widgets\DirectorTodayTeamActivityWidget;
-use App\Filament\Widgets\ExpenseInterestSummaryWidget;
 use App\Filament\Widgets\ExpensePendingWidget;
 use App\Filament\Widgets\FieldTrackStatsWidget;
 use App\Models\User;
@@ -134,18 +134,19 @@ class Dashboard extends BaseDashboard
 
         if ($user instanceof User && $user->isCenterCoordinator()) {
             return [
+                CenterBudgetOverviewWidget::class,
                 $scope(DirectorAdminStatsWidget::class),
                 AdmissionTargetPerformanceWidget::class,
                 $scope(DirectorConfirmedAdmissionsByCenterWidget::class),
                 $scope(DirectorTodayTeamActivityWidget::class),
                 CenterWalletSummaryWidget::class,
                 ExpensePendingWidget::class,
-                ExpenseInterestSummaryWidget::class,
             ];
         }
 
         if ($user instanceof User && $user->isCenterManager()) {
             return [
+                CenterBudgetOverviewWidget::class,
                 CenterWalletSummaryWidget::class,
                 CenterManagerDashboardWidget::class,
                 ExpensePendingWidget::class,
@@ -164,9 +165,9 @@ class Dashboard extends BaseDashboard
             AdmissionTargetPerformanceWidget::class,
             $scope(DirectorConfirmedAdmissionsByCenterWidget::class),
             $scope(DirectorTodayTeamActivityWidget::class),
+            CenterBudgetOverviewWidget::class,
             CenterWalletSummaryWidget::class,
             ExpensePendingWidget::class,
-            ExpenseInterestSummaryWidget::class,
         ];
     }
 

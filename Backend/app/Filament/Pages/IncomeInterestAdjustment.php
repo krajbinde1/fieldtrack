@@ -308,7 +308,7 @@ class IncomeInterestAdjustment extends Page
 
     public static function shouldRegisterNavigation(): bool
     {
-        return auth()->user()?->isAdmin() === true && static::canAccess();
+        return false;
     }
 
     public static function getNavigationLabel(): string

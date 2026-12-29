@@ -242,11 +242,11 @@ class _CenterFinancialOverviewPanelState
                     child: _CompactAmountCard(
                       title: 'Total Expenses',
                       amount: _money(
-                        data['total_expenses_including_interest'] ??
+                        data['original_expenses'] ??
                             data['total_expenses'],
                       ),
                       subtitle:
-                          'Original Expenses: ${_money(data['original_expenses'] ?? data['total_expenses'])}\nAccrued Interest: ${_money(data['accrued_interest'] ?? 0)}\nAs of ${data['interest_as_of'] ?? ''}',
+                          'Original Expenses: ${_money(data['original_expenses'] ?? data['total_expenses'])}\nAs of ${data['interest_as_of'] ?? ''}',
                       backgroundColor: const Color(0xFFFEF2F2),
                       labelColor: const Color(0xFFB91C1C),
                       amountColor: const Color(0xFF991B1B),

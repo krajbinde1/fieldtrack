@@ -48,7 +48,23 @@ final class ExpenseInterestCalculator
         $accrued = '0.00';
         $closureDate = null;
         if ($paid && $verified && $claim->actual_paid_date !== null) {
-            $accrued = $this->accrued($principal, $claim->actual_paid_date->toDateString(), $asOfDate, $lines);
+            $paidDate = $claim->actual_paid_date->toDateString();
+            $cutover = app(\App\Services\Budget\CenterBudgetCalculator::class)->cutoverDate();
+            $interestDisabled = app(\App\Services\Budget\CenterBudgetCalculator::class)->expenseInterestDisabled();
+            if ($interestDisabled && $paidDate >= $cutover) {
+                $accrued = '0.00';
+                $active = '0.00';
+                $status = ExpenseInterestStatus::NotApplicable;
+            } else {
+                $accrualAsOf = $asOfDate;
+                if ($interestDisabled) {
+                    $dayBefore = Carbon::parse($cutover, AttendanceCalendar::TIMEZONE)->subDay()->toDateString();
+                    if ($accrualAsOf > $dayBefore) {
+                        $accrualAsOf = $dayBefore;
+                    }
+                }
+                $accrued = $this->accrued($principal, $paidDate, $accrualAsOf, $lines);
+            }
             if ($status === ExpenseInterestStatus::Closed) {
                 $closureDate = collect($lines)->max('effective_date');
             }

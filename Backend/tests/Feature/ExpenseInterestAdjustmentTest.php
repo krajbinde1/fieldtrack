@@ -432,10 +432,10 @@ it('exports the interest report as pdf and excel', function () {
         ->get('/admin/expense-financial-reports/export.xlsx?report=interest&as_of=2026-01-01')
         ->assertOk();
     $this->actingAs($org['admin'])
-        ->get('/admin/income-interest-adjustment')
+        ->get('/admin/center-budget')
         ->assertOk()
-        ->assertSee('Income Receipts')
-        ->assertSee('Paid Date Verification');
+        ->assertSee('Available Budget')
+        ->assertSee('Center Budget');
     $this->actingAs($org['admin'])
         ->get('/admin/expense-financial-reports')
         ->assertOk()

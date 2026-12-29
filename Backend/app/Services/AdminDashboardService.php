@@ -629,26 +629,7 @@ final class AdminDashboardService
         $monthStart = $from->toDateString();
         $monthEnd = $to->toDateString();
         $asOf = now(AttendanceCalendar::TIMEZONE)->toDateString();
-        $monthlyInterest = 0.0;
-        $claimIds = ExpenseItem::query()
-            ->whereHas('claim', function (Builder $claim) use ($ids): void {
-                $claim->whereIn('center_id', $ids)
-                    ->where('status', ExpenseClaimStatus::Approved->value);
-            })
-            ->whereDate('expense_date', '>=', $monthStart)
-            ->whereDate('expense_date', '<=', $monthEnd)
-            ->where(function (Builder $query): void {
-                $query->whereNull('type')
-                    ->orWhere('type', '!=', CenterExpenseCategory::StaffSalary->value);
-            })
-            ->pluck('expense_claim_id')
-            ->unique()
-            ->all();
-        $calculator = app(\App\Services\Expenses\ExpenseInterestCalculator::class);
-        foreach (ExpenseClaim::query()->whereIn('id', $claimIds === [] ? [-1] : $claimIds)->get() as $claim) {
-            $monthlyInterest += (float) $calculator->statement($claim, $asOf)['accrued_interest'];
-        }
-        $monthlyIncluding = $monthlyExpenses + $monthlyInterest;
+        $monthlyIncluding = $monthlyExpenses;
 
         return [
             [
@@ -656,7 +637,7 @@ final class AdminDashboardService
                 'value' => $this->compactInr($monthlyIncluding),
                 'exact' => $this->inr($monthlyIncluding),
                 'raw' => $monthlyIncluding,
-                'hint' => 'Selected month · Original '.$this->inr($monthlyExpenses).' · Interest '.$this->inr($monthlyInterest).' · as of '.$asOf,
+                'hint' => 'Selected month · Original '.$this->inr($monthlyExpenses).' · as of '.$asOf,
                 'url' => ExpenseFinancialReports::getUrl().'?'.http_build_query(array_filter([
                     'from' => $monthStart,
                     'to' => $monthEnd,
@@ -866,37 +847,31 @@ final class AdminDashboardService
      */
     private function interestSummary(User $user, array $centerIds, ?int $centerId, ?int $projectId): array
     {
-        $service = app(IncomeAdjustmentService::class);
-        if ($centerId !== null) {
-            $summary = $service->dashboard($user, $centerId);
-        } elseif ($projectId !== null && $centerIds !== []) {
-            $summary = $this->mergeInterestSummaries($user, $centerIds);
-        } elseif (count($centerIds) === 1) {
-            $summary = $service->dashboard($user, $centerIds[0]);
-        } else {
-            $summary = $service->dashboard($user);
-        }
-
+        $dashboard = app(\App\Services\Budget\CenterBudgetService::class)->dashboard($user, $centerId);
+        $summary = $dashboard['summary'] ?? [];
         $cards = [
-            ['label' => 'Total Paid Expenses', 'value' => $this->compactInr($summary['total_paid_expenses'] ?? 0), 'exact' => $this->inr($summary['total_paid_expenses'] ?? 0)],
+            ['label' => 'Available Budget', 'value' => $this->compactInr($summary['available_budget'] ?? 0), 'exact' => $this->inr($summary['available_budget'] ?? 0)],
+            ['label' => 'Company Fund Credited', 'value' => $this->compactInr($summary['total_company_fund_credited'] ?? 0), 'exact' => $this->inr($summary['total_company_fund_credited'] ?? 0)],
             ['label' => 'Total Income Received', 'value' => $this->compactInr($summary['total_income_received'] ?? 0), 'exact' => $this->inr($summary['total_income_received'] ?? 0)],
+            ['label' => 'Outstanding Company Principal', 'value' => $this->compactInr($summary['outstanding_company_principal'] ?? 0), 'exact' => $this->inr($summary['outstanding_company_principal'] ?? 0)],
+            ['label' => 'Current Monthly Interest', 'value' => $this->compactInr($summary['current_monthly_interest'] ?? 0), 'exact' => $this->inr($summary['current_monthly_interest'] ?? 0)],
             ['label' => 'Total Accrued Interest', 'value' => $this->compactInr($summary['total_accrued_interest'] ?? 0), 'exact' => $this->inr($summary['total_accrued_interest'] ?? 0)],
-            ['label' => 'Interest Closed Principal', 'value' => $this->compactInr($summary['interest_closed_principal'] ?? 0), 'exact' => $this->inr($summary['interest_closed_principal'] ?? 0)],
-            ['label' => 'Interest Active Principal', 'value' => $this->compactInr($summary['interest_active_principal'] ?? 0), 'exact' => $this->inr($summary['interest_active_principal'] ?? 0)],
-            ['label' => 'Net Outstanding Including Interest', 'value' => $this->compactInr($summary['net_outstanding_including_interest'] ?? 0), 'exact' => $this->inr($summary['net_outstanding_including_interest'] ?? 0)],
         ];
 
-        return $summary + [
+        $payload = $summary + [
             'cards' => $cards,
             'links' => [
-                ['label' => 'Total Expenses Including Interest', 'value' => $this->inr($summary['total_expenses_including_interest'] ?? 0)],
-                ['label' => 'Current Monthly Interest', 'value' => $this->inr($summary['current_monthly_interest'] ?? 0)],
-                ['label' => 'Unallocated Income', 'value' => $this->inr($summary['total_unadjusted_income'] ?? 0)],
-                ['label' => 'Paid Dates Pending Verification', 'value' => (string) ($summary['paid_dates_pending_verification'] ?? 0)],
+                ['label' => 'Paid Expenses', 'value' => $this->inr($summary['total_paid_expenses'] ?? 0)],
+                ['label' => 'Reserved Budget', 'value' => $this->inr($summary['reserved_budget'] ?? 0)],
+                ['label' => 'Withdrawal to Company', 'value' => $this->inr($summary['total_withdrawal_to_company'] ?? 0)],
+                ['label' => 'Pending Fund Requests', 'value' => (string) ($summary['pending_fund_raise_requests'] ?? 0)],
             ],
-            'url' => \App\Filament\Pages\IncomeInterestAdjustment::getUrl(),
-            'report_url' => ExpenseFinancialReports::getUrl().'?report=interest',
+            'url' => \App\Filament\Pages\CenterBudgetManagement::getUrl(),
+            'report_url' => \App\Filament\Pages\CenterBudgetManagement::getUrl(['section' => 'reports']),
         ];
+        $payload['as_of'] = $summary['as_of'] ?? now('Asia/Kolkata')->toDateString();
+
+        return $payload;
     }
 
     /**

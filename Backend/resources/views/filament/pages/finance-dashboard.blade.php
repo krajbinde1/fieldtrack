@@ -21,11 +21,11 @@
             <p class="sn-finance-label">Total Paid Amount</p>
             <p class="sn-finance-value">₹{{ $stats['paid_amount'] ?? '0.00' }}</p>
         </div>
-        <a class="sn-finance-stat" href="{{ \App\Filament\Pages\ExpenseFinancialReports::getUrl() }}">
-            <p class="sn-finance-label">Total Expenses</p>
-            <p class="sn-finance-value">{{ $stats['total_expenses_including_interest'] ?? '₹0.00' }}</p>
+        <a class="sn-finance-stat" href="{{ \App\Filament\Pages\CenterBudgetManagement::getUrl() }}">
+            <p class="sn-finance-label">Available Budget</p>
+            <p class="sn-finance-value">{{ $stats['available_budget'] ?? ($stats['total_original_expenses'] ?? '₹0.00') }}</p>
             <p class="sn-finance-label">Original Expenses: {{ $stats['total_original_expenses'] ?? '₹0.00' }}</p>
-            <p class="sn-finance-label">Accrued Interest: {{ $stats['total_accrued_interest'] ?? '₹0.00' }}</p>
+            <p class="sn-finance-label">Outstanding Principal: {{ $stats['outstanding_company_principal'] ?? '₹0.00' }}</p>
             <p class="sn-finance-label">As of {{ $stats['interest_as_of'] ?? now('Asia/Kolkata')->toDateString() }}</p>
         </a>
     </div>
@@ -33,7 +33,7 @@
     <p class="sn-finance-wallet-link">
         <a href="{{ \App\Filament\Pages\CenterWalletOverview::getUrl() }}">Center Wallet</a>
         ·
-        <a href="{{ \App\Filament\Pages\IncomeInterestAdjustment::getUrl() }}">Income & Interest Adjustment</a>
+        <a href="{{ \App\Filament\Pages\CenterBudgetManagement::getUrl() }}">Center Budget & Fund Management</a>
     </p>
 
     <div class="sn-finance-panels">

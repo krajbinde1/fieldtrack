@@ -79,6 +79,8 @@ final class IncomeAdjustmentService
                 $income->update(['documents' => $stored]);
             }
 
+            app(\App\Services\Budget\CenterBudgetService::class)->postIncomeIfActive($income->refresh(), $user);
+
             return $this->incomePayload($income->refresh());
         }, 3);
     }
@@ -157,6 +159,7 @@ final class IncomeAdjustmentService
     public function preview(User $user, array $payload): array
     {
         abort_unless($this->access->canRecord($user) || $this->access->canView($user), 403);
+        $this->assertExpenseInterestAdjustmentsAllowed($payload['effective_date'] ?? null);
         $centerId = (int) ($payload['center_id'] ?? 0);
         $this->access->assertCenter($user, $centerId);
         $income = $this->incomeForCenter((int) ($payload['income_id'] ?? 0), $centerId);
@@ -177,6 +180,7 @@ final class IncomeAdjustmentService
     public function confirm(User $user, array $payload): array
     {
         abort_unless($this->access->canRecord($user), 403);
+        $this->assertExpenseInterestAdjustmentsAllowed($payload['effective_date'] ?? null);
         $centerId = (int) ($payload['center_id'] ?? 0);
         $this->access->assertCenter($user, $centerId);
         $lines = $this->normalizeLines($payload['lines'] ?? []);
@@ -801,5 +805,19 @@ final class IncomeAdjustmentService
         $text = trim((string) $value);
 
         return $text === '' ? null : $text;
+    }
+
+    private function assertExpenseInterestAdjustmentsAllowed(mixed $effectiveDate): void
+    {
+        $calculator = app(\App\Services\Budget\CenterBudgetCalculator::class);
+        if (! $calculator->expenseInterestDisabled()) {
+            return;
+        }
+        $date = $effectiveDate ? $calculator->businessDate((string) $effectiveDate) : $calculator->businessDate();
+        if ($date >= $calculator->cutoverDate()) {
+            throw ValidationException::withMessages([
+                'adjustment' => 'Expense-wise income adjustment is discontinued. Record income as a center budget credit.',
+            ]);
+        }
     }
 }

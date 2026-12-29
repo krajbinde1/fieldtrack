@@ -258,8 +258,8 @@ class DirectorAdminStatsWidget extends Widget
         return [
             [
                 'label' => 'Total Expenses',
-                'value' => (string) ($financial['total_expenses_including_interest'] ?? '₹0.00'),
-                'hint' => 'Original Expenses: '.($financial['total_original_expenses'] ?? '₹0.00').' · Accrued Interest: '.($financial['total_accrued_interest'] ?? '₹0.00').' · as of '.($financial['as_of'] ?? now('Asia/Kolkata')->toDateString()),
+                'value' => (string) ($financial['total_original_expenses'] ?? $financial['total_expenses'] ?? '₹0.00'),
+                'hint' => 'Original Expenses: '.($financial['total_original_expenses'] ?? '₹0.00').' · as of '.($financial['as_of'] ?? now('Asia/Kolkata')->toDateString()),
                 'url' => ExpenseFinancialReports::getUrl(),
                 'tone' => 'peach',
                 'icon' => 'expenses',
