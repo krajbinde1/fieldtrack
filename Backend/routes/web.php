@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\CenterWalletController;
 use App\Http\Controllers\Api\PayrollController;
 use App\Http\Controllers\BrandAssetController;
+use App\Http\Controllers\CenterBudgetReportController;
 use App\Http\Controllers\CenterFinancialReportController;
 use App\Http\Controllers\CenterIncomeDocumentController;
 use App\Http\Controllers\EmployeeRouteLiveController;
@@ -90,6 +91,10 @@ Route::middleware(FilamentAuthenticate::class)->group(function () {
     Route::get('/admin/expense-financial-reports/export.xlsx', [ExpenseFinancialReportController::class, 'excel'])->name('admin.expense-financial.report.xlsx');
     Route::get('/admin/center-financial-overview/export.pdf', [CenterFinancialReportController::class, 'pdf'])->name('admin.center-financial.report.pdf');
     Route::get('/admin/center-financial-overview/export.xlsx', [CenterFinancialReportController::class, 'excel'])->name('admin.center-financial.report.xlsx');
+    Route::get('/admin/center-budget/reports/export.pdf', [CenterBudgetReportController::class, 'pdf'])->name('admin.center-budget.report.pdf');
+    Route::get('/admin/center-budget/reports/export.xlsx', [CenterBudgetReportController::class, 'excel'])->name('admin.center-budget.report.xlsx');
+    Route::get('/admin/center-budget/ledger/export.pdf', [CenterBudgetReportController::class, 'ledgerPdf'])->name('admin.center-budget.ledger.pdf');
+    Route::get('/admin/center-budget/ledger/export.xlsx', [CenterBudgetReportController::class, 'ledgerExcel'])->name('admin.center-budget.ledger.xlsx');
     Route::get('/admin/payroll/settings/{setting}/logo', [PayrollReportController::class, 'logo'])->whereNumber('setting')->name('admin.payroll.logo');
     Route::get('/admin/expense-claims/{expenseClaim}/items/{item}/receipt/download', [ExpenseReceiptController::class, 'download'])
         ->whereNumber('expenseClaim')

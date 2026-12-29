@@ -9,6 +9,7 @@ use App\Models\CenterBudget;
 use App\Models\CenterBudgetReversal;
 use App\Models\CenterBudgetSetting;
 use App\Models\CenterBudgetWithdrawal;
+use App\Models\CenterDirectFundAuthorization;
 use App\Models\CenterFundCredit;
 use App\Models\CenterIncome;
 use App\Models\CenterInterestSettlement;
@@ -242,7 +243,22 @@ final class CenterBudgetService
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
-    public function creditApprovedFund(User $user, array $payload): array
+    public function creditFund(User $user, array $payload, array $documents = []): array
+    {
+        $authorizationId = (int) ($payload['direct_fund_authorization_id'] ?? 0);
+        if ($authorizationId > 0) {
+            return $this->creditDirectFund($user, $payload, $documents);
+        }
+
+        return $this->creditApprovedFund($user, $payload, $documents);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  list<UploadedFile>  $documents
+     * @return array<string, mixed>
+     */
+    public function creditApprovedFund(User $user, array $payload, array $documents = []): array
     {
         abort_unless($this->access->canCredit($user), 403);
         $requestId = (int) ($payload['fund_raise_request_id'] ?? $payload['request_id'] ?? 0);
@@ -252,10 +268,11 @@ final class CenterBudgetService
         if ($utr === '') {
             throw ValidationException::withMessages(['utr' => 'Enter the bank transaction reference / UTR.']);
         }
+        $paymentMode = $this->paymentMode($payload['payment_mode'] ?? null);
         $remarks = $this->nullable($payload['remarks'] ?? null);
         $key = $this->nullable($payload['idempotency_key'] ?? null);
 
-        return DB::transaction(function () use ($user, $requestId, $amount, $date, $utr, $remarks, $key): array {
+        return DB::transaction(function () use ($user, $requestId, $amount, $date, $utr, $paymentMode, $remarks, $key, $documents): array {
             if ($key !== null) {
                 $existing = CenterFundCredit::query()->where('idempotency_key', $key)->first();
                 if ($existing instanceof CenterFundCredit) {
@@ -271,30 +288,9 @@ final class CenterBudgetService
             if (Money::compare($amount, $remaining) > 0) {
                 throw ValidationException::withMessages(['amount' => 'The credited amount must not exceed the remaining approved amount.']);
             }
-            if (CenterFundCredit::query()->where('center_id', $request->center_id)->where('utr', $utr)->whereNull('reversed_at')->exists()) {
-                throw ValidationException::withMessages(['utr' => 'This UTR has already been posted for the center.']);
-            }
-            $this->ensureBudgetRow((int) $request->center_id);
-            CenterBudget::query()->where('center_id', $request->center_id)->lockForUpdate()->first();
-            try {
-                $credit = CenterFundCredit::query()->create([
-                    'center_id' => $request->center_id,
-                    'fund_raise_request_id' => $request->id,
-                    'reference' => $this->nextReference('FC'),
-                    'amount' => $amount,
-                    'remaining_principal' => $amount,
-                    'credited_on' => $date,
-                    'utr' => $utr,
-                    'remarks' => $remarks,
-                    'idempotency_key' => $key,
-                    'credited_by' => $user->id,
-                ]);
-            } catch (UniqueConstraintViolationException $exception) {
-                $existing = $key !== null ? CenterFundCredit::query()->where('idempotency_key', $key)->first() : null;
-                if ($existing instanceof CenterFundCredit) {
-                    return $this->creditPayload($existing);
-                }
-                throw $exception;
+            $credit = $this->postFundCredit($user, (int) $request->center_id, $amount, $date, $utr, $paymentMode, $remarks, $key, $documents, $request->id, null);
+            if (! $credit->wasRecentlyCreated) {
+                return $this->creditPayload($credit);
             }
             $credited = Money::add($request->credited_amount, $amount);
             $status = Money::compare($credited, $request->approved_amount) >= 0 ? 'budget_credited' : 'partially_credited';
@@ -304,33 +300,102 @@ final class CenterBudgetService
                 'credited_at' => $status === 'budget_credited' ? now() : $request->credited_at,
             ]);
             $this->event($request->fresh(), $user, 'budget_credited', $remarks);
-            $this->ledger->postBudget(
-                (int) $request->center_id,
-                $date,
-                'company_fund_credit',
-                $credit->reference,
-                'Company fund credit '.$credit->reference,
-                '0.00',
-                $amount,
-                CenterFundCredit::class,
-                (int) $credit->id,
-                'fund-credit:'.$credit->id,
-                $user,
-            );
-            $this->ledger->postPrincipal(
-                (int) $request->center_id,
-                $date,
-                'fund_credit',
-                $credit->reference,
-                $amount,
-                '0.00',
-                CenterFundCredit::class,
-                (int) $credit->id,
-            );
             $center = Center::query()->findOrFail($request->center_id);
             $this->notifier->budgetCredited($center, (int) $request->id, $amount);
 
             return $this->creditPayload($credit->fresh()) + ['request' => $this->requestPayload($request->fresh(['events']))];
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function authorizeDirectFund(User $user, array $payload): array
+    {
+        abort_unless($this->access->canAuthorizeDirectFund($user), 403);
+        $centerId = $this->resolveCenterId($user, $payload['center_id'] ?? null);
+        $this->access->assertCenter($user, $centerId);
+        $amount = $this->money($payload['amount'] ?? null, 'amount');
+        $reason = trim((string) ($payload['reason'] ?? ''));
+        if ($reason === '') {
+            throw ValidationException::withMessages(['reason' => 'Enter the Director authorization reason.']);
+        }
+        $remarks = $this->nullable($payload['remarks'] ?? null);
+        $key = $this->nullable($payload['idempotency_key'] ?? null);
+
+        return DB::transaction(function () use ($user, $centerId, $amount, $reason, $remarks, $key): array {
+            if ($key !== null) {
+                $existing = CenterDirectFundAuthorization::query()->where('idempotency_key', $key)->first();
+                if ($existing instanceof CenterDirectFundAuthorization) {
+                    return $this->authorizationPayload($existing);
+                }
+            }
+            $authorization = CenterDirectFundAuthorization::query()->create([
+                'center_id' => $centerId,
+                'reference' => $this->nextReference('DA'),
+                'status' => 'authorized',
+                'amount' => $amount,
+                'credited_amount' => '0.00',
+                'reason' => $reason,
+                'remarks' => $remarks,
+                'authorized_by' => $user->id,
+                'authorized_at' => now(),
+                'idempotency_key' => $key,
+            ]);
+
+            return $this->authorizationPayload($authorization);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  list<UploadedFile>  $documents
+     * @return array<string, mixed>
+     */
+    public function creditDirectFund(User $user, array $payload, array $documents = []): array
+    {
+        abort_unless($this->access->canCredit($user), 403);
+        $authorizationId = (int) ($payload['direct_fund_authorization_id'] ?? 0);
+        $amount = $this->money($payload['amount'] ?? $payload['credit_amount'] ?? null, 'amount');
+        $date = $this->date($payload['credited_on'] ?? $payload['credit_date'] ?? null, 'credited_on');
+        $utr = trim((string) ($payload['utr'] ?? $payload['reference'] ?? ''));
+        if ($utr === '') {
+            throw ValidationException::withMessages(['utr' => 'Enter the bank transaction reference / UTR.']);
+        }
+        $paymentMode = $this->paymentMode($payload['payment_mode'] ?? null);
+        $remarks = $this->nullable($payload['remarks'] ?? null);
+        $key = $this->nullable($payload['idempotency_key'] ?? null);
+
+        return DB::transaction(function () use ($user, $authorizationId, $amount, $date, $utr, $paymentMode, $remarks, $key, $documents): array {
+            if ($key !== null) {
+                $existing = CenterFundCredit::query()->where('idempotency_key', $key)->first();
+                if ($existing instanceof CenterFundCredit) {
+                    return $this->creditPayload($existing);
+                }
+            }
+            $authorization = CenterDirectFundAuthorization::query()->whereKey($authorizationId)->lockForUpdate()->firstOrFail();
+            $this->access->assertCenter($user, (int) $authorization->center_id);
+            if (! in_array($authorization->status, ['authorized', 'partially_credited'], true)) {
+                throw ValidationException::withMessages(['direct_fund_authorization_id' => 'Finance can credit only a Director-authorized Direct Fund Credit.']);
+            }
+            if (Money::compare($amount, $authorization->remainingAmount()) > 0) {
+                throw ValidationException::withMessages(['amount' => 'The credited amount must not exceed the remaining authorized amount.']);
+            }
+            $credit = $this->postFundCredit($user, (int) $authorization->center_id, $amount, $date, $utr, $paymentMode, $remarks, $key, $documents, null, $authorization->id);
+            if (! $credit->wasRecentlyCreated) {
+                return $this->creditPayload($credit);
+            }
+            $credited = Money::add($authorization->credited_amount, $amount);
+            $status = Money::compare($credited, $authorization->amount) >= 0 ? 'credited' : 'partially_credited';
+            $authorization->update([
+                'credited_amount' => $credited,
+                'status' => $status,
+            ]);
+            $center = Center::query()->findOrFail($authorization->center_id);
+            $this->notifier->budgetCredited($center, (int) $authorization->id, $amount);
+
+            return $this->creditPayload($credit->fresh()) + ['authorization' => $this->authorizationPayload($authorization->fresh())];
         });
     }
 
@@ -430,7 +495,7 @@ final class CenterBudgetService
             if (Money::compare($amount, $snapshot['available_budget']) > 0) {
                 throw ValidationException::withMessages(['amount' => 'Withdrawal cannot exceed the available unreserved budget.']);
             }
-            $directorAuthored = $user->isDirector() || $user->isAdmin();
+            $directorAuthored = $user->isDirector();
             $request = BudgetWithdrawalRequest::query()->create([
                 'center_id' => $centerId,
                 'reference' => $this->nextReference('BW'),
@@ -646,7 +711,7 @@ final class CenterBudgetService
     /**
      * @return array<string, mixed>
      */
-    public function ledger(User $user, int $centerId, ?string $from = null, ?string $to = null): array
+    public function ledger(User $user, int $centerId, ?string $from = null, ?string $to = null, ?string $type = null, ?string $reference = null): array
     {
         $this->access->assertCenter($user, $centerId);
         $reservations = \App\Models\CenterBudgetReservation::query()
@@ -663,7 +728,7 @@ final class CenterBudgetService
             ->all();
 
         return [
-            'entries' => $this->ledger->budgetRows($centerId, $from, $to),
+            'entries' => $this->ledger->budgetRows($centerId, $from, $to, $type, $reference),
             'reservations' => $reservations,
             'summary' => $this->calculator->snapshot($centerId, $to),
         ];
@@ -672,14 +737,49 @@ final class CenterBudgetService
     /**
      * @return array<string, mixed>
      */
-    public function interestStatement(User $user, int $centerId, ?string $asOf = null): array
+    public function interestStatement(User $user, int $centerId, ?string $asOf = null, ?string $from = null): array
     {
         $this->access->assertCenter($user, $centerId);
-        $snapshot = $this->calculator->snapshot($centerId, $asOf);
+        $to = $this->calculator->businessDate($asOf);
+        $fromDate = $from !== null && trim($from) !== '' ? $this->calculator->businessDate($from) : null;
+        $snapshot = $this->calculator->snapshot($centerId, $to);
+        $openingDate = $fromDate ? $this->calculator->businessDate(\Illuminate\Support\Carbon::parse($fromDate)->subDay()->toDateString()) : null;
+        $opening = $openingDate ? $this->calculator->snapshot($centerId, $openingDate) : [
+            'outstanding_company_principal' => $snapshot['opening_principal'],
+            'total_accrued_interest' => $snapshot['opening_accrued_interest'],
+        ];
+        $credits = CenterFundCredit::query()
+            ->where('center_id', $centerId)
+            ->whereNull('reversed_at')
+            ->when($fromDate, fn ($query) => $query->whereDate('credited_on', '>=', $fromDate))
+            ->whereDate('credited_on', '<=', $to)
+            ->sum('amount');
+        $repayments = CenterPrincipalRepayment::query()
+            ->where('center_id', $centerId)
+            ->when($fromDate, fn ($query) => $query->whereDate('repaid_on', '>=', $fromDate))
+            ->whereDate('repaid_on', '<=', $to)
+            ->sum('amount');
+        $periodInterest = Money::sub($snapshot['total_accrued_interest'], $opening['total_accrued_interest'] ?? '0.00');
+        if (Money::compare($periodInterest, '0.00') < 0) {
+            $periodInterest = '0.00';
+        }
 
         return [
             'summary' => $snapshot,
-            'principal_ledger' => $this->ledger->principalRows($centerId, null, $asOf),
+            'statement' => [
+                'opening_principal' => $opening['outstanding_company_principal'] ?? '0.00',
+                'fund_credits' => Money::decimal($credits),
+                'principal_repayments' => Money::decimal($repayments),
+                'closing_principal' => $snapshot['outstanding_company_principal'],
+                'interest_rate' => $snapshot['monthly_rate'],
+                'interest_period_from' => $fromDate,
+                'interest_period_to' => $to,
+                'interest_accrued' => $periodInterest,
+                'total_accrued_interest' => $snapshot['total_accrued_interest'],
+                'interest_paid' => $snapshot['interest_settled'],
+                'outstanding_interest' => $snapshot['outstanding_accrued_interest'],
+            ],
+            'principal_ledger' => $this->ledger->principalRows($centerId, $fromDate, $to),
             'lots' => CenterFundCredit::query()
                 ->where('center_id', $centerId)
                 ->whereNull('reversed_at')
@@ -690,10 +790,50 @@ final class CenterBudgetService
                     'credited_on' => $credit->credited_on?->toDateString(),
                     'amount' => $credit->amount,
                     'remaining_principal' => $credit->remaining_principal,
-                    'monthly_rate' => CenterBudgetCalculator::MONTHLY_RATE,
+                    'monthly_rate' => $this->calculator->monthlyRate(),
                 ])
                 ->all(),
         ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function incomes(User $user, ?int $centerId = null): array
+    {
+        $this->access->assertView($user);
+        $ids = $centerId !== null ? [$centerId] : $this->access->centerIds($user);
+        if ($centerId !== null) {
+            $this->access->assertCenter($user, $centerId);
+        }
+
+        return CenterIncome::query()
+            ->whereIn('center_id', $ids === [] ? [-1] : $ids)
+            ->orderByDesc('income_date')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (CenterIncome $income): array => $income->toApiArray())
+            ->all();
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function directAuthorizations(User $user, ?int $centerId = null): array
+    {
+        $this->access->assertView($user);
+        $ids = $centerId !== null ? [$centerId] : $this->access->centerIds($user);
+        if ($centerId !== null) {
+            $this->access->assertCenter($user, $centerId);
+        }
+
+        return CenterDirectFundAuthorization::query()
+            ->with(['center', 'authorizer'])
+            ->whereIn('center_id', $ids === [] ? [-1] : $ids)
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (CenterDirectFundAuthorization $row): array => $this->authorizationPayload($row))
+            ->all();
     }
 
     /**
@@ -1033,6 +1173,7 @@ final class CenterBudgetService
             'review_fund_request' => $this->access->canCoordinate($user),
             'approve_fund_request' => $this->access->canApprove($user),
             'credit_approved_fund' => $this->access->canCredit($user),
+            'authorize_direct_fund' => $this->access->canAuthorizeDirectFund($user),
             'add_income' => $this->access->canRecordIncome($user),
             'withdraw_budget' => $this->access->canRequestWithdrawal($user),
             'execute_withdrawal' => $this->access->canExecuteWithdrawal($user),
@@ -1167,9 +1308,34 @@ final class CenterBudgetService
             'amount' => $credit->amount,
             'remaining_principal' => $credit->remaining_principal,
             'credited_on' => $credit->credited_on?->toDateString(),
+            'direct_fund_authorization_id' => $credit->direct_fund_authorization_id,
             'utr' => $credit->utr,
+            'payment_mode' => $credit->payment_mode,
             'remarks' => $credit->remarks,
             'reversed_at' => $credit->reversed_at?->toDateTimeString(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function authorizationPayload(CenterDirectFundAuthorization $authorization): array
+    {
+        $authorization->loadMissing(['center', 'authorizer']);
+
+        return [
+            'id' => $authorization->id,
+            'center_id' => $authorization->center_id,
+            'center_name' => $authorization->center?->name,
+            'reference' => $authorization->reference,
+            'status' => $authorization->status,
+            'amount' => $authorization->amount,
+            'credited_amount' => $authorization->credited_amount,
+            'remaining_amount' => $authorization->remainingAmount(),
+            'reason' => $authorization->reason,
+            'remarks' => $authorization->remarks,
+            'authorized_by' => $authorization->authorizer?->name,
+            'authorized_at' => $authorization->authorized_at?->toDateTimeString(),
         ];
     }
 
@@ -1239,11 +1405,11 @@ final class CenterBudgetService
     private function statusLabel(string $status): string
     {
         return match ($status) {
-            'pending_center_coordinator' => 'Pending Center Coordinator',
-            'pending_director_approval' => 'Pending Director Approval',
-            'approved_pending_budget_credit' => 'Approved — Pending Budget Credit',
-            'partially_credited' => 'Partially Credited',
-            'budget_credited' => 'Budget Credited',
+            'pending_center_coordinator' => 'Pending Coordinator',
+            'pending_director_approval' => 'Pending Director',
+            'approved_pending_budget_credit' => 'Approved – Pending Credit',
+            'partially_credited' => 'Approved – Pending Credit',
+            'budget_credited' => 'Credited',
             'rejected' => 'Rejected',
             'returned_for_correction' => 'Returned for Correction',
             default => $status,
@@ -1296,5 +1462,98 @@ final class CenterBudgetService
     private function nextReference(string $prefix): string
     {
         return sprintf('%s-%s-%s', $prefix, AttendanceCalendar::today()->format('Ymd'), strtoupper(substr(str()->uuid()->toString(), 0, 8)));
+    }
+
+    private function paymentMode(mixed $value): string
+    {
+        $mode = trim((string) $value);
+        if ($mode === '') {
+            return 'bank_transfer';
+        }
+        $allowed = ['bank_transfer', 'upi', 'neft', 'rtgs', 'cheque', 'cash'];
+        if (! in_array($mode, $allowed, true)) {
+            throw ValidationException::withMessages(['payment_mode' => 'Select a valid payment mode.']);
+        }
+
+        return $mode;
+    }
+
+    /**
+     * @param  list<UploadedFile>  $documents
+     */
+    private function postFundCredit(
+        User $user,
+        int $centerId,
+        string $amount,
+        string $date,
+        string $utr,
+        string $paymentMode,
+        ?string $remarks,
+        ?string $key,
+        array $documents,
+        ?int $requestId,
+        ?int $authorizationId,
+    ): CenterFundCredit {
+        if (CenterFundCredit::query()->where('center_id', $centerId)->where('utr', $utr)->whereNull('reversed_at')->exists()) {
+            throw ValidationException::withMessages(['utr' => 'This UTR has already been posted for the center.']);
+        }
+        $this->ensureBudgetRow($centerId);
+        CenterBudget::query()->where('center_id', $centerId)->lockForUpdate()->first();
+        try {
+            $credit = CenterFundCredit::query()->create([
+                'center_id' => $centerId,
+                'fund_raise_request_id' => $requestId,
+                'direct_fund_authorization_id' => $authorizationId,
+                'reference' => $this->nextReference('FC'),
+                'amount' => $amount,
+                'remaining_principal' => $amount,
+                'credited_on' => $date,
+                'payment_mode' => $paymentMode,
+                'utr' => $utr,
+                'remarks' => $remarks,
+                'idempotency_key' => $key,
+                'credited_by' => $user->id,
+            ]);
+        } catch (UniqueConstraintViolationException $exception) {
+            $existing = $key !== null ? CenterFundCredit::query()->where('idempotency_key', $key)->first() : null;
+            if ($existing instanceof CenterFundCredit) {
+                return $existing;
+            }
+            throw $exception;
+        }
+        $file = collect($documents)->first(fn ($document) => $document instanceof UploadedFile);
+        if ($file instanceof UploadedFile) {
+            $path = $file->store('budget-credits', 'public');
+            $credit->update([
+                'document_disk' => 'public',
+                'document_path' => $path,
+                'document_name' => $file->getClientOriginalName(),
+            ]);
+        }
+        $this->ledger->postBudget(
+            $centerId,
+            $date,
+            'company_fund_credit',
+            $credit->reference,
+            'Company fund credit '.$credit->reference,
+            '0.00',
+            $amount,
+            CenterFundCredit::class,
+            (int) $credit->id,
+            'fund-credit:'.$credit->id,
+            $user,
+        );
+        $this->ledger->postPrincipal(
+            $centerId,
+            $date,
+            'fund_credit',
+            $credit->reference,
+            $amount,
+            '0.00',
+            CenterFundCredit::class,
+            (int) $credit->id,
+        );
+
+        return $credit;
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CenterBudgetLedgerEntry extends Model
 {
@@ -31,5 +32,10 @@ class CenterBudgetLedgerEntry extends Model
             'running_balance' => 'decimal:2',
             'reversed_at' => 'datetime',
         ];
+    }
+
+    public function poster(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'posted_by');
     }
 }

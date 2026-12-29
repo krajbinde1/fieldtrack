@@ -63,7 +63,7 @@ final class CenterBudgetCalculator
                 'interest_settled' => '0.00',
                 'outstanding_accrued_interest' => '0.00',
                 'pending_fund_raise_requests' => $pendingRequests,
-                'monthly_rate' => self::MONTHLY_RATE,
+                'monthly_rate' => $this->monthlyRate(),
             ];
         }
         $openingDate = $budget->opening_as_of?->toDateString();
@@ -117,13 +117,20 @@ final class CenterBudgetCalculator
             'interest_settled' => $settled,
             'outstanding_accrued_interest' => Money::sub($accrued, $settled),
             'pending_fund_raise_requests' => $pendingRequests,
-            'monthly_rate' => self::MONTHLY_RATE,
+            'monthly_rate' => $this->monthlyRate(),
         ];
+    }
+
+    public function monthlyRate(): string
+    {
+        $rate = CenterBudgetSetting::current()->monthly_rate;
+
+        return Money::decimal($rate !== null && $rate !== '' ? $rate : self::MONTHLY_RATE);
     }
 
     public function monthlyInterest(string $principal): string
     {
-        $numerator = Money::minor($principal) * Money::minor(self::MONTHLY_RATE);
+        $numerator = Money::minor($principal) * Money::minor($this->monthlyRate());
 
         return Money::fromMinor(intdiv($numerator + 5000, 10000));
     }
@@ -148,7 +155,7 @@ final class CenterBudgetCalculator
             ->orderBy('id')
             ->get();
         $numerator = 0;
-        $rateHundredths = Money::minor(self::MONTHLY_RATE);
+        $rateHundredths = Money::minor($this->monthlyRate());
         for ($day = $cursor->copy(); $day->lte($end); $day->addDay()) {
             $key = $day->toDateString();
             foreach ($repayments as $repayment) {

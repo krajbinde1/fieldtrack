@@ -59,6 +59,8 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
         Route::get('requests', [CenterBudgetController::class, 'requests']);
         Route::get('requests/{fundRaiseRequest}', [CenterBudgetController::class, 'showRequest'])->whereNumber('fundRaiseRequest');
         Route::get('credits', [CenterBudgetController::class, 'credits']);
+        Route::get('authorizations', [CenterBudgetController::class, 'authorizations']);
+        Route::get('incomes', [CenterBudgetController::class, 'incomes']);
         Route::get('ledger', [CenterBudgetController::class, 'ledger']);
         Route::get('interest', [CenterBudgetController::class, 'interest']);
         Route::get('reports', [CenterBudgetController::class, 'reports']);
@@ -67,6 +69,7 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
         Route::post('requests/{fundRaiseRequest}/coordinator', [CenterBudgetController::class, 'coordinatorReview'])->whereNumber('fundRaiseRequest');
         Route::post('requests/{fundRaiseRequest}/director', [CenterBudgetController::class, 'directorDecide'])->whereNumber('fundRaiseRequest');
         Route::post('credits', [CenterBudgetController::class, 'storeCredit']);
+        Route::post('authorizations', [CenterBudgetController::class, 'storeAuthorization']);
         Route::post('incomes', [CenterBudgetController::class, 'storeIncome']);
         Route::get('withdrawals', [CenterBudgetController::class, 'withdrawals']);
         Route::post('withdrawals', [CenterBudgetController::class, 'storeWithdrawal']);

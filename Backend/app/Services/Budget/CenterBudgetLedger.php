@@ -85,7 +85,7 @@ final class CenterBudgetLedger
             'credit_amount' => Money::decimal($creditAmount),
             'repayment_amount' => Money::decimal($repaymentAmount),
             'outstanding_principal' => $snapshot['outstanding_company_principal'],
-            'monthly_rate' => CenterBudgetCalculator::MONTHLY_RATE,
+            'monthly_rate' => $this->calculator->monthlyRate(),
             'interest_days' => 0,
             'accrued_interest' => $snapshot['total_accrued_interest'],
             'source_type' => $sourceType,
@@ -96,13 +96,16 @@ final class CenterBudgetLedger
     /**
      * @return list<array<string, mixed>>
      */
-    public function budgetRows(int $centerId, ?string $from = null, ?string $to = null): array
+    public function budgetRows(int $centerId, ?string $from = null, ?string $to = null, ?string $type = null, ?string $reference = null): array
     {
         return CenterBudgetLedgerEntry::query()
+            ->with('poster')
             ->where('center_id', $centerId)
             ->whereNull('reversed_at')
             ->when($from, fn ($query) => $query->whereDate('entry_date', '>=', $from))
             ->when($to, fn ($query) => $query->whereDate('entry_date', '<=', $to))
+            ->when($type, fn ($query) => $query->where('transaction_type', $type))
+            ->when($reference, fn ($query) => $query->where('reference', 'like', '%'.$reference.'%'))
             ->orderBy('entry_date')
             ->orderBy('id')
             ->get()
@@ -115,6 +118,7 @@ final class CenterBudgetLedger
                 'debit' => $row->debit,
                 'credit' => $row->credit,
                 'running_balance' => $row->running_balance,
+                'entered_by' => $row->poster?->name,
                 'source_type' => $row->source_type,
                 'source_id' => $row->source_id,
             ])

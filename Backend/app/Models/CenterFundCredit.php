@@ -10,12 +10,17 @@ class CenterFundCredit extends Model
     protected $fillable = [
         'center_id',
         'fund_raise_request_id',
+        'direct_fund_authorization_id',
         'reference',
         'amount',
         'remaining_principal',
         'credited_on',
+        'payment_mode',
         'utr',
         'remarks',
+        'document_disk',
+        'document_path',
+        'document_name',
         'idempotency_key',
         'credited_by',
         'reversed_at',
@@ -34,5 +39,10 @@ class CenterFundCredit extends Model
     public function request(): BelongsTo
     {
         return $this->belongsTo(FundRaiseRequest::class, 'fund_raise_request_id');
+    }
+
+    public function authorization(): BelongsTo
+    {
+        return $this->belongsTo(CenterDirectFundAuthorization::class, 'direct_fund_authorization_id');
     }
 }

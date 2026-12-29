@@ -63,7 +63,28 @@ class CenterBudgetController extends Controller
 
     public function storeCredit(Request $request): JsonResponse
     {
-        return $this->ok($this->budgets->creditApprovedFund($this->user($request), $request->all()), 201);
+        if ($request->hasFile('documents') && $request->file('documents') instanceof UploadedFile) {
+            $request->files->set('documents', [$request->file('documents')]);
+        }
+        $files = $request->file('documents', []);
+        $documents = is_array($files) ? array_values(array_filter($files, fn ($file) => $file instanceof UploadedFile)) : [];
+
+        return $this->ok($this->budgets->creditFund($this->user($request), $request->all(), $documents), 201);
+    }
+
+    public function authorizations(Request $request): JsonResponse
+    {
+        return $this->ok($this->budgets->directAuthorizations($this->user($request), $request->integer('center_id') ?: null));
+    }
+
+    public function storeAuthorization(Request $request): JsonResponse
+    {
+        return $this->ok($this->budgets->authorizeDirectFund($this->user($request), $request->all()), 201);
+    }
+
+    public function incomes(Request $request): JsonResponse
+    {
+        return $this->ok($this->budgets->incomes($this->user($request), $request->integer('center_id') ?: null));
     }
 
     public function storeIncome(Request $request): JsonResponse
@@ -107,6 +128,8 @@ class CenterBudgetController extends Controller
             $centerId,
             $request->query('from'),
             $request->query('to'),
+            $request->query('transaction_type'),
+            $request->query('reference'),
         ));
     }
 
@@ -115,7 +138,12 @@ class CenterBudgetController extends Controller
         $centerId = $request->integer('center_id');
         abort_unless($centerId > 0, 422, 'Select a center.');
 
-        return $this->ok($this->budgets->interestStatement($this->user($request), $centerId, $request->query('as_of')));
+        return $this->ok($this->budgets->interestStatement(
+            $this->user($request),
+            $centerId,
+            $request->query('as_of') ?: $request->query('to'),
+            $request->query('from'),
+        ));
     }
 
     public function reports(Request $request): JsonResponse

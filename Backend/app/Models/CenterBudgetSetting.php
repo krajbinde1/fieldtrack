@@ -10,6 +10,7 @@ class CenterBudgetSetting extends Model
         'cutover_date',
         'expense_interest_disabled_at',
         'budget_enforcement_enabled',
+        'monthly_rate',
         'updated_by',
     ];
 
@@ -19,6 +20,7 @@ class CenterBudgetSetting extends Model
             'cutover_date' => 'date',
             'expense_interest_disabled_at' => 'datetime',
             'budget_enforcement_enabled' => 'boolean',
+            'monthly_rate' => 'decimal:2',
         ];
     }
 
@@ -28,6 +30,7 @@ class CenterBudgetSetting extends Model
             'cutover_date' => now('Asia/Kolkata')->toDateString(),
             'expense_interest_disabled_at' => now(),
             'budget_enforcement_enabled' => false,
+            'monthly_rate' => '2.00',
         ]);
     }
 }

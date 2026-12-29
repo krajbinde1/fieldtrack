@@ -20,47 +20,52 @@ final class CenterBudgetAccess
 
     public function canRequestFunds(User $user): bool
     {
-        return $user->isCenterManager() || $user->isAdmin();
+        return $user->isCenterManager();
     }
 
     public function canCoordinate(User $user): bool
     {
-        return $user->isCenterCoordinator() || $user->isAdmin();
+        return $user->isCenterCoordinator();
     }
 
     public function canApprove(User $user): bool
     {
-        return $user->isDirector() || $user->isAdmin();
+        return $user->isDirector();
     }
 
     public function canCredit(User $user): bool
     {
-        return $user->isFinanceTeam() || $user->isAdmin();
+        return $user->isFinanceTeam();
+    }
+
+    public function canAuthorizeDirectFund(User $user): bool
+    {
+        return $user->isDirector();
     }
 
     public function canRecordIncome(User $user): bool
     {
-        return $user->isFinanceTeam() || $user->isAdmin();
+        return $user->isFinanceTeam();
     }
 
     public function canRequestWithdrawal(User $user): bool
     {
-        return $user->isDirector() || $user->isFinanceTeam() || $user->isAdmin();
+        return $user->isDirector() || $user->isCenterManager();
     }
 
     public function canExecuteWithdrawal(User $user): bool
     {
-        return $user->isFinanceTeam() || $user->isAdmin();
+        return $user->isFinanceTeam();
     }
 
     public function canAuthorizeReversal(User $user): bool
     {
-        return $user->isDirector() || $user->isAdmin();
+        return $user->isDirector();
     }
 
     public function canExecuteReversal(User $user): bool
     {
-        return $user->isFinanceTeam() || $user->isAdmin();
+        return $user->isFinanceTeam();
     }
 
     public function canVerifyOpening(User $user): bool

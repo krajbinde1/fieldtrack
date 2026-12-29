@@ -257,6 +257,7 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                               subtitle: Text('${row['credited_on']} · ${row['utr']}'),
                             )),
                       if (_section == 'credits' && actions['credit_approved_fund'] == true) ...[
+                        const Text('Add Fund', style: TextStyle(fontWeight: FontWeight.w700)),
                         TextField(controller: _amount, decoration: const InputDecoration(labelText: 'Credit amount')),
                         TextField(controller: _utr, decoration: const InputDecoration(labelText: 'UTR')),
                         FilledButton(
@@ -264,9 +265,10 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                             'fund_raise_request_id': _requestId,
                             'amount': _amount.text,
                             'credited_on': DateTime.now().toIso8601String().substring(0, 10),
+                            'payment_mode': 'bank_transfer',
                             'utr': _utr.text,
                           }),
-                          child: const Text('Credit Approved Fund'),
+                          child: const Text('+ Add Fund'),
                         ),
                       ],
                       if (_section == 'income' && actions['add_income'] == true) ...[
@@ -325,8 +327,8 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                       ],
                       if (_section == 'ledger')
                         ..._ledger.map((row) => ListTile(
-                              title: Text('${row['date']} · ${row['transaction_type']}'),
-                              subtitle: Text('${row['reference']}  Dr ${row['debit']}  Cr ${row['credit']}'),
+                              title: Text('${row['date']} · ${row['description'] ?? row['transaction_type']}'),
+                              subtitle: Text('Dr ${row['debit']}  Cr ${row['credit']}  · ${row['reference']}  · ${row['entered_by'] ?? ''}'),
                               trailing: Text('${row['running_balance']}'),
                             )),
                       if (_section == 'interest') ...[

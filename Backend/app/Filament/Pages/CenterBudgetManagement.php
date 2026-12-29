@@ -13,10 +13,15 @@ use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
 
 class CenterBudgetManagement extends Page
 {
+    use WithFileUploads;
+
     protected static ?string $slug = 'center-budget';
 
     protected static ?string $title = 'Center Budget & Fund Management';
@@ -51,13 +56,33 @@ class CenterBudgetManagement extends Page
 
     public string $incomeDate = '';
 
+    public string $paymentMode = 'bank_transfer';
+
+    public string $creditSource = 'request';
+
     public ?int $requestId = null;
+
+    public ?int $authorizationId = null;
 
     public ?int $withdrawalId = null;
 
     public string $from = '';
 
     public string $to = '';
+
+    public string $ledgerType = '';
+
+    public string $ledgerReference = '';
+
+    public bool $showCreditForm = false;
+
+    public bool $showIncomeForm = false;
+
+    public bool $showWithdrawalForm = false;
+
+    public bool $showAuthorizationForm = false;
+
+    public $supportingDocument = null;
 
     public function mount(): void
     {
@@ -88,8 +113,6 @@ class CenterBudgetManagement extends Page
 
     public static function shouldRegisterNavigation(): bool
     {
-        $user = auth()->user();
-
         return static::canAccess();
     }
 
@@ -107,14 +130,18 @@ class CenterBudgetManagement extends Page
         $service = app(CenterBudgetService::class);
         $dashboard = $service->dashboard($user, $this->centerId);
         $centerId = $this->centerId ?? ($dashboard['selected_center_id'] ?? null);
+        $requests = $service->requests($user, $centerId);
 
         return [
             'dashboard' => $dashboard,
-            'requests' => $service->requests($user, $centerId),
+            'requests' => $requests,
+            'pending_credits' => array_values(array_filter($requests, fn (array $row): bool => in_array($row['status'], ['approved_pending_budget_credit', 'partially_credited'], true))),
             'credits' => $service->credits($user, $centerId),
+            'authorizations' => $service->directAuthorizations($user, $centerId),
+            'incomes' => $service->incomes($user, $centerId),
             'withdrawals' => $service->withdrawalRequests($user, $centerId),
-            'ledger' => $centerId ? $service->ledger($user, (int) $centerId, $this->from ?: null, $this->to ?: null) : ['entries' => [], 'reservations' => []],
-            'interest' => $centerId ? $service->interestStatement($user, (int) $centerId) : ['summary' => [], 'principal_ledger' => [], 'lots' => []],
+            'ledger' => $centerId ? $service->ledger($user, (int) $centerId, $this->from ?: null, $this->to ?: null, $this->ledgerType ?: null, $this->ledgerReference ?: null) : ['entries' => [], 'reservations' => [], 'summary' => []],
+            'interest' => $centerId ? $service->interestStatement($user, (int) $centerId, $this->to ?: null, $this->from ?: null) : ['summary' => [], 'statement' => [], 'principal_ledger' => [], 'lots' => []],
             'report' => app(CenterBudgetReportService::class)->report($user, array_filter([
                 'center_id' => $centerId,
                 'from' => $this->from ?: null,
@@ -123,6 +150,8 @@ class CenterBudgetManagement extends Page
             'reconciliation' => ($user->isAdmin() || $user->isDirector() || $user->isFinanceTeam())
                 ? $service->reconciliation($user, $centerId)
                 : ['centers' => []],
+            'uses_admin_tabs' => $user->isAdmin(),
+            'all_centers_label' => ($user->isAdmin() || $user->isDirector()) ? 'All Centers' : 'All assigned centers',
         ];
     }
 
@@ -177,15 +206,36 @@ class CenterBudgetManagement extends Page
         ]), 'Fund request rejected.');
     }
 
+    public function authorizeDirectFund(): void
+    {
+        $this->run(fn () => app(CenterBudgetService::class)->authorizeDirectFund($this->actor(), [
+            'center_id' => $this->centerId,
+            'amount' => $this->amount,
+            'reason' => $this->reason,
+            'remarks' => $this->remarks,
+        ]), 'Direct Fund Credit authorized.');
+        $this->showAuthorizationForm = false;
+    }
+
     public function creditFund(): void
     {
-        $this->run(fn () => app(CenterBudgetService::class)->creditApprovedFund($this->actor(), [
-            'fund_raise_request_id' => $this->requestId,
-            'amount' => $this->amount,
-            'credited_on' => $this->creditDate,
-            'utr' => $this->utr,
-            'remarks' => $this->remarks,
-        ]), 'Company fund credited.');
+        $this->run(function (): void {
+            $payload = [
+                'center_id' => $this->centerId,
+                'amount' => $this->amount,
+                'credited_on' => $this->creditDate,
+                'payment_mode' => $this->paymentMode,
+                'utr' => $this->utr,
+                'remarks' => $this->remarks,
+            ];
+            if ($this->creditSource === 'direct') {
+                $payload['direct_fund_authorization_id'] = $this->authorizationId;
+            } else {
+                $payload['fund_raise_request_id'] = $this->requestId;
+            }
+            app(CenterBudgetService::class)->creditFund($this->actor(), $payload, $this->uploadedDocuments());
+        }, 'Company fund credited.');
+        $this->showCreditForm = false;
     }
 
     public function addIncome(): void
@@ -197,7 +247,8 @@ class CenterBudgetManagement extends Page
             'source' => $this->incomeSource,
             'reference' => $this->utr,
             'remarks' => $this->remarks,
-        ]), 'Income recorded.');
+        ], $this->uploadedDocuments()), 'Income recorded.');
+        $this->showIncomeForm = false;
     }
 
     public function requestWithdrawal(): void
@@ -207,6 +258,7 @@ class CenterBudgetManagement extends Page
             'amount' => $this->amount,
             'reason' => $this->reason,
         ]), 'Withdrawal requested.');
+        $this->showWithdrawalForm = false;
     }
 
     public function executeWithdrawal(): void
@@ -229,9 +281,30 @@ class CenterBudgetManagement extends Page
         ), 'Withdrawal approved.');
     }
 
+    public function rejectWithdrawal(): void
+    {
+        $this->run(fn () => app(CenterBudgetService::class)->approveWithdrawal(
+            $this->actor(),
+            BudgetWithdrawalRequest::query()->findOrFail((int) $this->withdrawalId),
+            ['action' => 'reject', 'remarks' => $this->remarks],
+        ), 'Withdrawal rejected.');
+    }
+
     private function fundRequest(): FundRaiseRequest
     {
         return FundRaiseRequest::query()->findOrFail((int) $this->requestId);
+    }
+
+    /**
+     * @return list<UploadedFile>
+     */
+    private function uploadedDocuments(): array
+    {
+        if ($this->supportingDocument instanceof TemporaryUploadedFile || $this->supportingDocument instanceof UploadedFile) {
+            return [$this->supportingDocument];
+        }
+
+        return [];
     }
 
     private function run(callable $callback, string $success): void
@@ -242,6 +315,7 @@ class CenterBudgetManagement extends Page
             $this->reason = '';
             $this->remarks = '';
             $this->utr = '';
+            $this->supportingDocument = null;
             Notification::make()->title($success)->success()->send();
         } catch (ValidationException $exception) {
             Notification::make()->title(collect($exception->errors())->flatten()->first() ?: 'Could not complete the action.')->danger()->send();
