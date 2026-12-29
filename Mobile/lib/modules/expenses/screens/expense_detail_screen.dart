@@ -42,6 +42,7 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
   final _remarks = TextEditingController();
   final _reference = TextEditingController();
   String _paymentMode = 'upi';
+  String _completionMethod = '';
   String _paidOn = DateFormat('yyyy-MM-dd').format(DateTime.now());
   bool _confirmWallet = false;
   bool _acting = false;
@@ -107,6 +108,9 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
   Future<ExpenseRecord> _load() async {
     final claim = await (await ExpenseApi.create()).show(widget.apiPrefix, widget.claimId);
     _claim = claim;
+    if (_completionMethod.isEmpty) {
+      _completionMethod = claim.suggestedCompletionMethod();
+    }
     return claim;
   }
 
@@ -188,9 +192,11 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
             remarks: _remarks,
             reference: _reference,
             paymentMode: _paymentMode,
+            completionMethod: _completionMethod.isEmpty ? claim.suggestedCompletionMethod() : _completionMethod,
             confirmWallet: _confirmWallet,
             onConfirmWallet: (value) => setState(() => _confirmWallet = value),
             onPaymentMode: (value) => setState(() => _paymentMode = value),
+            onCompletionMethod: (value) => setState(() => _completionMethod = value),
             onOpenReceipt: _openReceipt,
             onOpenAttachment: _openAttachment,
             onEdit: widget.apiPrefix == '/expenses' && claim.editable
@@ -213,10 +219,12 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
                   ));
             },
             onReject: () => _act((api) => api.decide(widget.apiPrefix, claim.id, 'reject', remarks: _remarks.text)),
+            onFinanceReject: () => _confirmFinanceReject(claim),
             paidOn: _paidOn,
             onPickPaidOn: _pickPaidOn,
             onPay: () async {
-              final wallet = claim.settlesFromWallet;
+              final method = _completionMethod.isEmpty ? claim.suggestedCompletionMethod() : _completionMethod;
+              final wallet = method == 'wallet';
               final needsReference = !wallet && (_paymentMode == 'upi' || _paymentMode == 'bank_transfer' || _paymentMode == 'cheque');
               if (needsReference && _reference.text.trim().isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -229,34 +237,37 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
                 builder: (dialogContext) {
                   final walletInfo = claim.wallet;
                   return AlertDialog(
-                    title: Text(wallet ? 'Confirm center wallet settlement' : 'Confirm expense payment'),
+                    title: Text(wallet ? 'Confirm center wallet settlement' : 'Confirm vendor payment'),
                     content: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Text(wallet ? 'Settle with Center Wallet' : 'Direct Payment to Vendor'),
                         Text('Center: ${claim.centerName}'),
+                        if (!wallet) Text('Vendor: ${claim.json['vendor_name'] ?? claim.employeeName}'),
                         Text('Expense: ${claim.number}'),
                         Text('Amount: ${_inr.format(double.tryParse(claim.amount) ?? 0)}'),
-                        if (walletInfo != null) ...[
-                          Text('Current wallet balance: ${formatInr(walletInfo['current_balance'])}'),
+                        if (wallet && walletInfo != null) ...[
+                          Text('Available wallet balance: ${formatInr(walletInfo['available_balance'] ?? walletInfo['current_balance'])}'),
                           Text('Settlement amount: ${formatInr(walletInfo['settlement_amount'] ?? claim.amount)}'),
-                          Text('Balance after settlement: ${formatInr(walletInfo['balance_after_settlement'] ?? walletInfo['expected_balance_after_approval'])}'),
+                          Text('Remaining balance: ${formatInr(walletInfo['balance_after_settlement'] ?? walletInfo['expected_balance_after_approval'])}'),
                         ],
-                        Text('Settlement date: $_paidOn'),
+                        Text(wallet ? 'Settlement date: $_paidOn' : 'Payment date: $_paidOn'),
                         if (!wallet) Text('Payment mode: $_paymentMode'),
                         if (!wallet && _reference.text.trim().isNotEmpty) Text('Reference: ${_reference.text.trim()}'),
-                        if (_remarks.text.trim().isNotEmpty) Text('Finance remarks: ${_remarks.text.trim()}'),
+                        if (_remarks.text.trim().isNotEmpty) Text('Remarks: ${_remarks.text.trim()}'),
                       ],
                     ),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-                      FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: Text(wallet ? 'Mark as Settled' : 'Mark as Paid')),
+                      FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Complete Payment')),
                     ],
                   );
                 },
               );
               if (confirmed != true || !mounted) return;
               _act((api) => api.pay(widget.apiPrefix, claim.id, {
+                    'completion_method': method,
                     'amount': claim.amount,
                     'payment_mode': wallet ? 'cash' : _paymentMode,
                     'reference_number': _reference.text.trim(),
@@ -268,6 +279,68 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
           );
         },
       ),
+    );
+  }
+
+  Future<void> _confirmFinanceReject(ExpenseRecord claim) async {
+    final remarks = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => _FinanceRejectDialog(claimNumber: claim.number),
+    );
+    if (remarks == null || remarks.isEmpty || !mounted) return;
+    await _act((api) => api.decide(widget.apiPrefix, claim.id, 'reject', remarks: remarks));
+  }
+}
+
+class _FinanceRejectDialog extends StatefulWidget {
+  const _FinanceRejectDialog({required this.claimNumber});
+
+  final String claimNumber;
+
+  @override
+  State<_FinanceRejectDialog> createState() => _FinanceRejectDialogState();
+}
+
+class _FinanceRejectDialogState extends State<_FinanceRejectDialog> {
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = _reason.text.trim().isNotEmpty;
+    return AlertDialog(
+      title: const Text('Reject expense'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Expense: ${widget.claimNumber}'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _reason,
+            maxLength: 1000,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Rejection reason',
+              hintText: 'Required',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: ready ? () => Navigator.pop(context, _reason.text.trim()) : null,
+          style: FilledButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white),
+          child: const Text('Reject'),
+        ),
+      ],
     );
   }
 }
@@ -319,6 +392,7 @@ class ExpenseDetailView extends StatelessWidget {
     required this.remarks,
     required this.reference,
     required this.paymentMode,
+    this.completionMethod = '',
     this.canDecide = false,
     this.acting = false,
     this.confirmWallet = false,
@@ -326,12 +400,14 @@ class ExpenseDetailView extends StatelessWidget {
     this.paidOn = '',
     this.onPickPaidOn,
     required this.onPaymentMode,
+    this.onCompletionMethod,
     required this.onOpenReceipt,
     this.onOpenAttachment,
     this.onEdit,
     required this.onApprove,
     required this.onReject,
     required this.onPay,
+    this.onFinanceReject,
   });
 
   final ExpenseRecord claim;
@@ -341,17 +417,20 @@ class ExpenseDetailView extends StatelessWidget {
   final TextEditingController remarks;
   final TextEditingController reference;
   final String paymentMode;
+  final String completionMethod;
   final String paidOn;
   final VoidCallback? onPickPaidOn;
   final bool confirmWallet;
   final ValueChanged<bool>? onConfirmWallet;
   final ValueChanged<String> onPaymentMode;
+  final ValueChanged<String>? onCompletionMethod;
   final ValueChanged<int> onOpenReceipt;
   final void Function(int itemId, Object attachmentId, String name)? onOpenAttachment;
   final VoidCallback? onEdit;
   final VoidCallback onApprove;
   final VoidCallback onReject;
   final VoidCallback onPay;
+  final VoidCallback? onFinanceReject;
 
   bool get _canApprove => claim.canApprove;
   bool get _canReject => claim.canReject;
@@ -400,10 +479,15 @@ class ExpenseDetailView extends StatelessWidget {
                     if (claim.json['expense_classification_label'] != null)
                       _line('Expense type', '${claim.json['expense_classification_label']}', title, muted),
                     if (claim.json.containsKey('payment_type') || claim.json.containsKey('payment_type_label'))
-                      _line('Payment type', claim.paymentTypeLabel.isEmpty ? 'Reimbursement' : claim.paymentTypeLabel, title, muted),
+                      _line(
+                        claim.paymentStatus == 'unpaid' ? 'Suggested payment method' : 'Payment type',
+                        claim.paymentTypeLabel.isEmpty ? 'Reimbursement' : claim.paymentTypeLabel,
+                        title,
+                        muted,
+                      ),
                     if (claim.json['vendor_name'] != null && '${claim.json['vendor_name']}'.trim().isNotEmpty)
                       _line('Vendor', '${claim.json['vendor_name']}', title, muted),
-                    if (claim.wallet != null) ...[
+                    if (claim.wallet != null && claim.paymentStatus != 'unpaid') ...[
                       _line('Wallet balance', formatInr(claim.wallet!['current_balance']), title, muted),
                       _line('After settlement', formatInr(claim.wallet!['balance_after_settlement'] ?? claim.wallet!['expected_balance_after_approval']), title, muted),
                     ],
@@ -507,6 +591,30 @@ class ExpenseDetailView extends StatelessWidget {
                   ),
                 ),
               ],
+              if (claim.interest != null) ...[
+                const SizedBox(height: 10),
+                _panel(
+                  surface,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Interest and income adjustment', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
+                      const SizedBox(height: 8),
+                      _line('Original paid amount', '₹${claim.interest!['original_paid_amount'] ?? '0.00'}', title, muted),
+                      _line('Actual paid date', '${claim.interest!['actual_paid_date'] ?? 'Paid Date Verification Pending'}', title, muted),
+                      _line('Monthly interest rate', '${claim.interest!['monthly_interest_rate'] ?? '2.00'}%', title, muted),
+                      _line('Accrued interest', '₹${claim.interest!['accrued_interest'] ?? '0.00'}', title, muted),
+                      _line('Total including interest', '₹${claim.interest!['total_including_interest'] ?? '0.00'}', title, muted),
+                      _line('Adjusted principal', '₹${claim.interest!['adjusted_principal'] ?? '0.00'}', title, muted),
+                      _line('Remaining active principal', '₹${claim.interest!['active_principal'] ?? '0.00'}', title, muted),
+                      _line('Interest status', '${claim.interest!['interest_status_label'] ?? '—'}', title, muted),
+                      if ('${claim.interest!['closure_date'] ?? ''}'.isNotEmpty)
+                        _line('Interest closure date', '${claim.interest!['closure_date']}', title, muted),
+                      _line('Payment type', '${claim.interest!['payment_type_label'] ?? claim.paymentTypeLabel}', title, muted),
+                    ],
+                  ),
+                ),
+              ],
               if (claim.payment != null) ...[
                 const SizedBox(height: 10),
                 _panel(
@@ -531,7 +639,7 @@ class ExpenseDetailView extends StatelessWidget {
               if (_showActions && claim.status == 'pending_director' && claim.paymentType == 'wallet') ...[
                 const SizedBox(height: 12),
                 Text(
-                  'After director approval, Finance will settle this wallet expense and the center wallet will be debited once.',
+                  'After director approval, Finance will complete payment. The suggested method does not debit the wallet until Finance chooses Settle with Center Wallet.',
                   style: TextStyle(color: title, fontWeight: FontWeight.w700),
                 ),
               ],
@@ -550,38 +658,84 @@ class ExpenseDetailView extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(claim.settlesFromWallet ? 'Center Wallet Settlement' : 'Finance Payment', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
+                      Text('Complete Payment', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
                       const SizedBox(height: 8),
-                      if (!claim.settlesFromWallet) ...[
+                      Material(
+                        type: MaterialType.transparency,
+                        child: RadioGroup<String>(
+                          groupValue: completionMethod.isEmpty ? claim.suggestedCompletionMethod() : completionMethod,
+                          onChanged: acting ? (_) {} : (value) => onCompletionMethod?.call(value ?? 'vendor_payment'),
+                          child: const Column(
+                            children: [
+                              RadioListTile<String>(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text('Direct Payment to Vendor'),
+                                value: 'vendor_payment',
+                              ),
+                              RadioListTile<String>(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text('Settle with Center Wallet'),
+                                value: 'wallet',
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if ((completionMethod.isEmpty ? claim.suggestedCompletionMethod() : completionMethod) == 'vendor_payment') ...[
+                        _line('Vendor', '${claim.json['vendor_name'] ?? claim.employeeName}', title, muted),
+                        _line('Approved amount', amount, title, muted, emphasize: true),
                         DropdownButtonFormField<String>(
                           initialValue: paymentMode,
                           decoration: const InputDecoration(labelText: 'Payment mode', isDense: true),
                           items: const [
-                            DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                            DropdownMenuItem(value: 'bank_transfer', child: Text('Bank Transfer')),
                             DropdownMenuItem(value: 'upi', child: Text('UPI')),
-                            DropdownMenuItem(value: 'bank_transfer', child: Text('Bank transfer')),
                             DropdownMenuItem(value: 'cheque', child: Text('Cheque')),
-                            DropdownMenuItem(value: 'other', child: Text('Other')),
+                            DropdownMenuItem(value: 'cash', child: Text('Cash')),
                           ],
                           onChanged: (value) => onPaymentMode(value ?? 'upi'),
                         ),
                         const SizedBox(height: 8),
+                        TextField(controller: reference, decoration: const InputDecoration(labelText: 'UTR / reference number', isDense: true)),
+                      ] else ...[
+                        _line('Center', claim.centerName.isEmpty ? '—' : claim.centerName, title, muted),
+                        if (claim.wallet != null) ...[
+                          _line('Available wallet balance', formatInr(claim.wallet!['available_balance'] ?? claim.wallet!['current_balance']), title, muted),
+                          _line('Approved expense amount', amount, title, muted, emphasize: true),
+                          _line('Remaining balance after settlement', formatInr(claim.wallet!['balance_after_settlement'] ?? claim.wallet!['expected_balance_after_approval']), title, muted),
+                        ],
                       ],
                       OutlinedButton(
                         onPressed: onPickPaidOn,
-                        child: Text(paidOn.isEmpty ? 'Settlement date' : 'Settlement date: ${_paymentDateLabel(paidOn)}'),
+                        child: Text(paidOn.isEmpty
+                            ? ((completionMethod.isEmpty ? claim.suggestedCompletionMethod() : completionMethod) == 'wallet' ? 'Settlement date' : 'Payment date')
+                            : '${(completionMethod.isEmpty ? claim.suggestedCompletionMethod() : completionMethod) == 'wallet' ? 'Settlement date' : 'Payment date'}: ${_paymentDateLabel(paidOn)}'),
                       ),
-                      if (!claim.settlesFromWallet)
-                        TextField(controller: reference, decoration: const InputDecoration(labelText: 'UTR / reference number', isDense: true)),
-                      TextField(controller: remarks, decoration: const InputDecoration(labelText: 'Finance remarks', isDense: true)),
+                      TextField(controller: remarks, decoration: const InputDecoration(labelText: 'Remarks', isDense: true)),
                       const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton(
-                          onPressed: acting ? null : onPay,
-                          style: FilledButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, elevation: 0),
-                          child: Text(claim.settlesFromWallet ? 'Mark as Settled' : 'Mark as Paid'),
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: acting ? null : onPay,
+                              style: FilledButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, elevation: 0),
+                              child: const Text('Complete Payment'),
+                            ),
+                          ),
+                          if (claim.canRejectPayment) ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: acting ? null : onFinanceReject,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.error,
+                                  side: const BorderSide(color: AppColors.error),
+                                ),
+                                child: const Text('Reject'),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ],
                   ),

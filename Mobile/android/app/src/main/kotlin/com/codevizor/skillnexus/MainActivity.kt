@@ -13,9 +13,18 @@ import java.io.File
 
 class MainActivity : FlutterFragmentActivity() {
     private val updateChannelName = "paramfieldtrack/app_update"
+    private val deviceChannelName = "skillnexus/device_identity"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, deviceChannelName)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "androidId") {
+                    result.success(stableAndroidId())
+                } else {
+                    result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, updateChannelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -55,6 +64,15 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun stableAndroidId(): String? {
+        return try {
+            val value = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+            if (value.isNullOrBlank() || value == "9774d56d682e549c") null else value
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun distribution(): String {

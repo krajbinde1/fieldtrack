@@ -97,6 +97,7 @@ import '../../modules/wallets/screens/director_wallet_list_screen.dart';
 import '../../modules/wallets/screens/wallet_list_screen.dart';
 import '../../modules/wallets/screens/wallet_screen.dart';
 import '../../modules/wallets/screens/wallet_transaction_screen.dart';
+import '../../modules/finance/screens/income_interest_screen.dart';
 import '../updates/app_update_controller.dart';
 
 GoRouter createRouter(
@@ -198,6 +199,14 @@ GoRouter createRouter(
             canDecide: false,
             canPay: auth.userRole.isFinanceTeam,
           ),
+        ),
+        GoRoute(
+          path: '/finance/interest',
+          builder: (_, _) => IncomeInterestScreen(auth: auth),
+        ),
+        GoRoute(
+          path: '/director/interest',
+          builder: (_, _) => IncomeInterestScreen(auth: auth, readOnly: true),
         ),
         GoRoute(
           path: '/finance/wallets',

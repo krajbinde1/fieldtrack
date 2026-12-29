@@ -105,6 +105,9 @@ class CenterIncomeController extends Controller
         abort_unless((int) $income->center_id === (int) $center->id, 404);
         $this->assertCenter($user, (int) $center->id);
 
+        if (\App\Models\IncomeAdjustmentLine::query()->where('center_income_id', $income->id)->exists()) {
+            abort(422, 'This income receipt has adjustments and cannot be cancelled.');
+        }
         $income->update(['status' => CenterIncomeStatus::Cancelled]);
 
         return response()->json(['success' => true, 'data' => $income->fresh()->toApiArray()]);

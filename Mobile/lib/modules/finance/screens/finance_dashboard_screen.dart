@@ -109,23 +109,23 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
                   children: [
                     Expanded(child: _stat(context, 'Assigned centers', '${data['assigned_centers'] ?? 0}', AppColors.primary)),
                     const SizedBox(width: 10),
-                    Expanded(child: _stat(context, 'Pending Settlement', '${data['pending_count'] ?? 0}', AppColors.warning)),
+                    Expanded(child: _stat(context, 'Pending Payments', '${data['pending_count'] ?? 0}', AppColors.warning)),
                   ],
                 ),
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Expanded(child: _stat(context, 'Settled/Paid', '${data['paid_count'] ?? 0}', AppColors.success)),
+                    Expanded(child: _stat(context, 'Paid Payments', '${data['paid_count'] ?? 0}', AppColors.success)),
                     const SizedBox(width: 10),
                     Expanded(child: _stat(context, 'Wallet balance', _money(data['wallet_balance']), AppColors.secondary)),
                   ],
                 ),
                 const SizedBox(height: 8),
-                Text('Total Pending Amount ${_money(data['pending_amount'])} · Total Settled Amount ${_money(data['paid_amount'])}', style: const TextStyle(color: AppColors.textSecondary)),
+                Text('Total Pending Amount ${_money(data['pending_amount'])} · Total Paid Amount ${_money(data['paid_amount'])}', style: const TextStyle(color: AppColors.textSecondary)),
                 const SizedBox(height: 16),
                 DashboardSectionHeader('Modules'),
                 DashboardModuleGrid(
-                  itemCount: 3,
+                  itemCount: 4,
                   withMetric: true,
                   itemBuilder: (context, index) {
                     if (index == 0) {
@@ -139,6 +139,18 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
                         ),
                         metric: '${data['pending_count'] ?? 0}',
                         onTap: () => _open('/finance/expenses'),
+                      );
+                    }
+                    if (index == 3) {
+                      return DashboardModuleCard(
+                        data: const DashboardModuleCardData(
+                          icon: Icon(Icons.percent_rounded),
+                          title: 'Income & Interest',
+                          subtitle: 'Receipts and adjustments',
+                          accent: Color(0xFF7C3AED),
+                          background: Color(0xFFF0E9FF),
+                        ),
+                        onTap: () => _open('/finance/interest'),
                       );
                     }
                     if (index == 2) {

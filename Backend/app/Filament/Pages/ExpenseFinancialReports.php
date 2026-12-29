@@ -40,6 +40,14 @@ class ExpenseFinancialReports extends Page
 
     public string $category = '';
 
+    public string $asOf = '';
+
+    public string $interestStatus = '';
+
+    public string $incomeFrom = '';
+
+    public string $incomeTo = '';
+
     public int $page = 1;
 
     public int $perPage = 25;
@@ -58,6 +66,10 @@ class ExpenseFinancialReports extends Page
         $this->to = '';
         $this->paymentStatus = '';
         $this->category = '';
+        $this->asOf = '';
+        $this->interestStatus = '';
+        $this->incomeFrom = '';
+        $this->incomeTo = '';
         $this->page = 1;
     }
 
@@ -76,6 +88,10 @@ class ExpenseFinancialReports extends Page
             'to' => $this->to !== '' ? $this->to : null,
             'payment_status' => $this->paymentStatus !== '' ? $this->paymentStatus : null,
             'category' => $this->category !== '' ? $this->category : null,
+            'as_of' => $this->asOf !== '' ? $this->asOf : null,
+            'interest_status' => $this->interestStatus !== '' ? $this->interestStatus : null,
+            'income_from' => $this->incomeFrom !== '' ? $this->incomeFrom : null,
+            'income_to' => $this->incomeTo !== '' ? $this->incomeTo : null,
         ]));
     }
 
@@ -172,6 +188,10 @@ class ExpenseFinancialReports extends Page
             'to' => $this->to !== '' ? $this->to : null,
             'payment_status' => $this->paymentStatus !== '' ? $this->paymentStatus : null,
             'category' => $this->category !== '' ? $this->category : null,
+            'as_of' => $this->asOf !== '' ? $this->asOf : null,
+            'interest_status' => $this->interestStatus !== '' ? $this->interestStatus : null,
+            'income_from' => $this->incomeFrom !== '' ? $this->incomeFrom : null,
+            'income_to' => $this->incomeTo !== '' ? $this->incomeTo : null,
         ];
     }
 

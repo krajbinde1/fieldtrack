@@ -119,7 +119,12 @@ class ExpenseApprovalController extends Controller
         $data = $request->validate([
             'remarks' => ['required', 'string', 'max:1000'],
         ]);
-        $claim = $this->expenses->reject($request->user(), $expenseClaim, $data['remarks']);
+        $user = $request->user();
+        $paymentStage = $expenseClaim->pendingApprovalLevel() === null
+            && in_array($expenseClaim->status?->value, ['approved', 'pending_final', 'rejected'], true);
+        $claim = $this->expenses->canExecutePayment($user) && ($this->expenses->canRejectPendingPayment($user, $expenseClaim) || $paymentStage)
+            ? $this->expenses->rejectPendingPayment($user, $expenseClaim, $data['remarks'])
+            : $this->expenses->reject($user, $expenseClaim, $data['remarks']);
 
         return response()->json([
             'success' => true,
@@ -130,10 +135,13 @@ class ExpenseApprovalController extends Controller
 
     public function pay(Request $request, ExpenseClaim $expenseClaim): JsonResponse
     {
-        $wallet = $expenseClaim->usesCenterWallet();
+        $requested = strtolower(trim((string) $request->input('completion_method', '')));
+        $wallet = $requested === 'wallet'
+            || ($requested === '' && $expenseClaim->usesCenterWallet());
         $data = $request->validate([
+            'completion_method' => ['nullable', 'string', 'in:vendor_payment,wallet,vendor,center_wallet,wallet_payment,direct_vendor,direct_payment'],
             'amount' => [$wallet ? 'nullable' : 'required', 'numeric', 'min:0.01'],
-            'payment_mode' => [$wallet ? 'nullable' : 'required', 'string', 'in:cash,upi,bank_transfer,cheque,other'],
+            'payment_mode' => [$wallet ? 'nullable' : 'required', 'string', 'in:cash,upi,bank_transfer,cheque'],
             'reference_number' => ['nullable', 'string', 'max:120', 'required_if:payment_mode,upi,bank_transfer,cheque'],
             'paid_on' => [$wallet ? 'nullable' : 'required', 'date'],
             'remarks' => ['nullable', 'string', 'max:1000'],
@@ -143,13 +151,15 @@ class ExpenseApprovalController extends Controller
         if ($wallet) {
             $data['amount'] = $data['amount'] ?? $expenseClaim->total_amount;
             $data['paid_on'] = $data['paid_on'] ?? now()->toDateString();
-            $data['payment_mode'] = $data['payment_mode'] ?? 'cash';
+            $data['completion_method'] = 'wallet';
+        } elseif ($requested !== '') {
+            $data['completion_method'] = 'vendor_payment';
         }
         $claim = $this->expenses->markPaid($request->user(), $expenseClaim, $data, $request->file('attachment'));
 
         return response()->json([
             'success' => true,
-            'message' => $wallet ? 'Expense settled from the center wallet.' : 'Expense marked paid.',
+            'message' => $wallet ? 'Expense settled with the center wallet.' : 'Expense paid directly to the vendor.',
             'data' => $this->expenses->present($claim),
         ]);
     }

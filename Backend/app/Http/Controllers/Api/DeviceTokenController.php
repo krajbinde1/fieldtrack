@@ -29,6 +29,8 @@ class DeviceTokenController extends Controller
             'platform' => $data['platform'] ?? 'android',
             'device_name' => $data['device_name'] ?? null,
             'installation_id' => $data['installation_id'],
+            'legacy_device_id' => $request->header('X-Legacy-Device-Id'),
+            'stable_device_id' => $request->header('X-Stable-Device-Id') ?: $request->header('X-Device-Id'),
         ]);
 
         return response()->json([

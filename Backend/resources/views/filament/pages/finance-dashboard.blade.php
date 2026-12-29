@@ -6,7 +6,7 @@
             <p class="sn-finance-value">{{ $stats['assigned_centers'] ?? 0 }}</p>
         </div>
         <div class="sn-finance-stat">
-            <p class="sn-finance-label">Pending Settlement</p>
+            <p class="sn-finance-label">Pending Payments</p>
             <p class="sn-finance-value">{{ $stats['pending_count'] ?? 0 }}</p>
         </div>
         <div class="sn-finance-stat">
@@ -14,22 +14,24 @@
             <p class="sn-finance-value">₹{{ $stats['pending_amount'] ?? '0.00' }}</p>
         </div>
         <div class="sn-finance-stat">
-            <p class="sn-finance-label">Settled/Paid</p>
+            <p class="sn-finance-label">Paid Payments</p>
             <p class="sn-finance-value">{{ $stats['paid_count'] ?? 0 }}</p>
         </div>
         <div class="sn-finance-stat">
-            <p class="sn-finance-label">Total Settled Amount</p>
+            <p class="sn-finance-label">Total Paid Amount</p>
             <p class="sn-finance-value">₹{{ $stats['paid_amount'] ?? '0.00' }}</p>
         </div>
     </div>
 
     <p class="sn-finance-wallet-link">
         <a href="{{ \App\Filament\Pages\CenterWalletOverview::getUrl() }}">Center Wallet</a>
+        ·
+        <a href="{{ \App\Filament\Pages\IncomeInterestAdjustment::getUrl() }}">Income & Interest Adjustment</a>
     </p>
 
     <div class="sn-finance-panels">
         <section class="sn-finance-card">
-            <h2>Settlement History</h2>
+            <h2>Payment History</h2>
             <div class="sn-sheet-scroll">
                 <table class="sn-sheet is-fit">
                     <thead>
@@ -49,7 +51,7 @@
                                 <td>{{ $payment['reference_number'] ?: '—' }}</td>
                             </tr>
                         @empty
-                            <tr><td class="py-3 text-gray-500" colspan="4">No settlements recorded yet.</td></tr>
+                            <tr><td class="py-3 text-gray-500" colspan="4">No payments recorded yet.</td></tr>
                         @endforelse
                     </tbody>
                 </table>

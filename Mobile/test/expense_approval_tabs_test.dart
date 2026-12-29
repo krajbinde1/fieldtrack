@@ -22,6 +22,7 @@ void main() {
     expect(expenseApprovalTabs(ExpenseAudience.finance).map((tab) => tab.key), [
       'pending',
       'paid',
+      'rejected',
       'history',
     ]);
     expect(expenseApprovalTabs(ExpenseAudience.admin).map((tab) => tab.label), [

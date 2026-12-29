@@ -40,6 +40,7 @@ class ExpenseFinancialReportService
             'asset_expenses' => $this->classificationItems($actor, ExpenseClassification::Asset, $filters),
             'operating_expenses' => $this->classificationItems($actor, ExpenseClassification::Operating, $filters),
             'item_wise', 'all_expenses' => $this->itemWise($actor, $filters, 'All Expenses'),
+            'interest' => app(ExpenseInterestReportService::class)->build($actor, $filters),
             default => $this->itemWise($actor, $filters, 'All Expenses'),
         };
     }
@@ -81,8 +82,9 @@ class ExpenseFinancialReportService
         $query = ExpensePayment::query()
             ->with(['claim.vendor:id,name', 'claim.center:id,name', 'claim:id,claim_number,vendor_id,center_id,payment_type'])
             ->whereHas('claim', function (Builder $claim) use ($centerIds, $filters): void {
-                $claim->where('payment_type', ExpensePaymentType::VendorPayment->value)
-                    ->whereIn('center_id', $centerIds);
+                $claim->whereIn('center_id', $centerIds)
+                    ->whereDoesntHave('walletTransaction')
+                    ->whereNull('wallet_transaction_id');
                 if (! empty($filters['center_id'])) {
                     $claim->where('center_id', (int) $filters['center_id']);
                 }
@@ -131,7 +133,7 @@ class ExpenseFinancialReportService
     private function itemWise(User $actor, array $filters, ?string $title = null): array
     {
         $items = $this->itemQuery($actor, $filters)
-            ->with(['claim:id,claim_number,center_id,payment_type,payment_status,vendor_id,status', 'claim.center:id,name', 'claim.vendor:id,name'])
+            ->with(['claim:id,claim_number,center_id,payment_type,payment_status,vendor_id,status,wallet_transaction_id', 'claim.center:id,name', 'claim.vendor:id,name', 'claim.payment', 'claim.walletTransaction'])
             ->orderByDesc('expense_date')
             ->orderByDesc('id')
             ->get()
@@ -149,7 +151,7 @@ class ExpenseFinancialReportService
                 $item->expense_date?->format('d-m-Y') ?? '—',
                 $this->inr((float) $item->amount),
                 (string) $item->description,
-                $claim?->payment_type?->label() ?? '—',
+                $claim instanceof ExpenseClaim ? $claim->displayPaymentTypeLabel() : '—',
                 $claim?->vendor?->name ?? '—',
                 $claim instanceof ExpenseClaim ? $this->reportPaymentStatus($claim) : '—',
             ];
@@ -191,7 +193,32 @@ class ExpenseFinancialReportService
                     $claim->where('vendor_id', (int) $filters['vendor_id']);
                 }
                 if (! empty($filters['payment_type'])) {
-                    $claim->where('payment_type', $filters['payment_type']);
+                    $type = (string) $filters['payment_type'];
+                    $claim->where(function (Builder $inner) use ($type): void {
+                        $inner->where(function (Builder $paid) use ($type): void {
+                            $paid->whereIn('payment_status', [
+                                ExpensePaymentStatus::Paid->value,
+                                ExpensePaymentStatus::SettledViaWallet->value,
+                            ]);
+                            if ($type === ExpensePaymentType::Wallet->value) {
+                                $paid->where(function (Builder $wallet): void {
+                                    $wallet->whereNotNull('wallet_transaction_id')
+                                        ->orWhereHas('walletTransaction');
+                                })->whereDoesntHave('payment');
+                            } elseif ($type === ExpensePaymentType::VendorPayment->value) {
+                                $paid->whereHas('payment')
+                                    ->whereNull('wallet_transaction_id')
+                                    ->whereDoesntHave('walletTransaction');
+                            } else {
+                                $paid->where('payment_type', $type);
+                            }
+                        })->orWhere(function (Builder $open) use ($type): void {
+                            $open->whereNotIn('payment_status', [
+                                ExpensePaymentStatus::Paid->value,
+                                ExpensePaymentStatus::SettledViaWallet->value,
+                            ])->where('payment_type', $type);
+                        });
+                    });
                 }
             })
             ->when($filters['classification'] ?? null, fn (Builder $q, $c) => $q->where('expense_classification', $c))
@@ -210,6 +237,9 @@ class ExpenseFinancialReportService
      */
     public function summary(User $actor, string $report, array $filters): array
     {
+        if ($report === 'interest') {
+            return app(ExpenseInterestReportService::class)->build($actor, $filters)['summary'];
+        }
         if (in_array($report, ['vendor_outstanding', 'vendor_payments'], true)) {
             $built = $this->build($actor, $report, $filters);
             $amountIndex = $report === 'vendor_payments' ? 4 : 4;

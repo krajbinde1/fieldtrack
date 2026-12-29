@@ -126,7 +126,7 @@ class PushNotificationService {
     try {
       final token = await FirebaseMessaging.instance.getToken();
       if (token == null || token.isEmpty) return;
-      final installationId = await DeviceIdStore().getOrCreate();
+      final identity = await DeviceIdStore().identity();
       final dio = ApiClient(
         SessionStore(),
         clearSessionOnUnauthorized: false,
@@ -135,7 +135,7 @@ class PushNotificationService {
             'token': token,
             'platform': 'android',
             'device_name': 'Android',
-            'installation_id': installationId,
+            'installation_id': identity.primary,
           }));
     } catch (_) {
       debugPrint('Device registration could not be completed.');
@@ -147,14 +147,14 @@ class PushNotificationService {
     try {
       final token = await FirebaseMessaging.instance.getToken();
       if (token == null || token.isEmpty) return;
-      final installationId = await DeviceIdStore().getOrCreate();
+      final identity = await DeviceIdStore().identity();
       final dio = ApiClient(
         SessionStore(),
         clearSessionOnUnauthorized: false,
       ).dio;
       await dio.delete('/device-tokens', data: {
         'token': token,
-        'installation_id': installationId,
+        'installation_id': identity.primary,
       });
     } catch (_) {
       debugPrint('Device registration could not be removed.');

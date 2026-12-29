@@ -171,6 +171,7 @@ it('lets admin and director manage finance users and keeps them on assigned cent
         'Payroll Reports',
         'Center Wallet',
         'Asset Dashboard',
+        'Domain Lab Equipment',
         'Asset Register',
         'Asset Allocation',
         'Asset Transfer',
@@ -179,10 +180,10 @@ it('lets admin and director manage finance users and keeps them on assigned cent
         'Asset Reports',
     ]);
 
-    $this->get(FinanceDashboard::getUrl())->assertOk()->assertSee('Total Assigned Centers')->assertSee('Pending Settlement')->assertSee('Total Pending Amount')->assertSee('Total Settled Amount')->assertSee('Center Wallet');
+    $this->get(FinanceDashboard::getUrl())->assertOk()->assertSee('Total Assigned Centers')->assertSee('Pending Payments')->assertSee('Total Pending Amount')->assertSee('Total Paid Amount')->assertSee('Center Wallet');
     $this->get(FinanceAssignedCenters::getUrl())->assertOk()->assertSee('Center A')->assertSee('Center B');
     $this->get(FinancePaymentReports::getUrl())->assertOk();
-    $this->get(ExpenseClaimResource::getUrl('index'))->assertOk()->assertSee('Expenses')->assertSee('Pending Settlement')->assertSee('Settlement History')->assertDontSee('Center Wallet Settlement');
+    $this->get(ExpenseClaimResource::getUrl('index'))->assertOk()->assertSee('Expenses')->assertSee('Pending Payments')->assertSee('Payment History')->assertDontSee('Center Wallet Settlement');
     $this->get(ExpenseClaimResource::getUrl('create'))->assertForbidden();
     $this->get(AttendanceResource::getUrl())->assertForbidden();
     $this->get(AddCenterWalletFunds::getUrl())->assertForbidden();
@@ -259,13 +260,7 @@ it('records a director-approved payment once and refuses every other payment pat
         ->assertJsonPath('data.payment_status', 'unpaid');
 
     $ledger = CenterWalletTransaction::query()->count();
-    $this->actingAs($org['admin'], 'sanctum')
-        ->postJson('/api/director/expenses/'.$id.'/pay', [
-            'amount' => 250,
-            'payment_mode' => 'cash',
-            'paid_on' => '2026-12-17',
-        ])
-        ->assertForbidden();
+    expect(app(\App\Services\Expenses\ExpenseClaimService::class)->canRecordPayment($org['admin'], \App\Models\ExpenseClaim::query()->findOrFail($id)))->toBeTrue();
     $this->actingAs($outsider, 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/pay', [
             'amount' => 250,
@@ -410,9 +405,10 @@ it('records a director-approved payment once and refuses every other payment pat
     $this->app['auth']->shouldUse('web');
     Livewire::actingAs($finance)
         ->test(ListExpenseClaims::class)
-        ->assertSee('Pending Settlement')
-        ->assertSee('Settled/Paid')
-        ->assertSee('Settlement History');
+        ->assertSee('Pending Payments')
+        ->assertSee('Paid Payments')
+        ->assertSee('Rejected')
+        ->assertSee('Payment History');
     Livewire::actingAs($finance)
         ->test(ViewExpenseClaim::class, ['record' => $id])
         ->assertSee('UTR-100')

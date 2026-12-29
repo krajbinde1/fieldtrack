@@ -110,7 +110,7 @@ class ExpenseClaimResource extends Resource
     {
         return $schema->components([
             Select::make('payment_type')
-                ->label('Payment Type')
+                ->label('Suggested payment method')
                 ->options([
                     'wallet' => 'Center Wallet / Petty Cash',
                     'reimbursement' => 'Reimbursement',

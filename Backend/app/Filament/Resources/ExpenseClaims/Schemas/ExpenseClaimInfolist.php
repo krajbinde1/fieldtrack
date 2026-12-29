@@ -57,7 +57,7 @@ class ExpenseClaimInfolist
                     ->state(fn (ExpenseClaim $record): ?string => app(ExpenseClaimService::class)->pendingWithText($record)),
                 TextEntry::make('payment_type')
                     ->label('Payment Type')
-                    ->formatStateUsing(fn ($state): string => $state instanceof ExpensePaymentType ? $state->label() : 'Reimbursement'),
+                    ->formatStateUsing(fn ($state, ExpenseClaim $record): string => $record->displayPaymentTypeLabel()),
                 TextEntry::make('vendor.name')->label('Vendor')->placeholder('—'),
                 TextEntry::make('wallet_balance')
                     ->label('Center Wallet')
@@ -106,6 +106,46 @@ class ExpenseClaimInfolist
                     ->placeholder('—')
                     ->columnSpanFull()
                     ->visible(fn (ExpenseClaim $record): bool => $record->payment !== null),
+                TextEntry::make('original_paid_amount')
+                    ->label('Original paid amount')
+                    ->state(fn (ExpenseClaim $record): string => '₹'.(app(\App\Services\Expenses\ExpenseClaimService::class)->present($record)['interest']['original_paid_amount'] ?? '0.00'))
+                    ->visible(fn (ExpenseClaim $record): bool => auth()->user() instanceof User && app(\App\Services\Expenses\ExpenseInterestAccess::class)->canView(auth()->user()) && in_array($record->payment_status?->value, ['paid', 'settled_via_wallet'], true)),
+                TextEntry::make('interest_status')
+                    ->label('Interest status')
+                    ->state(fn (ExpenseClaim $record): string => (string) (app(\App\Services\Expenses\ExpenseClaimService::class)->present($record)['interest']['interest_status_label'] ?? '—'))
+                    ->visible(fn (): bool => auth()->user() instanceof User && app(\App\Services\Expenses\ExpenseInterestAccess::class)->canView(auth()->user())),
+                TextEntry::make('actual_paid_date')
+                    ->label('Actual paid date')
+                    ->state(fn (ExpenseClaim $record): string => (string) (app(\App\Services\Expenses\ExpenseClaimService::class)->present($record)['interest']['actual_paid_date'] ?? 'Paid Date Verification Pending'))
+                    ->visible(fn (ExpenseClaim $record): bool => auth()->user() instanceof User && app(\App\Services\Expenses\ExpenseInterestAccess::class)->canView(auth()->user()) && in_array($record->payment_status?->value, ['paid', 'settled_via_wallet'], true)),
+                TextEntry::make('accrued_interest')
+                    ->label('Accrued interest')
+                    ->state(fn (ExpenseClaim $record): string => '₹'.(app(\App\Services\Expenses\ExpenseClaimService::class)->present($record)['interest']['accrued_interest'] ?? '0.00'))
+                    ->visible(fn (): bool => auth()->user() instanceof User && app(\App\Services\Expenses\ExpenseInterestAccess::class)->canView(auth()->user())),
+                TextEntry::make('active_principal')
+                    ->label('Remaining active principal')
+                    ->state(fn (ExpenseClaim $record): string => '₹'.(app(\App\Services\Expenses\ExpenseClaimService::class)->present($record)['interest']['active_principal'] ?? '0.00'))
+                    ->visible(fn (): bool => auth()->user() instanceof User && app(\App\Services\Expenses\ExpenseInterestAccess::class)->canView(auth()->user())),
+                TextEntry::make('adjusted_principal')
+                    ->label('Adjusted principal')
+                    ->state(fn (ExpenseClaim $record): string => '₹'.(app(\App\Services\Expenses\ExpenseClaimService::class)->present($record)['interest']['adjusted_principal'] ?? '0.00'))
+                    ->visible(fn (): bool => auth()->user() instanceof User && app(\App\Services\Expenses\ExpenseInterestAccess::class)->canView(auth()->user())),
+                TextEntry::make('monthly_interest_rate')
+                    ->label('Monthly interest rate')
+                    ->state(fn (ExpenseClaim $record): string => (app(\App\Services\Expenses\ExpenseClaimService::class)->present($record)['interest']['monthly_interest_rate'] ?? '2.00').'%')
+                    ->visible(fn (): bool => auth()->user() instanceof User && app(\App\Services\Expenses\ExpenseInterestAccess::class)->canView(auth()->user())),
+                TextEntry::make('total_including_interest')
+                    ->label('Total expense including interest')
+                    ->state(fn (ExpenseClaim $record): string => '₹'.(app(\App\Services\Expenses\ExpenseClaimService::class)->present($record)['interest']['total_including_interest'] ?? '0.00'))
+                    ->visible(fn (): bool => auth()->user() instanceof User && app(\App\Services\Expenses\ExpenseInterestAccess::class)->canView(auth()->user())),
+                TextEntry::make('interest_payment_type')
+                    ->label('Actual payment type')
+                    ->state(fn (ExpenseClaim $record): string => (string) (app(\App\Services\Expenses\ExpenseClaimService::class)->present($record)['interest']['payment_type_label'] ?? '—'))
+                    ->visible(fn (ExpenseClaim $record): bool => auth()->user() instanceof User && app(\App\Services\Expenses\ExpenseInterestAccess::class)->canView(auth()->user()) && in_array($record->payment_status?->value, ['paid', 'settled_via_wallet'], true)),
+                TextEntry::make('interest_closure_date')
+                    ->label('Interest closure date')
+                    ->state(fn (ExpenseClaim $record): string => (string) (app(\App\Services\Expenses\ExpenseClaimService::class)->present($record)['interest']['closure_date'] ?? '—'))
+                    ->visible(fn (): bool => auth()->user() instanceof User && app(\App\Services\Expenses\ExpenseInterestAccess::class)->canView(auth()->user())),
                 TextEntry::make('items_summary')
                     ->label('Items')
                     ->state(fn (ExpenseClaim $record): string => $record->items->map(function ($item): string {

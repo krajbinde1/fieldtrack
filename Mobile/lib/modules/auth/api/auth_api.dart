@@ -27,16 +27,16 @@ class AuthApi {
 
   Future<AuthSession> login(String loginId, String password) async {
     try {
-      final deviceId = await DeviceIdStore().getOrCreate();
+      final identity = await DeviceIdStore().identity();
       final response = await _dio.post(
         '/login',
         data: {
           'login_id': loginId,
           'password': password,
-          'device_id': deviceId,
+          ...identity.loginFields,
         },
         options: Options(
-          headers: {'X-Device-Id': deviceId},
+          headers: identity.headers,
         ),
       );
       debugPrint('AuthApi.login HTTP status=${response.statusCode}');

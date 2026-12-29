@@ -3,7 +3,7 @@
         $data = $this->reportData();
         $moneyColumns = [];
         foreach ($data['columns'] as $index => $column) {
-            if (str_contains($column, 'Amount') || str_contains($column, 'Outstanding')) {
+            if (str_contains($column, 'Amount') || str_contains($column, 'Outstanding') || str_contains($column, 'Interest') || str_contains($column, 'Principal')) {
                 $moneyColumns[] = $index;
             }
         }
@@ -35,6 +35,27 @@
                 <strong>{{ $data['summary']['item_count'] }}</strong>
             </article>
         </div>
+        @if (! empty($data['summary']['unverified_principal']))
+            <div class="sn-fin-cards">
+                <article class="sn-fin-card">
+                    <span>Unverified Principal</span>
+                    <strong>{{ $data['summary']['unverified_principal'] }}</strong>
+                </article>
+                <article class="sn-fin-card">
+                    <span>Unallocated Income</span>
+                    <strong>{{ $data['summary']['unallocated_income'] }}</strong>
+                </article>
+                <article class="sn-fin-card">
+                    <span>Net Outstanding Including Interest</span>
+                    <strong>{{ $data['summary']['net_outstanding_including_interest'] }}</strong>
+                </article>
+                <article class="sn-fin-card">
+                    <span>Current Monthly Interest</span>
+                    <strong>{{ $data['summary']['current_monthly_interest'] }}</strong>
+                </article>
+            </div>
+            <p>{{ $data['summary']['lifetime_note'] }}</p>
+        @endif
 
         <form class="sn-fin-filters" wire:submit="applyFilters">
             <label>Report Type
@@ -42,6 +63,7 @@
                     <option value="item_wise">All Expenses</option>
                     <option value="asset_expenses">Asset / Capital Expenses</option>
                     <option value="operating_expenses">Revenue / Operating Expenses</option>
+                    <option value="interest">Expense Interest</option>
                 </select>
             </label>
             <label>Center
@@ -81,6 +103,24 @@
             </label>
             <label>To Date
                 <input type="date" wire:model="to" class="sn-fin-control" />
+            </label>
+            <label>Calculation as-of date
+                <input type="date" wire:model="asOf" class="sn-fin-control" />
+            </label>
+            <label>Income From
+                <input type="date" wire:model="incomeFrom" class="sn-fin-control" />
+            </label>
+            <label>Income To
+                <input type="date" wire:model="incomeTo" class="sn-fin-control" />
+            </label>
+            <label>Interest Status
+                <select wire:model="interestStatus" class="sn-fin-control">
+                    <option value="">All</option>
+                    <option value="paid_date_verification_pending">Paid Date Verification Pending</option>
+                    <option value="interest_active">Interest Active</option>
+                    <option value="partially_closed">Partially Closed</option>
+                    <option value="interest_closed">Interest Closed</option>
+                </select>
             </label>
             <div class="sn-fin-filter-actions">
                 <button type="submit" class="sn-fin-btn is-apply">Apply Filters</button>

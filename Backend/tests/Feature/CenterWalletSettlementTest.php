@@ -89,7 +89,7 @@ it('shows director-approved wallet expenses in finance pending settlement for as
 
     $pending = $this->actingAs($finance, 'sanctum')->getJson('/api/finance/expenses?status=pending')->assertOk()->json('data');
     expect(collect($pending)->pluck('id'))->toContain($id)
-        ->and(collect($pending)->firstWhere('id', $id)['settlement_action'])->toBe('settle')
+        ->and(collect($pending)->firstWhere('id', $id)['settlement_action'])->toBe('complete')
         ->and(collect($pending)->firstWhere('id', $id)['can_pay'])->toBeTrue();
 
     $this->actingAs($outsider, 'sanctum')->getJson('/api/finance/expenses?status=pending')->assertOk()
@@ -148,7 +148,7 @@ it('settles a wallet expense once and records the finance timeline', function ()
 
     $before = $this->actingAs($finance, 'sanctum')->getJson('/api/finance/expenses/'.$id)->assertOk()->json('data');
     $paymentStage = collect($before['timeline']['stages'])->firstWhere('key', 'payment');
-    expect($paymentStage['title'])->toBe('Center Wallet Settlement')
+    expect($paymentStage['title'])->toBe('Payment')
         ->and($paymentStage['status_label'])->toBe('Pending')
         ->and($before['wallet']['current_balance'])->toBe('2000.00')
         ->and($before['wallet']['balance_after_settlement'])->toBe('1600.00');
@@ -181,8 +181,8 @@ it('settles a wallet expense once and records the finance timeline', function ()
 
     $after = $this->actingAs($org['director'], 'sanctum')->getJson('/api/director/expenses/'.$id)->assertOk()->json('data');
     $settled = collect($after['timeline']['stages'])->firstWhere('key', 'payment');
-    expect($settled['title'])->toBe('Center Wallet Settlement')
-        ->and($settled['status_label'])->toBe('Settled')
+    expect($settled['title'])->toBe('Settled with Center Wallet')
+        ->and($settled['status_label'])->toBe('Paid')
         ->and($settled['person_name'])->toBe('Ravi Finance')
         ->and($settled['role'])->toBe('Finance Team')
         ->and($settled['remarks'])->toBe('Wallet settled')
@@ -200,7 +200,7 @@ it('records one payment for a reimbursement and refuses a second payment', funct
 
     $finance = settlementFinance($org, 'Pay Finance');
     $shown = $this->actingAs($finance, 'sanctum')->getJson('/api/finance/expenses/'.$id)->assertOk()->json('data');
-    expect($shown['settlement_action'])->toBe('pay');
+    expect($shown['settlement_action'])->toBe('complete');
 
     $this->actingAs($finance, 'sanctum')->postJson('/api/finance/expenses/'.$id.'/pay', [
         'amount' => 250,
@@ -297,7 +297,7 @@ it('keeps historical director-approved wallet expenses pending until finance set
 
     $timeline = app(ExpenseApprovalTimeline::class)->forClaim(ExpenseClaim::query()->findOrFail($id));
     $stage = collect($timeline['stages'])->firstWhere('key', 'payment');
-    expect($stage['title'])->toBe('Center Wallet Settlement')
+    expect($stage['title'])->toBe('Payment')
         ->and($stage['status_label'])->toBe('Pending');
 
     expect(app(ExpenseClaimService::class)->canRecordPayment($finance, ExpenseClaim::query()->findOrFail($id)))->toBeTrue();
@@ -372,10 +372,10 @@ it('keeps wallet and vendor expenses in one finance expenses queue', function ()
     expect($pending->pluck('id'))->toContain($walletId)
         ->and($pending->pluck('id'))->toContain($vendorId)
         ->and($pending->firstWhere('id', $walletId)['payment_type'])->toBe('wallet')
-        ->and($pending->firstWhere('id', $walletId)['settlement_action'])->toBe('settle')
+        ->and($pending->firstWhere('id', $walletId)['settlement_action'])->toBe('complete')
         ->and($pending->firstWhere('id', $walletId)['can_pay'])->toBeTrue()
         ->and($pending->firstWhere('id', $vendorId)['payment_type'])->toBe('vendor_payment')
-        ->and($pending->firstWhere('id', $vendorId)['settlement_action'])->toBe('pay')
+        ->and($pending->firstWhere('id', $vendorId)['settlement_action'])->toBe('complete')
         ->and($pending->firstWhere('id', $vendorId)['can_pay'])->toBeTrue();
 
     $this->flushSession();
@@ -383,21 +383,19 @@ it('keeps wallet and vendor expenses in one finance expenses queue', function ()
     $this->app['auth']->shouldUse('web');
     Livewire::actingAs($finance)
         ->test(ListExpenseClaims::class)
-        ->assertSee('Pending Settlement')
-        ->assertSee('Settled/Paid')
+        ->assertSee('Pending Payments')
+        ->assertSee('Paid Payments')
         ->assertSee('Payment Type')
         ->assertSee('Center Wallet / Petty Cash')
         ->assertSee('Vendor Payment');
     Livewire::actingAs($finance)
         ->test(ViewExpenseClaim::class, ['record' => $walletId])
         ->assertSee('Payment Type')
-        ->assertSee('Mark as Settled')
-        ->assertDontSee('Mark as Paid');
+        ->assertSee('Complete Payment');
     Livewire::actingAs($finance)
         ->test(ViewExpenseClaim::class, ['record' => $vendorId])
         ->assertSee('Payment Type')
-        ->assertSee('Mark as Paid')
-        ->assertDontSee('Mark as Settled');
+        ->assertSee('Complete Payment');
 
     $this->actingAs($finance, 'sanctum')->postJson('/api/finance/expenses/'.$walletId.'/pay', [
         'confirm_settlement' => true,

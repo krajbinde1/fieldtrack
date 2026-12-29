@@ -37,6 +37,9 @@ class ExpenseClaim extends Model
         'content_revision',
         'submitted_at',
         'final_approved_at',
+        'actual_paid_date',
+        'paid_date_verified_at',
+        'paid_date_verified_by',
         'rejected_at',
         'rejection_remarks',
     ];
@@ -57,6 +60,8 @@ class ExpenseClaim extends Model
             'content_revision' => 'integer',
             'submitted_at' => 'datetime',
             'final_approved_at' => 'datetime',
+            'actual_paid_date' => 'date',
+            'paid_date_verified_at' => 'datetime',
             'rejected_at' => 'datetime',
         ];
     }
@@ -134,11 +139,16 @@ class ExpenseClaim extends Model
     public function displayStatus(): string
     {
         if ($this->status === ExpenseClaimStatus::Rejected) {
-            return 'Rejected';
+            $this->loadMissing('approvals');
+            $financeRejected = $this->approvals->contains(
+                fn ($approval): bool => (int) $approval->level === 5 && $approval->action === 'rejected',
+            );
+
+            return $financeRejected ? 'Rejected by Finance' : 'Rejected';
         }
 
         if ($this->payment_status === ExpensePaymentStatus::SettledViaWallet) {
-            return 'Settled via Wallet';
+            return 'Settled with Center Wallet';
         }
 
         if ($this->payment_status === ExpensePaymentStatus::Paid) {
@@ -176,7 +186,48 @@ class ExpenseClaim extends Model
             return 'Rejected';
         }
 
+        if ($this->payment_status === ExpensePaymentStatus::Paid
+            || $this->payment_status === ExpensePaymentStatus::SettledViaWallet) {
+            return 'Paid';
+        }
+
         return $this->payment_status?->label() ?? '—';
+    }
+
+    public function verifiedPaymentMethod(): ?string
+    {
+        $this->loadMissing(['payment', 'walletTransaction']);
+        $hasPayment = $this->payment !== null;
+        $hasDebit = $this->wallet_transaction_id !== null || $this->walletTransaction !== null
+            || CenterWalletTransaction::query()->where('expense_id', $this->id)->exists();
+
+        if ($hasPayment && ! $hasDebit) {
+            return ExpensePaymentType::VendorPayment->value;
+        }
+        if ($hasDebit && ! $hasPayment) {
+            return ExpensePaymentType::Wallet->value;
+        }
+
+        return null;
+    }
+
+    public function verifiedPaymentMethodLabel(): ?string
+    {
+        return match ($this->verifiedPaymentMethod()) {
+            ExpensePaymentType::VendorPayment->value => 'Vendor Payment',
+            ExpensePaymentType::Wallet->value => 'Wallet Payment',
+            default => null,
+        };
+    }
+
+    public function displayPaymentTypeLabel(): string
+    {
+        if ($this->payment_status === ExpensePaymentStatus::Paid
+            || $this->payment_status === ExpensePaymentStatus::SettledViaWallet) {
+            return $this->verifiedPaymentMethodLabel() ?? 'Review required';
+        }
+
+        return $this->payment_type?->label() ?? 'Reimbursement';
     }
 
     /**

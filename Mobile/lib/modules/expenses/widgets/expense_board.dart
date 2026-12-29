@@ -89,6 +89,7 @@ class ExpenseBoard extends StatefulWidget {
     this.centerId,
     this.reviewTabs = const {'pending'},
     this.paymentTabs = const <String>{},
+    this.reloadWhenVisible = false,
   });
 
   final String title;
@@ -102,6 +103,7 @@ class ExpenseBoard extends StatefulWidget {
   final int? centerId;
   final Set<String> reviewTabs;
   final Set<String> paymentTabs;
+  final bool reloadWhenVisible;
 
   @override
   State<ExpenseBoard> createState() => _ExpenseBoardState();
@@ -116,6 +118,7 @@ class _ExpenseBoardState extends State<ExpenseBoard> with SingleTickerProviderSt
   List<ExpenseRecord> _claims = const [];
   Map<String, int> _counts = const {};
   int _loadedIndex = 0;
+  bool _routeCurrent = true;
 
   @override
   void initState() {
@@ -127,6 +130,21 @@ class _ExpenseBoardState extends State<ExpenseBoard> with SingleTickerProviderSt
       _load();
     });
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.reloadWhenVisible) return;
+    final current = ModalRoute.of(context)?.isCurrent ?? true;
+    if (current && !_routeCurrent) {
+      _routeCurrent = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load();
+      });
+      return;
+    }
+    _routeCurrent = current;
   }
 
   @override

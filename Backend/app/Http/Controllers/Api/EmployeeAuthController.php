@@ -28,6 +28,8 @@ class EmployeeAuthController extends Controller
             'login_id' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
             'device_id' => ['nullable', 'string', 'max:64'],
+            'legacy_device_id' => ['nullable', 'string', 'max:64'],
+            'stable_device_id' => ['nullable', 'string', 'max:64'],
         ]);
 
         $user = User::query()
@@ -59,6 +61,8 @@ class EmployeeAuthController extends Controller
             $session = $this->mobileSessions->startSession(
                 $user,
                 $credentials['device_id'] ?? $request->header('X-Device-Id'),
+                $credentials['legacy_device_id'] ?? $request->header('X-Legacy-Device-Id'),
+                $credentials['stable_device_id'] ?? $request->header('X-Stable-Device-Id'),
             );
         } catch (DeviceRegisteredException) {
             return $this->mobileSessions->deviceRegisteredResponse();

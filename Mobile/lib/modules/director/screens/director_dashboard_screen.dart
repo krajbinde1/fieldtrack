@@ -361,6 +361,7 @@ class DirectorDashboardView extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
+          if (role.isDirector || role.isAdmin) _InterestSummary(data: data, onOpen: onOpen),
           _DirectorSummaryGrid(
             tiles: _tiles,
             onOpen: _openTile,
@@ -509,6 +510,38 @@ class _DirectorSummaryCard extends StatelessWidget {
         background: tile.background,
       ),
       onTap: onTap,
+    );
+  }
+}
+
+class _InterestSummary extends StatelessWidget {
+  const _InterestSummary({required this.data, required this.onOpen});
+
+  final Map<String, dynamic> data;
+  final ValueChanged<String> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = data['interest_summary'];
+    if (summary is! Map) return const SizedBox.shrink();
+    final values = Map<String, dynamic>.from(summary);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: InkWell(
+        onTap: () => onOpen('/director/interest'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Expense & Interest Summary', style: TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text('Paid expenses ₹${values['total_paid_expenses'] ?? '0.00'} · Accrued interest ₹${values['total_accrued_interest'] ?? '0.00'}'),
+            Text('Active principal ₹${values['interest_active_principal'] ?? '0.00'} · Monthly interest ₹${values['current_monthly_interest'] ?? '0.00'}'),
+            Text('Unadjusted income ₹${values['total_unadjusted_income'] ?? '0.00'} · Paid dates pending ${values['paid_dates_pending_verification'] ?? 0}'),
+            for (final center in (values['centers'] as List? ?? const []).whereType<Map>().take(5))
+              Text('${center['center_name'] ?? 'Center'} · Paid ₹${center['total_paid_expenses'] ?? '0.00'} · Interest ₹${center['total_accrued_interest'] ?? '0.00'}'),
+          ],
+        ),
+      ),
     );
   }
 }

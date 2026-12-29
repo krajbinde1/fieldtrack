@@ -59,7 +59,7 @@ class ExpenseClaimsTable
                     ->toggleable(),
                 TextColumn::make('payment_type')
                     ->label('Payment Type')
-                    ->formatStateUsing(fn ($state): string => $state instanceof ExpensePaymentType ? $state->label() : (string) ($state ?? '—')),
+                    ->formatStateUsing(fn ($state, ExpenseClaim $record): string => $record->displayPaymentTypeLabel()),
                 TextColumn::make('vendor.name')->label('Vendor')->toggleable(),
                 TextColumn::make('payment_status')
                     ->label('Payment')

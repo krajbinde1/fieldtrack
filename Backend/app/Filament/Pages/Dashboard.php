@@ -9,6 +9,7 @@ use App\Filament\Widgets\CenterWalletSummaryWidget;
 use App\Filament\Widgets\DirectorAdminStatsWidget;
 use App\Filament\Widgets\DirectorConfirmedAdmissionsByCenterWidget;
 use App\Filament\Widgets\DirectorTodayTeamActivityWidget;
+use App\Filament\Widgets\ExpenseInterestSummaryWidget;
 use App\Filament\Widgets\ExpensePendingWidget;
 use App\Filament\Widgets\FieldTrackStatsWidget;
 use App\Models\User;
@@ -153,6 +154,7 @@ class Dashboard extends BaseDashboard
         if ($user instanceof User && $user->isAdmin() && $this->showsOrganizationWideDashboard()) {
             return [
                 AdminMainDashboardWidget::class,
+                ExpenseInterestSummaryWidget::class,
             ];
         }
 
@@ -164,6 +166,7 @@ class Dashboard extends BaseDashboard
             $scope(DirectorTodayTeamActivityWidget::class),
             CenterWalletSummaryWidget::class,
             ExpensePendingWidget::class,
+            ExpenseInterestSummaryWidget::class,
         ];
     }
 

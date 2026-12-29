@@ -95,6 +95,24 @@ void main() {
     expect(find.text('You have approved this expense.'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('paid expense details show backend interest values', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final remarks = TextEditingController();
+    final reference = TextEditingController();
+    addTearDown(remarks.dispose);
+    addTearDown(reference.dispose);
+
+    await tester.pumpWidget(_detailApp(_paidInterestClaim(), remarks, reference));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Interest and income adjustment'), findsOneWidget);
+    expect(find.text('Interest Active'), findsOneWidget);
+    expect(find.text('₹10333.33'), findsOneWidget);
+    expect(find.text('Direct Paid to Vendor'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Widget _detailApp(
@@ -128,6 +146,42 @@ Widget _detailApp(
       ),
     ),
   );
+}
+
+ExpenseRecord _paidInterestClaim() {
+  return ExpenseRecord({
+    'id': 44,
+    'claim_number': 'EXP-2026-0044',
+    'status': 'approved',
+    'status_label': 'Paid',
+    'payment_status': 'paid',
+    'payment_status_label': 'Paid',
+    'payment_type_label': 'Vendor Payment',
+    'total_amount': '500000.00',
+    'employee_name': 'Anita Deshmukh',
+    'center_name': 'Pune Center',
+    'items': [
+      {
+        'id': 8,
+        'type_label': 'Office',
+        'description': 'Centre equipment',
+        'expense_date': '2026-01-01',
+        'amount': '500000.00',
+      },
+    ],
+    'interest': {
+      'original_paid_amount': '500000.00',
+      'actual_paid_date': '2026-01-01',
+      'monthly_interest_rate': '2.00',
+      'accrued_interest': '10333.33',
+      'total_including_interest': '510333.33',
+      'adjusted_principal': '0.00',
+      'active_principal': '500000.00',
+      'interest_status': 'interest_active',
+      'interest_status_label': 'Interest Active',
+      'payment_type_label': 'Direct Paid to Vendor',
+    },
+  });
 }
 
 ExpenseRecord _singleClaim() {

@@ -85,9 +85,12 @@ final class BankAccountForm
         $branch = trim((string) ($payload['branch_name'] ?? ''));
         $accountType = strtolower(trim((string) ($payload['account_type'] ?? '')));
         $proof = $payload['proof_path'] ?? null;
-        $any = $holder !== '' || $bankName !== '' || $account !== '' || $confirm !== '' || $ifsc !== '' || $branch !== '' || filled($proof);
+        // fill() prefills the holder with the employee name even when no bank
+        // row exists. Holder-only data is not a bank save, so unrelated profile
+        // edits stay allowed while bank details are still missing.
+        $hasBankIdentity = $bankName !== '' || $account !== '' || $confirm !== '' || $ifsc !== '' || $branch !== '' || filled($proof);
 
-        if (! $any) {
+        if (! $hasBankIdentity) {
             return;
         }
 

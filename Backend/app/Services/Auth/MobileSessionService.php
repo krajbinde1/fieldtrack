@@ -7,6 +7,7 @@ use App\Models\DeviceResetLog;
 use App\Models\DeviceToken;
 use App\Models\RevokedMobileToken;
 use App\Models\User;
+use App\Services\Auth\DeviceIdentity;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -30,14 +31,21 @@ final class MobileSessionService
      *
      * @return array{token: string, session_id: string, device_id: string|null}
      */
-    public function startSession(User $user, ?string $deviceId = null): array
-    {
-        $deviceId = filled($deviceId) ? trim((string) $deviceId) : null;
-        if ($deviceId !== null && strlen($deviceId) > 64) {
-            $deviceId = substr($deviceId, 0, 64);
-        }
+    public function startSession(
+        User $user,
+        ?string $deviceId = null,
+        ?string $legacyDeviceId = null,
+        ?string $stableDeviceId = null,
+    ): array {
+        $presented = [
+            'device_id' => DeviceIdentity::normalize($deviceId),
+            'legacy_device_id' => DeviceIdentity::normalize($legacyDeviceId),
+            'stable_device_id' => DeviceIdentity::normalize($stableDeviceId),
+        ];
+        $deviceId = $presented['device_id'];
+        $identity = app(DeviceIdentity::class);
 
-        return DB::transaction(function () use ($user, $deviceId): array {
+        return DB::transaction(function () use ($user, $deviceId, $presented, $identity): array {
             /** @var User $locked */
             $locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
@@ -45,15 +53,18 @@ final class MobileSessionService
             $policyOff = $locked->device_registration_enabled === false && $locked->is_play_review !== true;
             if ($lockDevice) {
                 if ($deviceId === null || $deviceId === '') {
+                    $identity->log($locked, 'missing_device_id', $presented);
                     throw ValidationException::withMessages([
                         'device_id' => 'Device ID is required.',
                     ]);
                 }
 
-                $bound = $locked->active_mobile_device_id;
-                if (filled($bound) && ! hash_equals((string) $bound, $deviceId)) {
+                if (filled($locked->active_mobile_device_id) && ! $identity->matches($locked, $presented)) {
+                    $identity->log($locked, 'bound_mismatch', $presented);
                     throw new DeviceRegisteredException;
                 }
+            } else {
+                $identity->log($locked, 'policy_skipped', $presented);
             }
 
             $this->revokeExistingMobileTokens($locked);
@@ -63,9 +74,13 @@ final class MobileSessionService
             $plainText = $newToken->plainTextToken;
             $tokenId = (int) $newToken->accessToken->id;
 
-            $nextDeviceId = $policyOff
-                ? $locked->active_mobile_device_id
-                : ($deviceId ?? $locked->active_mobile_device_id);
+            $nextDeviceId = $lockDevice
+                ? (filled($locked->active_mobile_device_id)
+                    ? $locked->active_mobile_device_id
+                    : $deviceId)
+                : ($policyOff
+                    ? $locked->active_mobile_device_id
+                    : ($deviceId ?? $locked->active_mobile_device_id));
 
             $locked->forceFill([
                 'active_mobile_session_id' => $sessionId,
@@ -73,6 +88,11 @@ final class MobileSessionService
                 'active_mobile_token_id' => $tokenId,
                 'active_mobile_login_at' => now(),
             ])->save();
+
+            if (! $policyOff && $lockDevice) {
+                $identity->rememberStableId($locked->fresh(), $presented);
+                $locked = $locked->fresh();
+            }
 
             if (! $policyOff) {
                 DeviceToken::query()
@@ -138,6 +158,7 @@ final class MobileSessionService
             $locked->forceFill([
                 'active_mobile_session_id' => null,
                 'active_mobile_device_id' => null,
+                'active_mobile_stable_device_id' => null,
                 'active_mobile_token_id' => null,
                 'active_mobile_login_at' => null,
             ])->save();

@@ -55,6 +55,10 @@ class ExpenseFinancialReportController extends Controller
             'from' => $request->query('from'),
             'to' => $request->query('to'),
             'category' => $request->query('category'),
+            'as_of' => $request->query('as_of'),
+            'interest_status' => $request->query('interest_status'),
+            'income_from' => $request->query('income_from'),
+            'income_to' => $request->query('income_to'),
         ]);
     }
 }

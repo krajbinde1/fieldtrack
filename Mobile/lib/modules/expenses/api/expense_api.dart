@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/api/api_dio.dart';
@@ -67,8 +68,12 @@ class ExpenseRecord {
   int get remainingRequiredApprovals => int.tryParse('${json['remaining_required_approvals'] ?? 0}') ?? 0;
   String get individualApprovalStatus => '${json['individual_approval_status'] ?? ''}'.trim();
   bool get canPay => json['can_pay'] == true;
-  String get settlementAction => '${json['settlement_action'] ?? (paymentType == 'wallet' ? 'settle' : 'pay')}';
-  bool get settlesFromWallet => settlementAction == 'settle' || paymentType == 'wallet';
+  bool get canRejectPayment => json['can_reject_payment'] == true;
+  String get settlementAction => '${json['settlement_action'] ?? 'complete'}';
+  String get suggestedPaymentType => '${json['suggested_payment_type'] ?? paymentType}';
+  String get actualPaymentType => '${json['actual_payment_type'] ?? ''}';
+  bool get settlesFromWallet => actualPaymentType == 'wallet' || (actualPaymentType.isEmpty && paymentType == 'wallet');
+  String suggestedCompletionMethod() => suggestedPaymentType == 'wallet' ? 'wallet' : 'vendor_payment';
   String get directorApprovalProgress =>
       '${json['director_approval_progress'] ?? ''}'.trim();
   bool get editable => json['editable'] == true;
@@ -86,6 +91,10 @@ class ExpenseRecord {
           .toList();
   Map<String, dynamic>? get payment => json['payment'] is Map
       ? Map<String, dynamic>.from(json['payment'] as Map)
+      : null;
+
+  Map<String, dynamic>? get interest => json['interest'] is Map
+      ? Map<String, dynamic>.from(json['interest'] as Map)
       : null;
 
   Map<String, dynamic>? get timeline {
@@ -118,7 +127,14 @@ class ExpenseApi {
   ExpenseApi(this._dio);
   final Dio _dio;
 
+  @visibleForTesting
+  static Future<ExpenseApi> Function()? debugCreate;
+
   static Future<ExpenseApi> create() async {
+    final override = debugCreate;
+    if (override != null) {
+      return override();
+    }
     final prefs = await SharedPreferences.getInstance();
     final dio = ApiDio.create(logTag: 'Expense API');
     dio.options

@@ -31,7 +31,7 @@ class NotificationApi {
             options.headers['Authorization'] = 'Bearer $token';
           }
           try {
-            options.headers['X-Device-Id'] = await DeviceIdStore().getOrCreate();
+            options.headers.addAll((await DeviceIdStore().identity()).headers);
           } catch (_) {}
           handler.next(options);
         },

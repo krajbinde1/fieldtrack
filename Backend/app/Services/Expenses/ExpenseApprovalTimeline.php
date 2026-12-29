@@ -25,7 +25,7 @@ final class ExpenseApprovalTimeline
      */
     public function forClaim(ExpenseClaim $claim): array
     {
-        $claim->loadMissing(['employee', 'createdBy', 'approvals', 'payment.paidBy', 'center', 'walletTransaction.approvedBy']);
+        $claim->loadMissing(['employee', 'createdBy', 'approvals', 'payment.paidBy', 'center', 'vendor', 'walletTransaction.approvedBy']);
 
         if ($claim->status === ExpenseClaimStatus::Draft) {
             return [
@@ -91,6 +91,13 @@ final class ExpenseApprovalTimeline
             }
         }
         $stages[] = $this->paymentStage($claim);
+        $financeRejection = $this->financeRejectionStage($claim, $decisions[5] ?? null);
+        if ($financeRejection !== null) {
+            $stages[] = $financeRejection;
+        }
+        foreach ($this->adjustmentStages($claim) as $stage) {
+            $stages[] = $stage;
+        }
 
         return [
             'visible' => true,
@@ -237,29 +244,74 @@ final class ExpenseApprovalTimeline
     /**
      * @return array<string, mixed>
      */
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function adjustmentStages(ExpenseClaim $claim): array
+    {
+        $viewer = request()->user();
+        if (! $viewer instanceof User || ! app(ExpenseInterestAccess::class)->canView($viewer)) {
+            return [];
+        }
+        $statement = app(ExpenseInterestCalculator::class)->statement($claim);
+        $stages = [];
+        $remaining = $statement['original_paid_amount'];
+        foreach ($statement['adjustments'] as $line) {
+            if (($line['reversed_on'] ?? null) !== null) {
+                continue;
+            }
+            $remaining = \App\Support\Money::sub($remaining, $line['amount']);
+            $closed = \App\Support\Money::compare($remaining, '0.00') <= 0;
+            $stamp = $this->stamp(\Illuminate\Support\Carbon::parse($line['effective_date'], \App\Support\AttendanceCalendar::TIMEZONE));
+            $stages[] = $this->node(
+                'income_adjustment_'.$line['id'],
+                $closed ? 'Interest Closed' : 'Partial Interest Closure',
+                $line['finance_user'],
+                'Finance Team',
+                $stamp['date'],
+                $stamp['time'],
+                $stamp['acted_at'],
+                'completed',
+                $closed ? 'Interest Closed' : 'Partially Closed',
+                'green',
+                'Income receipt '.($line['income_reference'] ?: ($line['adjustment_reference'] ?? '')),
+                [],
+                'Adjusted '.$line['amount'].' on '.$line['effective_date'].'. Remaining active principal '.$remaining.'.',
+            );
+        }
+
+        return $stages;
+    }
+
     private function paymentStage(ExpenseClaim $claim): array
     {
-        $title = 'Center Wallet Settlement';
-        if ($claim->payment_status === ExpensePaymentStatus::SettledViaWallet) {
-            $stamp = $this->stamp($claim->wallet_settled_at);
+        $method = $claim->verifiedPaymentMethod();
+        $hasPayment = $claim->payment !== null;
+        $hasDebit = $claim->walletTransaction !== null || $claim->wallet_transaction_id !== null;
+
+        if ($method === 'wallet' || ($claim->payment_status === ExpensePaymentStatus::SettledViaWallet && $hasDebit && ! $hasPayment)) {
+            $stamp = $this->stamp($claim->wallet_settled_at ?? $claim->walletTransaction?->created_at);
             $transaction = $claim->walletTransaction;
             $settler = $transaction?->approvedBy;
             $remarks = filled($transaction?->remarks) ? (string) $transaction->remarks : null;
-            $detail = 'Settled amount '.number_format((float) $claim->total_amount, 2, '.', '');
+            $detail = 'Settlement amount '.number_format((float) $claim->total_amount, 2, '.', '');
+            if (filled($claim->center?->name)) {
+                $detail .= ' · '.$claim->center->name;
+            }
             if (filled($transaction?->transaction_number)) {
                 $detail .= ' · '.$transaction->transaction_number;
             }
 
             return $this->node(
                 'payment',
-                $title,
+                'Settled with Center Wallet',
                 filled($settler?->name) ? $settler->name : null,
-                'Finance Team',
+                $settler !== null ? $settler->roleEnum()->label() : 'Finance Team',
                 $stamp['date'],
                 $stamp['time'],
                 $stamp['acted_at'],
                 'completed',
-                'Settled',
+                'Paid',
                 'green',
                 $remarks,
                 [],
@@ -268,18 +320,28 @@ final class ExpenseApprovalTimeline
         }
 
         $payment = $claim->payment;
-        if ($claim->payment_status === ExpensePaymentStatus::Paid && $payment !== null) {
-            $stamp = $this->stamp($payment->created_at);
+        if ($method === 'vendor_payment' && $payment !== null) {
+            $stamp = $this->stamp($payment->paid_at ?? $payment->created_at);
             $paidOn = $payment->paid_on;
             $payer = $payment->paidBy;
-            $detail = 'Settled amount '.number_format((float) $payment->amount, 2, '.', '');
+            $vendor = filled($claim->vendor?->name) ? $claim->vendor->name : ($claim->employee?->full_name ?: $claim->createdBy?->name);
+            $detail = 'Payment amount '.number_format((float) $payment->amount, 2, '.', '');
+            if (filled($vendor)) {
+                $detail .= ' · '.$vendor;
+            }
+            if (filled($payment->payment_mode)) {
+                $detail .= ' · '.str_replace('_', ' ', (string) $payment->payment_mode);
+            }
             if (filled($payment->reference_number)) {
                 $detail .= ' · '.$payment->reference_number;
+            }
+            if (filled($payment->attachment_path)) {
+                $detail .= ' · Payment proof attached';
             }
 
             return $this->node(
                 'payment',
-                $title,
+                'Direct Paid to Vendor',
                 filled($payment->paid_by_name) ? $payment->paid_by_name : null,
                 $payer !== null ? $payer->roleEnum()->label() : 'Finance Team',
                 $paidOn?->format('d M Y') ?? $stamp['date'],
@@ -294,10 +356,30 @@ final class ExpenseApprovalTimeline
             );
         }
 
-        if ($claim->status === ExpenseClaimStatus::Approved && $claim->payment_status === ExpensePaymentStatus::Unpaid) {
+        if (($claim->payment_status === ExpensePaymentStatus::Paid || $claim->payment_status === ExpensePaymentStatus::SettledViaWallet)
+            && $method === null) {
             return $this->node(
                 'payment',
-                $title,
+                'Payment',
+                null,
+                null,
+                null,
+                null,
+                null,
+                'completed',
+                'Review required',
+                'orange',
+                null,
+                [],
+                'Actual payment method could not be verified from payment or ledger records.',
+            );
+        }
+
+        if (($claim->status === ExpenseClaimStatus::Approved || $claim->status === ExpenseClaimStatus::PendingFinal)
+            && $claim->payment_status === ExpensePaymentStatus::Unpaid) {
+            return $this->node(
+                'payment',
+                'Payment',
                 null,
                 null,
                 null,
@@ -314,7 +396,7 @@ final class ExpenseApprovalTimeline
 
         return $this->node(
             'payment',
-            $title,
+            'Payment',
             null,
             null,
             null,
@@ -324,6 +406,34 @@ final class ExpenseApprovalTimeline
             'Not Started',
             'grey',
             null,
+            [],
+            null,
+        );
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function financeRejectionStage(ExpenseClaim $claim, mixed $decision): ?array
+    {
+        if (! $decision instanceof ExpenseApproval || $decision->action !== 'rejected') {
+            return null;
+        }
+
+        $stamp = $this->stamp($decision->created_at);
+
+        return $this->node(
+            'finance_rejection',
+            'Rejected by Finance',
+            filled($decision->approver_name) ? $decision->approver_name : null,
+            filled($decision->role) ? $decision->role : 'Finance Team',
+            $stamp['date'],
+            $stamp['time'],
+            $stamp['acted_at'],
+            'rejected',
+            'Rejected',
+            'red',
+            filled($decision->remarks) ? $decision->remarks : $claim->rejection_remarks,
             [],
             null,
         );

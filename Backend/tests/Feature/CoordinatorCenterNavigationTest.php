@@ -72,6 +72,7 @@ function assetSidebarLabels(): array
 {
     return [
         'Asset Dashboard',
+        'Domain Lab Equipment',
         'Asset Register',
         'Asset Allocation',
         'Asset Transfer',
@@ -176,6 +177,7 @@ function adminMainSidebarLabels(): array
         'Account Deletion Requests',
         ...adminTaskSidebarLabels(),
         ...inspectionSidebarLabels(), ...studentBatchSidebarLabels(), ...assetSidebarLabels(),
+        'Equipment Master',
     ];
 }
 
@@ -190,6 +192,7 @@ function adminCenterSidebarLabels(): array
         'Account Deletion Requests',
         ...adminTaskSidebarLabels(),
         ...inspectionSidebarLabels(), ...studentBatchSidebarLabels(), ...assetSidebarLabels(),
+        'Equipment Master',
     ];
 }
 

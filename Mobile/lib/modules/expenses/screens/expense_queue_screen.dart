@@ -23,9 +23,10 @@ List<ExpenseBoardTab> expenseApprovalTabs(ExpenseAudience audience) => switch (a
         ExpenseBoardTab('rejected', 'Rejected'),
       ],
       ExpenseAudience.finance => const [
-        ExpenseBoardTab('pending', 'Pending Settlement'),
-        ExpenseBoardTab('paid', 'Settled/Paid'),
-        ExpenseBoardTab('history', 'Settlement History'),
+        ExpenseBoardTab('pending', 'Pending Payments'),
+        ExpenseBoardTab('paid', 'Paid Payments'),
+        ExpenseBoardTab('rejected', 'Rejected'),
+        ExpenseBoardTab('history', 'Payment History'),
       ],
     };
 
@@ -100,6 +101,9 @@ class ExpenseQueueScreen extends StatelessWidget {
       tabs: _tabs,
       reviewTabs: audience == ExpenseAudience.admin || audience == ExpenseAudience.finance ? const {} : const {'pending'},
       paymentTabs: audience == ExpenseAudience.admin || audience == ExpenseAudience.finance ? const {'pending'} : const {},
+      reloadWhenVisible: audience == ExpenseAudience.coordinator
+          || audience == ExpenseAudience.finance
+          || audience == ExpenseAudience.admin,
       load: (tab) async {
         final result = await (await ExpenseApi.create()).queue(apiPrefix, status: tab);
         return ExpenseBoardSnapshot(claims: result.claims, counts: result.counts);

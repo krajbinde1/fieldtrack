@@ -39,6 +39,7 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
         'is_center_login',
         'active_mobile_session_id',
         'active_mobile_device_id',
+        'active_mobile_stable_device_id',
         'active_mobile_token_id',
         'active_mobile_login_at',
     ];

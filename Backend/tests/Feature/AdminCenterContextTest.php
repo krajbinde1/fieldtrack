@@ -117,12 +117,14 @@ it('opens the main admin dashboard across all authorized centers', function () {
             'Placement & Retention',
             'Student Reports',
             'Asset Dashboard',
+            'Domain Lab Equipment',
             'Asset Register',
             'Asset Allocation',
             'Asset Transfer',
             'Repair & Maintenance',
             'Stock Verification',
             'Asset Reports',
+            'Equipment Master',
         ])
         ->and(CenterResource::getNavigationLabel())->toBe('Center Dashboard')
         ->and(CenterResource::shouldRegisterNavigation())->toBeFalse()
@@ -331,12 +333,14 @@ it('persists the selected center and scopes lists, filters, and direct urls', fu
             'Placement & Retention',
             'Student Reports',
             'Asset Dashboard',
+            'Domain Lab Equipment',
             'Asset Register',
             'Asset Allocation',
             'Asset Transfer',
             'Repair & Maintenance',
             'Stock Verification',
             'Asset Reports',
+            'Equipment Master',
     ]);
 
     $this->actingAs($org['admin'])
@@ -646,6 +650,7 @@ it('does not force center selection on a center manager', function () {
             'Placement & Retention',
             'Student Reports',
             'Asset Dashboard',
+            'Domain Lab Equipment',
             'Asset Register',
             'Asset Allocation',
             'Asset Transfer',
@@ -713,6 +718,7 @@ it('does not force center selection on a director', function () {
             'Placement & Retention',
             'Student Reports',
             'Asset Dashboard',
+            'Domain Lab Equipment',
             'Asset Register',
             'Asset Allocation',
             'Asset Transfer',

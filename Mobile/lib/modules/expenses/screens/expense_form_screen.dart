@@ -894,7 +894,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               key: ValueKey(_paymentType),
               initialValue: _paymentType,
               isExpanded: true,
-              decoration: _decoration('Payment Type'),
+              decoration: _decoration('Suggested payment method'),
               items: [
                 const DropdownMenuItem(value: 'wallet', child: Text('Center Wallet / Petty Cash')),
                 const DropdownMenuItem(value: 'vendor_payment', child: Text('Vendor Payment')),

@@ -17,6 +17,15 @@ enum ExpensePaymentType: string
         };
     }
 
+    public function completedLabel(): string
+    {
+        return match ($this) {
+            self::Wallet => 'Wallet Payment',
+            self::Reimbursement => 'Reimbursement',
+            self::VendorPayment => 'Vendor Payment',
+        };
+    }
+
     public function usesCenterWallet(): bool
     {
         return $this === self::Wallet;

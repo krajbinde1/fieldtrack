@@ -262,7 +262,7 @@ it('shows the same approval timeline to every role and follows each stage', func
         ->and(collect($directorStage['participants'] ?? [])->firstWhere('user_id', $directorRow->user_id)['status_label'] ?? null)->toBe('Approved')
         ->and(expenseTimelineStage($afterDirector, 'payment')['color'])->toBe('orange')
         ->and(expenseTimelineStage($afterDirector, 'payment')['status_label'])->toBe('Pending')
-        ->and(expenseTimelineStage($afterDirector, 'payment')['title'])->toBe('Center Wallet Settlement')
+        ->and(expenseTimelineStage($afterDirector, 'payment')['title'])->toBe('Payment')
         ->and($afterDirector['pending_text'])->toBeNull()
         ->and($service->canDecide($org['admin'], $claim->fresh()))->toBeFalse()
         ->and($service->canDecide($org['director'], $claim->fresh()))->toBeFalse();

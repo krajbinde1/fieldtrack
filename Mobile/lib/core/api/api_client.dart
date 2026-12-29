@@ -21,8 +21,7 @@ class ApiClient {
             options.headers['Authorization'] = 'Bearer $token';
           }
           try {
-            final deviceId = await DeviceIdStore().getOrCreate();
-            options.headers['X-Device-Id'] = deviceId;
+            options.headers.addAll(await DeviceIdStore().identity().then((identity) => identity.headers));
           } catch (_) {}
           handler.next(options);
         },

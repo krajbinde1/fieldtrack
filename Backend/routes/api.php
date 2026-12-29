@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\EmployeeFieldActivityController;
 use App\Http\Controllers\Api\EmployeeLeaveController;
 use App\Http\Controllers\Api\EmployeeRoutePointController;
 use App\Http\Controllers\Api\ExpenseApprovalController;
+use App\Http\Controllers\Api\ExpenseInterestController;
 use App\Http\Controllers\Api\InspectionController;
 use App\Http\Controllers\Api\ExpenseCatalogController;
 use App\Http\Controllers\Api\FinanceMobileController;
@@ -239,7 +240,35 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
             ->whereNumber('expenseClaim')
             ->whereNumber('item')
             ->whereNumber('attachment');
+    });
+
+    Route::middleware('role:finance_team,admin')->prefix('finance')->group(function () {
         Route::post('expenses/{expenseClaim}/pay', [ExpenseApprovalController::class, 'pay'])->whereNumber('expenseClaim');
+        Route::post('expenses/{expenseClaim}/reject', [ExpenseApprovalController::class, 'reject'])->whereNumber('expenseClaim');
+    });
+
+    Route::middleware('role:finance_team,admin,director')->prefix('interest')->group(function () {
+        Route::get('centers', [ExpenseInterestController::class, 'centers']);
+        Route::get('summary', [ExpenseInterestController::class, 'summary']);
+        Route::get('paid-dates', [ExpenseInterestController::class, 'paidDates']);
+        Route::get('paid-dates/{expenseClaim}/history', [ExpenseInterestController::class, 'paidDateHistory'])->whereNumber('expenseClaim');
+        Route::get('incomes', [ExpenseInterestController::class, 'incomes']);
+        Route::get('eligible', [ExpenseInterestController::class, 'eligible']);
+        Route::get('adjustments', [ExpenseInterestController::class, 'history']);
+        Route::post('adjustments/preview', [ExpenseInterestController::class, 'preview']);
+    });
+
+    Route::middleware('role:finance_team,admin')->prefix('interest')->group(function () {
+        Route::post('paid-dates/{expenseClaim}', [ExpenseInterestController::class, 'updatePaidDate'])->whereNumber('expenseClaim');
+        Route::post('incomes', [ExpenseInterestController::class, 'storeIncome']);
+        Route::post('adjustments', [ExpenseInterestController::class, 'confirm']);
+        Route::post('reversals', [ExpenseInterestController::class, 'requestReversal']);
+        Route::post('reversals/{reversal}/execute', [ExpenseInterestController::class, 'executeReversal'])->whereNumber('reversal');
+    });
+
+    Route::middleware('role:admin,director')->prefix('interest')->group(function () {
+        Route::post('rates', [ExpenseInterestController::class, 'changeRate']);
+        Route::post('reversals/{reversal}/authorize', [ExpenseInterestController::class, 'authorizeReversal'])->whereNumber('reversal');
     });
 
     Route::prefix('wallets')->group(function () {
@@ -286,7 +315,7 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
     });
 });
 
-Route::middleware(['auth:sanctum', 'mobile.session', 'role:finance_team'])->prefix('director')->group(function () {
+Route::middleware(['auth:sanctum', 'mobile.session', 'role:finance_team,admin'])->prefix('director')->group(function () {
     Route::post('expenses/{expenseClaim}/pay', [ExpenseApprovalController::class, 'pay'])->whereNumber('expenseClaim');
 });
 

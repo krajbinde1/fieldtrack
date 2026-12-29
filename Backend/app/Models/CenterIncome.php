@@ -18,6 +18,7 @@ class CenterIncome extends Model
         'status',
         'documents',
         'created_by_user_id',
+        'idempotency_key',
     ];
 
     protected function casts(): array
