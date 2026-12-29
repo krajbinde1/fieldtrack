@@ -29,6 +29,8 @@ class ViewExpenseClaim extends ViewRecord
 {
     protected static string $resource = ExpenseClaimResource::class;
 
+    public bool $expenseActionBusy = false;
+
     protected function getHeaderActions(): array
     {
         $user = auth()->user();
@@ -106,12 +108,14 @@ class ViewExpenseClaim extends ViewRecord
                 });
         }
 
-        if ($user instanceof User && $service->canRecordPayment($user, $record)) {
-            $preview = $service->settlementWalletPreview($record);
+        if ($user instanceof User) {
             $suggested = $record->usesCenterWallet() ? 'wallet' : 'vendor_payment';
             $actions[] = Action::make('pay')
                 ->label('Complete Payment')
                 ->color('info')
+                ->visible(fn (): bool => $this->paymentActionsVisible($user))
+                ->disabled(fn (): bool => $this->expenseActionBusy)
+                ->extraAttributes(['wire:loading.attr' => 'disabled'])
                 ->modalHeading('Complete Payment')
                 ->schema([
                     Radio::make('completion_method')
@@ -141,11 +145,25 @@ class ViewExpenseClaim extends ViewRecord
                         ->content(fn (): string => '₹'.number_format((float) $record->total_amount, 2)),
                     Placeholder::make('wallet_balance')
                         ->label('Available Wallet Balance')
-                        ->content(fn (): string => '₹'.($preview['available_balance'] ?? $preview['current_balance'] ?? '0.00'))
+                        ->content(function (): string {
+                            $current = $this->getRecord();
+                            $preview = $current instanceof ExpenseClaim
+                                ? app(ExpenseClaimService::class)->settlementWalletPreview($current)
+                                : [];
+
+                            return '₹'.($preview['available_balance'] ?? $preview['current_balance'] ?? '0.00');
+                        })
                         ->visible(fn (Get $get): bool => (string) $get('completion_method') === 'wallet'),
                     Placeholder::make('balance_after')
                         ->label('Remaining Balance After Settlement')
-                        ->content(fn (): string => '₹'.($preview['balance_after_settlement'] ?? '0.00'))
+                        ->content(function (): string {
+                            $current = $this->getRecord();
+                            $preview = $current instanceof ExpenseClaim
+                                ? app(ExpenseClaimService::class)->settlementWalletPreview($current)
+                                : [];
+
+                            return '₹'.($preview['balance_after_settlement'] ?? '0.00');
+                        })
                         ->visible(fn (Get $get): bool => (string) $get('completion_method') === 'wallet'),
                     TextInput::make('amount')
                         ->label('Approved Amount')
@@ -209,6 +227,9 @@ class ViewExpenseClaim extends ViewRecord
             $actions[] = Action::make('rejectPayment')
                 ->label('Reject')
                 ->color('danger')
+                ->visible(fn (): bool => $this->paymentActionsVisible($user))
+                ->disabled(fn (): bool => $this->expenseActionBusy)
+                ->extraAttributes(['wire:loading.attr' => 'disabled'])
                 ->modalHeading('Reject expense')
                 ->schema([
                     Textarea::make('remarks')->label('Rejection reason')->required()->maxLength(1000),
@@ -259,15 +280,55 @@ class ViewExpenseClaim extends ViewRecord
             : null;
     }
 
+    private function paymentActionsVisible(User $user): bool
+    {
+        $record = $this->getRecord();
+
+        return $record instanceof ExpenseClaim
+            && app(ExpenseClaimService::class)->canRecordPayment($user, $record);
+    }
+
     private function decide(callable $callback, string $success): void
     {
+        if ($this->expenseActionBusy) {
+            return;
+        }
+
+        $this->expenseActionBusy = true;
+
         try {
             $callback();
             Notification::make()->title($success)->success()->send();
-            $this->record->refresh()->load(['employee', 'center', 'items', 'approvals', 'payment']);
-            $this->refreshFormData(['status', 'payment_status', 'rejection_remarks', 'total_amount']);
         } catch (ValidationException|HttpException $exception) {
             Notification::make()->title($exception->getMessage())->danger()->send();
+        } finally {
+            $this->refreshExpenseDetails();
+            $this->expenseActionBusy = false;
         }
+    }
+
+    private function refreshExpenseDetails(): void
+    {
+        $record = $this->getRecord();
+        if (! $record instanceof ExpenseClaim) {
+            return;
+        }
+
+        $record->refresh()->load([
+            'employee',
+            'center',
+            'createdBy',
+            'vendor',
+            'items',
+            'approvals',
+            'payment',
+            'walletTransaction',
+        ]);
+        $this->record = $record;
+
+        $this->cachedHeaderActions = [];
+        $this->cachedActions = [];
+        $this->cacheInteractsWithHeaderActions();
+        $this->dispatch('refresh-sidebar');
     }
 }

@@ -7,6 +7,7 @@ use App\Enums\ExpenseClassification;
 use App\Enums\ExpensePaymentStatus;
 use App\Enums\ExpensePaymentType;
 use App\Enums\ExpenseType;
+use App\Filament\Resources\ExpenseClaims\ExpenseClaimResource;
 use App\Filament\Support\EmployeeSelect;
 use App\Models\ExpenseClaim;
 use App\Services\AdminCenterContext;
@@ -27,6 +28,7 @@ class ExpenseClaimsTable
     {
         $user = auth()->user();
         $access = app(OrganizationAccessService::class);
+        $isFinance = $user?->isFinanceTeam() === true;
 
         return $table
             ->defaultSort('id', 'desc')
@@ -49,9 +51,15 @@ class ExpenseClaimsTable
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->state(fn (ExpenseClaim $record): string => $record->displayStatus()),
+                    ->state(fn (ExpenseClaim $record): string => $isFinance
+                        ? $record->financeListStatus()
+                        : $record->displayStatus())
+                    ->color(fn (ExpenseClaim $record): ?string => $isFinance
+                        ? $record->financeListStatusColor()
+                        : null),
                 TextColumn::make('pending_with')
                     ->label('Pending With')
+                    ->visible(! $isFinance)
                     ->state(fn (ExpenseClaim $record): string => app(ExpenseClaimService::class)->pendingWithText($record) ?? '—'),
                 TextColumn::make('expense_classification')
                     ->label('Expense Type')
@@ -63,6 +71,7 @@ class ExpenseClaimsTable
                 TextColumn::make('vendor.name')->label('Vendor')->toggleable(),
                 TextColumn::make('payment_status')
                     ->label('Payment')
+                    ->visible(! $isFinance)
                     ->formatStateUsing(fn ($state, ExpenseClaim $record): string => $record->paymentStatusLabel()),
                 TextColumn::make('submitted_at')->dateTime('d M Y')->sortable(),
             ])
@@ -118,7 +127,9 @@ class ExpenseClaimsTable
                     }),
             ])
             ->recordActions([
-                EditAction::make()->label('Edit Draft'),
+                EditAction::make()
+                    ->label('Edit Draft')
+                    ->visible(fn (ExpenseClaim $record): bool => ExpenseClaimResource::canEditDraft($record)),
                 ViewAction::make(),
             ]);
     }

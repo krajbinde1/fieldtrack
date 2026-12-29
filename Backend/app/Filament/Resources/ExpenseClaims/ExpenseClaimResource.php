@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\ExpenseClaims;
 
 use App\Enums\CenterExpenseCategory;
+use App\Enums\ExpenseClaimStatus;
 use App\Filament\Concerns\ScopesRecordsByOrganization;
 use App\Filament\Resources\ExpenseClaims\Pages\CreateExpenseClaim;
 use App\Filament\Resources\ExpenseClaims\Pages\EditExpenseClaim;
@@ -25,6 +26,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Model;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -99,6 +101,20 @@ class ExpenseClaimResource extends Resource
             && $record instanceof ExpenseClaim
             && (int) $record->created_by_user_id === (int) $user->id
             && app(ExpenseClaimService::class)->claimIsEditable($record);
+    }
+
+    public static function canEditDraft(Model $record): bool
+    {
+        return $record instanceof ExpenseClaim
+            && $record->status === ExpenseClaimStatus::Draft
+            && static::canEdit($record);
+    }
+
+    public static function getEditAuthorizationResponse(Model $record): Response
+    {
+        return static::canEdit($record)
+            ? Response::allow()
+            : Response::deny();
     }
 
     public static function canDelete(Model $record): bool

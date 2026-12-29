@@ -180,6 +180,44 @@ class ExpenseClaim extends Model
         return $this->status->label();
     }
 
+    /**
+     * Finance list status uses the completed payment record, not the requested payment type.
+     */
+    public function financeListStatus(): string
+    {
+        if ($this->status === ExpenseClaimStatus::Rejected) {
+            return $this->displayStatus();
+        }
+
+        $method = $this->verifiedPaymentMethod();
+        if ($method === ExpensePaymentType::Wallet->value
+            || $this->payment_status === ExpensePaymentStatus::SettledViaWallet) {
+            return 'Settled with Center Wallet';
+        }
+
+        if ($method === ExpensePaymentType::VendorPayment->value
+            || $this->payment_status === ExpensePaymentStatus::Paid) {
+            return 'Direct Paid to Vendor';
+        }
+
+        if ($this->status === ExpenseClaimStatus::Approved
+            && $this->payment_status === ExpensePaymentStatus::Unpaid) {
+            return 'Pending Payment';
+        }
+
+        return $this->displayStatus();
+    }
+
+    public function financeListStatusColor(): string
+    {
+        return match ($this->financeListStatus()) {
+            'Pending Payment' => 'warning',
+            'Direct Paid to Vendor', 'Settled with Center Wallet' => 'success',
+            'Rejected by Finance', 'Rejected' => 'danger',
+            default => 'gray',
+        };
+    }
+
     public function paymentStatusLabel(): string
     {
         if ($this->status === ExpenseClaimStatus::Rejected) {
