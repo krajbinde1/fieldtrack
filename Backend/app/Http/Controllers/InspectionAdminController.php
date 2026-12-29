@@ -19,6 +19,7 @@ class InspectionAdminController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User, 403);
         $access->assertCanInspectCenter($user, (int) $center->id);
+        $access->assertEligibleCenter($center);
 
         return view('filament.pages.inspection-start', [
             'payload' => $inspections->centreDetail($user, (int) $center->id),
@@ -30,6 +31,7 @@ class InspectionAdminController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User, 403);
         $access->assertCanInspectCenter($user, (int) $center->id);
+        $access->assertEligibleCenter($center);
         $inspection = $inspections->start($user, [
             'center_id' => $center->id,
             'checklist' => (string) $request->input('checklist', 'B'),
@@ -63,6 +65,11 @@ class InspectionAdminController extends Controller
 
         if ($inspection->isFinalized()) {
             return redirect('/admin/centre-inspection/scorecard/'.$inspection->id);
+        }
+
+        $inspection->loadMissing('center');
+        if ($inspection->center instanceof Center) {
+            $access->assertEligibleCenter($inspection->center);
         }
 
         return view('filament.pages.inspection-conduct', [

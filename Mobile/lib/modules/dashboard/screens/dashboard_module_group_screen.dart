@@ -8,6 +8,18 @@ const String dashboardModuleGroupPath = '/dashboard/group';
 const String centerInspectionGroupTitle = 'Center Inspection';
 const String centerInspectionGroupSubtitle = '2 Inspection Modules';
 
+bool inspectionModuleVisible(Map<String, dynamic> data) {
+  final value = data['inspection_module_visible'];
+  if (value == null) {
+    return true;
+  }
+  if (value is bool) {
+    return value;
+  }
+  final normalized = value.toString().toLowerCase();
+  return normalized != 'false' && normalized != '0';
+}
+
 const List<DashboardModuleLink> centerInspectionGroupLinks = [
   DashboardModuleLink(
     icon: Icon(Icons.fact_check_outlined),

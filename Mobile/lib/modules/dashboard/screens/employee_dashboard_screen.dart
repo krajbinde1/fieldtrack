@@ -16,6 +16,9 @@ import '../../attendance/models/attendance.dart';
 import '../../attendance/models/attendance_format.dart';
 import '../../attendance/providers/attendance_provider.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../../core/api/api_client.dart';
+import '../../../core/storage/session_store.dart';
+import 'dashboard_module_group_screen.dart';
 
 /// Trainer, Mobilizer, Housekeeper, and MIS keep the admission tools they already had.
 /// Food & Hostel Supervisor and the newer field roles do not.
@@ -49,6 +52,7 @@ class _EmployeeDashboardScreenState
   AdmissionTargetSummary? _summary;
   Object? _error;
   bool _loading = true;
+  bool _showInspection = true;
   AdmissionApi? _api;
 
   @override
@@ -65,9 +69,24 @@ class _EmployeeDashboardScreenState
     try {
       _api ??= await AdmissionApi.create();
       final summary = await _api!.targetSummary(preset: _preset);
+      var showInspection = _showInspection;
+      try {
+        final dio = ApiClient(
+          SessionStore(),
+          onUnauthorized: widget.auth.sessionExpired,
+        ).dio;
+        final response = await dio.get('/dashboard');
+        final body = response.data;
+        if (body is Map && body['data'] is Map) {
+          showInspection = inspectionModuleVisible(
+            Map<String, dynamic>.from(body['data'] as Map),
+          );
+        }
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _summary = summary;
+        _showInspection = showInspection;
         _loading = false;
       });
     } catch (error) {
@@ -118,6 +137,7 @@ class _EmployeeDashboardScreenState
           showStudentBatches: const {'trainer', 'mis'}.contains(
             widget.auth.session?.employee.staffRole,
           ),
+          showInspection: _showInspection,
           onPreset: (value) {
             setState(() => _preset = value);
             _load();
@@ -148,6 +168,7 @@ class EmployeeDashboardView extends StatelessWidget {
     this.error,
     this.showAdmissions = true,
     this.showStudentBatches = false,
+    this.showInspection = true,
   });
 
   final String name;
@@ -162,6 +183,7 @@ class EmployeeDashboardView extends StatelessWidget {
   final Object? error;
   final bool showAdmissions;
   final bool showStudentBatches;
+  final bool showInspection;
   final ValueChanged<String> onPreset;
   final VoidCallback onRetry;
   final ValueChanged<String> onOpen;
@@ -295,6 +317,9 @@ class EmployeeDashboardView extends StatelessWidget {
                       return false;
                     }
                     if (!showStudentBatches && module.path.startsWith('/student-batches')) {
+                      return false;
+                    }
+                    if (!showInspection && module.path.startsWith('/inspections')) {
                       return false;
                     }
                     return true;

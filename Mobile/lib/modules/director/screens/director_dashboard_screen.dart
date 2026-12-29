@@ -251,6 +251,7 @@ class DirectorDashboardView extends StatelessWidget {
         background: const Color(0xFFD1FAE5),
       ),
       ..._taskTiles(),
+      if (inspectionModuleVisible(data))
       _DirectorTile(
         icon: const Icon(Icons.fact_check_outlined),
         label: centerInspectionGroupTitle,

@@ -29,7 +29,9 @@ class PreTrainingReadinessDashboard extends Page
     {
         $user = auth()->user();
 
-        return $user instanceof User && app(InspectionAccessService::class)->canViewReports($user);
+        return $user instanceof User
+            && app(InspectionAccessService::class)->canViewReports($user)
+            && app(InspectionAccessService::class)->hasEligibleCenters($user);
     }
     public static function shouldRegisterNavigation(): bool
     {

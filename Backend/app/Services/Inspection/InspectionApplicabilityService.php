@@ -11,13 +11,21 @@ use Carbon\CarbonInterface;
 
 final class InspectionApplicabilityService
 {
+    public const DDUGKY_2_SCHEME_VERSION = 'DDU-GKY 2.0';
+
     public function schemeEligibleForChecklistB(?Scheme $scheme): bool
+    {
+        return $this->schemeEligibleForDdugkyInspection($scheme);
+    }
+
+    public function schemeEligibleForDdugkyInspection(?Scheme $scheme): bool
     {
         if (! $scheme instanceof Scheme) {
             return false;
         }
 
-        if (filled($scheme->scheme_version) && ! str_contains(strtolower((string) $scheme->scheme_version), '2.0')) {
+        $version = trim((string) $scheme->scheme_version);
+        if (strcasecmp($version, self::DDUGKY_2_SCHEME_VERSION) !== 0) {
             return false;
         }
 
@@ -26,6 +34,17 @@ final class InspectionApplicabilityService
         }
 
         return true;
+    }
+
+    public function centerEligibleForDdugkyInspection(?Center $center): bool
+    {
+        if (! $center instanceof Center) {
+            return false;
+        }
+
+        $center->loadMissing('scheme');
+
+        return $this->schemeEligibleForDdugkyInspection($center->scheme);
     }
 
     /**

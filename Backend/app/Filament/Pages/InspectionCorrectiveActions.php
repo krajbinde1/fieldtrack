@@ -29,7 +29,10 @@ class InspectionCorrectiveActions extends Page
     {
         $user = auth()->user();
 
-        return $user instanceof User && app(InspectionAccessService::class)->canViewModule($user) && ! $user->isEmployeeUser();
+        return $user instanceof User
+            && app(InspectionAccessService::class)->canViewModule($user)
+            && ! $user->isEmployeeUser()
+            && app(InspectionAccessService::class)->hasEligibleCenters($user);
     }
     public static function shouldRegisterNavigation(): bool
     {
@@ -39,7 +42,7 @@ class InspectionCorrectiveActions extends Page
     public function records()
     {
         $user = auth()->user();
-        $ids = app(InspectionAccessService::class)->centerQuery($user)->pluck('id');
+        $ids = app(InspectionAccessService::class)->eligibleCenterQuery($user)->pluck('id');
 
         return InspectionCorrectiveAction::query()->with(['inspection', 'assignee'])->whereIn('center_id', $ids)->latest('id')->limit(100)->get();
     }

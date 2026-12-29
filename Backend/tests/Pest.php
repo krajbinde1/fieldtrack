@@ -58,7 +58,14 @@ expect()->extend('toBeOne', function () {
 
 function seedOrg(): array
 {
-    $projectA = Scheme::create(['name' => 'Project A', 'code' => 'PA', 'is_active' => true]);
+    $projectA = Scheme::create([
+        'name' => 'Project A',
+        'code' => 'PA',
+        'is_active' => true,
+        'scheme_version' => 'DDU-GKY 2.0',
+        'commenced_on' => '2025-04-15',
+        'project_type' => 'ddu_gky',
+    ]);
     $projectB = Scheme::create(['name' => 'Project B', 'code' => 'PB', 'is_active' => true]);
     $centerA = Center::create(['scheme_id' => $projectA->id, 'name' => 'Center A', 'code' => 'CA', 'is_active' => true]);
     $centerB = Center::create(['scheme_id' => $projectB->id, 'name' => 'Center B', 'code' => 'CB', 'is_active' => true]);

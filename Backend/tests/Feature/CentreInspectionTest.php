@@ -459,7 +459,7 @@ it('does not evaluate projects commenced on or before 31 March 2025 under DDU-GK
     $this->postJson('/api/inspections', [
         'center_id' => $org['centerA']->id,
         'checklist' => 'B',
-    ])->assertStatus(422);
+    ])->assertForbidden();
 });
 
 it('starts a unified 170-parameter inspection with common questions counted once', function () {

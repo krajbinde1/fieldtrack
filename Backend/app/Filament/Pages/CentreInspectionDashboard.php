@@ -52,7 +52,9 @@ class CentreInspectionDashboard extends Page
     {
         $user = auth()->user();
 
-        return $user instanceof User && app(InspectionAccessService::class)->canViewReports($user);
+        return $user instanceof User
+            && app(InspectionAccessService::class)->canViewReports($user)
+            && app(InspectionAccessService::class)->hasEligibleCenters($user);
     }
 
     /** @return array<string, mixed> */
@@ -68,7 +70,7 @@ class CentreInspectionDashboard extends Page
         ]) + [
             'history' => Inspection::query()
                 ->with(['center', 'scores'])
-                ->whereIn('center_id', app(InspectionAccessService::class)->centerQuery($user)->pluck('id'))
+                ->whereIn('center_id', app(InspectionAccessService::class)->eligibleCenterQuery($user)->pluck('id'))
                 ->latest('id')
                 ->limit(12)
                 ->get(),

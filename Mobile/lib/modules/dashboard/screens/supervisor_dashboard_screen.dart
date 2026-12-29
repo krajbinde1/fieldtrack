@@ -471,7 +471,8 @@ class SupervisorDashboardView extends StatelessWidget {
         background: const Color(0xFFE8F1FF),
         members: tasks,
       ),
-      if (role.isCenterManager || role.isQaTeam || role.isCenterCoordinator)
+      if ((role.isCenterManager || role.isQaTeam || role.isCenterCoordinator) &&
+          inspectionModuleVisible(data))
         _DashboardTile(
           icon: const Icon(Icons.fact_check_outlined),
           label: centerInspectionGroupTitle,

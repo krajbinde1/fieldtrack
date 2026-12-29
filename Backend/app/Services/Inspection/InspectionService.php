@@ -46,7 +46,7 @@ final class InspectionService
     {
         $this->master->ensureSeeded();
         $type = $this->normalizeType($filters['inspection_type'] ?? $filters['type'] ?? null);
-        $centers = $this->access->centerQuery($user)->with('scheme')->orderBy('name')->get();
+        $centers = $this->access->eligibleCenterQuery($user)->with('scheme')->orderBy('name')->get();
         $centerIds = $centers->pluck('id');
         $inspections = Inspection::query()->whereIn('center_id', $centerIds)
             ->when($type, fn ($query) => $query->where(function ($inner) use ($type): void {
@@ -132,7 +132,7 @@ final class InspectionService
 
     public function centreDetail(User $user, int $centerId): array
     {
-        $center = $this->access->assertCanViewCenter($user, $centerId);
+        $center = $this->access->assertCanViewEligibleCenter($user, $centerId);
         $center->load(['scheme', 'primaryCenterManager', 'centerManagers']);
         $batches = InspectionBatch::query()->where('center_id', $center->id)->where('is_active', true)->orderBy('name')->get();
         $latest = Inspection::query()->where('center_id', $center->id)->whereIn('status', InspectionCatalog::finalizedStatuses())->latest('submitted_at')->first();
@@ -1205,7 +1205,7 @@ final class InspectionService
 
     public function history(User $user, ?int $centerId = null): array
     {
-        $ids = $this->access->centerQuery($user)->pluck('id');
+        $ids = $this->access->eligibleCenterQuery($user)->pluck('id');
         if ($centerId) {
             $this->access->assertCanViewCenter($user, $centerId);
             $ids = collect([$centerId]);
@@ -1223,9 +1223,9 @@ final class InspectionService
 
     public function correctiveActionList(User $user, ?int $centerId = null): array
     {
-        $ids = $this->access->centerQuery($user)->pluck('id');
+        $ids = $this->access->eligibleCenterQuery($user)->pluck('id');
         if ($centerId) {
-            $this->access->assertCanViewCenter($user, $centerId);
+            $this->access->assertCanViewEligibleCenter($user, $centerId);
             $ids = collect([$centerId]);
         }
 
@@ -1740,14 +1740,14 @@ final class InspectionService
         return [
             'inspection_type' => $type,
             'label' => InspectionCatalog::typeLabel($type),
-            'centres' => $this->access->centerQuery($user)->orderBy('name')->get()->map(fn (Center $center) => $this->centreCard($center, $user, $type))->values()->all(),
+            'centres' => $this->access->eligibleCenterQuery($user)->orderBy('name')->get()->map(fn (Center $center) => $this->centreCard($center, $user, $type))->values()->all(),
         ];
     }
 
     /** @return array<string, mixed> */
     private function reviewQueue(User $user): array
     {
-        $ids = $this->access->centerQuery($user)->pluck('id');
+        $ids = $this->access->eligibleCenterQuery($user)->pluck('id');
         $base = Inspection::query()->whereIn('center_id', $ids);
 
         return [

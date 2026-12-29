@@ -156,6 +156,7 @@ class _ProjectManagerDashboardScreenState
               color: AppColors.primary,
               background: const Color(0xFFE8F1FF),
             ),
+            if (inspectionModuleVisible(data))
             _PmTile(
               icon: Icons.fact_check_outlined,
               label: centerInspectionGroupTitle,

@@ -44,13 +44,15 @@ class InspectionReports extends Page
     {
         $user = auth()->user();
 
-        return $user instanceof User && app(InspectionAccessService::class)->canViewReports($user);
+        return $user instanceof User
+            && app(InspectionAccessService::class)->canViewReports($user)
+            && app(InspectionAccessService::class)->hasEligibleCenters($user);
     }
 
     public function records()
     {
         $user = auth()->user();
-        $ids = app(InspectionAccessService::class)->centerQuery($user)->pluck('id');
+        $ids = app(InspectionAccessService::class)->eligibleCenterQuery($user)->pluck('id');
 
         return Inspection::query()->with(['center', 'scores', 'correctiveActions'])->whereIn('center_id', $ids)->where('status', 'submitted')->latest('submitted_at')->limit(100)->get();
     }

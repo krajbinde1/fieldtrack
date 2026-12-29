@@ -29,7 +29,9 @@ class ComplianceScorecards extends Page
     {
         $user = auth()->user();
 
-        return $user instanceof User && app(InspectionAccessService::class)->canViewReports($user);
+        return $user instanceof User
+            && app(InspectionAccessService::class)->canViewReports($user)
+            && app(InspectionAccessService::class)->hasEligibleCenters($user);
     }
     public static function shouldRegisterNavigation(): bool
     {
@@ -39,7 +41,7 @@ class ComplianceScorecards extends Page
     public function records()
     {
         $user = auth()->user();
-        $ids = app(InspectionAccessService::class)->centerQuery($user)->pluck('id');
+        $ids = app(InspectionAccessService::class)->eligibleCenterQuery($user)->pluck('id');
 
         return InspectionScoreSnapshot::query()
             ->with('inspection.center')

@@ -129,6 +129,8 @@ class DashboardController extends Controller
                 'target_achievement' => $this->targetAchievementPercent($access, $user, $centerId),
                 'admission_targets' => $targetQuery->count(),
                 'center' => $centerPayload,
+                'inspection_module_visible' => app(\App\Services\Inspection\InspectionAccessService::class)
+                    ->hasEligibleCenters($user, $centerId),
             ] + ($user->isCenterManager() || $user->isProjectHead()
                 ? []
                 : ['wallet' => app(WalletService::class)->dashboard($user, $centerId)]),

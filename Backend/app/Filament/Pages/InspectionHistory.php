@@ -29,7 +29,9 @@ class InspectionHistory extends Page
     {
         $user = auth()->user();
 
-        return $user instanceof User && app(InspectionAccessService::class)->canViewReports($user);
+        return $user instanceof User
+            && app(InspectionAccessService::class)->canViewReports($user)
+            && app(InspectionAccessService::class)->hasEligibleCenters($user);
     }
     public static function shouldRegisterNavigation(): bool
     {
@@ -39,12 +41,14 @@ class InspectionHistory extends Page
     public function records()
     {
         $user = auth()->user();
-        $ids = app(InspectionAccessService::class)->centerQuery($user)->pluck('id');
+        $access = app(InspectionAccessService::class);
+        $ids = $access->eligibleCenterQuery($user)->pluck('id');
 
         $query = Inspection::query()->with(['center', 'inspector', 'scores'])->whereIn('center_id', $ids)->latest('id');
         $centerId = (int) request()->query('center_id', 0);
         if ($centerId > 0) {
-            $query->where('center_id', $centerId);
+            $access->assertCanViewCenter($user, $centerId);
+            $query = Inspection::query()->with(['center', 'inspector', 'scores'])->where('center_id', $centerId)->latest('id');
         }
 
         return $query->limit(100)->get();

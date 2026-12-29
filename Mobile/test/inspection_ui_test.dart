@@ -292,6 +292,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('hides Center Inspection when no DDU-GKY 2.0 center is eligible', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SupervisorDashboardView(
+            name: 'Center Manager',
+            role: UserRole.centerManager,
+            data: const {
+              'employees': 1,
+              'punched_in_today': 1,
+              'inspection_module_visible': false,
+            },
+            onOpen: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Center Inspection'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Center Inspection opens the two existing inspection modules', (tester) async {
     final opened = <String>[];
     await tester.pumpWidget(
