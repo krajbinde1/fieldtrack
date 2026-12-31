@@ -59,20 +59,24 @@
     .ft-budget-expense-grid button { border: 1px solid #e2e8f0; background: #fff; border-radius: 12px; padding: 12px 14px; text-align: left; cursor: pointer; }
     .ft-budget-expense-grid span { display: block; font-size: 12px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #64748b; }
     .ft-budget-expense-grid strong { display: block; margin-top: 6px; font-size: 18px; color: #0f172a; font-variant-numeric: tabular-nums; }
-    .ft-budget-ledger-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 8px; }
-    .ft-budget-ledger-cards article { border: 1px solid #e2e8f0; background: #fff; border-radius: 12px; padding: 10px 12px; }
+    .ft-budget-ledger-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+    .ft-budget-ledger-cards article { border: 1px solid #e2e8f0; background: #fff; border-radius: 10px; padding: 8px 10px; }
     .ft-budget-ledger-cards span { display: block; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #64748b; }
-    .ft-budget-ledger-cards strong { display: block; margin-top: 4px; font-size: 16px; color: #0f172a; font-variant-numeric: tabular-nums; }
-    .ft-budget-ledger-meta, .ft-budget-ledger-totals { display: flex; flex-wrap: wrap; gap: 12px 18px; margin: 0 0 12px; font-size: 13px; color: #475569; }
+    .ft-budget-ledger-cards strong { display: block; margin-top: 2px; font-size: 15px; color: #0f172a; font-variant-numeric: tabular-nums; }
+    .ft-budget-ledger-meta, .ft-budget-ledger-totals { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 8px; font-size: 12px; color: #475569; }
     .ft-budget-ledger-meta strong, .ft-budget-ledger-totals strong { color: #0f172a; font-variant-numeric: tabular-nums; }
-    .ft-budget-ledger-table { font-size: 13px; }
-    .ft-budget-ledger-table th, .ft-budget-ledger-table td { padding: 7px 8px; white-space: nowrap; }
-    .ft-budget-ledger-table td:nth-child(2) { white-space: normal; min-width: 160px; }
+    .ft-budget-ledger-table { font-size: 12px; }
+    .ft-budget-ledger-table th, .ft-budget-ledger-table td { padding: 5px 7px; white-space: nowrap; }
+    .ft-budget-ledger-table td:nth-child(2) { white-space: nowrap; }
     .ft-budget-link { border: 0; background: transparent; color: #0f766e; font-weight: 700; cursor: pointer; padding: 0; }
     .ft-budget-status.is-active { background: #ecfdf5; color: #047857; }
-    .ft-budget-status.is-partially_returned { background: #eff6ff; color: #1d4ed8; }
+    .ft-budget-status.is-settled_period { background: #eff6ff; color: #1d4ed8; }
     .ft-budget-status.is-interest_pending { background: #fffbeb; color: #b45309; }
+    .ft-budget-status.is-paid, .ft-budget-status.is-received { background: #f0fdf4; color: #166534; }
     .ft-budget-status.is-closed { background: #f1f5f9; color: #475569; }
+    .ft-budget-hero { margin-bottom: 8px; }
+    .ft-budget-hero .ft-budget-card { padding: 10px 12px; }
+    .ft-budget-hero .ft-budget-card strong { font-size: 18px; margin-top: 4px; }
     @media (max-width: 980px) {
         .ft-budget-expense-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }

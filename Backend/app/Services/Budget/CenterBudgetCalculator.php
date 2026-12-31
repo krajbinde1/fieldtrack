@@ -23,8 +23,9 @@ use Illuminate\Support\Carbon;
 
 /**
  * Shared center budget, principal, and simple-interest calculator.
- * Daily interest uses the existing approved 30-day month convention and integer paise.
- * Monthly Interest Amount = outstanding principal × configured monthly rate.
+ * Simple interest uses completed calendar months plus additional days.
+ * Monthly Interest = current principal × configured monthly rate.
+ * Daily Interest = Monthly Interest ÷ 30.
  */
 final class CenterBudgetCalculator
 {
@@ -108,7 +109,7 @@ final class CenterBudgetCalculator
             'next_interest_calculation_date' => Money::isPositive($outstanding)
                 ? Carbon::parse($asOfDate, AttendanceCalendar::TIMEZONE)->addDay()->toDateString()
                 : null,
-            'day_count_convention' => '30-day month',
+            'day_count_convention' => 'calendar months plus 30-day additional days',
         ];
     }
 
@@ -135,12 +136,75 @@ final class CenterBudgetCalculator
 
     public function monthlyInterest(string $principal): string
     {
-        $numerator = Money::minor($principal) * Money::minor($this->monthlyRate());
+        return $this->monthlyInterestAt($principal, $this->monthlyRate());
+    }
+
+    public function monthlyInterestAt(string $principal, string $rate): string
+    {
+        $numerator = Money::minor($principal) * Money::minor($rate);
 
         return Money::fromMinor(intdiv($numerator + 5000, 10000));
     }
 
+    /**
+     * @return array{months: int, days: int, label: string}
+     */
+    public function periodDuration(string $start, string $asOf): array
+    {
+        if ($asOf < $start) {
+            return ['months' => 0, 'days' => 0, 'label' => '0M 0D'];
+        }
+        $startDate = Carbon::parse($start, AttendanceCalendar::TIMEZONE)->startOfDay();
+        $asOfDate = Carbon::parse($asOf, AttendanceCalendar::TIMEZONE)->startOfDay();
+        $months = 0;
+        while ($this->anniversary($startDate, $months + 1)->lte($asOfDate)) {
+            $months++;
+        }
+        $days = (int) $this->anniversary($startDate, $months)->diffInDays($asOfDate);
+
+        return [
+            'months' => $months,
+            'days' => $days,
+            'label' => $months.'M '.$days.'D',
+        ];
+    }
+
+    public function periodInterest(string $principal, string $start, string $asOf): string
+    {
+        if ($asOf < $start || ! Money::isPositive($principal)) {
+            return '0.00';
+        }
+        $duration = $this->periodDuration($start, $asOf);
+        $startDate = Carbon::parse($start, AttendanceCalendar::TIMEZONE)->startOfDay();
+        $monthMinor = 0;
+        for ($month = 1; $month <= $duration['months']; $month++) {
+            $anniversary = $this->anniversary($startDate, $month)->toDateString();
+            $monthMinor += Money::minor($this->monthlyInterestAt($principal, $this->rateOn($anniversary)));
+        }
+        $dayNumerator = 0;
+        $anchor = $this->anniversary($startDate, $duration['months']);
+        for ($day = 1; $day <= $duration['days']; $day++) {
+            $date = $anchor->copy()->addDays($day)->toDateString();
+            $dayNumerator += Money::minor($this->monthlyInterestAt($principal, $this->rateOn($date)));
+        }
+        $dayMinor = intdiv($dayNumerator + 15, 30);
+
+        return Money::fromMinor($monthMinor + $dayMinor);
+    }
+
     public function accruedInterest(int $centerId, string $asOf, string $openingPrincipal, ?string $openingDate): string
+    {
+        $total = '0.00';
+        foreach ($this->lots($centerId, $asOf, $openingPrincipal, $openingDate) as $lot) {
+            foreach ($this->interestPeriodsForLot($centerId, $lot, $asOf) as $period) {
+                $total = Money::add($total, $period['interest_accrued']);
+            }
+        }
+
+        return $total;
+    }
+
+    public function legacyDailyAccruedInterest(int $centerId, string $asOf, string $openingPrincipal, ?string $openingDate): string
     {
         $lots = $this->lots($centerId, $asOf, $openingPrincipal, $openingDate);
         if ($lots === []) {
@@ -188,36 +252,6 @@ final class CenterBudgetCalculator
         $openingAccrued = $active ? Money::decimal($budget->opening_accrued_interest) : '0.00';
         $lots = $this->lots($centerId, $asOfDate, $openingPrincipal, $openingDate);
         $repayments = $this->repayments($centerId, $asOfDate);
-        $accruedByLot = [];
-        foreach ($lots as $lot) {
-            $accruedByLot[$lot['id']] = 0;
-        }
-        if ($lots !== []) {
-            $start = collect($lots)->min('start');
-            $end = Carbon::parse($asOfDate, AttendanceCalendar::TIMEZONE)->startOfDay();
-            $cursor = Carbon::parse($start, AttendanceCalendar::TIMEZONE)->startOfDay();
-            $working = $lots;
-            for ($day = $cursor->copy(); $day->lte($end); $day->addDay()) {
-                $key = $day->toDateString();
-                foreach ($repayments as $repayment) {
-                    if ($repayment->repaid_on?->toDateString() !== $key) {
-                        continue;
-                    }
-                    $this->applyRepayment($working, $repayment);
-                }
-                $rate = Money::minor($this->rateOn($key));
-                foreach ($working as $lot) {
-                    if ($lot['start'] <= $key) {
-                        $accruedByLot[$lot['id']] += Money::minor($lot['remaining']) * $rate;
-                    }
-                }
-            }
-        }
-
-        $closingLots = $lots;
-        foreach ($repayments as $repayment) {
-            $this->applyRepayment($closingLots, $repayment);
-        }
         $paidInterest = $this->interestSettled($centerId, $asOfDate);
         $allocatedPaid = $this->allocatedInterestByLot($centerId, $asOfDate);
         $allocatedTotal = '0.00';
@@ -229,21 +263,30 @@ final class CenterBudgetCalculator
             $unallocatedPaid = '0.00';
         }
         $rows = [];
-        foreach ($closingLots as $lot) {
+        foreach ($lots as $lot) {
             $returned = '0.00';
+            $principalOutstanding = $lot['remaining'];
             foreach ($repayments as $repayment) {
                 $match = $repayment->opening_principal
                     ? $lot['opening']
                     : (string) $repayment->center_fund_credit_id === $lot['id'];
                 if ($match) {
                     $returned = Money::add($returned, $repayment->amount);
+                    $principalOutstanding = Money::sub($principalOutstanding, $repayment->amount);
                 }
+            }
+            if (Money::compare($principalOutstanding, '0.00') < 0) {
+                $principalOutstanding = '0.00';
             }
             $credit = $lot['opening'] ? null : CenterFundCredit::query()->find((int) $lot['id']);
             $original = $lot['opening']
                 ? $openingPrincipal
-                : ($credit instanceof CenterFundCredit ? Money::decimal($credit->amount) : Money::add($lot['remaining'], $returned));
-            $accrued = $this->roundInterest($accruedByLot[$lot['id']] ?? 0);
+                : ($credit instanceof CenterFundCredit ? Money::decimal($credit->amount) : Money::add($principalOutstanding, $returned));
+            $periods = $this->interestPeriodsForLot($centerId, $lot, $asOfDate);
+            $accrued = '0.00';
+            foreach ($periods as $period) {
+                $accrued = Money::add($accrued, $period['interest_accrued']);
+            }
             if ($lot['opening'] && Money::isPositive($openingAccrued)) {
                 $accrued = Money::add($accrued, $openingAccrued);
             }
@@ -256,7 +299,8 @@ final class CenterBudgetCalculator
             $paid = Money::add($paid, $legacyPaid);
             $unallocatedPaid = Money::sub($unallocatedPaid, $legacyPaid);
             $interestOutstanding = Money::sub($accrued, $paid);
-            $principalOutstanding = $lot['remaining'];
+            $periods = $this->allocateRecoveredInterest($periods, $paid, $lot['opening'] ? $openingAccrued : '0.00');
+            $active = collect($periods)->first(fn (array $period): bool => ! empty($period['active']));
             $status = $this->fundStatus($returned, $principalOutstanding, $interestOutstanding);
             $fundReference = $lot['opening']
                 ? 'OPENING'
@@ -275,6 +319,8 @@ final class CenterBudgetCalculator
                 'interest_accrued' => $accrued,
                 'interest_paid' => $paid,
                 'interest_outstanding' => $interestOutstanding,
+                'duration' => $active['duration'] ?? ($periods[array_key_last($periods)]['duration'] ?? '0M 0D'),
+                'periods' => $periods,
                 'interest_calculated_through' => $asOfDate,
                 'next_interest_calculation_date' => Money::isPositive($principalOutstanding)
                     ? Carbon::parse($asOfDate, AttendanceCalendar::TIMEZONE)->addDay()->toDateString()
@@ -703,5 +749,111 @@ final class CenterBudgetCalculator
         $denominator = 100 * 100 * 30;
 
         return Money::fromMinor(intdiv($numerator + intdiv($denominator, 2), $denominator));
+    }
+
+    private function anniversary(Carbon $start, int $months): Carbon
+    {
+        return $start->copy()->addMonthsNoOverflow($months);
+    }
+
+    /**
+     * @param  array{id: string, start: string, remaining: string, opening: bool}  $lot
+     * @return list<array<string, mixed>>
+     */
+    public function interestPeriodsForLot(int $centerId, array $lot, string $asOf): array
+    {
+        $principal = Money::decimal($lot['remaining']);
+        $periodStart = $lot['start'];
+        $periods = [];
+        $sequence = 1;
+        foreach ($this->repayments($centerId, $asOf) as $repayment) {
+            $match = $repayment->opening_principal
+                ? $lot['opening']
+                : (string) $repayment->center_fund_credit_id === $lot['id'];
+            if (! $match) {
+                continue;
+            }
+            $end = $repayment->repaid_on?->toDateString() ?? $asOf;
+            if ($end < $periodStart) {
+                continue;
+            }
+            $duration = $this->periodDuration($periodStart, $end);
+            $periods[] = [
+                'sequence' => $sequence,
+                'start' => $periodStart,
+                'end' => $end,
+                'principal' => $principal,
+                'duration' => $duration['label'],
+                'monthly_interest' => $this->monthlyInterestAt($principal, $this->rateOn($end)),
+                'interest_accrued' => $this->periodInterest($principal, $periodStart, $end),
+                'repayment_id' => $repayment->id,
+                'withdrawal_id' => $repayment->center_budget_withdrawal_id,
+                'principal_returned' => Money::decimal($repayment->amount),
+                'active' => false,
+            ];
+            $principal = Money::sub($principal, $repayment->amount);
+            if (Money::compare($principal, '0.00') < 0) {
+                $principal = '0.00';
+            }
+            $periodStart = $end;
+            $sequence++;
+            if (! Money::isPositive($principal)) {
+                break;
+            }
+        }
+        if (Money::isPositive($principal) && $periodStart <= $asOf) {
+            $duration = $this->periodDuration($periodStart, $asOf);
+            $periods[] = [
+                'sequence' => $sequence,
+                'start' => $periodStart,
+                'end' => null,
+                'principal' => $principal,
+                'duration' => $duration['label'],
+                'monthly_interest' => $this->monthlyInterestAt($principal, $this->rateOn($asOf)),
+                'interest_accrued' => $this->periodInterest($principal, $periodStart, $asOf),
+                'repayment_id' => null,
+                'withdrawal_id' => null,
+                'principal_returned' => '0.00',
+                'active' => true,
+            ];
+        }
+
+        return $periods;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $periods
+     * @return list<array<string, mixed>>
+     */
+    public function allocateRecoveredInterest(array $periods, string $recovered, string $openingAccrued = '0.00'): array
+    {
+        $remaining = Money::decimal($recovered);
+        foreach ($periods as $index => $period) {
+            $accrued = $period['interest_accrued'];
+            if ($index === 0 && Money::isPositive($openingAccrued)) {
+                $accrued = Money::add($accrued, $openingAccrued);
+                $periods[$index]['interest_accrued'] = $accrued;
+            }
+            $paid = Money::compare($remaining, $accrued) > 0 ? $accrued : $remaining;
+            $outstanding = Money::sub($accrued, $paid);
+            $remaining = Money::sub($remaining, $paid);
+            $periods[$index]['interest_paid'] = $paid;
+            $periods[$index]['interest_outstanding'] = $outstanding;
+            if (! empty($period['active'])) {
+                $periods[$index]['status'] = 'Active';
+                $periods[$index]['status_code'] = 'active';
+            } elseif (Money::isPositive($outstanding)) {
+                $periods[$index]['status'] = 'Interest Pending';
+                $periods[$index]['status_code'] = 'interest_pending';
+            } elseif (! Money::isPositive($period['principal']) || Money::compare(Money::sub($period['principal'], $period['principal_returned'] ?? '0.00'), '0.00') <= 0) {
+                $periods[$index]['status'] = Money::isPositive($outstanding) ? 'Interest Pending' : 'Settled Period';
+                $periods[$index]['status_code'] = Money::isPositive($outstanding) ? 'interest_pending' : 'settled_period';
+            } else {
+                $periods[$index]['status'] = 'Settled Period';
+                $periods[$index]['status_code'] = 'settled_period';
+            }
+        }
+
+        return $periods;
     }
 }

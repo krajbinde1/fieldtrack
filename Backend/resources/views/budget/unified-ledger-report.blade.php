@@ -31,47 +31,43 @@
         Total Monthly Interest {{ $current['current_monthly_interest'] ?? '0.00' }},
         Total Principal Outstanding {{ $current['outstanding_company_principal'] ?? '0.00' }},
         Total Interest Outstanding {{ $current['outstanding_accrued_interest'] ?? '0.00' }}.
-        Current outstanding balances are independent of the selected transaction dates.
+        Current outstanding balances use only the latest active period of each fund and are independent of the selected transaction dates.
     </p>
     <p>
         Filters:
         From {{ $filters['from'] ?: 'All' }},
         To {{ $filters['to'] ?: 'All' }},
         Type {{ $filters['transaction_type'] ?: 'All Transactions' }},
-        Fund Reference {{ $filters['fund_reference'] ?: 'All' }},
-        Fund Status {{ $filters['fund_status'] ?: 'All' }},
-        Acknowledgement {{ $filters['review_status'] ?: 'All' }}.
+        Fund Reference {{ $filters['fund_reference'] ?: 'All' }}.
     </p>
     <table>
         <thead>
             <tr>
-                <th>Transaction Date</th>
+                <th>Date</th>
                 <th>Particulars</th>
                 <th>Fund Reference</th>
-                <th>Transaction Reference</th>
                 <th class="num">Debit</th>
                 <th class="num">Credit</th>
-                <th class="num">Principal Outstanding</th>
+                <th class="num">Principal O/S</th>
+                <th>Duration</th>
                 <th class="num">Monthly Interest</th>
-                <th class="num">Interest Outstanding</th>
-                <th>Fund Status</th>
-                <th>Acknowledgement Status</th>
+                <th class="num">Interest O/S</th>
+                <th>Status</th>
             </tr>
         </thead>
         <tbody>
             @foreach ($entries as $row)
                 <tr>
                     <td>{{ $row['date'] }}</td>
-                    <td>{{ $row['description'] }}</td>
+                    <td>{{ $row['particulars'] ?? $row['description'] }}</td>
                     <td>{{ $row['fund_reference'] ?: '—' }}</td>
-                    <td>{{ $row['transaction_reference'] ?? $row['reference'] ?? '—' }}</td>
                     <td class="num">{{ $row['debit'] }}</td>
                     <td class="num">{{ $row['credit'] }}</td>
                     <td class="num">{{ $row['principal_outstanding'] ?? '—' }}</td>
+                    <td>{{ $row['duration'] ?? '—' }}</td>
                     <td class="num">{{ $row['monthly_interest'] ?? '—' }}</td>
                     <td class="num">{{ $row['interest_outstanding'] ?? '—' }}</td>
-                    <td>{{ (($row['transaction_type'] ?? '') === 'company_fund_credit') ? ($row['fund_status'] ?? '—') : '—' }}</td>
-                    <td>{{ $row['review_status_label'] ?? '—' }}</td>
+                    <td>{{ $row['row_status'] ?? '—' }}</td>
                 </tr>
             @endforeach
         </tbody>

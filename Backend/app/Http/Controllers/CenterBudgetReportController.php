@@ -128,21 +128,20 @@ class CenterBudgetReportController extends Controller
             ['Total Principal Outstanding', $ledger['current']['outstanding_company_principal'] ?? '0.00'],
             ['Total Interest Outstanding', $ledger['current']['outstanding_accrued_interest'] ?? '0.00'],
             [],
-            ['Transaction Date', 'Particulars', 'Fund Reference', 'Transaction Reference', 'Debit', 'Credit', 'Principal Outstanding', 'Monthly Interest', 'Interest Outstanding', 'Fund Status', 'Acknowledgement Status'],
+            ['Date', 'Particulars', 'Fund Reference', 'Debit', 'Credit', 'Principal O/S', 'Duration', 'Monthly Interest', 'Interest O/S', 'Status'],
         ];
         foreach ($ledger['entries'] as $entry) {
             $rows[] = [
                 $entry['date'],
-                $entry['description'],
+                $entry['particulars'] ?? $entry['description'],
                 $entry['fund_reference'] ?? '',
-                $entry['transaction_reference'] ?? $entry['reference'] ?? '',
                 $entry['debit'],
                 $entry['credit'],
                 $entry['principal_outstanding'] ?? '',
+                $entry['duration'] ?? '',
                 $entry['monthly_interest'] ?? '',
                 $entry['interest_outstanding'] ?? '',
-                (($entry['transaction_type'] ?? '') === 'company_fund_credit') ? ($entry['fund_status'] ?? '') : '',
-                $entry['review_status_label'] ?? '',
+                $entry['row_status'] ?? '',
             ];
         }
 

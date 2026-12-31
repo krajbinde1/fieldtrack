@@ -2,6 +2,7 @@
 
 namespace App\Services\Budget;
 
+use App\Models\CenterBudget;
 use App\Models\CenterBudgetWithdrawal;
 use App\Models\CenterFundCredit;
 use App\Models\CenterInterestPaymentAllocation;
@@ -25,22 +26,15 @@ final class UnifiedBudgetLedgerService
         $to = isset($filters['to']) && $filters['to'] !== '' ? (string) $filters['to'] : null;
         $type = isset($filters['transaction_type']) ? trim((string) $filters['transaction_type']) : '';
         $fundReference = isset($filters['fund_reference']) ? trim((string) $filters['fund_reference']) : '';
-        $fundStatus = isset($filters['fund_status']) ? trim((string) $filters['fund_status']) : '';
-        $reviewStatus = isset($filters['review_status']) ? strtolower(trim((string) $filters['review_status'])) : '';
 
-        $current = $this->calculator->snapshot($centerId);
+        $asOf = $this->calculator->businessDate();
+        $current = $this->calculator->snapshot($centerId, $asOf);
         $lots = [];
-        foreach ($this->calculator->fundWiseDetails($centerId) as $lot) {
+        foreach ($this->calculator->fundWiseDetails($centerId, $asOf) as $lot) {
             $lots[(string) $lot['lot_id']] = $lot;
         }
-        $credits = CenterFundCredit::query()
-            ->where('center_id', $centerId)
-            ->get()
-            ->keyBy('id');
-        $returns = CenterBudgetWithdrawal::query()
-            ->where('center_id', $centerId)
-            ->get()
-            ->keyBy('id');
+        $credits = CenterFundCredit::query()->where('center_id', $centerId)->get()->keyBy('id');
+        $returns = CenterBudgetWithdrawal::query()->where('center_id', $centerId)->get()->keyBy('id');
         $allocations = $this->allocationsByReturn($centerId);
 
         $rows = [];
@@ -49,7 +43,9 @@ final class UnifiedBudgetLedgerService
             if ($rowType === 'expense_payment') {
                 continue;
             }
-            $rows[] = $this->decorate($entry, $credits, $returns, $lots, $allocations);
+            foreach ($this->decorate($entry, $credits, $returns, $lots, $allocations) as $row) {
+                $rows[] = $row;
+            }
         }
 
         $periodRows = array_values(array_filter($rows, function (array $row) use ($from, $to): bool {
@@ -64,8 +60,8 @@ final class UnifiedBudgetLedgerService
             return true;
         }));
 
-        $filtered = array_values(array_filter($periodRows, function (array $row) use ($type, $fundReference, $fundStatus, $reviewStatus, $lots): bool {
-            if ($type !== '' && ($row['transaction_type'] ?? '') !== $type) {
+        $filtered = array_values(array_filter($periodRows, function (array $row) use ($type, $fundReference): bool {
+            if ($type !== '' && ($row['display_type'] ?? $row['transaction_type'] ?? '') !== $type && ($row['transaction_type'] ?? '') !== $type) {
                 return false;
             }
             if ($fundReference !== '') {
@@ -74,54 +70,49 @@ final class UnifiedBudgetLedgerService
                     return false;
                 }
             }
-            if ($fundStatus !== '') {
-                if (($row['transaction_type'] ?? '') === 'interest_payment') {
-                    $matched = false;
-                    foreach ($row['interest_breakdown'] ?? [] as $allocation) {
-                        $lot = $lots[(string) ($allocation['fund_id'] ?? '')] ?? [];
-                        if (($lot['fund_status_code'] ?? '') === $fundStatus) {
-                            $matched = true;
-                            break;
-                        }
-                    }
-                    if (! $matched) {
-                        return false;
-                    }
-                } elseif (($row['fund_status_code'] ?? '') !== $fundStatus) {
-                    return false;
-                }
-            }
-            if (in_array($reviewStatus, ['pending_review', 'acknowledged', 'disputed'], true)) {
-                if (! in_array($row['transaction_type'] ?? '', ['company_fund_credit', 'interest_payment', 'principal_return', 'withdrawal_to_company'], true)) {
-                    return false;
-                }
-                if (($row['review_status'] ?? '') !== $reviewStatus) {
-                    return false;
-                }
-            }
 
             return true;
         }));
+
+        $principal = '0.00';
+        $monthly = '0.00';
+        $interest = '0.00';
+        foreach ($lots as $lot) {
+            $principal = Money::add($principal, $lot['principal_outstanding'] ?? '0.00');
+            $monthly = Money::add($monthly, $lot['monthly_interest'] ?? '0.00');
+            $interest = Money::add($interest, $lot['interest_outstanding'] ?? '0.00');
+        }
+
+        $budget = CenterBudget::query()->where('center_id', $centerId)->first();
+        $openingPrincipal = $budget instanceof CenterBudget && $budget->isActive() ? Money::decimal($budget->opening_principal) : '0.00';
+        $openingDate = $budget instanceof CenterBudget && $budget->isActive() ? $budget->opening_as_of?->toDateString() : null;
+        $legacy = $this->calculator->legacyDailyAccruedInterest($centerId, $asOf, $openingPrincipal, $openingDate);
+        $currentAccrued = $current['total_accrued_interest'] ?? '0.00';
+        $legacyDifference = Money::sub($currentAccrued, Money::add($legacy, $current['opening_accrued_interest'] ?? '0.00'));
 
         return [
             'entries' => $filtered,
             'period_totals' => $this->periodTotals($periodRows),
             'current' => [
                 'available_budget' => $current['actual_available_budget'] ?? $current['available_budget'] ?? '0.00',
-                'balance_outstanding' => $current['balance_outstanding'] ?? '0.00',
+                'balance_outstanding' => Money::add($principal, $interest),
                 'monthly_rate' => $current['monthly_rate'] ?? '0.00',
-                'current_monthly_interest' => $current['current_monthly_interest'] ?? '0.00',
-                'outstanding_company_principal' => $current['outstanding_company_principal'] ?? '0.00',
-                'outstanding_accrued_interest' => $current['outstanding_accrued_interest'] ?? '0.00',
+                'current_monthly_interest' => $monthly,
+                'outstanding_company_principal' => $principal,
+                'outstanding_accrued_interest' => $interest,
             ],
             'summary' => $current,
+            'legacy_interest' => [
+                'legacy_accrued' => Money::add($legacy, $current['opening_accrued_interest'] ?? '0.00'),
+                'current_accrued' => $currentAccrued,
+                'difference' => $legacyDifference,
+                'settled' => $current['interest_settled'] ?? $current['interest_paid'] ?? '0.00',
+            ],
             'filters' => [
                 'from' => $from,
                 'to' => $to,
                 'transaction_type' => $type,
                 'fund_reference' => $fundReference,
-                'fund_status' => $fundStatus,
-                'review_status' => $reviewStatus,
             ],
         ];
     }
@@ -132,7 +123,7 @@ final class UnifiedBudgetLedgerService
      * @param  \Illuminate\Support\Collection<int, CenterBudgetWithdrawal>  $returns
      * @param  array<string, array<string, mixed>>  $lots
      * @param  array<int, list<array<string, mixed>>>  $allocations
-     * @return array<string, mixed>
+     * @return list<array<string, mixed>>
      */
     private function decorate(array $entry, $credits, $returns, array $lots, array $allocations): array
     {
@@ -141,69 +132,176 @@ final class UnifiedBudgetLedgerService
         $entry['fund_reference'] = '';
         $entry['fund_id'] = null;
         $entry['principal_outstanding'] = null;
+        $entry['duration'] = null;
         $entry['monthly_interest'] = null;
         $entry['interest_outstanding'] = null;
-        $entry['fund_status'] = '';
-        $entry['fund_status_code'] = '';
+        $entry['row_status'] = '';
+        $entry['row_status_code'] = '';
+        $entry['display_type'] = $type;
+        $entry['particulars'] = $this->particulars($type, $entry);
         $entry['interest_breakdown'] = [];
-        $entry['acknowledgement_status'] = $entry['review_status_label'] ?? '';
+        $entry['count_in_totals'] = true;
 
         if ($type === 'company_fund_credit') {
             $credit = $credits->get((int) ($entry['source_id'] ?? 0));
             if ($credit instanceof CenterFundCredit) {
                 $lot = $lots[(string) $credit->id] ?? [];
+                $period = $lot['periods'][0] ?? [];
                 $entry['credit_id'] = $credit->id;
                 $entry['fund_id'] = (string) $credit->id;
                 $entry['fund_reference'] = CenterFundReference::display($credit->fund_reference, $credit->reference);
-                $entry['transaction_reference'] = BudgetPaymentReference::display($credit->utr, $credit->payment_mode) !== '-'
-                    ? (string) BudgetPaymentReference::display($credit->utr, $credit->payment_mode)
-                    : (string) $credit->reference;
-                $entry['principal_outstanding'] = $lot['principal_outstanding'] ?? Money::decimal($credit->remaining_principal);
-                $entry['monthly_interest'] = $lot['monthly_interest'] ?? $this->calculator->monthlyInterest((string) $entry['principal_outstanding']);
-                $entry['interest_outstanding'] = $lot['interest_outstanding'] ?? '0.00';
-                $entry['fund_status'] = $lot['fund_status'] ?? $lot['status'] ?? '';
-                $entry['fund_status_code'] = $lot['fund_status_code'] ?? '';
-            }
-
-            return $entry;
-        }
-
-        if (in_array($type, ['interest_payment', 'principal_return', 'withdrawal_to_company'], true)) {
-            $withdrawal = $returns->get((int) ($entry['source_id'] ?? 0));
-            if ($withdrawal instanceof CenterBudgetWithdrawal) {
-                $entry['return_id'] = $withdrawal->id;
-                $entry['parent_return_reference'] = $withdrawal->reference;
-                $entry['transaction_reference'] = BudgetPaymentReference::display($withdrawal->utr, $withdrawal->payment_mode) !== '-'
-                    ? (string) BudgetPaymentReference::display($withdrawal->utr, $withdrawal->payment_mode)
-                    : (string) $withdrawal->reference;
-                if ($type === 'interest_payment') {
-                    $entry['fund_reference'] = 'All Funds';
-                    $entry['interest_breakdown'] = $allocations[(int) $withdrawal->id] ?? [];
-                } else {
-                    $fundId = $withdrawal->opening_principal ? 'opening' : (string) ($withdrawal->center_fund_credit_id ?? '');
-                    $lot = $lots[$fundId] ?? [];
-                    $entry['fund_id'] = $fundId !== '' ? $fundId : null;
-                    $entry['fund_reference'] = $lot['fund_reference'] ?? ($withdrawal->opening_principal ? 'OPENING' : '');
-                    $entry['fund_status'] = $lot['fund_status'] ?? '';
-                    $entry['fund_status_code'] = $lot['fund_status_code'] ?? '';
-                    if ($entry['fund_reference'] === '' && $withdrawal->center_fund_credit_id) {
-                        $credit = $credits->get((int) $withdrawal->center_fund_credit_id);
-                        $entry['fund_reference'] = $credit instanceof CenterFundCredit
-                            ? CenterFundReference::display($credit->fund_reference, $credit->reference)
-                            : '';
-                    }
+                $entry['transaction_reference'] = $this->transactionReference($credit->utr, $credit->payment_mode, $credit->reference);
+                $entry['principal_outstanding'] = $period['principal'] ?? Money::decimal($credit->amount);
+                $entry['duration'] = $period['duration'] ?? '0M 0D';
+                $entry['monthly_interest'] = $period['monthly_interest'] ?? $this->calculator->monthlyInterest(Money::decimal($credit->amount));
+                $entry['interest_outstanding'] = $period['interest_outstanding'] ?? '0.00';
+                $entry['row_status'] = $period['status'] ?? 'Active';
+                $entry['row_status_code'] = $period['status_code'] ?? 'active';
+                if (($lot['fund_status_code'] ?? '') === 'closed') {
+                    $entry['row_status'] = empty($period['active']) ? ($period['status'] ?? 'Closed') : 'Closed';
+                    $entry['row_status_code'] = empty($period['active']) ? ($period['status_code'] ?? 'closed') : 'closed';
                 }
             }
 
-            return $entry;
+            return [$entry];
+        }
+
+        if ($type === 'income_credit') {
+            $entry['particulars'] = 'Income Received';
+            $entry['row_status'] = 'Received';
+            $entry['row_status_code'] = 'received';
+
+            return [$entry];
+        }
+
+        if ($type === 'interest_payment') {
+            $withdrawal = $returns->get((int) ($entry['source_id'] ?? 0));
+            $rows = [];
+            $breakdown = $withdrawal instanceof CenterBudgetWithdrawal ? ($allocations[(int) $withdrawal->id] ?? []) : [];
+            if ($breakdown === []) {
+                $entry['particulars'] = 'Interest Return';
+                $entry['return_id'] = $withdrawal?->id;
+                $entry['row_status'] = 'Paid';
+                $entry['row_status_code'] = 'paid';
+                if ($withdrawal instanceof CenterBudgetWithdrawal) {
+                    $entry['transaction_reference'] = $this->transactionReference($withdrawal->utr, $withdrawal->payment_mode, $withdrawal->reference);
+                    $fundId = $withdrawal->opening_principal ? 'opening' : (string) ($withdrawal->center_fund_credit_id ?? '');
+                    $entry['fund_id'] = $fundId !== '' ? $fundId : null;
+                    $entry['fund_reference'] = $lots[$fundId]['fund_reference'] ?? '';
+                }
+
+                return [$entry];
+            }
+            foreach ($breakdown as $index => $allocation) {
+                $row = $entry;
+                $row['particulars'] = 'Interest Return';
+                $row['return_id'] = $withdrawal?->id;
+                $row['fund_id'] = $allocation['fund_id'];
+                $row['fund_reference'] = $allocation['fund_reference'];
+                $row['debit'] = $allocation['amount'];
+                $row['credit'] = '0.00';
+                $row['row_status'] = 'Paid';
+                $row['row_status_code'] = 'paid';
+                $row['interest_breakdown'] = $breakdown;
+                $row['count_in_totals'] = $index === 0;
+                $row['transaction_reference'] = $withdrawal instanceof CenterBudgetWithdrawal
+                    ? $this->transactionReference($withdrawal->utr, $withdrawal->payment_mode, $withdrawal->reference)
+                    : (string) ($entry['reference'] ?? '');
+                $rows[] = $row;
+            }
+
+            return $rows;
+        }
+
+        if (in_array($type, ['principal_return', 'withdrawal_to_company'], true)) {
+            $withdrawal = $returns->get((int) ($entry['source_id'] ?? 0));
+            if ($withdrawal instanceof CenterBudgetWithdrawal) {
+                $fundId = $withdrawal->opening_principal ? 'opening' : (string) ($withdrawal->center_fund_credit_id ?? '');
+                $lot = $lots[$fundId] ?? [];
+                $period = $this->periodForWithdrawal($lot['periods'] ?? [], (int) $withdrawal->id);
+                $remaining = $period['remaining_after'] ?? ($lot['principal_outstanding'] ?? '0.00');
+                $partial = Money::isPositive($remaining);
+                $entry['return_id'] = $withdrawal->id;
+                $entry['fund_id'] = $fundId !== '' ? $fundId : null;
+                $entry['fund_reference'] = $lot['fund_reference'] ?? ($withdrawal->opening_principal ? 'OPENING' : '');
+                $entry['transaction_reference'] = $this->transactionReference($withdrawal->utr, $withdrawal->payment_mode, $withdrawal->reference);
+                $entry['display_type'] = $partial ? 'partial_principal_return' : 'full_principal_return';
+                $entry['particulars'] = $partial ? 'Partial Principal Return' : 'Full Principal Return';
+                $entry['principal_outstanding'] = $remaining;
+                if ($partial) {
+                    $active = $period['next'] ?? [];
+                    $entry['duration'] = $active['duration'] ?? '0M 0D';
+                    $entry['monthly_interest'] = $active['monthly_interest'] ?? $this->calculator->monthlyInterest((string) $remaining);
+                    $entry['interest_outstanding'] = $active['interest_outstanding'] ?? '0.00';
+                    $entry['row_status'] = $active['status'] ?? 'Active';
+                    $entry['row_status_code'] = $active['status_code'] ?? 'active';
+                } else {
+                    $entry['duration'] = '0M 0D';
+                    $entry['monthly_interest'] = '0.00';
+                    $entry['interest_outstanding'] = $lot['interest_outstanding'] ?? '0.00';
+                    $closed = ! Money::isPositive($lot['interest_outstanding'] ?? '0.00');
+                    $entry['row_status'] = $closed ? 'Closed' : 'Interest Pending';
+                    $entry['row_status_code'] = $closed ? 'closed' : 'interest_pending';
+                }
+            }
+
+            return [$entry];
         }
 
         if ($type === 'opening_balance') {
             $entry['fund_reference'] = 'OPENING';
             $entry['fund_id'] = 'opening';
+            $entry['particulars'] = 'Opening Balance';
         }
 
-        return $entry;
+        return [$entry];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $periods
+     * @return array<string, mixed>
+     */
+    private function periodForWithdrawal(array $periods, int $withdrawalId): array
+    {
+        foreach ($periods as $index => $period) {
+            if ((int) ($period['withdrawal_id'] ?? 0) !== $withdrawalId) {
+                continue;
+            }
+            $remaining = Money::sub($period['principal'] ?? '0.00', $period['principal_returned'] ?? '0.00');
+            if (Money::compare($remaining, '0.00') < 0) {
+                $remaining = '0.00';
+            }
+
+            return [
+                'remaining_after' => $remaining,
+                'closed' => $period,
+                'next' => $periods[$index + 1] ?? [],
+            ];
+        }
+
+        return [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $entry
+     */
+    private function particulars(string $type, array $entry): string
+    {
+        return match ($type) {
+            'company_fund_credit' => 'Fund Credit',
+            'income_credit' => 'Income Received',
+            'interest_payment' => 'Interest Return',
+            'principal_return', 'withdrawal_to_company' => 'Partial Principal Return',
+            'authorized_reversal', 'reversal' => 'Authorized Adjustment',
+            default => (string) ($entry['description'] ?? $type),
+        };
+    }
+
+    private function transactionReference(mixed $utr, mixed $mode, mixed $fallback): string
+    {
+        $display = BudgetPaymentReference::display($utr, $mode);
+
+        return $display !== '-' ? (string) $display : (string) $fallback;
     }
 
     /**
@@ -248,13 +346,19 @@ final class UnifiedBudgetLedgerService
             'principal_returned' => '0.00',
         ];
         foreach ($rows as $row) {
+            if (($row['count_in_totals'] ?? true) !== true) {
+                continue;
+            }
             $type = (string) ($row['transaction_type'] ?? '');
             if ($type === 'company_fund_credit') {
                 $totals['fund_received'] = Money::add($totals['fund_received'], $row['credit'] ?? '0.00');
             } elseif ($type === 'income_credit') {
                 $totals['income_received'] = Money::add($totals['income_received'], $row['credit'] ?? '0.00');
             } elseif ($type === 'interest_payment') {
-                $totals['interest_returned'] = Money::add($totals['interest_returned'], $row['debit'] ?? '0.00');
+                $amount = $row['interest_breakdown'] !== []
+                    ? array_reduce($row['interest_breakdown'], fn (string $carry, array $item): string => Money::add($carry, $item['amount'] ?? '0.00'), '0.00')
+                    : ($row['debit'] ?? '0.00');
+                $totals['interest_returned'] = Money::add($totals['interest_returned'], $amount);
             } elseif (in_array($type, ['principal_return', 'withdrawal_to_company'], true)) {
                 $totals['principal_returned'] = Money::add($totals['principal_returned'], $row['debit'] ?? '0.00');
             }
