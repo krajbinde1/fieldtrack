@@ -85,6 +85,7 @@ class _DirectorDashboardScreenState extends State<DirectorDashboardScreen> {
               name: name,
               role: widget.auth.userRole,
               data: snapshot.data ?? const {},
+              auth: widget.auth,
               onOpen: _open,
               onOpenGroup: _openGroup,
             ),
