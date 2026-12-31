@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../modules/profile/profile_photo.dart';
 import '../../design/app_design_tokens.dart';
 import '../../design/app_spacing.dart';
 import 'pg_card.dart';
@@ -35,22 +36,12 @@ class PgWelcomeCard extends StatelessWidget {
             shape: BoxShape.circle,
             border: Border.all(color: Colors.white.withValues(alpha: 0.4), width: 2),
           ),
-          child: CircleAvatar(
+          child: ProfilePhotoAvatar(
+            name: name,
+            photoUrl: photoUrl,
             radius: avatarRadius,
             backgroundColor: Colors.white.withValues(alpha: 0.2),
-            backgroundImage: (photoUrl ?? '').trim().isNotEmpty
-                ? NetworkImage(photoUrl!.trim())
-                : null,
-            child: (photoUrl ?? '').trim().isEmpty
-                ? Text(
-                    _welcomeInitials(name),
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: avatarRadius * 0.72,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  )
-                : null,
+            foregroundColor: Colors.white,
           ),
         ),
         const SizedBox(width: AppSpacing.md),
@@ -122,15 +113,4 @@ class PgWelcomeCard extends StatelessWidget {
       ],
     ),
   );
-}
-
-String _welcomeInitials(String name) {
-  final parts = name
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((part) => part.isNotEmpty)
-      .toList();
-  if (parts.isEmpty) return '?';
-  if (parts.length == 1) return parts.first[0].toUpperCase();
-  return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
 }

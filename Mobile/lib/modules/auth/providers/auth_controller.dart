@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter/scheduler.dart';
 import '../../../core/api/api_errors.dart';
 import '../../../core/api/api_client.dart';
@@ -182,6 +184,7 @@ class AuthController extends ChangeNotifier {
     message = null;
     _notify();
     try {
+      final previousUrl = current.profilePhotoUrl;
       session = await _repository.updateProfilePhoto(
         current,
         filePath,
@@ -191,6 +194,7 @@ class AuthController extends ChangeNotifier {
           _notify();
         },
       );
+      await _evictProfilePhoto(previousUrl);
       photoProgress = 1;
       return true;
     } catch (error) {
@@ -214,7 +218,9 @@ class AuthController extends ChangeNotifier {
     message = null;
     _notify();
     try {
+      final previousUrl = current.profilePhotoUrl;
       session = await _repository.removeProfilePhoto(current);
+      await _evictProfilePhoto(previousUrl);
       return true;
     } catch (error) {
       message = error is AuthApiException
@@ -269,6 +275,13 @@ class AuthController extends ChangeNotifier {
     if (message == null) return;
     message = null;
     _notify();
+  }
+
+  Future<void> _evictProfilePhoto(String? url) async {
+    final value = url?.trim();
+    if (value == null || value.isEmpty) return;
+    await CachedNetworkImage.evictFromCache(value);
+    await NetworkImage(value).evict();
   }
 
   String _shortConnectionMessage(String raw) {

@@ -13,15 +13,20 @@ class RoleDashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return switch (auth.userRole) {
-      UserRole.employee => EmployeeDashboardScreen(auth: auth),
-      UserRole.centerManager || UserRole.qaTeam => SupervisorDashboardScreen(auth: auth),
-      UserRole.projectHead => ProjectManagerDashboardScreen(auth: auth),
-      UserRole.financeTeam => FinanceDashboardScreen(auth: auth),
-      UserRole.centerCoordinator ||
-      UserRole.director ||
-      UserRole.admin =>
-        DirectorDashboardScreen(auth: auth),
-    };
+    return ListenableBuilder(
+      listenable: auth,
+      builder: (context, _) {
+        return switch (auth.userRole) {
+          UserRole.employee => EmployeeDashboardScreen(auth: auth),
+          UserRole.centerManager || UserRole.qaTeam => SupervisorDashboardScreen(auth: auth),
+          UserRole.projectHead => ProjectManagerDashboardScreen(auth: auth),
+          UserRole.financeTeam => FinanceDashboardScreen(auth: auth),
+          UserRole.centerCoordinator ||
+          UserRole.director ||
+          UserRole.admin =>
+            DirectorDashboardScreen(auth: auth),
+        };
+      },
+    );
   }
 }
