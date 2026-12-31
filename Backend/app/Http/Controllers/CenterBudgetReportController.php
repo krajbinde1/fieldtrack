@@ -38,7 +38,7 @@ class CenterBudgetReportController extends Controller
             ['From', $report['from'] ?? ''],
             ['To', $report['to'] ?? ''],
             [],
-            ['Center', 'Opening Budget', 'Company Fund Credits', 'Income Received', 'Paid Expenses', 'Reserved Budget', 'Withdrawals', 'Closing Available Budget', 'Outstanding Principal', 'Interest Accrued Period', 'Outstanding Accrued Interest'],
+            ['Center', 'Opening Budget', 'Company Fund Credits', 'Income Received', 'Paid Expenses', 'Reserved Budget', 'Withdrawals', 'Closing Available Fund', 'Outstanding Principal', 'Interest Accrued Period', 'Outstanding Accrued Interest'],
         ];
         foreach ($report['rows'] as $row) {
             $rows[] = [
@@ -121,8 +121,8 @@ class CenterBudgetReportController extends Controller
             ['Income Received', $ledger['period_totals']['income_received'] ?? '0.00'],
             ['Interest Returned', $ledger['period_totals']['interest_returned'] ?? '0.00'],
             ['Principal Returned', $ledger['period_totals']['principal_returned'] ?? '0.00'],
-            ['Available Budget', $ledger['current']['available_budget'] ?? '0.00'],
-            ['Balance Outstanding', $ledger['current']['balance_outstanding'] ?? '0.00'],
+            ['Available Fund', $ledger['current']['available_budget'] ?? '0.00'],
+            ['Total Debt', $ledger['current']['balance_outstanding'] ?? '0.00'],
             ['Current Monthly Interest Rate', $ledger['current']['monthly_rate'] ?? ''],
             ['Total Monthly Interest', $ledger['current']['current_monthly_interest'] ?? '0.00'],
             ['Total Principal Outstanding', $ledger['current']['outstanding_company_principal'] ?? '0.00'],

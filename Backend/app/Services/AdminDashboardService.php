@@ -850,7 +850,7 @@ final class AdminDashboardService
         $dashboard = app(\App\Services\Budget\CenterBudgetService::class)->dashboard($user, $centerId);
         $summary = $dashboard['summary'] ?? [];
         $cards = [
-            ['label' => 'Available Budget', 'value' => $this->compactInr($summary['available_budget'] ?? 0), 'exact' => $this->inr($summary['available_budget'] ?? 0)],
+            ['label' => 'Available Fund', 'value' => $this->compactInr($summary['available_budget'] ?? 0), 'exact' => $this->inr($summary['available_budget'] ?? 0)],
             ['label' => 'Company Fund Credited', 'value' => $this->compactInr($summary['total_company_fund_credited'] ?? 0), 'exact' => $this->inr($summary['total_company_fund_credited'] ?? 0)],
             ['label' => 'Total Income Received', 'value' => $this->compactInr($summary['total_income_received'] ?? 0), 'exact' => $this->inr($summary['total_income_received'] ?? 0)],
             ['label' => 'Outstanding Company Principal', 'value' => $this->compactInr($summary['outstanding_company_principal'] ?? 0), 'exact' => $this->inr($summary['outstanding_company_principal'] ?? 0)],

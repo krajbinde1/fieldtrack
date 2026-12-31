@@ -400,27 +400,23 @@ class FinancialReports extends CenterBudgetManagement
         foreach ($ledger['rows'] ?? [] as $row) {
             $rows[] = [
                 $row['expense_id'] ?? '',
-                $row['expense_date'] ?? '—',
+                $row['payment_date'] ?? '—',
                 $row['title'] ?? '',
                 $row['expense_type'] ?? '',
                 $row['category'] ?? '',
                 $row['party'] ?? '',
-                $inr->inr($row['original_amount'] ?? '0.00'),
                 $inr->inr($row['paid_amount'] ?? '0.00'),
-                $inr->inr($row['outstanding_amount'] ?? '0.00'),
-                $row['payment_date'] ?? '—',
                 $row['payment_mode'] ?? '—',
                 $row['reference'] ?? '—',
-                $row['payment_status'] ?? '',
                 ! empty($row['claim_id']) ? (string) $row['claim_id'] : '',
             ];
         }
 
         return [
             'title' => 'Expense Ledger',
-            'columns' => ['Expense ID', 'Expense Date', 'Expense Title', 'Expense Type', 'Expense Category', 'Vendor / Employee', 'Original Expense Amount', 'Paid Amount', 'Outstanding Amount', 'Payment Date', 'Payment Mode', 'Transaction Reference', 'Payment Status', 'View Expense'],
+            'columns' => ['Expense ID', 'Payment Date', 'Expense Title', 'Expense Type', 'Expense Category', 'Vendor / Employee', 'Paid Amount', 'Payment Mode', 'Transaction Reference', 'View Expense'],
             'rows' => $rows,
-            'totals' => ['', '', '', '', '', 'Total', $inr->inr($ledger['breakdown']['recognized_expenses'] ?? '0.00'), $inr->inr($ledger['breakdown']['paid_amount'] ?? '0.00'), '', '', '', '', '', ''],
+            'totals' => ['', '', '', '', '', 'Total', $inr->inr($ledger['breakdown']['paid_amount'] ?? '0.00'), '', '', ''],
             'summary' => [
                 'total_expenses' => $ledger['breakdown']['total_expenses'] ?? '0.00',
                 'paid_amount' => $ledger['breakdown']['paid_amount'] ?? '0.00',

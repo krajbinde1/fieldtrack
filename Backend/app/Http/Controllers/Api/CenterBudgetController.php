@@ -179,6 +179,17 @@ class CenterBudgetController extends Controller
         $centerId = $request->integer('center_id');
         abort_unless($centerId > 0, 422, 'Select a center.');
 
+        if ($request->boolean('unified')) {
+            return $this->ok($this->budgets->unifiedLedger($this->user($request), $centerId, [
+                'from' => $request->query('from'),
+                'to' => $request->query('to'),
+                'transaction_type' => $request->query('transaction_type'),
+                'fund_reference' => $request->query('fund_reference') ?: $request->query('reference'),
+                'fund_status' => $request->query('fund_status'),
+                'review_status' => $request->query('review_status'),
+            ]));
+        }
+
         return $this->ok($this->budgets->ledger(
             $this->user($request),
             $centerId,
@@ -207,6 +218,26 @@ class CenterBudgetController extends Controller
     {
         $centerId = $request->integer('center_id');
         abort_unless($centerId > 0, 422, 'Select a center.');
+        if ($request->boolean('unified')) {
+            $ledger = $this->budgets->unifiedLedger($this->user($request), $centerId, [
+                'from' => $request->query('from'),
+                'to' => $request->query('to'),
+                'transaction_type' => $request->query('transaction_type'),
+                'fund_reference' => $request->query('fund_reference') ?: $request->query('reference'),
+                'fund_status' => $request->query('fund_status'),
+                'review_status' => $request->query('review_status'),
+            ]);
+            $pdf = Pdf::loadView('budget.unified-ledger-report', [
+                'entries' => $ledger['entries'],
+                'periodTotals' => $ledger['period_totals'],
+                'current' => $ledger['current'],
+                'filters' => $ledger['filters'],
+                'generatedAt' => now('Asia/Kolkata')->toDateTimeString(),
+            ])->setPaper('a4', 'landscape');
+
+            return $pdf->download('center-budget-ledger.pdf');
+        }
+
         $ledger = $this->budgets->ledger(
             $this->user($request),
             $centerId,

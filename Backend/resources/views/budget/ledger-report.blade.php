@@ -14,7 +14,7 @@
 </head>
 <body>
     <h1>Budget Ledger</h1>
-    <p>Generated {{ $generatedAt }}. Available Budget ₹{{ $summary['actual_available_budget'] ?? $summary['available_budget'] ?? '0.00' }}.</p>
+    <p>Generated {{ $generatedAt }}. Available Fund ₹{{ $summary['actual_available_budget'] ?? $summary['available_budget'] ?? '0.00' }}.</p>
     <table>
         <thead>
             <tr>

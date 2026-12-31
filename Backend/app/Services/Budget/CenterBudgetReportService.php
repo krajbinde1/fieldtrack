@@ -109,7 +109,7 @@ final class CenterBudgetReportService
     public function csv(User $user, array $filters = []): string
     {
         $report = $this->report($user, $filters);
-        $lines = ['Center,Opening Budget,Company Fund Credits,Income Received,Paid Expenses,Reserved Budget,Withdrawals,Closing Available Budget,Outstanding Principal,Interest Accrued Period,Outstanding Accrued Interest'];
+        $lines = ['Center,Opening Budget,Company Fund Credits,Income Received,Paid Expenses,Reserved Budget,Withdrawals,Closing Available Fund,Outstanding Principal,Interest Accrued Period,Outstanding Accrued Interest'];
         foreach ($report['rows'] as $row) {
             $lines[] = implode(',', [
                 '"'.str_replace('"', '""', (string) $row['center_name']).'"',

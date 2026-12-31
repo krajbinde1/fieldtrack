@@ -91,11 +91,12 @@ class CenterFinancialReportService
         $asset = ['amount' => '0.00', 'count' => 0];
         $operating = ['amount' => '0.00', 'count' => 0];
         foreach ($rows as $row) {
-            if ($row['classification'] === ExpenseClassification::Asset->value) {
-                $asset['amount'] = Money::add($asset['amount'], $row['paid_amount']);
+            if (Money::isPositive($row['asset_paid'])) {
+                $asset['amount'] = Money::add($asset['amount'], $row['asset_paid']);
                 $asset['count']++;
-            } else {
-                $operating['amount'] = Money::add($operating['amount'], $row['paid_amount']);
+            }
+            if (Money::isPositive($row['operating_paid'])) {
+                $operating['amount'] = Money::add($operating['amount'], $row['operating_paid']);
                 $operating['count']++;
             }
         }
@@ -116,46 +117,26 @@ class CenterFinancialReportService
         abort_unless($this->canView($user), 403);
         $centerId = isset($filters['center_id']) ? (int) $filters['center_id'] : null;
         $board = $this->board($user, $centerId, $filters['period'] ?? null, $filters['from'] ?? null, $filters['to'] ?? null);
-        $excludeFundInterest = ! empty($filters['exclude_fund_interest']);
-        if ($excludeFundInterest && (($filters['expense_type'] ?? '') === 'interest')) {
+        if (($filters['expense_type'] ?? '') === 'interest') {
             $filters['expense_type'] = 'all';
         }
+        $summaryFilters = $filters;
+        $summaryFilters['expense_type'] = 'all';
+        $summaryRows = $this->ledgerRows($user, $board, $summaryFilters);
         $rows = $this->ledgerRows($user, $board, $filters);
-        if ($excludeFundInterest) {
-            $rows = array_values(array_filter(
-                $rows,
-                fn (array $row): bool => ($row['entry_type'] ?? '') !== 'interest'
-                    && ($row['classification'] ?? '') !== 'interest'
-                    && ($row['expense_type'] ?? '') !== 'interest',
-            ));
-        }
         $page = max(1, (int) ($filters['page'] ?? 1));
         $perPage = min(100, max(10, (int) ($filters['per_page'] ?? 25)));
         $totalRows = count($rows);
         $pages = max(1, (int) ceil($totalRows / $perPage));
         $page = min($page, $pages);
-        $recognized = '0.00';
         $paid = '0.00';
         $asset = '0.00';
         $operating = '0.00';
-        $paidClaims = [];
-        foreach ($rows as $row) {
-            if (($row['entry_type'] ?? '') === 'interest') {
-                continue;
-            }
-            $recognized = Money::add($recognized, $row['original_amount']);
-            $claimId = (int) ($row['claim_id'] ?? 0);
-            if ($claimId > 0 && ! isset($paidClaims[$claimId])) {
-                $paid = Money::add($paid, $row['claim_paid_amount'] ?? $row['paid_amount']);
-                $paidClaims[$claimId] = true;
-            }
-            if (($row['classification'] ?? '') === ExpenseClassification::Asset->value) {
-                $asset = Money::add($asset, $row['original_amount']);
-            } else {
-                $operating = Money::add($operating, $row['original_amount']);
-            }
+        foreach ($summaryRows as $row) {
+            $paid = Money::add($paid, $row['paid_amount']);
+            $asset = Money::add($asset, $row['asset_paid'] ?? '0.00');
+            $operating = Money::add($operating, $row['operating_paid'] ?? '0.00');
         }
-        $interest = $excludeFundInterest ? '0.00' : (string) ($board['summary']['accrued_interest'] ?? '0.00');
         $centerExpenses = Money::add($asset, $operating);
 
         return $board + [
@@ -168,10 +149,10 @@ class CenterFinancialReportService
             'breakdown' => [
                 'asset_expenses' => $asset,
                 'operating_expenses' => $operating,
-                'accrued_interest' => $interest,
+                'accrued_interest' => '0.00',
                 'center_expenses' => $centerExpenses,
-                'total_expenses' => $excludeFundInterest ? $centerExpenses : Money::add($centerExpenses, $interest),
-                'recognized_expenses' => $recognized,
+                'total_expenses' => $centerExpenses,
+                'recognized_expenses' => $centerExpenses,
                 'paid_amount' => $paid,
             ],
             'categories' => $this->expenseReports->categoryOptions(),
@@ -257,13 +238,13 @@ class CenterFinancialReportService
             'columns' => ['Metric', 'Amount (₹)'],
             'rows' => [
                 ['Total Income', $summary['total_income']],
-                ['Center Expenses', $summary['center_expenses'] ?? $summary['recognized_expenses']],
-                ['Finance Cost', $summary['finance_cost'] ?? $summary['accrued_interest']],
+                ['Asset Expenses', $summary['asset_expenses']],
+                ['Operating Expenses', $summary['operating_expenses']],
+                ['Total Expenses', $summary['total_expenses']],
                 ['Net Profit / Loss', $summary['net_profit_loss']],
-                ['Total Paid Expenses', $summary['total_paid_expenses']],
-                ['Available Budget ('.$board['balance_label'].')', $summary['available_budget']],
+                ['Available Fund ('.$board['balance_label'].')', $summary['available_budget']],
                 ['Outstanding Company Fund ('.$board['balance_label'].')', $summary['outstanding_company_fund']],
-                ['Balance Outstanding', $summary['balance_outstanding']],
+                ['Total Debt', $summary['balance_outstanding']],
                 ['Monthly Interest', $summary['monthly_interest']],
             ],
             'totals' => [],
@@ -316,9 +297,12 @@ class CenterFinancialReportService
         if (! $current['activated']) {
             $current = $this->postedSnapshot($centerId, $today, $current);
         }
-        $paid = $this->paidTotal($centerId, $window['from'], $window['to'] ?: $asOf);
+        $paid = $this->paidTotalsForCenter($centerId, $window['from'], $window['to'] ?: $asOf);
         $income = Money::decimal($overview['total_income']);
-        $recognized = Money::decimal($overview['total_expenses']);
+        $asset = $paid['asset_expenses'];
+        $operating = $paid['operating_expenses'];
+        $totalExpenses = $paid['total_expenses'];
+        $net = Money::sub($income, $totalExpenses);
         $accrued = $budget['total_accrued_interest'];
         if ($window['from'] !== null) {
             $openingAsOf = Carbon::parse($window['from'])->subDay()->toDateString();
@@ -331,30 +315,27 @@ class CenterFinancialReportService
                 $accrued = '0.00';
             }
         }
-        $centerExpenses = Money::add(Money::decimal($overview['asset_expenses']), Money::decimal($overview['operating_expenses']));
-        $totalExpenses = Money::add($centerExpenses, $accrued);
-        $net = Money::sub($income, $totalExpenses);
         $record = CenterBudget::query()->where('center_id', $centerId)->first();
 
         return [
             'center_id' => $centerId,
             'center_name' => Center::query()->whereKey($centerId)->value('name'),
             'total_income' => $income,
-            'recognized_expenses' => $recognized,
-            'asset_expenses' => Money::decimal($overview['asset_expenses']),
-            'operating_expenses' => Money::decimal($overview['operating_expenses']),
-            'center_expenses' => Money::add(Money::decimal($overview['asset_expenses']), Money::decimal($overview['operating_expenses'])),
+            'recognized_expenses' => $totalExpenses,
+            'asset_expenses' => $asset,
+            'operating_expenses' => $operating,
+            'center_expenses' => $totalExpenses,
             'accrued_interest' => $accrued,
             'finance_cost' => $accrued,
             'total_expenses' => $totalExpenses,
             'net_profit_loss' => $net,
             'is_profit' => Money::compare($net, '0.00') > 0,
             'is_loss' => Money::compare($net, '0.00') < 0,
-            'total_paid_expenses' => $paid,
+            'total_paid_expenses' => $totalExpenses,
             'available_budget' => $current['actual_available_budget'] ?? $current['available_budget'],
             'company_fund_received' => $current['total_company_fund_credited'],
             'income_received' => $current['total_income_received'],
-            'paid_expenses' => $paid,
+            'paid_expenses' => $totalExpenses,
             'fund_returned' => $current['total_withdrawal_to_company'],
             'outstanding_company_fund' => $current['outstanding_company_principal'],
             'balance_outstanding' => $current['balance_outstanding'] ?? Money::add($current['outstanding_company_principal'], $current['outstanding_accrued_interest']),
@@ -363,7 +344,8 @@ class CenterFinancialReportService
             'opening_status' => $record?->opening_status ?? 'unverified',
             'activated' => (bool) $current['activated'],
             'as_of' => $today,
-            'includes_accrued_interest' => true,
+            'includes_accrued_interest' => false,
+            'expense_basis' => 'actual_paid',
         ];
     }
 
@@ -385,7 +367,8 @@ class CenterFinancialReportService
             'as_of' => $asOf,
             'activated' => false,
             'opening_status' => 'consolidated',
-            'includes_accrued_interest' => true,
+            'includes_accrued_interest' => false,
+            'expense_basis' => 'actual_paid',
         ];
         foreach ($keys as $key) {
             $summary[$key] = '0.00';
@@ -402,14 +385,28 @@ class CenterFinancialReportService
         return $summary;
     }
 
-    private function paidTotal(int $centerId, ?string $from, ?string $to): string
+    /**
+     * @return array{asset_expenses: string, operating_expenses: string, total_expenses: string}
+     */
+    public function paidTotalsForCenter(int $centerId, ?string $from, ?string $to): array
     {
-        $total = '0.00';
+        $asset = '0.00';
+        $operating = '0.00';
         foreach ($this->paidRowsForCenter($centerId, $from, $to, null) as $row) {
-            $total = Money::add($total, $row['paid_amount']);
+            $asset = Money::add($asset, $row['asset_paid']);
+            $operating = Money::add($operating, $row['operating_paid']);
         }
 
-        return $total;
+        return [
+            'asset_expenses' => $asset,
+            'operating_expenses' => $operating,
+            'total_expenses' => Money::add($asset, $operating),
+        ];
+    }
+
+    private function paidTotal(int $centerId, ?string $from, ?string $to): string
+    {
+        return $this->paidTotalsForCenter($centerId, $from, $to)['total_expenses'];
     }
 
     /**
@@ -421,6 +418,11 @@ class CenterFinancialReportService
         $rows = [];
         foreach ($ids as $id) {
             foreach ($this->paidRowsForCenter($id, $from, $to, $classification) as $row) {
+                if ($classification === ExpenseClassification::Asset->value) {
+                    $row['paid_amount'] = $row['asset_paid'];
+                } elseif ($classification === ExpenseClassification::Operating->value) {
+                    $row['paid_amount'] = $row['operating_paid'];
+                }
                 $rows[] = $row;
             }
         }
@@ -435,24 +437,34 @@ class CenterFinancialReportService
     {
         $rows = [];
         $paidClaimIds = [];
+        $paymentIds = [];
         $payments = ExpensePayment::query()
             ->with(['claim.vendor', 'claim.employee', 'claim.items'])
             ->where('center_id', $centerId)
             ->when($from, fn ($q) => $q->whereDate('paid_on', '>=', $from))
             ->when($to, fn ($q) => $q->whereDate('paid_on', '<=', $to))
+            ->when(
+                \Illuminate\Support\Facades\Schema::hasColumn('expense_payments', 'reversed_at'),
+                fn ($q) => $q->whereNull('reversed_at'),
+            )
             ->orderByDesc('paid_on')
             ->get();
         foreach ($payments as $payment) {
             $claim = $payment->claim;
-            if (! $claim instanceof ExpenseClaim || $claim->status !== ExpenseClaimStatus::Approved) {
+            if (! $this->isCompletedExpensePayment($claim) || isset($paymentIds[$payment->id])) {
                 continue;
             }
-            $class = $this->classification($claim);
-            if ($classification !== null && $class !== $classification) {
+            $amount = Money::decimal($payment->amount);
+            if (! Money::isPositive($amount) || $payment->paid_on === null) {
                 continue;
             }
+            $row = $this->paidRow($claim, $amount, $payment->paid_on->toDateString(), (string) $payment->payment_mode, $payment->reference_number, (int) $payment->id);
+            if (! $this->matchesClassification($row, $classification)) {
+                continue;
+            }
+            $paymentIds[$payment->id] = true;
             $paidClaimIds[$claim->id] = true;
-            $rows[] = $this->paidRow($claim, Money::decimal($payment->amount), $payment->paid_on?->toDateString(), (string) $payment->payment_mode, $payment->reference_number);
+            $rows[] = $row;
         }
 
         $walletClaims = ExpenseClaim::query()
@@ -463,6 +475,9 @@ class CenterFinancialReportService
             ->whereDoesntHave('payment')
             ->get();
         foreach ($walletClaims as $claim) {
+            if (isset($paidClaimIds[$claim->id]) || ! $this->isCompletedExpensePayment($claim)) {
+                continue;
+            }
             $paidOn = $claim->actual_paid_date?->toDateString()
                 ?? $claim->wallet_settled_at?->toDateString();
             if ($paidOn === null) {
@@ -474,12 +489,16 @@ class CenterFinancialReportService
             if ($to !== null && $paidOn > $to) {
                 continue;
             }
-            $class = $this->classification($claim);
-            if ($classification !== null && $class !== $classification) {
+            $amount = Money::decimal($claim->total_amount);
+            if (! Money::isPositive($amount)) {
+                continue;
+            }
+            $row = $this->paidRow($claim, $amount, $paidOn, 'wallet', null, null);
+            if (! $this->matchesClassification($row, $classification)) {
                 continue;
             }
             $paidClaimIds[$claim->id] = true;
-            $rows[] = $this->paidRow($claim, Money::decimal($claim->total_amount), $paidOn, 'wallet', null);
+            $rows[] = $row;
         }
 
         $legacy = ExpenseClaim::query()
@@ -491,7 +510,7 @@ class CenterFinancialReportService
             ->whereNotNull('actual_paid_date')
             ->get();
         foreach ($legacy as $claim) {
-            if (isset($paidClaimIds[$claim->id])) {
+            if (isset($paidClaimIds[$claim->id]) || ! $this->isCompletedExpensePayment($claim)) {
                 continue;
             }
             $paidOn = $claim->actual_paid_date?->toDateString();
@@ -504,11 +523,16 @@ class CenterFinancialReportService
             if ($to !== null && $paidOn > $to) {
                 continue;
             }
-            $class = $this->classification($claim);
-            if ($classification !== null && $class !== $classification) {
+            $amount = Money::decimal($claim->total_amount);
+            if (! Money::isPositive($amount)) {
                 continue;
             }
-            $rows[] = $this->paidRow($claim, Money::decimal($claim->total_amount), $paidOn, null, null);
+            $row = $this->paidRow($claim, $amount, $paidOn, null, null, null);
+            if (! $this->matchesClassification($row, $classification)) {
+                continue;
+            }
+            $paidClaimIds[$claim->id] = true;
+            $rows[] = $row;
         }
 
         return $rows;
@@ -517,22 +541,91 @@ class CenterFinancialReportService
     /**
      * @return array<string, mixed>
      */
-    private function paidRow(ExpenseClaim $claim, string $amount, ?string $paidOn, ?string $mode, ?string $reference): array
+    private function paidRow(ExpenseClaim $claim, string $amount, ?string $paidOn, ?string $mode, ?string $reference, ?int $paymentId): array
     {
         $item = $claim->items->first();
+        $split = $this->allocatePaidAmount($claim, $amount);
+        $classification = Money::isPositive($split['asset']) && ! Money::isPositive($split['operating'])
+            ? ExpenseClassification::Asset->value
+            : (Money::isPositive($split['operating']) && ! Money::isPositive($split['asset'])
+                ? ExpenseClassification::Operating->value
+                : $this->classification($claim));
 
         return [
             'claim_id' => $claim->id,
+            'payment_id' => $paymentId,
             'claim_number' => $claim->claim_number,
             'title' => (string) ($item?->description ?: $claim->claim_number),
-            'classification' => $this->classification($claim),
+            'classification' => $classification,
             'category' => (string) ($item?->getRawOriginal('type') ?? ''),
             'party' => $claim->vendor?->name ?: ($claim->employee?->name ?: '—'),
+            'expense_date' => $item?->expense_date?->toDateString(),
             'paid_on' => $paidOn,
             'paid_amount' => $amount,
+            'asset_paid' => $split['asset'],
+            'operating_paid' => $split['operating'],
             'payment_mode' => $mode ?: '—',
             'reference' => BudgetPaymentReference::display($reference, $mode),
         ];
+    }
+
+    private function isCompletedExpensePayment(?ExpenseClaim $claim): bool
+    {
+        return $claim instanceof ExpenseClaim && $claim->status === ExpenseClaimStatus::Approved;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function matchesClassification(array $row, ?string $classification): bool
+    {
+        if ($classification === null || $classification === '') {
+            return true;
+        }
+        if ($classification === ExpenseClassification::Asset->value) {
+            return Money::isPositive($row['asset_paid']);
+        }
+        if ($classification === ExpenseClassification::Operating->value) {
+            return Money::isPositive($row['operating_paid']);
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array{asset: string, operating: string}
+     */
+    private function allocatePaidAmount(ExpenseClaim $claim, string $paidAmount): array
+    {
+        $assetItems = '0.00';
+        $operatingItems = '0.00';
+        foreach ($claim->items as $item) {
+            $itemAmount = Money::decimal($item->amount);
+            if ($this->classification($claim, $item) === ExpenseClassification::Asset->value) {
+                $assetItems = Money::add($assetItems, $itemAmount);
+            } else {
+                $operatingItems = Money::add($operatingItems, $itemAmount);
+            }
+        }
+        $itemTotal = Money::add($assetItems, $operatingItems);
+        if (! Money::isPositive($itemTotal)) {
+            if ($this->classification($claim) === ExpenseClassification::Asset->value) {
+                return ['asset' => $paidAmount, 'operating' => '0.00'];
+            }
+
+            return ['asset' => '0.00', 'operating' => $paidAmount];
+        }
+        if (! Money::isPositive($assetItems)) {
+            return ['asset' => '0.00', 'operating' => $paidAmount];
+        }
+        if (! Money::isPositive($operatingItems)) {
+            return ['asset' => $paidAmount, 'operating' => '0.00'];
+        }
+
+        $assetPaid = Money::fromMinor(intdiv(Money::minor($paidAmount) * Money::minor($assetItems), Money::minor($itemTotal)));
+        $operatingPaid = Money::sub($paidAmount, $assetPaid);
+
+        return ['asset' => $assetPaid, 'operating' => $operatingPaid];
     }
 
     /**
@@ -545,11 +638,9 @@ class CenterFinancialReportService
         $centerIds = $board['selected_center_id'] !== null
             ? [(int) $board['selected_center_id']]
             : array_map(fn (array $row): int => (int) $row['id'], $this->centers($user));
-        $dateBasis = ($filters['date_basis'] ?? 'expense_date') === 'payment_date' ? 'payment_date' : 'expense_date';
         $from = $filters['from'] ?? $board['from'];
         $to = $filters['to'] ?? $board['to'];
         $type = (string) ($filters['expense_type'] ?? 'all');
-        $status = (string) ($filters['payment_status'] ?? '');
         $category = (string) ($filters['category'] ?? '');
         $search = trim((string) ($filters['search'] ?? ''));
         $expenseId = trim((string) ($filters['expense_id'] ?? ''));
@@ -559,131 +650,58 @@ class CenterFinancialReportService
         $sort = (string) ($filters['sort'] ?? 'latest');
 
         $rows = [];
-        if ($type !== 'interest') {
-            $items = ExpenseItem::query()
-                ->with(['claim.vendor', 'claim.employee', 'claim.payment'])
-                ->whereHas('claim', function ($claim) use ($centerIds, $status): void {
-                    $claim->whereIn('center_id', $centerIds === [] ? [-1] : $centerIds)
-                        ->where('status', ExpenseClaimStatus::Approved)
-                        ->whereNot('status', ExpenseClaimStatus::Rejected);
-                    if ($status === 'paid') {
-                        $claim->whereIn('payment_status', [ExpensePaymentStatus::Paid, ExpensePaymentStatus::SettledViaWallet]);
-                    } elseif ($status === 'unpaid') {
-                        $claim->where('payment_status', ExpensePaymentStatus::Unpaid);
-                    }
-                })
-                ->when($category !== '', fn ($q) => $q->where('type', $category))
-                ->when($dateBasis === 'expense_date' && $from, fn ($q) => $q->whereDate('expense_date', '>=', $from))
-                ->when($dateBasis === 'expense_date' && $to, fn ($q) => $q->whereDate('expense_date', '<=', $to))
-                ->get();
-            foreach ($items as $item) {
-                $claim = $item->claim;
-                if (! $claim instanceof ExpenseClaim) {
+        foreach ($centerIds as $centerId) {
+            foreach ($this->paidRowsForCenter((int) $centerId, $from, $to, null) as $paid) {
+                if ($type === 'asset' && ! Money::isPositive($paid['asset_paid'])) {
                     continue;
                 }
-                $class = $this->classification($claim, $item);
-                if ($type === 'asset' && $class !== ExpenseClassification::Asset->value) {
+                if ($type === 'operating' && ! Money::isPositive($paid['operating_paid'])) {
                     continue;
                 }
-                if ($type === 'operating' && $class !== ExpenseClassification::Operating->value) {
+                if ($category !== '' && strtolower((string) $paid['category']) !== strtolower($category)) {
                     continue;
                 }
-                $paidAmount = $this->claimPaidAmount($claim);
-                $original = Money::decimal($item->amount);
-                $outstanding = Money::sub(Money::decimal($claim->total_amount), $paidAmount);
-                if (Money::compare($outstanding, '0.00') < 0) {
-                    $outstanding = '0.00';
-                }
-                $partial = Money::isPositive($paidAmount) && Money::compare($paidAmount, Money::decimal($claim->total_amount)) < 0;
-                if ($status === 'partially_paid' && ! $partial) {
+                if ($search !== '' && ! str_contains(strtolower((string) $paid['title']), strtolower($search))) {
                     continue;
                 }
-                if ($status === 'paid' && $partial) {
+                if ($expenseId !== '' && ! str_contains(strtolower((string) $paid['claim_number']), strtolower($expenseId)) && (string) $paid['claim_id'] !== $expenseId) {
                     continue;
                 }
-                $paymentDate = $claim->payment?->paid_on?->toDateString()
-                    ?? $claim->actual_paid_date?->toDateString()
-                    ?? $claim->wallet_settled_at?->toDateString();
-                if ($dateBasis === 'payment_date') {
-                    if ($paymentDate === null) {
-                        continue;
-                    }
-                    if ($from && $paymentDate < $from) {
-                        continue;
-                    }
-                    if ($to && $paymentDate > $to) {
-                        continue;
-                    }
-                }
-                $partyName = $claim->vendor?->name ?: ($claim->employee?->name ?: '—');
-                $paymentMode = $claim->payment?->payment_mode ?: ($claim->payment_status === ExpensePaymentStatus::SettledViaWallet ? 'wallet' : null);
-                $txn = $claim->payment?->reference_number;
-                if ($search !== '' && ! str_contains(strtolower((string) $item->description), strtolower($search))) {
+                if ($reference !== '' && ! str_contains(strtolower((string) $paid['reference']), strtolower($reference))) {
                     continue;
                 }
-                if ($expenseId !== '' && ! str_contains(strtolower((string) $claim->claim_number), strtolower($expenseId)) && (string) $claim->id !== $expenseId) {
+                if ($party !== '' && ! str_contains(strtolower((string) $paid['party']), strtolower($party))) {
                     continue;
                 }
-                if ($reference !== '' && ! str_contains(strtolower((string) $txn), strtolower($reference))) {
+                if ($mode !== '' && strtolower((string) $paid['payment_mode']) !== strtolower($mode)) {
                     continue;
                 }
-                if ($party !== '' && ! str_contains(strtolower($partyName), strtolower($party))) {
-                    continue;
-                }
-                if ($mode !== '' && strtolower((string) $paymentMode) !== strtolower($mode)) {
-                    continue;
-                }
-                $unpaid = $claim->payment_status === ExpensePaymentStatus::Unpaid;
+                $paidAmount = $type === 'asset'
+                    ? $paid['asset_paid']
+                    : ($type === 'operating' ? $paid['operating_paid'] : $paid['paid_amount']);
                 $rows[] = [
                     'entry_type' => 'expense',
-                    'claim_id' => $claim->id,
-                    'expense_id' => $claim->claim_number,
-                    'expense_date' => $item->expense_date?->toDateString(),
-                    'title' => (string) $item->description,
-                    'expense_type' => $class,
-                    'classification' => $class,
-                    'category' => (string) $item->getRawOriginal('type'),
-                    'party' => $partyName,
-                    'original_amount' => $original,
-                    'paid_amount' => $unpaid ? '0.00' : $paidAmount,
-                    'claim_paid_amount' => $unpaid ? '0.00' : $paidAmount,
-                    'outstanding_amount' => $unpaid ? Money::decimal($claim->total_amount) : $outstanding,
-                    'payment_status' => $partial ? 'Partially Paid' : ($unpaid ? 'Unpaid' : $claim->paymentStatusLabel()),
-                    'payment_date' => $unpaid ? null : $paymentDate,
-                    'payment_mode' => $unpaid ? null : $paymentMode,
-                    'reference' => $unpaid ? null : BudgetPaymentReference::display($txn, $paymentMode),
-                    'sort_date' => $dateBasis === 'payment_date' ? ($paymentDate ?? '') : ($item->expense_date?->toDateString() ?? ''),
-                    'sort_amount' => $original,
-                ];
-            }
-        }
-
-        if (! empty($filters['exclude_fund_interest'])) {
-            $type = $type === 'interest' ? 'all' : $type;
-        }
-        if (($type === 'all' || $type === 'interest') && empty($filters['exclude_fund_interest'])) {
-            $interest = (string) ($board['summary']['accrued_interest'] ?? '0.00');
-            if (Money::isPositive($interest) || $type === 'interest') {
-                $rows[] = [
-                    'entry_type' => 'interest',
-                    'claim_id' => null,
-                    'expense_id' => 'INTEREST',
-                    'expense_date' => $board['as_of'],
-                    'title' => 'Accrued Interest',
-                    'expense_type' => 'interest',
-                    'classification' => 'interest',
-                    'category' => 'interest',
-                    'party' => 'Company Fund',
-                    'original_amount' => $interest,
-                    'paid_amount' => '0.00',
-                    'outstanding_amount' => $interest,
-                    'payment_date' => null,
-                    'payment_mode' => null,
-                    'reference' => null,
-                    'payment_status' => 'Accrued',
-                    'period' => trim(($board['from'] ?? 'start').' to '.($board['to'] ?? $board['as_of'])),
-                    'sort_date' => (string) $board['as_of'],
-                    'sort_amount' => $interest,
+                    'claim_id' => $paid['claim_id'],
+                    'payment_id' => $paid['payment_id'],
+                    'expense_id' => $paid['claim_number'],
+                    'expense_date' => $paid['expense_date'],
+                    'title' => $paid['title'],
+                    'expense_type' => $type === 'asset' || $type === 'operating' ? $type : $paid['classification'],
+                    'classification' => $type === 'asset' || $type === 'operating' ? $type : $paid['classification'],
+                    'category' => $paid['category'],
+                    'party' => $paid['party'],
+                    'original_amount' => $paidAmount,
+                    'paid_amount' => $paidAmount,
+                    'asset_paid' => $type === 'operating' ? '0.00' : $paid['asset_paid'],
+                    'operating_paid' => $type === 'asset' ? '0.00' : $paid['operating_paid'],
+                    'claim_paid_amount' => $paidAmount,
+                    'outstanding_amount' => '0.00',
+                    'payment_status' => 'Paid',
+                    'payment_date' => $paid['paid_on'],
+                    'payment_mode' => $paid['payment_mode'],
+                    'reference' => $paid['reference'],
+                    'sort_date' => $paid['paid_on'] ?? '',
+                    'sort_amount' => $paidAmount,
                 ];
             }
         }

@@ -56,9 +56,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
   String _reviewStatus = '';
   String _ledgerType = '';
   String _expenseType = 'all';
-  String _paymentStatus = '';
   String _category = '';
-  String _dateBasis = 'expense_date';
   String _sort = 'latest';
   String _expenseFrom = '';
   String _expenseTo = '';
@@ -134,6 +132,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
         dashboard = Map<String, dynamic>.from((dash.data as Map)['data'] as Map);
         final ledgerResponse = await _dio.get('/center-budget/ledger', queryParameters: {
           'center_id': _centerId,
+          'unified': 1,
           if (_ledgerType.isNotEmpty) 'transaction_type': _ledgerType,
           if (_reviewStatus.isNotEmpty) 'review_status': _reviewStatus,
         });
@@ -144,7 +143,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
         final interestResponse = await _dio.get('/center-budget/interest', queryParameters: {
           'center_id': _centerId,
           if (board['from'] != null) 'from': board['from'],
-          if (board['to'] != null) 'to': board['to'],
+          if (board['as_of'] != null) 'as_of': board['as_of'],
         });
         interest = Map<String, dynamic>.from((interestResponse.data as Map)['data'] as Map);
         final incomeResponse = await _dio.get('/center-budget/incomes', queryParameters: {'center_id': _centerId});
@@ -186,10 +185,8 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
       'expense_type': _expenseType,
       if (_expenseFrom.isNotEmpty) 'from': _expenseFrom,
       if (_expenseTo.isNotEmpty) 'to': _expenseTo,
-      if (_paymentStatus.isNotEmpty) 'payment_status': _paymentStatus,
       if (_category.isNotEmpty) 'category': _category,
       if (_search.text.trim().isNotEmpty) 'search': _search.text.trim(),
-      'date_basis': _dateBasis,
       'sort': _sort,
     });
     return Map<String, dynamic>.from((response.data as Map)['data'] as Map);
@@ -248,6 +245,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
         '/center-budget/ledger.pdf',
         queryParameters: {
           'center_id': _centerId,
+          'unified': 1,
           if ((transactionType ?? _ledgerType).isNotEmpty) 'transaction_type': transactionType ?? _ledgerType,
           if (_reviewStatus.isNotEmpty) 'review_status': _reviewStatus,
         },
@@ -395,7 +393,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
                       const SizedBox(height: 8),
                       if (!_individualCenter) ...[
                         _summaryCard('Total Income', summary['total_income'], const Color(0xFF047857)),
-                        _summaryCard('Total Expenses', summary['total_expenses'], const Color(0xFFB91C1C), subtitle: 'Including Accrued Interest'),
+                        _summaryCard('Total Expenses', summary['total_expenses'], const Color(0xFFB91C1C)),
                         _summaryCard('Net Profit / Loss', summary['net_profit_loss'], loss ? const Color(0xFFB91C1C) : const Color(0xFF047857)),
                         const Padding(
                           padding: EdgeInsets.only(top: 8),
@@ -443,22 +441,21 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
         ),
       Row(
         children: [
-          Expanded(child: _positionCard('Available Budget', available, availableNegative ? const Color(0xFFB91C1C) : const Color(0xFF047857), availableNegative ? const Color(0xFFFEE2E2) : const Color(0xFFD1FAE5), () => _availableSheet(budget, available))),
+          Expanded(child: _positionCard('Available Fund', available, availableNegative ? const Color(0xFFB91C1C) : const Color(0xFF047857), availableNegative ? const Color(0xFFFEE2E2) : const Color(0xFFD1FAE5), () => _availableSheet(budget, available))),
           const SizedBox(width: 8),
-          Expanded(child: _positionCard('Balance Outstanding', balance, Colors.white, const Color(0xFF0F2744), () => _balanceSheet(budget, balance))),
+          Expanded(child: _positionCard('Total Debt', balance, Colors.white, const Color(0xFF0F2744), () => _balanceSheet(budget, balance))),
         ],
       ),
       const SizedBox(height: 8),
       _section('Financial Summary', [
         _amountRow('Total Income', summary['total_income'], const Color(0xFF047857), _incomeSheet),
-        _amountRow('Total Expenses', summary['total_expenses'], const Color(0xFFB91C1C), () => setState(() => _tab = 'expenses'), subtitle: 'Including Accrued Interest'),
+        _amountRow('Total Expenses', summary['total_expenses'], const Color(0xFFB91C1C), () => setState(() => _tab = 'expenses')),
         _amountRow('Net Profit / Loss', summary['net_profit_loss'], loss ? const Color(0xFFB91C1C) : const Color(0xFF047857), () => _profitSheet(summary)),
       ]),
       _section('Expense Breakdown', [
         _amountRow('Asset Expenses', summary['asset_expenses'], const Color(0xFF0F172A), () => _openExpenseLedger('asset')),
         _amountRow('Operating Expenses', summary['operating_expenses'], const Color(0xFF0F172A), () => _openExpenseLedger('operating')),
-        _amountRow('Accrued Interest', summary['accrued_interest'], const Color(0xFF0F172A), () => _open(InterestStatementScreen(auth: widget.auth, query: _query))),
-        _amountRow('Total Paid Expenses', summary['total_paid_expenses'], const Color(0xFF0F172A), () => _open(PaidExpensesScreen(auth: widget.auth, query: _query))),
+        _amountRow('Total Expenses', summary['total_expenses'], const Color(0xFF0F172A), () => _openExpenseLedger('all')),
       ]),
       const SizedBox(height: 8),
       OutlinedButton(onPressed: () => _pdf('overview'), child: const Text('Financial Report PDF')),
@@ -510,20 +507,23 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
           margin: const EdgeInsets.only(bottom: 6),
           child: ListTile(
             dense: true,
-            title: Text('${row['date'] ?? '—'} · ${_typeLabel('${row['transaction_type'] ?? ''}')}', overflow: TextOverflow.ellipsis),
-            subtitle: Text('$side ${formatInr(amount)} · Balance ${formatInr(row['running_balance'])}', overflow: TextOverflow.ellipsis),
+            title: Text('${row['date'] ?? '—'} · ${row['fund_reference'] ?? _typeLabel('${row['display_type'] ?? row['transaction_type'] ?? ''}')}', overflow: TextOverflow.ellipsis),
+            subtitle: Text('${row['particulars'] ?? row['description'] ?? ''} · $side ${formatInr(amount)} · Interest ${formatInr(row['interest_outstanding'])}', overflow: TextOverflow.ellipsis),
             trailing: (row['transaction_type'] == 'company_fund_credit' && row['credit_id'] != null)
-                ? TextButton(onPressed: () => _openCreditDetails((row['credit_id'] as num).toInt()), child: Text('${row['review_status_label'] ?? 'Pending Review'}', style: const TextStyle(fontSize: 11)))
+                ? TextButton(onPressed: () => _openCreditDetails((row['credit_id'] as num).toInt()), child: Text('${row['review_status_label'] ?? row['row_status'] ?? 'Pending Review'}', style: const TextStyle(fontSize: 11)))
                 : (row['return_id'] != null
                     ? TextButton(onPressed: () => _openReturnDetails((row['return_id'] as num).toInt()), child: Text('${row['review_status_label'] ?? 'Pending Review'}', style: const TextStyle(fontSize: 11)))
                     : const Icon(Icons.chevron_right, size: 18)),
-            onTap: () => _sheet('${row['description'] ?? row['transaction_type']}', [
+            onTap: () => _sheet('${row['particulars'] ?? row['description'] ?? row['transaction_type']}', [
               _detailRow('Date', row['date'], money: false),
-              _detailRow('Particulars', row['description'], money: false),
-              _detailRow('Reference', row['reference'], money: false),
+              _detailRow('Fund Reference', row['fund_reference'], money: false),
+              _detailRow('Particulars', row['particulars'] ?? row['description'], money: false),
+              _detailRow('Reference', row['transaction_reference'] ?? row['reference'], money: false),
               _detailRow('Debit', row['debit']),
               _detailRow('Credit', row['credit']),
-              _detailRow('Running Balance', row['running_balance']),
+              _detailRow('Duration', row['duration'], money: false),
+              _detailRow('Interest Outstanding', row['interest_outstanding']),
+              _detailRow('Status', row['row_status'], money: false),
             ]),
           ),
         );
@@ -533,8 +533,12 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
 
   List<Widget> _expenseLedgerTab() {
     final rows = (_expenseLedger['rows'] as List? ?? const []).whereType<Map>().toList();
+    final breakdown = Map<String, dynamic>.from((_expenseLedger['breakdown'] as Map?) ?? const {});
     final categories = (_expenseLedger['categories'] as Map? ?? const {}).map((key, value) => MapEntry('$key', '$value'));
     return [
+      _summaryCard('Asset Expenses', breakdown['asset_expenses'], const Color(0xFF0F172A)),
+      _summaryCard('Operating Expenses', breakdown['operating_expenses'], const Color(0xFF0F172A)),
+      _summaryCard('Total Expenses', breakdown['total_expenses'], const Color(0xFFB91C1C)),
       TextFormField(initialValue: _expenseFrom, decoration: const InputDecoration(labelText: 'From Date', isDense: true), onChanged: (value) => _expenseFrom = value),
       TextFormField(initialValue: _expenseTo, decoration: const InputDecoration(labelText: 'To Date', isDense: true), onChanged: (value) => _expenseTo = value),
       DropdownButton<String>(
@@ -544,20 +548,8 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
           DropdownMenuItem(value: 'all', child: Text('All types')),
           DropdownMenuItem(value: 'asset', child: Text('Asset')),
           DropdownMenuItem(value: 'operating', child: Text('Operating')),
-          DropdownMenuItem(value: 'interest', child: Text('Interest')),
         ],
         onChanged: (value) => setState(() => _expenseType = value ?? 'all'),
-      ),
-      DropdownButton<String>(
-        value: _paymentStatus,
-        isExpanded: true,
-        items: const [
-          DropdownMenuItem(value: '', child: Text('All payment statuses')),
-          DropdownMenuItem(value: 'paid', child: Text('Paid')),
-          DropdownMenuItem(value: 'unpaid', child: Text('Unpaid')),
-          DropdownMenuItem(value: 'partially_paid', child: Text('Partially Paid')),
-        ],
-        onChanged: (value) => setState(() => _paymentStatus = value ?? ''),
       ),
       DropdownButton<String>(
         value: _category,
@@ -567,15 +559,6 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
           ...categories.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value, overflow: TextOverflow.ellipsis))),
         ],
         onChanged: (value) => setState(() => _category = value ?? ''),
-      ),
-      DropdownButton<String>(
-        value: _dateBasis,
-        isExpanded: true,
-        items: const [
-          DropdownMenuItem(value: 'expense_date', child: Text('Expense Date')),
-          DropdownMenuItem(value: 'payment_date', child: Text('Payment Date')),
-        ],
-        onChanged: (value) => setState(() => _dateBasis = value ?? 'expense_date'),
       ),
       DropdownButton<String>(
         value: _sort,
@@ -603,9 +586,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
             onPressed: () async {
               setState(() {
                 _expenseType = 'all';
-                _paymentStatus = '';
                 _category = '';
-                _dateBasis = 'expense_date';
                 _sort = 'latest';
                 _expenseFrom = '${_board['from'] ?? ''}';
                 _expenseTo = '${_board['to'] ?? ''}';
@@ -624,9 +605,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
             margin: const EdgeInsets.only(bottom: 6),
             child: ListTile(
               dense: true,
-              title: Text('${row['expense_date'] ?? row['date'] ?? '—'} · ${row['title'] ?? row['description'] ?? ''}', overflow: TextOverflow.ellipsis),
-              subtitle: Text('${row['category'] ?? ''} · ${row['payment_status'] ?? ''}', overflow: TextOverflow.ellipsis),
-              trailing: Text(formatInr(row['original_amount'] ?? row['paid_amount']), style: const TextStyle(fontWeight: FontWeight.w700)),
+              title: Text('${row['payment_date'] ?? row['date'] ?? '—'} · ${row['title'] ?? row['description'] ?? ''}', overflow: TextOverflow.ellipsis),
+              subtitle: Text('${row['expense_type'] ?? ''} · ${row['category'] ?? ''}', overflow: TextOverflow.ellipsis),
+              trailing: Text(formatInr(row['paid_amount']), style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
           )),
     ];
@@ -704,7 +685,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
   }
 
   void _availableSheet(Map<String, dynamic> budget, dynamic available) {
-    _sheet('Available Budget', [
+    _sheet('Available Fund', [
       if (budget['activated'] == true) _detailRow('Verified Opening Budget', budget['opening_available_budget']),
       _detailRow('Fund Received', budget['total_company_fund_credited']),
       _detailRow('Income Received', budget['total_income_received']),
@@ -712,13 +693,13 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
       _detailRow('Interest Paid', budget['interest_paid'] ?? budget['interest_settled']),
       _detailRow('Principal Returned', budget['principal_returned']),
       if (budget['authorized_adjustments'] != null) _detailRow('Authorized Adjustments', budget['authorized_adjustments']),
-      _detailRow('Available Budget', available),
+      _detailRow('Available Fund', available),
     ]);
   }
 
   void _balanceSheet(Map<String, dynamic> budget, dynamic balance) {
     final lots = _maps(_interest['lots']);
-    _sheet('Balance Outstanding', [
+    _sheet('Total Debt', [
       _detailRow('Fund Received', budget['total_company_fund_credited']),
       _detailRow('Principal Returned', budget['principal_returned']),
       _detailRow('Principal Outstanding', budget['outstanding_company_principal']),
@@ -727,7 +708,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
       _detailRow('Total Accrued Interest', budget['total_accrued_interest']),
       _detailRow('Interest Recovered', budget['interest_paid'] ?? budget['interest_settled']),
       _detailRow('Interest Outstanding', budget['outstanding_accrued_interest']),
-      _detailRow('Balance Outstanding', balance),
+      _detailRow('Total Debt', balance),
       TextButton(
         onPressed: () {
           Navigator.pop(context);
@@ -768,7 +749,6 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
       _detailRow('Total Income', summary['total_income']),
       _detailRow('Asset Expenses', summary['asset_expenses']),
       _detailRow('Operating Expenses', summary['operating_expenses']),
-      _detailRow('Accrued Interest', summary['accrued_interest']),
       _detailRow('Total Expenses', summary['total_expenses']),
       _detailRow('Net Profit / Loss', summary['net_profit_loss']),
     ]);
@@ -948,7 +928,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
           title: const Text('Return Fund'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('Available Budget ${formatInr(summary['actual_available_budget'] ?? summary['available_budget'])}'),
+              Text('Available Fund ${formatInr(summary['actual_available_budget'] ?? summary['available_budget'])}'),
               Text('Principal Outstanding ${formatInr(summary['outstanding_company_principal'])}'),
               Text('Interest Outstanding (All Funds) ${formatInr(summary['outstanding_accrued_interest'])}'),
               DropdownButtonFormField<String>(
@@ -1255,9 +1235,7 @@ class FinancialLedgerScreen extends StatefulWidget {
 class _FinancialLedgerScreenState extends State<FinancialLedgerScreen> {
   Map<String, dynamic> _data = const {};
   String _type = 'all';
-  String _status = '';
   String _sort = 'latest';
-  String _dateBasis = 'expense_date';
   String _category = '';
   String _from = '';
   String _to = '';
@@ -1268,8 +1246,7 @@ class _FinancialLedgerScreenState extends State<FinancialLedgerScreen> {
   void initState() {
     super.initState();
     final initialType = '${widget.query['expense_type'] ?? 'all'}';
-    _type = initialType.isEmpty ? 'all' : initialType;
-    _status = '${widget.query['payment_status'] ?? ''}';
+    _type = initialType.isEmpty || initialType == 'interest' ? 'all' : initialType;
     _from = '${widget.query['from'] ?? ''}';
     _to = '${widget.query['to'] ?? ''}';
     _load();
@@ -1296,10 +1273,8 @@ class _FinancialLedgerScreenState extends State<FinancialLedgerScreen> {
         'expense_type': _type,
         if (_from.isNotEmpty) 'from': _from,
         if (_to.isNotEmpty) 'to': _to,
-        if (_status.isNotEmpty) 'payment_status': _status,
         if (_category.isNotEmpty) 'category': _category,
         if (_search.text.trim().isNotEmpty) 'search': _search.text.trim(),
-        'date_basis': _dateBasis,
         'sort': _sort,
       });
       if (!mounted) return;
@@ -1358,21 +1333,14 @@ class _FinancialLedgerScreenState extends State<FinancialLedgerScreen> {
                         DropdownMenuItem(value: 'all', child: Text('All')),
                         DropdownMenuItem(value: 'asset', child: Text('Asset')),
                         DropdownMenuItem(value: 'operating', child: Text('Operating')),
-                        DropdownMenuItem(value: 'interest', child: Text('Interest')),
                       ], onChanged: (value) { setState(() => _type = value ?? 'all'); _load(); }),
-                      DropdownButton<String>(value: _status, items: const [
-                        DropdownMenuItem(value: '', child: Text('All')),
-                        DropdownMenuItem(value: 'paid', child: Text('Paid')),
-                        DropdownMenuItem(value: 'unpaid', child: Text('Unpaid')),
-                        DropdownMenuItem(value: 'partially_paid', child: Text('Partially Paid')),
-                      ], onChanged: (value) { setState(() => _status = value ?? ''); _load(); }),
                       TextButton(onPressed: _load, child: const Text('Apply Filters')),
                     ],
                     ...rows.map((row) => ListTile(
                           dense: true,
                           title: Text('${row['title'] ?? row['description'] ?? row['expense_id'] ?? ''}', overflow: TextOverflow.ellipsis),
-                          subtitle: Text('${row['expense_date'] ?? row['date'] ?? '—'} · ${row['category'] ?? row['transaction_type'] ?? ''} · ${row['payment_status'] ?? ''}', overflow: TextOverflow.ellipsis),
-                          trailing: Text(formatInr(row['original_amount'] ?? row['credit'] ?? row['debit'])),
+                          subtitle: Text('${row['payment_date'] ?? row['date'] ?? '—'} · ${row['category'] ?? row['transaction_type'] ?? ''}', overflow: TextOverflow.ellipsis),
+                          trailing: Text(formatInr(row['paid_amount'] ?? row['credit'] ?? row['debit'])),
                         )),
                   ],
                 ),
@@ -1407,7 +1375,7 @@ class _InterestStatementScreenState extends State<InterestStatementScreen> {
       final response = await dio.get('/center-budget/interest', queryParameters: {
         'center_id': centerId,
         if (widget.query['from'] != null) 'from': widget.query['from'],
-        if (widget.query['to'] != null) 'to': widget.query['to'],
+        if (widget.query['as_of'] != null) 'as_of': widget.query['as_of'],
       });
       if (!mounted) return;
       setState(() { _data = Map<String, dynamic>.from((response.data as Map)['data'] as Map); _loading = false; });

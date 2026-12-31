@@ -35,19 +35,17 @@ class CenterFinancialOverviewService
         $window = CenterFinancialPeriod::resolve($period, $from, $to);
 
         $totalIncome = $this->incomeTotal($centerId, $window['from_date'], $window['to_date']);
-        [$asset, $operatingItems, $unclassified] = $this->splitExpenseTotals(
+        $paid = app(CenterFinancialReportService::class)->paidTotalsForCenter(
             $centerId,
-            $window['from_date'],
-            $window['to_date'],
+            $window['from'],
+            $window['to'],
         );
-        $salaryPayroll = $this->payrollSalaryTotal($centerId, $window['from_date'], $window['to_date']);
-        $operating = round($operatingItems + $salaryPayroll, 2);
-        $totalExpenses = round($asset + $operating, 2);
+        $asset = (float) $paid['asset_expenses'];
+        $operating = (float) $paid['operating_expenses'];
+        $totalExpenses = (float) $paid['total_expenses'];
         $net = round($totalIncome - $totalExpenses, 2);
         $margin = $totalIncome > 0 ? round(($net / $totalIncome) * 100, 2) : null;
         $asOf = $this->calculator->businessDate(null);
-        $accrued = $this->accruedInterest($centerId, $window['from_date'], $window['to_date'], $asOf);
-        $including = Money::add(Money::decimal($totalExpenses), $accrued);
 
         return [
             'center_id' => $centerId,
@@ -57,20 +55,20 @@ class CenterFinancialOverviewService
             'total_income' => $totalIncome,
             'total_expenses' => $totalExpenses,
             'original_expenses' => $totalExpenses,
-            'accrued_interest' => (float) $accrued,
-            'total_expenses_including_interest' => (float) $including,
+            'accrued_interest' => 0.0,
+            'total_expenses_including_interest' => $totalExpenses,
             'interest_as_of' => $asOf,
             'asset_expenses' => $asset,
             'operating_expenses' => $operating,
-            'salary_expenses' => $salaryPayroll,
-            'operating_expense_items' => $operatingItems,
+            'salary_expenses' => 0.0,
+            'operating_expense_items' => $operating,
             'net_profit_loss' => $net,
             'profit_loss_margin' => $margin,
             'is_profit' => $net > 0,
             'is_loss' => $net < 0,
             'is_break_even' => abs($net) < 0.005,
             'outstanding_payments' => $this->outstandingPayments($centerId),
-            'unclassified_expense_amount' => $unclassified,
+            'unclassified_expense_amount' => 0.0,
         ];
     }
 
@@ -83,13 +81,9 @@ class CenterFinancialOverviewService
         $rows = [
             ['Total Income', number_format((float) $summary['total_income'], 2, '.', '')],
             ['Asset Expenses', number_format((float) $summary['asset_expenses'], 2, '.', '')],
-            ['Operating Expenses (items)', number_format((float) $summary['operating_expense_items'], 2, '.', '')],
-            ['Salary (payroll)', number_format((float) $summary['salary_expenses'], 2, '.', '')],
-            ['Total Operating Expenses', number_format((float) $summary['operating_expenses'], 2, '.', '')],
+            ['Operating Expenses', number_format((float) $summary['operating_expenses'], 2, '.', '')],
             ['Total Expenses', number_format((float) $summary['total_expenses'], 2, '.', '')],
             ['Net Profit / Loss', number_format((float) $summary['net_profit_loss'], 2, '.', '')],
-            ['Profit / Loss Margin (%)', $summary['profit_loss_margin'] === null ? '—' : number_format((float) $summary['profit_loss_margin'], 2, '.', '')],
-            ['Outstanding payments', number_format((float) $summary['outstanding_payments'], 2, '.', '')],
         ];
 
         return [

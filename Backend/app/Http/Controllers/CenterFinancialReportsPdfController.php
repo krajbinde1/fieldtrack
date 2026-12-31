@@ -22,8 +22,8 @@ class CenterFinancialReportsPdfController extends Controller
         $from = $request->query('from');
         $to = $request->query('to');
 
-        $excludeFundInterest = $request->boolean('exclude_fund_interest');
-        if ($excludeFundInterest && $report === 'interest_ledger') {
+        $excludeFundInterest = true;
+        if ($report === 'interest_ledger') {
             $report = 'ledger';
         }
         if (in_array($report, ['ledger', 'asset', 'operating', 'interest_ledger'], true)) {
@@ -46,34 +46,28 @@ class CenterFinancialReportsPdfController extends Controller
             foreach ($ledger['all_rows'] as $row) {
                 $rows[] = [
                     $row['expense_id'],
-                    $row['expense_date'] ?? '—',
+                    $row['payment_date'] ?? '—',
                     $row['title'],
                     $row['expense_type'],
                     $row['category'],
                     $row['party'],
-                    $row['original_amount'],
                     $row['paid_amount'],
-                    $row['outstanding_amount'],
-                    $row['payment_date'] ?? '—',
                     $row['payment_mode'] ?? '—',
                     $row['reference'] ?? '—',
-                    $row['payment_status'],
                 ];
             }
             $payload = [
                 'title' => 'Expense Ledger',
-                'columns' => ['Expense ID', 'Expense Date', 'Particulars', 'Type', 'Category', 'Vendor / Employee', 'Original Amount', 'Paid Amount', 'Outstanding', 'Payment Date', 'Payment Mode', 'Reference', 'Payment Status'],
+                'columns' => ['Expense ID', 'Payment Date', 'Particulars', 'Type', 'Category', 'Vendor / Employee', 'Paid Amount', 'Payment Mode', 'Reference'],
                 'rows' => $rows,
-                'totals' => ['', '', '', '', '', 'Total', $ledger['breakdown']['recognized_expenses'], $ledger['breakdown']['paid_amount'], '', '', '', '', ''],
+                'totals' => ['', '', '', '', '', 'Total', $ledger['breakdown']['paid_amount'], '', ''],
                 'summary' => [
                     'as_of' => $ledger['as_of'],
-                    'total_original_expenses' => $this->reports->inr($ledger['breakdown']['recognized_expenses']),
+                    'total_original_expenses' => $this->reports->inr($ledger['breakdown']['total_expenses']),
                     'paid_amount' => $this->reports->inr($ledger['breakdown']['paid_amount']),
-                    'total_accrued_interest' => $excludeFundInterest ? null : $this->reports->inr($ledger['breakdown']['accrued_interest']),
-                    'total_expenses_including_interest' => $excludeFundInterest
-                        ? $this->reports->inr($ledger['breakdown']['total_expenses'])
-                        : $this->reports->inr($ledger['breakdown']['total_expenses']),
-                    'exclude_fund_interest' => $excludeFundInterest,
+                    'total_accrued_interest' => null,
+                    'total_expenses_including_interest' => $this->reports->inr($ledger['breakdown']['total_expenses']),
+                    'exclude_fund_interest' => true,
                 ],
                 'as_of' => $ledger['as_of'],
             ];
@@ -100,8 +94,9 @@ class CenterFinancialReportsPdfController extends Controller
                     'as_of' => $paid['as_of'],
                     'paid_amount' => $this->reports->inr($paid['total_paid_expenses']),
                     'total_original_expenses' => $this->reports->inr($paid['total_paid_expenses']),
-                    'total_accrued_interest' => '₹0.00',
+                    'total_accrued_interest' => null,
                     'total_expenses_including_interest' => $this->reports->inr($paid['total_paid_expenses']),
+                    'exclude_fund_interest' => true,
                 ],
             ];
             $pdf = Pdf::loadView('expenses.financial-report', $payload + ['generatedAt' => now('Asia/Kolkata')->toDateTimeString()])->setPaper('a4', 'landscape');

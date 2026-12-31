@@ -10,7 +10,7 @@
         @endif
     </div>
     <div class="ft-budget-hero">
-        <div class="ft-budget-card is-available {{ $availableNegative ? 'is-negative' : '' }}"><span>Available Budget</span><strong>{{ \App\Support\Money::inrIndian($available) }}</strong></div>
-        <div class="ft-budget-card is-principal"><span>Balance Outstanding</span><strong>{{ \App\Support\Money::inrIndian($data['balance_outstanding'] ?? $data['outstanding_company_principal'] ?? '0.00') }}</strong></div>
+        <div class="ft-budget-card is-available {{ $availableNegative ? 'is-negative' : '' }}"><span>Available Fund</span><strong>{{ \App\Support\Money::inrIndian($available) }}</strong></div>
+        <div class="ft-budget-card is-principal"><span>Total Debt</span><strong>{{ \App\Support\Money::inrIndian($data['balance_outstanding'] ?? $data['outstanding_company_principal'] ?? '0.00') }}</strong></div>
     </div>
 </div>

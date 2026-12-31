@@ -60,11 +60,9 @@
             </div>
             <a href="{{ \App\Filament\Pages\FinancialReports::getUrl() }}?tab=expenses&center_id={{ $data['center_id'] }}&from={{ $data['from'] }}&to={{ $data['to'] }}" class="rounded-xl border border-red-100 bg-red-50 p-2.5 dark:border-red-900 dark:bg-red-950/40">
                 <div class="text-xs font-semibold text-red-800 dark:text-red-200">Total Expenses</div>
-                <div class="mt-0.5 text-lg font-bold tabular-nums text-red-900 dark:text-red-100 truncate" title="₹{{ number_format((float) ($data['original_expenses'] ?? $data['total_expenses']), 2) }}">
-                    ₹{{ number_format((float) ($data['original_expenses'] ?? $data['total_expenses']), 2) }}
+                <div class="mt-0.5 text-lg font-bold tabular-nums text-red-900 dark:text-red-100 truncate" title="₹{{ number_format((float) ($data['total_expenses'] ?? 0), 2) }}">
+                    ₹{{ number_format((float) ($data['total_expenses'] ?? 0), 2) }}
                 </div>
-                <div class="mt-0.5 text-[11px] leading-tight text-red-700">Original Expenses: ₹{{ number_format((float) ($data['original_expenses'] ?? $data['total_expenses']), 2) }}</div>
-                <div class="text-[11px] leading-tight text-red-700">As of {{ $data['interest_as_of'] ?? now('Asia/Kolkata')->toDateString() }}</div>
             </a>
             <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-700 dark:bg-slate-900/80">
                 <div class="text-xs font-semibold text-slate-700 dark:text-slate-200">Asset Expenses</div>
@@ -77,7 +75,6 @@
                 <div class="mt-0.5 text-base font-bold tabular-nums truncate" title="₹{{ number_format((float) $data['operating_expenses'], 2) }}">
                     ₹{{ number_format((float) $data['operating_expenses'], 2) }}
                 </div>
-                <div class="mt-0.5 text-[11px] leading-tight text-slate-500">Payroll + items ₹{{ number_format((float) $data['operating_expense_items'], 2) }}</div>
             </div>
             <div @class([
                 'col-span-2 rounded-xl border p-2.5',

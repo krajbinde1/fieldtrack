@@ -1239,7 +1239,7 @@ class _CenterBudgetCard extends StatelessWidget {
       child: ListTile(
         title: const Text('Financial Reports', style: TextStyle(fontWeight: FontWeight.w800)),
         subtitle: Text(
-          'Available ₹${summary['available_budget'] ?? '0.00'} · Principal ₹${summary['outstanding_company_principal'] ?? '0.00'} · Monthly interest ₹${summary['current_monthly_interest'] ?? '0.00'}',
+          'Available Fund ₹${summary['available_budget'] ?? '0.00'} · Principal ₹${summary['outstanding_company_principal'] ?? '0.00'} · Monthly interest ₹${summary['current_monthly_interest'] ?? '0.00'}',
         ),
         onTap: onOpen,
       ),

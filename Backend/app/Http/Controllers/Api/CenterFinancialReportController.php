@@ -52,7 +52,7 @@ class CenterFinancialReportController extends Controller
 
     public function ledger(Request $request): JsonResponse
     {
-        $ledger = $this->reports->ledger($this->user($request), $request->all());
+        $ledger = $this->reports->ledger($this->user($request), $request->all() + ['exclude_fund_interest' => true]);
         unset($ledger['all_rows']);
 
         return $this->ok($ledger);

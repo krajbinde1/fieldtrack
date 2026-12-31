@@ -120,6 +120,7 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
       if (_centerId != null) {
         final ledgerResponse = await dio.get('/center-budget/ledger', queryParameters: {
           'center_id': _centerId,
+          'unified': 1,
           if (_reviewStatus.isNotEmpty) 'review_status': _reviewStatus,
         });
         ledger = (((ledgerResponse.data as Map)['data'] as Map)['entries'] as List? ?? const [])
@@ -323,7 +324,7 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                             padding: EdgeInsets.only(bottom: 8),
                             child: Text('Opening balances are unverified. Opening amounts stay excluded until verification and activation.'),
                           ),
-                        _card('Available Budget', available, highlight: true, negative: availableNegative, onTap: () => _showDetail('Available Budget', [
+                        _card('Available Fund', available, highlight: true, negative: availableNegative, onTap: () => _showDetail('Available Fund', [
                               Text('Verified Opening Budget ₹${summary['activated'] == true ? (summary['opening_available_budget'] ?? '0.00') : '0.00'}'),
                               Text('Fund Received ₹${summary['total_company_fund_credited'] ?? '0.00'}'),
                               Text('Income Received ₹${summary['total_income_received'] ?? '0.00'}'),
@@ -331,9 +332,9 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                               Text('Interest Paid ₹${summary['interest_paid'] ?? '0.00'}'),
                               Text('Principal Returned ₹${summary['principal_returned'] ?? '0.00'}'),
                               Text('Authorized Adjustments ₹${summary['authorized_adjustments'] ?? '0.00'}'),
-                              Text('Available Budget ₹${available ?? '0.00'}'),
+                              Text('Available Fund ₹${available ?? '0.00'}'),
                             ])),
-                        _card('Balance Outstanding', balance, navy: true, onTap: () => _showDetail('Balance Outstanding', [
+                        _card('Total Debt', balance, navy: true, onTap: () => _showDetail('Total Debt', [
                               Text('Fund Received ₹${summary['total_company_fund_credited'] ?? '0.00'}'),
                               Text('Fund Returned (Principal) ₹${summary['principal_returned'] ?? '0.00'}'),
                               Text('Principal Outstanding ₹${summary['outstanding_company_principal'] ?? '0.00'}'),
@@ -342,7 +343,7 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                               Text('Total Accrued Interest ${formatInr(summary['total_accrued_interest'])}'),
                               Text('Interest Recovered ${formatInr(summary['interest_paid'] ?? summary['interest_settled'])}'),
                               Text('Interest Outstanding ${formatInr(summary['outstanding_accrued_interest'])}'),
-                              Text('Balance Outstanding ${formatInr(balance)}'),
+                              Text('Total Debt ${formatInr(balance)}'),
                               TextButton(
                                 onPressed: () {
                                   Navigator.pop(context);
@@ -375,13 +376,12 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                             ])),
                         _card('Asset Expenses', reportSummary['asset_expenses'], onTap: () => _openExpenseLedger('asset')),
                         _card('Operating Expenses', reportSummary['operating_expenses'], onTap: () => _openExpenseLedger('operating')),
-                        _card('Accrued Interest', reportSummary['accrued_interest'], onTap: () => _openExpenseLedger('interest')),
                         _card('Total Expenses', reportSummary['total_expenses'], onTap: () => _openExpenseLedger('all')),
+                        _card('Net Profit / Loss', reportSummary['net_profit_loss']),
                       ],
                       if (_section == 'expenses') ...[
                         _card('Asset Expenses', reportSummary['asset_expenses'], onTap: () => _openExpenseLedger('asset')),
                         _card('Operating Expenses', reportSummary['operating_expenses'], onTap: () => _openExpenseLedger('operating')),
-                        _card('Accrued Interest', reportSummary['accrued_interest'], onTap: () => _openExpenseLedger('interest')),
                         _card('Total Expenses', reportSummary['total_expenses'], onTap: () => _openExpenseLedger('all')),
                         FilledButton(
                           onPressed: () => _openExpenseLedger('all'),
@@ -740,10 +740,10 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
         title: const Text('Return Fund'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('Available Budget ₹${summary['actual_available_budget'] ?? summary['available_budget'] ?? '0.00'}'),
+            Text('Available Fund ₹${summary['actual_available_budget'] ?? summary['available_budget'] ?? '0.00'}'),
             Text('Principal Outstanding ₹${summary['outstanding_company_principal'] ?? '0.00'}'),
             Text('Interest Outstanding (All Funds) ₹${summary['outstanding_accrued_interest'] ?? '0.00'}'),
-            Text('Balance Outstanding ₹${summary['balance_outstanding'] ?? '0.00'}'),
+            Text('Total Debt ₹${summary['balance_outstanding'] ?? '0.00'}'),
             DropdownButtonFormField<String>(
               value: _selectedFundId,
               decoration: const InputDecoration(labelText: 'Select Fund'),
@@ -784,8 +784,8 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
               Text('Selected Fund Balance ₹${_preview['selected_fund_balance']}'),
               Text('Total Principal Outstanding ₹${_preview['total_principal_outstanding'] ?? _preview['principal_outstanding_after']}'),
               Text('Interest Outstanding ₹${_preview['interest_outstanding'] ?? _preview['interest_outstanding_after']}'),
-              Text('Available Budget After Return ₹${_preview['available_budget_after']}'),
-              Text('Balance Outstanding ₹${_preview['balance_outstanding'] ?? _preview['balance_outstanding_after']}'),
+              Text('Available Fund After Return ₹${_preview['available_budget_after']}'),
+              Text('Total Debt ₹${_preview['balance_outstanding'] ?? _preview['balance_outstanding_after']}'),
               Text('New Monthly Interest Amount ₹${_preview['new_monthly_interest_amount'] ?? _preview['monthly_interest_after']}'),
             ],
           ]),

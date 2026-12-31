@@ -577,7 +577,7 @@ final class CenterBudgetService
             $snapshot = $this->calculator->snapshot($centerId);
             $available = $snapshot['actual_available_budget'] ?? $snapshot['available_budget'];
             if (Money::compare($amount, $available) > 0) {
-                throw ValidationException::withMessages(['amount' => 'Return cannot exceed the available budget.']);
+                throw ValidationException::withMessages(['amount' => 'Return cannot exceed the available fund.']);
             }
             $liability = $snapshot['balance_outstanding'] ?? Money::add($snapshot['outstanding_company_principal'], $snapshot['outstanding_accrued_interest']);
             if (Money::compare($amount, $liability) > 0) {
@@ -1157,7 +1157,11 @@ final class CenterBudgetService
     public function interestStatement(User $user, int $centerId, ?string $asOf = null, ?string $from = null): array
     {
         $this->access->assertCenter($user, $centerId);
+        $today = $this->calculator->businessDate(null);
         $to = $this->calculator->businessDate($asOf);
+        if ($to > $today) {
+            $to = $today;
+        }
         $fromDate = $from !== null && trim($from) !== '' ? $this->calculator->businessDate($from) : null;
         $snapshot = $this->calculator->snapshot($centerId, $to);
         $openingDate = $fromDate ? $this->calculator->businessDate(\Illuminate\Support\Carbon::parse($fromDate)->subDay()->toDateString()) : null;
@@ -1781,7 +1785,7 @@ final class CenterBudgetService
         $current = $this->calculator->snapshot($centerId, $returnDate);
         $available = $current['actual_available_budget'] ?? $current['available_budget'];
         if (Money::compare($amount, $available) > 0) {
-            throw ValidationException::withMessages(['amount' => 'Return cannot exceed the available budget.']);
+            throw ValidationException::withMessages(['amount' => 'Return cannot exceed the available fund.']);
         }
         $interestBefore = Money::sub($before['total_accrued_interest'], $current['interest_settled'] ?? $current['interest_paid'] ?? '0.00');
         if (Money::compare($interestBefore, '0.00') < 0) {

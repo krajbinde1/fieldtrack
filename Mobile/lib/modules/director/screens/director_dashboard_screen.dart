@@ -580,7 +580,7 @@ class _InterestSummary extends StatelessWidget {
           children: [
             const Text('Financial Reports', style: TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
-            Text('Available budget ₹${values['available_budget'] ?? '0.00'} · Paid expenses ₹${values['total_paid_expenses'] ?? '0.00'}'),
+            Text('Available Fund ₹${values['available_budget'] ?? '0.00'} · Paid expenses ₹${values['total_paid_expenses'] ?? '0.00'}'),
             Text('Outstanding principal ₹${values['outstanding_company_principal'] ?? '0.00'} · Monthly interest ₹${values['current_monthly_interest'] ?? '0.00'}'),
             Text('Income ₹${values['total_income_received'] ?? '0.00'} · Accrued interest ₹${values['total_accrued_interest'] ?? '0.00'}'),
           ],

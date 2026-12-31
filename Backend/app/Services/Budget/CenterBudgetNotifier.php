@@ -20,7 +20,7 @@ final class CenterBudgetNotifier
             'center_budget_insufficient',
             'center-budget-short:'.$center->id.':'.$shortfall,
             'Insufficient center budget',
-            $center->name.' has available budget ₹'.$available.'. Requested ₹'.$requested.'. Shortfall ₹'.$shortfall.'.',
+            $center->name.' has available fund ₹'.$available.'. Requested ₹'.$requested.'. Shortfall ₹'.$shortfall.'.',
             '/center-budget?center_id='.$center->id,
             ['center_id' => (string) $center->id],
         );

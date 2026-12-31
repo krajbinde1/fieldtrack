@@ -22,7 +22,7 @@
             <p class="sn-finance-value">₹{{ $stats['paid_amount'] ?? '0.00' }}</p>
         </div>
         <a class="sn-finance-stat" href="{{ \App\Filament\Pages\FinancialReports::getUrl() }}">
-            <p class="sn-finance-label">Available Budget</p>
+            <p class="sn-finance-label">Available Fund</p>
             <p class="sn-finance-value">{{ $stats['available_budget'] ?? ($stats['total_original_expenses'] ?? '₹0.00') }}</p>
             <p class="sn-finance-label">Original Expenses: {{ $stats['total_original_expenses'] ?? '₹0.00' }}</p>
             <p class="sn-finance-label">Outstanding Principal: {{ $stats['outstanding_company_principal'] ?? '₹0.00' }}</p>

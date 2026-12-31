@@ -82,21 +82,18 @@
             <p class="ft-budget-note">Opening balances are unverified. Opening amounts stay excluded until verification and activation. Posted fund credits, income, paid expenses, and fund returns are shown from existing records.</p>
         @endif
         <div class="ft-budget-hero">
-            <button type="button" class="ft-budget-card is-available {{ $availableNegative ? 'is-negative' : '' }}" wire:click="openPopup('available')"><span>Available Budget</span><strong>{{ $inr($available) }}</strong><i class="ft-budget-chevron" aria-hidden="true"></i></button>
-            <button type="button" class="ft-budget-card is-principal" wire:click="openPopup('balance')"><span>Balance Outstanding</span><strong>{{ $inr($balance) }}</strong><i class="ft-budget-chevron" aria-hidden="true"></i></button>
+            <button type="button" class="ft-budget-card is-available {{ $availableNegative ? 'is-negative' : '' }}" wire:click="openPopup('available')"><span>Available Fund</span><strong>{{ $inr($available) }}</strong><i class="ft-budget-chevron" aria-hidden="true"></i></button>
+            <button type="button" class="ft-budget-card is-principal" wire:click="openPopup('balance')"><span>Total Debt</span><strong>{{ $inr($balance) }}</strong><i class="ft-budget-chevron" aria-hidden="true"></i></button>
         </div>
         <div class="ft-budget-summary">
-            <button type="button" class="ft-budget-has-chevron" wire:click="openPopup('income')"><span>Income Received</span><strong>{{ $inr($periodIncome) }}<i class="ft-budget-chevron" aria-hidden="true"></i></strong></button>
-            <button type="button" class="ft-budget-has-chevron" wire:click="openPopup('expenses')"><span>Paid Expenses</span><strong>{{ $inr($periodPaid) }}<i class="ft-budget-chevron" aria-hidden="true"></i></strong></button>
+            <button type="button" class="ft-budget-has-chevron" wire:click="openPopup('income')"><span>Total Income</span><strong>{{ $inr($report['total_income'] ?? $periodIncome) }}<i class="ft-budget-chevron" aria-hidden="true"></i></strong></button>
+            <button type="button" class="ft-budget-has-chevron" wire:click="openExpenseLedger('')"><span>Total Expenses</span><strong>{{ $inr($report['total_expenses'] ?? '0.00') }}<i class="ft-budget-chevron" aria-hidden="true"></i></strong></button>
+            <button type="button"><span>Net Profit / Loss</span><strong>{{ $inr($report['net_profit_loss'] ?? '0.00') }}</strong></button>
         </div>
         <div class="ft-budget-expense-grid is-three">
             <button type="button" wire:click="openExpenseLedger('asset')"><span>Asset Expenses</span><strong>{{ $inr($report['asset_expenses'] ?? '0.00') }}</strong></button>
             <button type="button" wire:click="openExpenseLedger('operating')"><span>Operating Expenses</span><strong>{{ $inr($report['operating_expenses'] ?? '0.00') }}</strong></button>
-            <button type="button" wire:click="openExpenseLedger('')"><span>Center Expenses</span><strong>{{ $inr($report['center_expenses'] ?? $report['recognized_expenses'] ?? '0.00') }}</strong></button>
-        </div>
-        <div class="ft-budget-summary">
-            <button type="button" class="ft-budget-has-chevron" wire:click="$set('tab', 'ledger')"><span>Finance Cost</span><strong>{{ $inr($report['finance_cost'] ?? $report['accrued_interest'] ?? '0.00') }}<i class="ft-budget-chevron" aria-hidden="true"></i></strong></button>
-            <button type="button"><span>Net Profit / Loss</span><strong>{{ $inr($report['net_profit_loss'] ?? '0.00') }}</strong></button>
+            <button type="button" wire:click="openExpenseLedger('')"><span>Total Expenses</span><strong>{{ $inr($report['total_expenses'] ?? '0.00') }}</strong></button>
         </div>
     @endif
 
@@ -109,8 +106,8 @@
                 <article><span>Principal Returned</span><strong>{{ $inr($periodTotals['principal_returned'] ?? '0.00') }}</strong></article>
             </div>
             <div class="ft-budget-hero">
-                <button type="button" class="ft-budget-card is-available {{ $ledgerAvailableNegative ? 'is-negative' : '' }}" wire:click="openPopup('available')"><span>Available Budget</span><strong>{{ $inr($ledgerAvailable) }}</strong><i class="ft-budget-chevron" aria-hidden="true"></i></button>
-                <button type="button" class="ft-budget-card is-principal" wire:click="openPopup('balance')"><span>Balance Outstanding</span><strong>{{ $inr($ledgerBalance) }}</strong><i class="ft-budget-chevron" aria-hidden="true"></i></button>
+                <button type="button" class="ft-budget-card is-available {{ $ledgerAvailableNegative ? 'is-negative' : '' }}" wire:click="openPopup('available')"><span>Available Fund</span><strong>{{ $inr($ledgerAvailable) }}</strong><i class="ft-budget-chevron" aria-hidden="true"></i></button>
+                <button type="button" class="ft-budget-card is-principal" wire:click="openPopup('balance')"><span>Total Debt</span><strong>{{ $inr($ledgerBalance) }}</strong><i class="ft-budget-chevron" aria-hidden="true"></i></button>
             </div>
             <div class="ft-budget-ledger-meta">
                 <span>Current Monthly Interest Rate <strong>{{ $currentTotals['monthly_rate'] ?? $summary['monthly_rate'] ?? '—' }}%</strong></span>
@@ -203,7 +200,7 @@
                 <span>Total Principal Outstanding <strong>{{ $inr($currentTotals['outstanding_company_principal'] ?? '0.00') }}</strong></span>
                 <span>Total Monthly Interest <strong>{{ $inr($currentTotals['current_monthly_interest'] ?? '0.00') }}</strong></span>
                 <span>Total Interest Outstanding <strong>{{ $inr($currentTotals['outstanding_accrued_interest'] ?? '0.00') }}</strong></span>
-                <span>Balance Outstanding <strong>{{ $inr($ledgerBalance) }}</strong></span>
+                <span>Total Debt <strong>{{ $inr($ledgerBalance) }}</strong></span>
             </div>
             <p class="ft-budget-muted">Current outstanding totals use only the latest active period of each fund and are independent of the date filters.</p>
         @endif
@@ -242,26 +239,12 @@
                         <option value="operating">Operating</option>
                     </select>
                 </label>
-                <label>Payment Status
-                    <select wire:model="paymentStatus" class="sn-fin-control">
-                        <option value="">All</option>
-                        <option value="paid">Paid</option>
-                        <option value="unpaid">Unpaid</option>
-                        <option value="partially_paid">Partially Paid</option>
-                    </select>
-                </label>
                 <label>Expense Category
                     <select wire:model="category" class="sn-fin-control">
                         <option value="">All categories</option>
                         @foreach ($this->categoryOptions() as $code => $label)
                             <option value="{{ $code }}">{{ $label }}</option>
                         @endforeach
-                    </select>
-                </label>
-                <label>Date Basis
-                    <select wire:model="dateBasis" class="sn-fin-control">
-                        <option value="expense_date">Expense Date</option>
-                        <option value="payment_date">Payment Date</option>
                     </select>
                 </label>
                 <label>Sort
@@ -320,7 +303,7 @@
     @if ($popup === 'available')
         <div class="ft-budget-overlay" wire:click.self="closePopup">
             <div class="ft-budget-modal">
-                <h3>Available Budget</h3>
+                <h3>Available Fund</h3>
                 <div class="ft-budget-summary">
                     <button type="button"><span>Verified Opening Budget</span><strong>{{ $inr(! empty($summary['activated']) ? ($summary['opening_available_budget'] ?? '0.00') : '0.00') }}</strong></button>
                     <button type="button"><span>Fund Received</span><strong>{{ $inr($summary['total_company_fund_credited'] ?? '0.00') }}</strong></button>
@@ -329,7 +312,7 @@
                     <button type="button"><span>Interest Paid</span><strong>{{ $inr($summary['interest_paid'] ?? '0.00') }}</strong></button>
                     <button type="button"><span>Principal Returned</span><strong>{{ $inr($summary['principal_returned'] ?? '0.00') }}</strong></button>
                     <button type="button"><span>Authorized Adjustments</span><strong>{{ $inr($summary['authorized_adjustments'] ?? '0.00') }}</strong></button>
-                    <button type="button"><span>Available Budget</span><strong class="{{ $availableNegative ? 'ft-budget-amount is-negative' : '' }}">{{ $inr($available) }}</strong></button>
+                    <button type="button"><span>Available Fund</span><strong class="{{ $availableNegative ? 'ft-budget-amount is-negative' : '' }}">{{ $inr($available) }}</strong></button>
                 </div>
                 <button type="button" class="ft-budget-button is-secondary" wire:click="closePopup">Close</button>
             </div>
@@ -339,7 +322,7 @@
     @if ($popup === 'balance')
         <div class="ft-budget-overlay" wire:click.self="closePopup">
             <div class="ft-budget-modal">
-                <h3>Balance Outstanding</h3>
+                <h3>Total Debt</h3>
                 <div class="ft-budget-summary">
                     <button type="button"><span>Fund Received</span><strong>{{ $inr($summary['total_company_fund_credited'] ?? '0.00') }}</strong></button>
                     <button type="button"><span>Fund Returned (Principal)</span><strong>{{ $inr($summary['principal_returned'] ?? '0.00') }}</strong></button>
@@ -353,7 +336,7 @@
                     <button type="button"><span>Total Accrued Interest</span><strong>{{ $inr($summary['total_accrued_interest'] ?? '0.00') }}</strong></button>
                     <button type="button"><span>Interest Recovered</span><strong>{{ $inr($summary['interest_paid'] ?? $summary['interest_settled'] ?? '0.00') }}</strong></button>
                     <button type="button"><span>Interest Outstanding</span><strong>{{ $inr($summary['outstanding_accrued_interest'] ?? '0.00') }}</strong></button>
-                    <button type="button"><span>Balance Outstanding</span><strong>{{ $inr($balance) }}</strong></button>
+                    <button type="button"><span>Total Debt</span><strong>{{ $inr($balance) }}</strong></button>
                 </div>
                 <div class="ft-budget-form-actions">
                     <button type="button" class="ft-budget-button is-secondary ft-budget-review" wire:click="openPopup('funds')">View Fund-wise Details<i class="ft-budget-chevron" aria-hidden="true"></i></button>
@@ -552,7 +535,7 @@
                         <button type="button"><span>Total Accrued Interest</span><strong>{{ $inr($fundDetail['interest_accrued'] ?? '0.00') }}</strong></button>
                         <button type="button"><span>Interest Recovered</span><strong>{{ $inr($fundDetail['interest_paid'] ?? '0.00') }}</strong></button>
                         <button type="button"><span>Interest Outstanding</span><strong>{{ $inr($fundDetail['interest_outstanding'] ?? '0.00') }}</strong></button>
-                        <button type="button"><span>Balance Outstanding</span><strong>{{ $inr($fundDetail['balance_outstanding'] ?? '0.00') }}</strong></button>
+                        <button type="button"><span>Total Debt</span><strong>{{ $inr($fundDetail['balance_outstanding'] ?? '0.00') }}</strong></button>
                         <button type="button"><span>Fund Status</span><strong>{{ $fundDetail['fund_status'] ?? '—' }}</strong></button>
                         <button type="button"><span>Current Duration</span><strong>{{ $fundDetail['duration'] ?? '—' }}</strong></button>
                         <button type="button"><span>Transaction Reference</span><strong>{{ $fundDetail['transaction_reference'] ?? '—' }}</strong></button>
@@ -864,10 +847,10 @@
                     <p class="ft-budget-center-lock">Center: <strong>{{ $selectedCenter->name }}</strong></p>
                 @endif
                 <div class="ft-budget-summary">
-                    <button type="button"><span>Available Budget</span><strong class="{{ $availableNegative ? 'ft-budget-amount is-negative' : '' }}">{{ $inr($available) }}</strong></button>
+                    <button type="button"><span>Available Fund</span><strong class="{{ $availableNegative ? 'ft-budget-amount is-negative' : '' }}">{{ $inr($available) }}</strong></button>
                     <button type="button"><span>Principal Outstanding</span><strong>{{ $inr($summary['outstanding_company_principal'] ?? '0.00') }}</strong></button>
                     <button type="button"><span>Interest Outstanding (All Funds)</span><strong>{{ $inr($summary['outstanding_accrued_interest'] ?? '0.00') }}</strong></button>
-                    <button type="button"><span>Balance Outstanding</span><strong>{{ $inr($balance) }}</strong></button>
+                    <button type="button"><span>Total Debt</span><strong>{{ $inr($balance) }}</strong></button>
                 </div>
                 <form wire:submit.prevent="executeWithdrawal">
                     <div class="ft-budget-modal-grid">
@@ -906,8 +889,8 @@
                             <button type="button"><span>Selected Fund Balance</span><strong>{{ $inr($returnPreview['selected_fund_balance'] ?? '0.00') }}</strong></button>
                             <button type="button"><span>Total Principal Outstanding</span><strong>{{ $inr($returnPreview['total_principal_outstanding'] ?? $returnPreview['principal_outstanding_after'] ?? '0.00') }}</strong></button>
                             <button type="button"><span>Interest Outstanding</span><strong>{{ $inr($returnPreview['interest_outstanding'] ?? $returnPreview['interest_outstanding_after'] ?? '0.00') }}</strong></button>
-                            <button type="button"><span>Available Budget After Return</span><strong class="{{ \App\Support\Money::compare($returnPreview['available_budget_after'] ?? '0.00', '0.00') < 0 ? 'ft-budget-amount is-negative' : '' }}">{{ $inr($returnPreview['available_budget_after'] ?? '0.00') }}</strong></button>
-                            <button type="button"><span>Balance Outstanding</span><strong>{{ $inr($returnPreview['balance_outstanding'] ?? $returnPreview['balance_outstanding_after'] ?? '0.00') }}</strong></button>
+                            <button type="button"><span>Available Fund After Return</span><strong class="{{ \App\Support\Money::compare($returnPreview['available_budget_after'] ?? '0.00', '0.00') < 0 ? 'ft-budget-amount is-negative' : '' }}">{{ $inr($returnPreview['available_budget_after'] ?? '0.00') }}</strong></button>
+                            <button type="button"><span>Total Debt</span><strong>{{ $inr($returnPreview['balance_outstanding'] ?? $returnPreview['balance_outstanding_after'] ?? '0.00') }}</strong></button>
                             <button type="button"><span>New Monthly Interest Amount</span><strong>{{ $inr($returnPreview['new_monthly_interest_amount'] ?? $returnPreview['monthly_interest_after'] ?? '0.00') }}</strong></button>
                         </div>
                     @endif

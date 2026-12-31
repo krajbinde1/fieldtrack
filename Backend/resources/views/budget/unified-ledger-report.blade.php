@@ -25,8 +25,8 @@
     </p>
     <p>
         Current balances:
-        Available Budget {{ $current['available_budget'] ?? '0.00' }},
-        Balance Outstanding {{ $current['balance_outstanding'] ?? '0.00' }},
+        Available Fund {{ $current['available_budget'] ?? '0.00' }},
+        Total Debt {{ $current['balance_outstanding'] ?? '0.00' }},
         Monthly Interest Rate {{ $current['monthly_rate'] ?? '—' }}%,
         Total Monthly Interest {{ $current['current_monthly_interest'] ?? '0.00' }},
         Total Principal Outstanding {{ $current['outstanding_company_principal'] ?? '0.00' }},
