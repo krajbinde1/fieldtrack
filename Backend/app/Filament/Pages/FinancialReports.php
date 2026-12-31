@@ -61,6 +61,24 @@ class FinancialReports extends CenterBudgetManagement
 
     public int $perPage = 25;
 
+    public string $ledgerFrom = '';
+
+    public string $ledgerTo = '';
+
+    public string $ledgerFundReference = '';
+
+    public string $ledgerFundStatus = '';
+
+    public mixed $fundDetailId = null;
+
+    /** @var array<string, mixed> */
+    public array $fundDetail = [];
+
+    public mixed $interestBreakdownId = null;
+
+    /** @var array<string, mixed> */
+    public array $interestBreakdown = [];
+
     public function mount(): void
     {
         parent::mount();
@@ -199,7 +217,74 @@ class FinancialReports extends CenterBudgetManagement
             $board['period_incomes'] = $board['incomes'] ?? [];
         }
 
+        if ($centerId) {
+            $board['ledger'] = app(\App\Services\Budget\CenterBudgetService::class)->unifiedLedger($user, (int) $centerId, [
+                'from' => $this->ledgerFrom !== '' ? $this->ledgerFrom : null,
+                'to' => $this->ledgerTo !== '' ? $this->ledgerTo : null,
+                'transaction_type' => $this->ledgerType !== '' ? $this->ledgerType : null,
+                'fund_reference' => $this->ledgerFundReference !== '' ? $this->ledgerFundReference : ($this->ledgerReference !== '' ? $this->ledgerReference : null),
+                'fund_status' => $this->ledgerFundStatus !== '' ? $this->ledgerFundStatus : null,
+                'review_status' => $this->reviewStatus !== '' ? $this->reviewStatus : null,
+            ]);
+        }
+
         return $board;
+    }
+
+    public function closePopup(): void
+    {
+        parent::closePopup();
+        $this->fundDetail = [];
+        $this->fundDetailId = null;
+        $this->interestBreakdown = [];
+        $this->interestBreakdownId = null;
+    }
+
+    public function openFundDetails(string $fundId): void
+    {
+        $centerId = $this->intOrNull($this->centerId);
+        if ($centerId === null) {
+            return;
+        }
+        $this->closeModals();
+        $this->fundDetailId = $fundId;
+        $this->popup = 'fund';
+        try {
+            $this->fundDetail = app(\App\Services\Budget\CenterBudgetService::class)->fundLedgerDetail($this->actor(), $centerId, $fundId);
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->fundDetail = ['error' => collect($exception->errors())->flatten()->first()];
+        }
+    }
+
+    public function openInterestBreakdown(int $returnId): void
+    {
+        $this->closeModals();
+        $this->interestBreakdownId = $returnId;
+        $this->popup = 'interest_breakdown';
+        try {
+            $this->interestBreakdown = app(\App\Services\Budget\CenterBudgetService::class)->interestReturnBreakdown($this->actor(), $returnId);
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->interestBreakdown = ['error' => collect($exception->errors())->flatten()->first()];
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
+            $this->interestBreakdown = ['error' => 'The selected interest return could not be found.'];
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function ledgerExportQuery(): array
+    {
+        return array_filter([
+            'center_id' => $this->intOrNull($this->centerId),
+            'from' => $this->ledgerFrom !== '' ? $this->ledgerFrom : null,
+            'to' => $this->ledgerTo !== '' ? $this->ledgerTo : null,
+            'transaction_type' => $this->ledgerType !== '' ? $this->ledgerType : null,
+            'fund_reference' => $this->ledgerFundReference !== '' ? $this->ledgerFundReference : null,
+            'fund_status' => $this->ledgerFundStatus !== '' ? $this->ledgerFundStatus : null,
+            'review_status' => $this->reviewStatus !== '' ? $this->reviewStatus : null,
+            'unified' => 1,
+        ], fn ($value) => $value !== null && $value !== '');
     }
 
     public function openExpenseLedger(string $expenseType = ''): void

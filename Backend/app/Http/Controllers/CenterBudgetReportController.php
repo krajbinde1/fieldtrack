@@ -89,24 +89,60 @@ class CenterBudgetReportController extends Controller
         $user = $this->actor($request);
         $centerId = $request->integer('center_id');
         abort_unless($centerId > 0, 422, 'Select a center.');
-        $ledger = $this->budgets->ledger(
-            $user,
-            $centerId,
-            $request->query('from'),
-            $request->query('to'),
-            $request->query('transaction_type'),
-            $request->query('reference'),
-            $request->query('review_status'),
-        );
-        $rows = [['Date', 'Particulars', 'Reference', 'Debit', 'Credit', 'Running Balance']];
+        if ($request->query('transaction_type') === 'expense_payment' && ! $request->boolean('unified')) {
+            $ledger = $this->budgets->ledger(
+                $user,
+                $centerId,
+                $request->query('from'),
+                $request->query('to'),
+                $request->query('transaction_type'),
+                $request->query('reference'),
+                $request->query('review_status'),
+            );
+            $rows = [['Date', 'Particulars', 'Reference', 'Debit', 'Credit', 'Running Balance']];
+            foreach ($ledger['entries'] as $entry) {
+                $rows[] = [
+                    $entry['date'],
+                    $entry['description'],
+                    $entry['reference'],
+                    $entry['debit'],
+                    $entry['credit'],
+                    $entry['running_balance'],
+                ];
+            }
+
+            return Excel::download(new PayrollArrayExport($rows, 'Budget Ledger'), 'center-budget-ledger.xlsx');
+        }
+
+        $ledger = $this->unifiedLedger($request, $user, $centerId);
+        $rows = [
+            ['Budget Ledger'],
+            ['Fund Received', $ledger['period_totals']['fund_received'] ?? '0.00'],
+            ['Income Received', $ledger['period_totals']['income_received'] ?? '0.00'],
+            ['Interest Returned', $ledger['period_totals']['interest_returned'] ?? '0.00'],
+            ['Principal Returned', $ledger['period_totals']['principal_returned'] ?? '0.00'],
+            ['Available Budget', $ledger['current']['available_budget'] ?? '0.00'],
+            ['Balance Outstanding', $ledger['current']['balance_outstanding'] ?? '0.00'],
+            ['Current Monthly Interest Rate', $ledger['current']['monthly_rate'] ?? ''],
+            ['Total Monthly Interest', $ledger['current']['current_monthly_interest'] ?? '0.00'],
+            ['Total Principal Outstanding', $ledger['current']['outstanding_company_principal'] ?? '0.00'],
+            ['Total Interest Outstanding', $ledger['current']['outstanding_accrued_interest'] ?? '0.00'],
+            [],
+            ['Transaction Date', 'Particulars', 'Fund Reference', 'Transaction Reference', 'Debit', 'Credit', 'Principal Outstanding', 'Monthly Interest', 'Interest Outstanding', 'Fund Status', 'Acknowledgement Status'],
+        ];
         foreach ($ledger['entries'] as $entry) {
             $rows[] = [
                 $entry['date'],
                 $entry['description'],
-                $entry['reference'],
+                $entry['fund_reference'] ?? '',
+                $entry['transaction_reference'] ?? $entry['reference'] ?? '',
                 $entry['debit'],
                 $entry['credit'],
-                $entry['running_balance'],
+                $entry['principal_outstanding'] ?? '',
+                $entry['monthly_interest'] ?? '',
+                $entry['interest_outstanding'] ?? '',
+                (($entry['transaction_type'] ?? '') === 'company_fund_credit') ? ($entry['fund_status'] ?? '') : '',
+                $entry['review_status_label'] ?? '',
             ];
         }
 
@@ -118,22 +154,50 @@ class CenterBudgetReportController extends Controller
         $user = $this->actor($request);
         $centerId = $request->integer('center_id');
         abort_unless($centerId > 0, 422, 'Select a center.');
-        $ledger = $this->budgets->ledger(
-            $user,
-            $centerId,
-            $request->query('from'),
-            $request->query('to'),
-            $request->query('transaction_type'),
-            $request->query('reference'),
-            $request->query('review_status'),
-        );
-        $pdf = Pdf::loadView('budget.ledger-report', [
+        if ($request->query('transaction_type') === 'expense_payment' && ! $request->boolean('unified')) {
+            $ledger = $this->budgets->ledger(
+                $user,
+                $centerId,
+                $request->query('from'),
+                $request->query('to'),
+                $request->query('transaction_type'),
+                $request->query('reference'),
+                $request->query('review_status'),
+            );
+            $pdf = Pdf::loadView('budget.ledger-report', [
+                'entries' => $ledger['entries'],
+                'summary' => $ledger['summary'],
+                'generatedAt' => now('Asia/Kolkata')->toDateTimeString(),
+            ])->setPaper('a4', 'landscape');
+
+            return $pdf->download('center-budget-ledger.pdf');
+        }
+
+        $ledger = $this->unifiedLedger($request, $user, $centerId);
+        $pdf = Pdf::loadView('budget.unified-ledger-report', [
             'entries' => $ledger['entries'],
-            'summary' => $ledger['summary'],
+            'periodTotals' => $ledger['period_totals'],
+            'current' => $ledger['current'],
+            'filters' => $ledger['filters'],
             'generatedAt' => now('Asia/Kolkata')->toDateTimeString(),
         ])->setPaper('a4', 'landscape');
 
         return $pdf->download('center-budget-ledger.pdf');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function unifiedLedger(Request $request, User $user, int $centerId): array
+    {
+        return $this->budgets->unifiedLedger($user, $centerId, [
+            'from' => $request->query('from'),
+            'to' => $request->query('to'),
+            'transaction_type' => $request->query('transaction_type'),
+            'fund_reference' => $request->query('fund_reference') ?: $request->query('reference'),
+            'fund_status' => $request->query('fund_status'),
+            'review_status' => $request->query('review_status'),
+        ]);
     }
 
     public function interestPdf(Request $request): Response

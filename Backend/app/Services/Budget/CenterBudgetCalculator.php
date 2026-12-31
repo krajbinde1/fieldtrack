@@ -257,13 +257,21 @@ final class CenterBudgetCalculator
             $unallocatedPaid = Money::sub($unallocatedPaid, $legacyPaid);
             $interestOutstanding = Money::sub($accrued, $paid);
             $principalOutstanding = $lot['remaining'];
+            $status = $this->fundStatus($returned, $principalOutstanding, $interestOutstanding);
+            $fundReference = $lot['opening']
+                ? 'OPENING'
+                : \App\Support\CenterFundReference::display($credit?->fund_reference, $credit?->reference ?? $lot['id']);
             $rows[] = [
                 'lot_id' => $lot['id'],
-                'reference' => $lot['opening'] ? 'OPENING' : (string) ($credit?->reference ?? $lot['id']),
+                'credit_id' => $lot['opening'] ? null : (int) $lot['id'],
+                'reference' => $fundReference,
+                'fund_reference' => $fundReference,
+                'transaction_reference' => $lot['opening'] ? 'OPENING' : (string) ($credit?->reference ?? $lot['id']),
                 'original_credit_date' => $lot['start'],
                 'original_amount' => $original,
                 'principal_returned' => $returned,
                 'principal_outstanding' => $principalOutstanding,
+                'monthly_interest' => $this->monthlyInterest($principalOutstanding),
                 'interest_accrued' => $accrued,
                 'interest_paid' => $paid,
                 'interest_outstanding' => $interestOutstanding,
@@ -271,7 +279,9 @@ final class CenterBudgetCalculator
                 'next_interest_calculation_date' => Money::isPositive($principalOutstanding)
                     ? Carbon::parse($asOfDate, AttendanceCalendar::TIMEZONE)->addDay()->toDateString()
                     : null,
-                'status' => Money::isPositive($principalOutstanding) || Money::isPositive($interestOutstanding) ? 'Active' : 'Closed',
+                'status' => $status['label'],
+                'fund_status' => $status['label'],
+                'fund_status_code' => $status['code'],
             ];
         }
 
@@ -304,9 +314,10 @@ final class CenterBudgetCalculator
         $repayments = $this->repayments($centerId, $asOfDate);
         $references = [];
         foreach ($lots as $lot) {
+            $credit = $lot['opening'] ? null : CenterFundCredit::query()->find((int) $lot['id']);
             $references[$lot['id']] = $lot['opening']
                 ? 'OPENING'
-                : (string) (CenterFundCredit::query()->whereKey((int) $lot['id'])->value('reference') ?? $lot['id']);
+                : \App\Support\CenterFundReference::display($credit?->fund_reference, $credit?->reference ?? $lot['id']);
         }
         $accruedByLot = [];
         $roundedByLot = [];
@@ -351,6 +362,26 @@ final class CenterBudgetCalculator
         }
 
         return $rows;
+    }
+
+    /**
+     * @return array{code: string, label: string}
+     */
+    public function fundStatus(string $principalReturned, string $principalOutstanding, string $interestOutstanding): array
+    {
+        $principalOpen = Money::isPositive($principalOutstanding);
+        $interestOpen = Money::isPositive($interestOutstanding);
+        if (! $principalOpen && ! $interestOpen) {
+            return ['code' => 'closed', 'label' => 'Closed'];
+        }
+        if (! $principalOpen && $interestOpen) {
+            return ['code' => 'interest_pending', 'label' => 'Interest Pending'];
+        }
+        if (Money::isPositive($principalReturned) && $principalOpen) {
+            return ['code' => 'partially_returned', 'label' => 'Partially Returned'];
+        }
+
+        return ['code' => 'active', 'label' => 'Active'];
     }
 
     public function businessDate(?string $asOf = null): string

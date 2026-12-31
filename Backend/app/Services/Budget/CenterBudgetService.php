@@ -42,6 +42,7 @@ final class CenterBudgetService
         private readonly CenterBudgetReservationService $reservations,
         private readonly ExpenseApproverResolver $approvers,
         private readonly CenterIncomeAttachmentService $attachments,
+        private readonly UnifiedBudgetLedgerService $unifiedLedger,
     ) {}
 
     /**
@@ -1021,6 +1022,133 @@ final class CenterBudgetService
     }
 
     /**
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public function unifiedLedger(User $user, int $centerId, array $filters = []): array
+    {
+        $this->access->assertCenter($user, $centerId);
+        $entries = $this->enrichLedgerReview($this->ledger->reconciledBudgetRows($centerId));
+
+        return $this->unifiedLedger->build($centerId, $entries, $filters);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function fundLedgerDetail(User $user, int $centerId, string $fundId): array
+    {
+        $this->access->assertCenter($user, $centerId);
+        $lots = [];
+        foreach ($this->calculator->fundWiseDetails($centerId) as $lot) {
+            $lots[(string) $lot['lot_id']] = $lot;
+        }
+        $lot = $lots[$fundId] ?? null;
+        if ($lot === null) {
+            throw ValidationException::withMessages(['fund_id' => 'The selected fund could not be found.']);
+        }
+        $credit = $fundId === 'opening' ? null : CenterFundCredit::query()->find((int) $fundId);
+        $principalHistory = [];
+        foreach ($this->activeRepayments($centerId)->orderBy('repaid_on')->orderBy('id')->get() as $repayment) {
+            $match = $fundId === 'opening'
+                ? (bool) $repayment->opening_principal
+                : (int) $repayment->center_fund_credit_id === (int) $fundId;
+            if (! $match) {
+                continue;
+            }
+            $withdrawal = CenterBudgetWithdrawal::query()->find($repayment->center_budget_withdrawal_id);
+            $principalHistory[] = [
+                'date' => $repayment->repaid_on?->toDateString(),
+                'amount' => Money::decimal($repayment->amount),
+                'transaction_reference' => $withdrawal?->reference,
+                'fund_reference' => $lot['fund_reference'] ?? $lot['reference'],
+            ];
+        }
+        $interestHistory = [];
+        if (\Illuminate\Support\Facades\Schema::hasTable('center_interest_payment_allocations')) {
+            foreach (CenterInterestPaymentAllocation::query()
+                ->where('center_id', $centerId)
+                ->when(
+                    $fundId === 'opening',
+                    fn ($query) => $query->where('opening_principal', true),
+                    fn ($query) => $query->where('center_fund_credit_id', (int) $fundId),
+                )
+                ->orderBy('allocated_on')
+                ->orderBy('id')
+                ->get() as $allocation) {
+                $withdrawal = $allocation->center_budget_withdrawal_id
+                    ? CenterBudgetWithdrawal::query()->find($allocation->center_budget_withdrawal_id)
+                    : null;
+                $interestHistory[] = [
+                    'date' => $allocation->allocated_on?->toDateString(),
+                    'amount' => Money::decimal($allocation->amount),
+                    'transaction_reference' => $withdrawal?->reference,
+                    'fund_reference' => $lot['fund_reference'] ?? $lot['reference'],
+                ];
+            }
+        }
+        $acknowledgement = $credit instanceof CenterFundCredit
+            ? $this->reviewSummary($this->loadCreditRelations($credit))
+            : [];
+        $snapshot = $this->calculator->snapshot($centerId);
+
+        return [
+            'fund_id' => $fundId,
+            'fund_reference' => $lot['fund_reference'] ?? $lot['reference'],
+            'original_credit_date' => $lot['original_credit_date'],
+            'original_amount' => $lot['original_amount'],
+            'principal_returned' => $lot['principal_returned'],
+            'principal_outstanding' => $lot['principal_outstanding'],
+            'monthly_rate' => $snapshot['monthly_rate'] ?? $this->calculator->monthlyRate(),
+            'monthly_interest' => $lot['monthly_interest'] ?? $this->calculator->monthlyInterest((string) $lot['principal_outstanding']),
+            'interest_accrued' => $lot['interest_accrued'],
+            'interest_paid' => $lot['interest_paid'],
+            'interest_outstanding' => $lot['interest_outstanding'],
+            'balance_outstanding' => Money::add($lot['principal_outstanding'], $lot['interest_outstanding']),
+            'fund_status' => $lot['fund_status'] ?? $lot['status'],
+            'principal_history' => $principalHistory,
+            'interest_history' => $interestHistory,
+            'acknowledgement' => $acknowledgement,
+            'credit_id' => $credit?->id,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function interestReturnBreakdown(User $user, int $returnId): array
+    {
+        $withdrawal = CenterBudgetWithdrawal::query()->findOrFail($returnId);
+        $this->access->assertCenter($user, (int) $withdrawal->center_id);
+        $rows = [];
+        if (\Illuminate\Support\Facades\Schema::hasTable('center_interest_payment_allocations')) {
+            foreach (CenterInterestPaymentAllocation::query()
+                ->where('center_budget_withdrawal_id', $withdrawal->id)
+                ->orderBy('id')
+                ->get() as $allocation) {
+                $credit = $allocation->center_fund_credit_id
+                    ? CenterFundCredit::query()->find($allocation->center_fund_credit_id)
+                    : null;
+                $rows[] = [
+                    'fund_id' => $allocation->opening_principal ? 'opening' : (string) $allocation->center_fund_credit_id,
+                    'fund_reference' => $allocation->opening_principal
+                        ? 'OPENING'
+                        : \App\Support\CenterFundReference::display($credit?->fund_reference, $credit?->reference),
+                    'amount' => Money::decimal($allocation->amount),
+                    'allocated_on' => $allocation->allocated_on?->toDateString(),
+                ];
+            }
+        }
+
+        return [
+            'return_id' => $withdrawal->id,
+            'transaction_reference' => $withdrawal->reference,
+            'amount' => Money::decimal($withdrawal->interest_paid ?? '0.00'),
+            'allocations' => $rows,
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function interestStatement(User $user, int $centerId, ?string $asOf = null, ?string $from = null): array
@@ -1894,6 +2022,7 @@ final class CenterBudgetService
             'center_name' => $credit->center?->name,
             'fund_raise_request_id' => $credit->fund_raise_request_id,
             'reference' => $credit->reference,
+            'fund_reference' => \App\Support\CenterFundReference::display($credit->fund_reference ?? null, $credit->reference),
             'amount' => $credit->amount,
             'remaining_principal' => $credit->remaining_principal,
             'credited_on' => $credit->credited_on?->toDateString(),
@@ -2220,7 +2349,7 @@ final class CenterBudgetService
         $this->ensureBudgetRow($centerId);
         CenterBudget::query()->where('center_id', $centerId)->lockForUpdate()->first();
         try {
-            $credit = CenterFundCredit::query()->create([
+            $payload = [
                 'center_id' => $centerId,
                 'fund_raise_request_id' => $requestId,
                 'direct_fund_authorization_id' => $authorizationId,
@@ -2233,7 +2362,11 @@ final class CenterBudgetService
                 'remarks' => $remarks,
                 'idempotency_key' => $key,
                 'credited_by' => $user->id,
-            ]);
+            ];
+            if (\App\Support\CenterFundReference::enabled()) {
+                $payload['fund_reference'] = \App\Support\CenterFundReference::next($date);
+            }
+            $credit = CenterFundCredit::query()->create($payload);
         } catch (UniqueConstraintViolationException $exception) {
             $existing = $key !== null ? CenterFundCredit::query()->where('idempotency_key', $key)->first() : null;
             if ($existing instanceof CenterFundCredit) {

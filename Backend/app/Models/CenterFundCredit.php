@@ -13,6 +13,7 @@ class CenterFundCredit extends Model
         'fund_raise_request_id',
         'direct_fund_authorization_id',
         'reference',
+        'fund_reference',
         'amount',
         'remaining_principal',
         'credited_on',
@@ -35,6 +36,19 @@ class CenterFundCredit extends Model
             'credited_on' => 'date',
             'reversed_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::updating(function (CenterFundCredit $credit): void {
+            if (! $credit->isDirty('fund_reference')) {
+                return;
+            }
+            $original = (string) $credit->getOriginal('fund_reference');
+            if ($original !== '') {
+                $credit->fund_reference = $original;
+            }
+        });
     }
 
     public function request(): BelongsTo
