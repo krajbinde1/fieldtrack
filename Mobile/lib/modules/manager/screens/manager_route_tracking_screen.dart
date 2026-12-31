@@ -13,26 +13,46 @@ class ManagerRouteTrackingScreen extends StatelessWidget {
     super.key,
     required this.auth,
     this.centerId,
+    this.filter = 'today',
+    this.prefix = 'manager',
   });
 
   final AuthController auth;
   final int? centerId;
+  final String filter;
+  final String prefix;
 
   @override
   Widget build(BuildContext context) {
     final api = ManagerApi(
       ApiClient(SessionStore(), onUnauthorized: auth.sessionExpired).dio,
+      prefix: prefix,
     );
 
     return DirectorRouteTrackingScreen(
       auth: auth,
-      title: 'Employee Route Tracking',
-      detailPathPrefix: '/manager/route-tracking',
+      title: 'Employee Routes',
+      detailPathPrefix: '/$prefix/route-tracking',
       centerId: centerId,
-      listLoader: ({required String date}) async {
+      filter: filter,
+      lockSingleCenter: prefix == 'manager',
+      listLoader: ({
+        required String filter,
+        String? date,
+        String? dateFrom,
+        String? dateTo,
+        int? centerId,
+        int? employeeId,
+        String? search,
+      }) async {
         final result = await api.listRouteTracking(
+          filter: filter,
           date: date,
+          dateFrom: dateFrom,
+          dateTo: dateTo,
           centerId: centerId,
+          employeeId: employeeId,
+          search: search,
         );
         return DirectorRouteTrackingListResult(
           rows: result.rows,
@@ -48,15 +68,18 @@ class ManagerRouteMapScreen extends StatelessWidget {
     super.key,
     required this.auth,
     required this.attendanceId,
+    this.prefix = 'manager',
   });
 
   final AuthController auth;
   final int attendanceId;
+  final String prefix;
 
   @override
   Widget build(BuildContext context) {
     final api = ManagerApi(
       ApiClient(SessionStore(), onUnauthorized: auth.sessionExpired).dio,
+      prefix: prefix,
     );
 
     return DirectorRouteMapScreen(

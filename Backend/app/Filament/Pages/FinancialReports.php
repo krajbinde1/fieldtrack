@@ -3,7 +3,9 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Support\AdminModuleTabs;
+use App\Models\Center;
 use App\Models\User;
+use App\Services\Budget\CenterBudgetAccess;
 use App\Services\Expenses\ExpenseFinancialReportService;
 use App\Services\Finance\CenterFinancialReportService;
 use App\Support\CenterFinancialPeriod;
@@ -116,6 +118,8 @@ class FinancialReports extends CenterBudgetManagement
             $this->tab = 'ledger';
             $this->expenseType = '';
         }
+
+        $this->applyAssignedCenterScope();
     }
 
     public static function shouldRegisterNavigation(): bool
@@ -163,6 +167,7 @@ class FinancialReports extends CenterBudgetManagement
 
     public function updatedCenterId(mixed $value): void
     {
+        $this->assertAssignedCenter($this->intOrNull($value));
         parent::updatedCenterId($value);
         $this->page = 1;
     }
@@ -178,6 +183,17 @@ class FinancialReports extends CenterBudgetManagement
             $board['report'] = ['summary' => [], 'from' => null, 'to' => null];
 
             return $board;
+        }
+
+        $this->assertAssignedCenter($this->intOrNull($this->centerId));
+        if ($user->isCenterCoordinator()) {
+            $assignedIds = app(CenterBudgetAccess::class)->centerIds($user);
+            $board['dashboard']['centers'] = Center::query()
+                ->whereIn('id', $assignedIds === [] ? [-1] : $assignedIds)
+                ->orderBy('name')
+                ->get(['id', 'name']);
+            $board['all_centers_label'] = 'All assigned centers';
+            $board['dashboard']['actions'] = $this->readOnlyReportActions($board['dashboard']['actions'] ?? []);
         }
 
         $window = $this->periodWindow();
@@ -241,12 +257,145 @@ class FinancialReports extends CenterBudgetManagement
         $this->interestBreakdownId = null;
     }
 
+    public function openTransactionMenu(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::openTransactionMenu();
+    }
+
+    public function openTransaction(string $type): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::openTransaction($type);
+    }
+
+    public function openFundRaiseForm(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::openFundRaiseForm();
+    }
+
+    public function openCreditForm(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::openCreditForm();
+    }
+
+    public function openIncomeForm(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::openIncomeForm();
+    }
+
+    public function agreeCredit(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::agreeCredit();
+    }
+
+    public function disagreeCredit(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::disagreeCredit();
+    }
+
+    public function agreeReturn(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::agreeReturn();
+    }
+
+    public function disagreeReturn(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::disagreeReturn();
+    }
+
+    public function creditFund(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::creditFund();
+    }
+
+    public function addIncome(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::addIncome();
+    }
+
+    public function requestWithdrawal(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::requestWithdrawal();
+    }
+
+    public function executeWithdrawal(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::executeWithdrawal();
+    }
+
+    public function approveWithdrawal(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::approveWithdrawal();
+    }
+
+    public function rejectWithdrawal(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::rejectWithdrawal();
+    }
+
+    public function requestFund(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::requestFund();
+    }
+
+    public function coordinatorSubmit(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::coordinatorSubmit();
+    }
+
+    public function coordinatorReturn(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::coordinatorReturn();
+    }
+
+    public function coordinatorReject(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::coordinatorReject();
+    }
+
+    public function directorApprove(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::directorApprove();
+    }
+
+    public function directorReject(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::directorReject();
+    }
+
+    public function authorizeDirectFund(): void
+    {
+        $this->assertFinancialReportsWritable();
+        parent::authorizeDirectFund();
+    }
+
     public function openFundDetails(string $fundId): void
     {
         $centerId = $this->intOrNull($this->centerId);
         if ($centerId === null) {
             return;
         }
+        $this->assertAssignedCenter($centerId);
         $this->closeModals();
         $this->fundDetailId = $fundId;
         $this->popup = 'fund';
@@ -468,5 +617,71 @@ class FinancialReports extends CenterBudgetManagement
         $this->expenseFrom = (string) ($window['from'] ?? '');
         $this->expenseTo = (string) ($window['to'] ?? '');
         $this->page = 1;
+    }
+
+    private function applyAssignedCenterScope(): void
+    {
+        $user = auth()->user();
+        if (! $user instanceof User) {
+            return;
+        }
+
+        $centers = app(CenterBudgetAccess::class)->centerIds($user);
+        $queryCenter = request()->integer('center_id');
+        if ($queryCenter > 0) {
+            abort_unless(in_array($queryCenter, $centers, true), 403);
+            $this->centerId = $queryCenter;
+
+            return;
+        }
+
+        if (! $user->isCenterCoordinator()) {
+            return;
+        }
+
+        $this->centerId = count($centers) === 1 ? $centers[0] : null;
+    }
+
+    private function assertAssignedCenter(?int $centerId): void
+    {
+        if ($centerId === null) {
+            return;
+        }
+
+        $user = auth()->user();
+        abort_unless(
+            $user instanceof User && in_array($centerId, app(CenterBudgetAccess::class)->centerIds($user), true),
+            403,
+        );
+    }
+
+    private function assertFinancialReportsWritable(): void
+    {
+        abort_if(auth()->user()?->isCenterCoordinator() === true, 403);
+    }
+
+    /**
+     * @param  array<string, mixed>  $actions
+     * @return array<string, mixed>
+     */
+    private function readOnlyReportActions(array $actions): array
+    {
+        foreach ([
+            'request_fund',
+            'initiate_fund_raise_request',
+            'review_fund_request',
+            'approve_fund_request',
+            'credit_approved_fund',
+            'authorize_direct_fund',
+            'acknowledge_fund_credit',
+            'acknowledge_fund_return',
+            'add_income',
+            'withdraw_budget',
+            'execute_withdrawal',
+        ] as $action) {
+            $actions[$action] = false;
+        }
+
+        return $actions;
     }
 }

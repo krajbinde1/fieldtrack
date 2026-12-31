@@ -253,7 +253,7 @@ class SupervisorDashboardView extends StatelessWidget {
         label: 'Active Routes',
         subtitle: 'Live tracking',
         value: '${_count('active_routes')}',
-        path: _path('$_prefix/route-tracking'),
+        path: _path('$_prefix/route-tracking?active=1'),
         color: const Color(0xFF7C3AED),
         background: const Color(0xFFF0E9FF),
       ),

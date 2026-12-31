@@ -95,16 +95,24 @@ class ManagerApi {
 
   Future<ManagerRouteTrackingListResult> listRouteTracking({
     String? date,
+    String? dateFrom,
+    String? dateTo,
     String? search,
     int? centerId,
+    int? employeeId,
+    String filter = 'today',
   }) async {
     try {
       final response = await _dio.get(
         '/$prefix/route-tracking',
         queryParameters: {
+          'filter': filter,
           'date': ?date,
+          'date_from': ?dateFrom,
+          'date_to': ?dateTo,
           if (search != null && search.isNotEmpty) 'search': search,
           'center_id': ?centerId,
+          'employee_id': ?employeeId,
         },
       );
       final raw = response.data;

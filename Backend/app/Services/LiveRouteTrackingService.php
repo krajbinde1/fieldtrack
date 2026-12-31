@@ -236,8 +236,9 @@ class LiveRouteTrackingService
     private function authorize(User $user, ?Attendance $attendance = null): void
     {
         $context = app(AdminCenterContext::class);
+        $isApi = request()->is('api/*');
 
-        if ($user->isCenterCoordinator() && $context->idFor($user) === null) {
+        if (! $isApi && $user->isCenterCoordinator() && $context->idFor($user) === null) {
             abort(403, 'Select a center before viewing live routes.');
         }
 
@@ -247,7 +248,7 @@ class LiveRouteTrackingService
 
         app(OrganizationAccessService::class)->assertCanViewAttendance($user, $attendance);
 
-        $centerId = $context->idFor($user);
+        $centerId = $isApi ? null : $context->idFor($user);
 
         if ($centerId === null) {
             return;

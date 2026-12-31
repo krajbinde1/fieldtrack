@@ -3,12 +3,14 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/navigation/navigation_guard.dart';
 import '../../../core/storage/session_store.dart';
 import '../../auth/providers/auth_controller.dart';
 import '../../expenses/screens/expense_detail_screen.dart';
@@ -24,6 +26,7 @@ class FinancialReportsScreen extends StatefulWidget {
     this.tab = 'overview',
     this.creditId,
     this.returnId,
+    this.fromList = false,
   });
 
   final AuthController auth;
@@ -34,6 +37,7 @@ class FinancialReportsScreen extends StatefulWidget {
   final String tab;
   final int? creditId;
   final int? returnId;
+  final bool fromList;
 
   @override
   State<FinancialReportsScreen> createState() => _FinancialReportsScreenState();
@@ -255,7 +259,41 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
     }).toList();
   }
 
+  bool get _onCenterList =>
+      widget.centerId == null && _centerId == null && !widget.fromList;
+
+  void _handleBack() {
+    if (widget.fromList && context.canPop()) {
+      context.pop();
+      return;
+    }
+    smartBack(context);
+  }
+
   void _selectCenter(int? value) {
+    if (value == _centerId) return;
+
+    if (value != null && _onCenterList) {
+      final params = <String, String>{
+        'period': _period,
+        'from_list': '1',
+        if (_from != null && _from!.isNotEmpty) 'from': _from!,
+        if (_to != null && _to!.isNotEmpty) 'to': _to!,
+      };
+      context.push(
+        Uri(
+          path: '/financial-reports/center/$value',
+          queryParameters: params,
+        ).toString(),
+      );
+      return;
+    }
+
+    if (value == null && widget.fromList) {
+      _handleBack();
+      return;
+    }
+
     setState(() {
       _centerId = value;
       _tab = 'overview';
@@ -374,12 +412,36 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
     final balance = budget['balance_outstanding'] ?? summary['balance_outstanding'] ?? budget['outstanding_company_principal'];
     final availableNegative = (double.tryParse('${available ?? 0}') ?? 0) < 0;
     final loss = summary['is_loss'] == true || (double.tryParse('${summary['net_profit_loss'] ?? 0}') ?? 0) < 0;
+    final role = widget.auth.userRole;
+    final reportActions = role.isCenterCoordinator
+        ? <String, dynamic>{
+            ...actions,
+            'credit_approved_fund': false,
+            'add_income': false,
+            'execute_withdrawal': false,
+            'acknowledge_fund_credit': false,
+            'acknowledge_fund_return': false,
+          }
+        : actions;
     final canTransact = _individualCenter &&
-        (actions['credit_approved_fund'] == true || actions['add_income'] == true || actions['execute_withdrawal'] == true);
+        (reportActions['credit_approved_fund'] == true || reportActions['add_income'] == true || reportActions['execute_withdrawal'] == true);
+    final allCentersLabel = role.isCenterCoordinator ? 'All Assigned Centers' : 'All Centers';
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _handleBack();
+      },
+      child: Scaffold(
       backgroundColor: const Color(0xFFF5F7FA),
-      appBar: AppBar(title: const Text('Financial Reports')),
+      appBar: AppBar(
+        title: const Text('Financial Reports'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: _handleBack,
+        ),
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -396,6 +458,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
               : RefreshIndicator(
                   onRefresh: _load,
                   child: ListView(
+                    key: PageStorageKey('financial-reports-${_centerId ?? 'all'}-$_tab'),
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
                     children: [
                       Row(
@@ -408,7 +471,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
                                 isExpanded: true,
                                 decoration: const InputDecoration(labelText: 'Center', isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
                                 items: [
-                                  const DropdownMenuItem<int?>(value: null, child: Text('All Centers', overflow: TextOverflow.ellipsis)),
+                                  DropdownMenuItem<int?>(value: null, child: Text(allCentersLabel, overflow: TextOverflow.ellipsis)),
                                   ...centers.map((center) => DropdownMenuItem<int?>(
                                         value: (center['id'] as num).toInt(),
                                         child: Text('${center['name']}', overflow: TextOverflow.ellipsis),
@@ -456,7 +519,8 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
                       if (!_individualCenter) ...[
                         _summaryCard('Total Income', summary['total_income'], const Color(0xFF047857)),
                         _summaryCard('Total Expenses', summary['total_expenses'], const Color(0xFFB91C1C)),
-                        _summaryCard('Net Profit / Loss', summary['net_profit_loss'], loss ? const Color(0xFFB91C1C) : const Color(0xFF047857)),
+                        _summaryCard('Total Interest', summary['total_interest'] ?? summary['accrued_interest'], const Color(0xFFB45309)),
+                        _summaryCard('Net Profit / Loss (Including Interest)', summary['net_profit_loss'], loss ? const Color(0xFFB91C1C) : const Color(0xFF047857)),
                         const Padding(
                           padding: EdgeInsets.only(top: 8),
                           child: Text('Select an individual center to view detailed financial reports.', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
@@ -465,7 +529,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
                         if (canTransact)
                           Align(
                             alignment: Alignment.centerRight,
-                            child: TextButton(onPressed: () => _openTransaction(actions), child: const Text('New Transaction')),
+                            child: TextButton(onPressed: () => _openTransaction(reportActions), child: const Text('New Transaction')),
                           ),
                         Wrap(
                           spacing: 6,
@@ -491,6 +555,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
                     ],
                   ),
                 ),
+      ),
     );
   }
 
@@ -1342,6 +1407,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
           : role.isCenterCoordinator
               ? (detail['coordinator_response'] is Map && detail['coordinator_response']['response'] != 'pending')
               : true;
+      final canAcknowledge = !role.isCenterCoordinator && actions['acknowledge_fund_credit'] == true && !already;
       _disagreeReason.clear();
       await showModalBottomSheet<void>(
         context: context,
@@ -1358,9 +1424,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
               _detailRow('Review Status', detail['review_status_label'] ?? 'Pending Review', money: false),
               _detailRow('Director Response', detail['director_response'] is Map ? (detail['director_response']['response_label'] ?? 'Pending') : 'Pending', money: false),
               _detailRow('Coordinator Response', detail['coordinator_response'] is Map ? (detail['coordinator_response']['response_label'] ?? 'Pending') : 'Pending', money: false),
-              if (actions['acknowledge_fund_credit'] == true && !already)
+              if (canAcknowledge)
                 TextField(controller: _disagreeReason, decoration: const InputDecoration(labelText: 'Disagreement Reason')),
-              if (actions['acknowledge_fund_credit'] == true && !already)
+              if (canAcknowledge)
                 Row(children: [
                   TextButton(onPressed: () { Navigator.pop(context); _post('/center-budget/credits/$creditId/acknowledge', {'response': 'agree'}); }, child: const Text('Agree')),
                   TextButton(
@@ -1397,6 +1463,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
           : role.isCenterCoordinator
               ? (detail['coordinator_response'] is Map && detail['coordinator_response']['response'] != 'pending')
               : true;
+      final canAcknowledge = !role.isCenterCoordinator && actions['acknowledge_fund_return'] == true && !already;
       _disagreeReason.clear();
       await showModalBottomSheet<void>(
         context: context,
@@ -1412,9 +1479,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
               _detailRow('Interest Payment', detail['interest_paid']),
               _detailRow('Principal Return', detail['principal_repaid']),
               _detailRow('Review Status', detail['review_status_label'] ?? 'Pending Review', money: false),
-              if (actions['acknowledge_fund_return'] == true && !already)
+              if (canAcknowledge)
                 TextField(controller: _disagreeReason, decoration: const InputDecoration(labelText: 'Disagreement Reason')),
-              if (actions['acknowledge_fund_return'] == true && !already)
+              if (canAcknowledge)
                 Row(children: [
                   TextButton(onPressed: () { Navigator.pop(context); _post('/center-budget/returns/$returnId/acknowledge', {'response': 'agree'}); }, child: const Text('Agree')),
                   TextButton(

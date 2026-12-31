@@ -232,8 +232,28 @@ GoRouter createRouter(
               period: qp['period'],
               from: qp['from'],
               to: qp['to'],
+              fromList: qp['from_list'] == '1',
             );
           },
+          routes: [
+            GoRoute(
+              path: 'center/:centerId',
+              builder: (_, state) {
+                final qp = state.uri.queryParameters;
+                return FinancialReportsScreen(
+                  auth: auth,
+                  centerId: int.tryParse(state.pathParameters['centerId'] ?? ''),
+                  creditId: int.tryParse(qp['credit_id'] ?? ''),
+                  returnId: int.tryParse(qp['return_id'] ?? ''),
+                  tab: qp['tab'] ?? 'overview',
+                  period: qp['period'],
+                  from: qp['from'],
+                  to: qp['to'],
+                  fromList: true,
+                );
+              },
+            ),
+          ],
         ),
         GoRoute(
           path: '/expense-financial-summary',
@@ -413,6 +433,8 @@ GoRouter createRouter(
           builder: (_, state) => ManagerRouteTrackingScreen(
             auth: auth,
             centerId: parseCenterId(state.uri.queryParameters['center_id']),
+            filter: state.uri.queryParameters['filter'] ??
+                (state.uri.queryParameters['active'] == '1' ? 'active' : 'today'),
           ),
         ),
         GoRoute(
@@ -572,9 +594,10 @@ GoRouter createRouter(
           path: '/director/route-tracking',
           builder: (_, state) => DirectorRouteTrackingScreen(
             auth: auth,
-            title: 'Active Routes',
+            title: 'Employee Routes',
             centerId: parseCenterId(state.uri.queryParameters['center_id']),
-            activeOnly: state.uri.queryParameters['active'] != '0',
+            filter: state.uri.queryParameters['filter'] ??
+                (state.uri.queryParameters['active'] == '1' ? 'active' : 'today'),
           ),
         ),
         GoRoute(
@@ -750,6 +773,24 @@ GoRouter createRouter(
               ),
             ),
           ],
+        ),
+        GoRoute(
+          path: '/project-manager/route-tracking',
+          builder: (_, state) => ManagerRouteTrackingScreen(
+            auth: auth,
+            prefix: 'project-manager',
+            centerId: parseCenterId(state.uri.queryParameters['center_id']),
+            filter: state.uri.queryParameters['filter'] ??
+                (state.uri.queryParameters['active'] == '1' ? 'active' : 'today'),
+          ),
+        ),
+        GoRoute(
+          path: '/project-manager/route-tracking/:id',
+          builder: (_, state) => ManagerRouteMapScreen(
+            auth: auth,
+            attendanceId: int.parse(state.pathParameters['id']!),
+            prefix: 'project-manager',
+          ),
         ),
         GoRoute(
           path: '/project-manager/centers',

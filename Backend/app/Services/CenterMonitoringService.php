@@ -42,24 +42,36 @@ class CenterMonitoringService
                 ->get(['employee_id', 'punch_out_time'])
                 ->keyBy('employee_id');
 
+        $yesterday = AttendanceCalendar::today()->subDay()->toDateString();
+        $openYesterdayIds = $allEmployeeIds === []
+            ? collect()
+            : Attendance::query()
+                ->whereIn('employee_id', $allEmployeeIds)
+                ->whereDate('attendance_date', $yesterday)
+                ->whereNotNull('punch_in_time')
+                ->whereNull('punch_out_time')
+                ->pluck('employee_id')
+                ->unique();
+
         $fieldActivitiesToday = FieldActivity::query()
             ->whereIn('center_id', $centerIds)
             ->whereDate('activity_at', $today)
             ->get(['center_id'])
             ->countBy('center_id');
 
-        return $centers->map(function (Center $center) use ($employeeIdsByCenter, $punchedInByEmployee, $fieldActivitiesToday): array {
+        return $centers->map(function (Center $center) use ($employeeIdsByCenter, $punchedInByEmployee, $openYesterdayIds, $fieldActivitiesToday): array {
             $centerEmployees = $employeeIdsByCenter->get($center->id, collect());
             $employeeIds = $centerEmployees->pluck('id');
             $punchedIn = 0;
             $activeRoutes = 0;
             foreach ($employeeIds as $employeeId) {
                 $attendance = $punchedInByEmployee->get($employeeId);
-                if ($attendance === null) {
-                    continue;
-                }
-                $punchedIn++;
-                if (blank($attendance->punch_out_time)) {
+                if ($attendance !== null) {
+                    $punchedIn++;
+                    if (blank($attendance->punch_out_time)) {
+                        $activeRoutes++;
+                    }
+                } elseif ($openYesterdayIds->contains($employeeId)) {
                     $activeRoutes++;
                 }
             }

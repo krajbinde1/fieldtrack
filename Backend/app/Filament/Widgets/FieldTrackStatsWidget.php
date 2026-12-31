@@ -41,12 +41,9 @@ class FieldTrackStatsWidget extends StatsOverviewWidget
             ->whereNotNull('punch_in_time')
             ->count();
 
-        $active = Attendance::query()
-            ->whereIn('employee_id', $employeeIds)
-            ->whereDate('attendance_date', $today)
-            ->whereNotNull('punch_in_time')
-            ->whereNull('punch_out_time')
-            ->count();
+        $active = $user instanceof User
+            ? app(\App\Services\EmployeeRouteTrackingService::class)->activeCount($user, $centerId)
+            : 0;
 
         return [
             Stat::make('Schemes', (string) ($centerId === null

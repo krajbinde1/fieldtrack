@@ -83,12 +83,8 @@ class DirectorAdminStatsWidget extends Widget
         $employeeTotal = $workforce['total'];
         $punchedIn = $workforce['punched_in_today'];
 
-        $activeRoutes = Attendance::query()
-            ->whereIn('employee_id', $employeeIds)
-            ->whereDate('attendance_date', $today)
-            ->whereNotNull('punch_in_time')
-            ->whereNull('punch_out_time')
-            ->count();
+        $activeRoutes = app(\App\Services\EmployeeRouteTrackingService::class)
+            ->activeCount($user, $context->workforceCenterId($user));
 
         $confirmedQuery = $context->scopeByCenterId($access->admissionQuery($user), $user)
             ->where('status', AdmissionStatus::Confirmed);
@@ -153,14 +149,9 @@ class DirectorAdminStatsWidget extends Widget
                         ->pluck('employee_id')
                         ->unique()
                         ->count();
-                $activeRoutes = $centerEmployeeIds->isEmpty()
+                $activeRoutes = $centerId === null
                     ? 0
-                    : Attendance::query()
-                        ->whereIn('employee_id', $centerEmployeeIds)
-                        ->whereDate('attendance_date', $today)
-                        ->whereNotNull('punch_in_time')
-                        ->whereNull('punch_out_time')
-                        ->count();
+                    : app(\App\Services\EmployeeRouteTrackingService::class)->activeCount($user, (int) $centerId);
                 $employeesCard['value'] = (string) $employeeTotal;
             }
             $employeesCard['url'] = $user->isCenterCoordinator()

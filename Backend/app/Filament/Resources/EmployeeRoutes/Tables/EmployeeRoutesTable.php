@@ -79,7 +79,10 @@ class EmployeeRoutesTable
                 Filter::make('active_now')
                     ->label('Currently on route')
                     ->toggle()
-                    ->query(fn (Builder $query): Builder => $query->whereNotNull('punch_in_time')->whereNull('punch_out_time')),
+                    ->query(fn (Builder $query): Builder => $query
+                        ->whereNotNull('punch_in_time')
+                        ->whereNull('punch_out_time')
+                        ->whereDate('attendance_date', '>=', AttendanceCalendar::today()->subDay()->toDateString())),
                 SelectFilter::make('month')
                     ->label('Month')
                     ->options(self::monthOptions())

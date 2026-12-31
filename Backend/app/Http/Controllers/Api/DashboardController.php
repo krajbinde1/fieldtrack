@@ -40,12 +40,7 @@ class DashboardController extends Controller
             ->whereNotNull('punch_in_time')
             ->count();
 
-        $activeRoutes = Attendance::query()
-            ->whereIn('employee_id', $employeeIds)
-            ->whereDate('attendance_date', $today)
-            ->whereNotNull('punch_in_time')
-            ->whereNull('punch_out_time')
-            ->count();
+        $activeRoutes = app(\App\Services\EmployeeRouteTrackingService::class)->activeCount($user, $centerId);
 
         $punchedOut = Attendance::query()
             ->whereIn('employee_id', $employeeIds)

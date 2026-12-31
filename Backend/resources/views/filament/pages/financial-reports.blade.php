@@ -86,10 +86,17 @@
             <button type="button" class="ft-budget-card is-available {{ $availableNegative ? 'is-negative' : '' }}" wire:click="openPopup('available')"><span>Available Fund</span><strong>{{ $inr($available) }}</strong><i class="ft-budget-chevron" aria-hidden="true"></i></button>
             <button type="button" class="ft-budget-card is-principal" wire:click="openPopup('balance')"><span>Total Debt</span><strong>{{ $inr($balance) }}</strong><i class="ft-budget-chevron" aria-hidden="true"></i></button>
         </div>
+        @php($allCentersOverview = empty($centerId))
+        @php($allCentersLoss = \App\Support\Money::compare($report['net_profit_loss'] ?? '0.00', '0.00') < 0)
         <div class="ft-budget-summary">
-            <button type="button" class="ft-budget-has-chevron" wire:click="openPopup('income')"><span>Total Income</span><strong>{{ $inr($report['total_income'] ?? $periodIncome) }}<i class="ft-budget-chevron" aria-hidden="true"></i></strong></button>
-            <button type="button" class="ft-budget-has-chevron" wire:click="openExpenseLedger('')"><span>Total Expenses</span><strong>{{ $inr($report['total_expenses'] ?? '0.00') }}<i class="ft-budget-chevron" aria-hidden="true"></i></strong></button>
-            <button type="button"><span>Net Profit / Loss</span><strong>{{ $inr($report['net_profit_loss'] ?? '0.00') }}</strong></button>
+            <button type="button" class="ft-budget-has-chevron" wire:click="openPopup('income')"><span>Total Income</span><strong @if ($allCentersOverview) style="color:#047857" @endif>{{ $inr($report['total_income'] ?? $periodIncome) }}<i class="ft-budget-chevron" aria-hidden="true"></i></strong></button>
+            <button type="button" class="ft-budget-has-chevron" wire:click="openExpenseLedger('')"><span>Total Expenses</span><strong @if ($allCentersOverview) style="color:#b91c1c" @endif>{{ $inr($report['total_expenses'] ?? '0.00') }}<i class="ft-budget-chevron" aria-hidden="true"></i></strong></button>
+            @if ($allCentersOverview)
+                <button type="button"><span>Total Interest</span><strong style="color:#b45309">{{ $inr($report['total_interest'] ?? $report['accrued_interest'] ?? '0.00') }}</strong></button>
+                <button type="button"><span>Net Profit / Loss (Including Interest)</span><strong style="color:{{ $allCentersLoss ? '#b91c1c' : '#047857' }}">{{ $inr($report['net_profit_loss'] ?? '0.00') }}</strong></button>
+            @else
+                <button type="button"><span>Net Profit / Loss</span><strong>{{ $inr($report['net_profit_loss'] ?? '0.00') }}</strong></button>
+            @endif
         </div>
         <div class="ft-budget-expense-grid is-three">
             <button type="button" wire:click="openExpenseLedger('asset')"><span>Asset Expenses</span><strong>{{ $inr($report['asset_expenses'] ?? '0.00') }}</strong></button>

@@ -332,21 +332,30 @@ class CenterFinancialReportService
     {
         $board = $this->board($user, $centerId, $period, $from, $to);
         $summary = $board['summary'];
+        $allCenters = ($board['all_centers'] ?? false) === true;
+        $rows = [
+            ['Total Income', $summary['total_income']],
+            ['Asset Expenses', $summary['asset_expenses']],
+            ['Operating Expenses', $summary['operating_expenses']],
+            ['Total Expenses', $summary['total_expenses']],
+        ];
+        if ($allCenters) {
+            $rows[] = ['Total Interest', $summary['total_interest'] ?? $summary['accrued_interest'] ?? '0.00'];
+            $rows[] = ['Net Profit / Loss (Including Interest)', $summary['net_profit_loss']];
+        } else {
+            $rows[] = ['Net Profit / Loss', $summary['net_profit_loss']];
+        }
+        $rows = array_merge($rows, [
+            ['Available Fund ('.$board['balance_label'].')', $summary['available_budget']],
+            ['Outstanding Company Fund ('.$board['balance_label'].')', $summary['outstanding_company_fund']],
+            ['Total Debt', $summary['balance_outstanding']],
+            ['Monthly Interest', $summary['monthly_interest']],
+        ]);
 
         return [
             'title' => 'Financial Reports Overview',
             'columns' => ['Metric', 'Amount (₹)'],
-            'rows' => [
-                ['Total Income', $summary['total_income']],
-                ['Asset Expenses', $summary['asset_expenses']],
-                ['Operating Expenses', $summary['operating_expenses']],
-                ['Total Expenses', $summary['total_expenses']],
-                ['Net Profit / Loss', $summary['net_profit_loss']],
-                ['Available Fund ('.$board['balance_label'].')', $summary['available_budget']],
-                ['Outstanding Company Fund ('.$board['balance_label'].')', $summary['outstanding_company_fund']],
-                ['Total Debt', $summary['balance_outstanding']],
-                ['Monthly Interest', $summary['monthly_interest']],
-            ],
+            'rows' => $rows,
             'totals' => [],
             'summary' => $summary + [
                 'from' => $board['from'],
@@ -426,6 +435,7 @@ class CenterFinancialReportService
             'operating_expenses' => $operating,
             'center_expenses' => $totalExpenses,
             'accrued_interest' => $accrued,
+            'total_interest' => $accrued,
             'finance_cost' => $accrued,
             'total_expenses' => $totalExpenses,
             'net_profit_loss' => $net,
@@ -457,7 +467,7 @@ class CenterFinancialReportService
     {
         $keys = [
             'total_income', 'recognized_expenses', 'asset_expenses', 'operating_expenses', 'center_expenses', 'accrued_interest',
-            'finance_cost', 'total_expenses', 'net_profit_loss', 'total_paid_expenses', 'available_budget', 'company_fund_received',
+            'finance_cost', 'total_expenses', 'total_paid_expenses', 'available_budget', 'company_fund_received',
             'income_received', 'paid_expenses', 'fund_returned', 'outstanding_company_fund', 'balance_outstanding', 'monthly_interest',
             'total_accrued_interest',
         ];
@@ -467,7 +477,7 @@ class CenterFinancialReportService
             'as_of' => $asOf,
             'activated' => false,
             'opening_status' => 'consolidated',
-            'includes_accrued_interest' => false,
+            'includes_accrued_interest' => true,
             'expense_basis' => 'actual_paid',
         ];
         foreach ($keys as $key) {
@@ -479,6 +489,11 @@ class CenterFinancialReportService
             }
             $summary['activated'] = $summary['activated'] || (bool) ($row['activated'] ?? false);
         }
+        $summary['total_interest'] = $summary['accrued_interest'];
+        $summary['net_profit_loss'] = Money::sub(
+            Money::sub($summary['total_income'], $summary['total_expenses']),
+            $summary['total_interest'],
+        );
         $summary['is_profit'] = Money::compare($summary['net_profit_loss'], '0.00') > 0;
         $summary['is_loss'] = Money::compare($summary['net_profit_loss'], '0.00') < 0;
 

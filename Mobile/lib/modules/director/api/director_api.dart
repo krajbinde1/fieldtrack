@@ -52,17 +52,25 @@ class DirectorApi {
 
   Future<DirectorRouteTrackingListResult> listRouteTracking({
     String? date,
+    String? dateFrom,
+    String? dateTo,
     String? search,
     int? centerId,
+    int? employeeId,
+    String filter = 'today',
     bool activeOnly = false,
   }) async {
     try {
       final response = await _dio.get(
         '/director/route-tracking',
         queryParameters: {
+          'filter': activeOnly ? 'active' : filter,
           'date': ?date,
+          'date_from': ?dateFrom,
+          'date_to': ?dateTo,
           if (search != null && search.isNotEmpty) 'search': search,
           'center_id': ?centerId,
+          'employee_id': ?employeeId,
           if (activeOnly) 'active_only': 1,
         },
       );

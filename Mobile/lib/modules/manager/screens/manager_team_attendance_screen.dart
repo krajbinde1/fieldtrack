@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -1274,6 +1275,9 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
   late Future<Map<String, dynamic>> _future;
   WebViewController? _controller;
   List<Map<String, dynamic>> _stops = const [];
+  Timer? _refreshTimer;
+  int _pointCount = 0;
+  Map<String, dynamic>? _latestData;
 
   ManagerApi get _api => ManagerApi(
     ApiClient(SessionStore(), onUnauthorized: widget.auth.sessionExpired).dio,
@@ -1285,29 +1289,67 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
     _future = _load();
   }
 
-  Future<Map<String, dynamic>> _load() async {
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<Map<String, dynamic>> _load({bool silent = false}) async {
     final data = widget.loadRoute != null
         ? await widget.loadRoute!(widget.attendanceId)
         : await _api.getTeamAttendance(widget.attendanceId);
     if (!mounted) return data;
-    if (data['has_route'] == true) {
+    _latestData = data;
+    final points = ((data['route_points'] as List?) ?? const []).length;
+    final shouldRebuildMap = data['has_route'] == true &&
+        (_controller == null || points != _pointCount || !silent);
+    if (shouldRebuildMap) {
       _setupController(data);
+    } else if (mounted && silent) {
+      setState(() {});
     }
+    _syncRefresh(data);
     return data;
+  }
+
+  void _syncRefresh(Map<String, dynamic> data) {
+    final live = _asMap(data['live']);
+    final attendance = _asMap(data['attendance']);
+    final punchOut = _asMap(attendance['punch_out']);
+    final active = live['tracking_active'] == true ||
+        (live.isEmpty &&
+            (punchOut['time'] == null ||
+                punchOut['time'].toString().trim().isEmpty) &&
+            attendance['display_status']?.toString() == 'Active');
+    if (active) {
+      _refreshTimer ??= Timer.periodic(const Duration(seconds: 15), (_) async {
+        try {
+          await _load(silent: true);
+        } catch (_) {}
+      });
+    } else {
+      _refreshTimer?.cancel();
+      _refreshTimer = null;
+    }
   }
 
   void _setupController(Map<String, dynamic> data) {
     final attendance = _asMap(data['attendance']);
     final summary = _asMap(data['summary']);
+    final live = _asMap(data['live']);
     final punchIn = _asMap(attendance['punch_in']);
     final punchOut = _asMap(attendance['punch_out']);
     final routePoints = ((data['route_points'] as List?) ?? const [])
-        .map((item) => Map<String, dynamic>.from(item as Map))
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
         .toList();
     final stops = ((data['stops'] as List?) ?? const [])
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
+    final active = live['tracking_active'] == true ||
+        attendance['display_status']?.toString() == 'Active';
 
     final html = _buildLeafletHtml(
       routePoints: routePoints,
@@ -1316,6 +1358,8 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
       summary: summary,
       distanceKm: attendance['total_route_distance_km'],
       stops: stops,
+      live: live,
+      playback: !active,
     );
 
     final controller = WebViewController()
@@ -1325,6 +1369,7 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
     setState(() {
       _controller = controller;
       _stops = stops;
+      _pointCount = routePoints.length;
     });
   }
 
@@ -1334,10 +1379,23 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
   }
 
   String _formatTime(Object? value) {
-    if (value == null) return '-';
+    if (value == null || value.toString().trim().isEmpty) return '-';
     final parsed = DateTime.tryParse(value.toString());
     if (parsed == null) return value.toString();
-    return DateFormat('hh:mm a').format(parsed.toLocal());
+    final ist = parsed.toUtc().add(const Duration(hours: 5, minutes: 30));
+    return DateFormat('hh:mm a').format(
+      DateTime(ist.year, ist.month, ist.day, ist.hour, ist.minute, ist.second),
+    );
+  }
+
+  String _formatDateTime(Object? value) {
+    if (value == null || value.toString().trim().isEmpty) return '-';
+    final parsed = DateTime.tryParse(value.toString());
+    if (parsed == null) return value.toString();
+    final ist = parsed.toUtc().add(const Duration(hours: 5, minutes: 30));
+    return DateFormat('d MMM yyyy, hh:mm a').format(
+      DateTime(ist.year, ist.month, ist.day, ist.hour, ist.minute, ist.second),
+    );
   }
 
   Future<void> _focusStoppage(int index) async {
@@ -1353,12 +1411,24 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
     required Map<String, dynamic> summary,
     required Object? distanceKm,
     required List<Map<String, dynamic>> stops,
+    Map<String, dynamic> live = const {},
+    bool playback = true,
   }) {
     final points = <List<double>>[];
+    final timedPoints = <Map<String, dynamic>>[];
     for (final point in routePoints) {
       final lat = double.tryParse('${point['latitude']}');
       final lng = double.tryParse('${point['longitude']}');
-      if (lat != null && lng != null) points.add([lat, lng]);
+      if (lat != null && lng != null) {
+        points.add([lat, lng]);
+        timedPoints.add({
+          'lat': lat,
+          'lng': lng,
+          't': DateTime.tryParse('${point['recorded_at'] ?? ''}')
+                  ?.millisecondsSinceEpoch ??
+              timedPoints.length,
+        });
+      }
     }
 
     void addPoint(Map<String, dynamic> source) {
@@ -1370,13 +1440,22 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
     addPoint(punchIn);
     addPoint(punchOut);
 
+    final latestLat = double.tryParse('${live['latitude'] ?? ''}');
+    final latestLng = double.tryParse('${live['longitude'] ?? ''}');
+    if (latestLat != null && latestLng != null) {
+      points.add([latestLat, latestLng]);
+    }
+
     final center = points.isNotEmpty ? points.first : [19.8762, 75.3433];
     final encodedPoints = jsonEncode(points);
+    final encodedTimed = jsonEncode(timedPoints);
     final punchInLat = punchIn['latitude'];
     final punchInLng = punchIn['longitude'];
     final punchOutLat = punchOut['latitude'];
     final punchOutLng = punchOut['longitude'];
     final distance = distanceKm ?? summary['total_distance_km'] ?? '-';
+    final isLive = live['is_live'] == true;
+    final latestLabel = isLive ? 'Live location' : 'Last known location';
 
     final stopPayload = <Map<String, dynamic>>[];
     for (var i = 0; i < stops.length; i++) {
@@ -1409,7 +1488,8 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
-    html, body, #map { height: 100%; margin: 0; }
+    html, body { height: 100%; margin: 0; }
+    #map { min-height: 0; }
     .ep-pin {
       width: 22px; height: 22px; border-radius: 999px; color: #fff;
       font: 700 10px/22px sans-serif; text-align: center;
@@ -1417,11 +1497,34 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
     }
     .ep-start { background: #16a34a; }
     .ep-end { background: #dc2626; }
+    .ep-live { background: #2563eb; }
+    .ep-stale { background: #b45309; }
     .ep-stop { background: #ea580c; width: 24px; height: 24px; line-height: 24px; font-size: 10px; }
+    #playback {
+      display: ${playback ? 'flex' : 'none'};
+      gap: 6px; align-items: center; padding: 6px 8px; background: #fff;
+      border-top: 1px solid #e5e7eb; font: 12px sans-serif;
+    }
+    #playback button, #playback select { font: 12px sans-serif; }
+    #progress { flex: 1; }
+    html, body { display: flex; flex-direction: column; }
+    #map { flex: 1; }
   </style>
 </head>
 <body>
   <div id="map"></div>
+  <div id="playback">
+    <button type="button" id="play">Play</button>
+    <button type="button" id="pause">Pause</button>
+    <button type="button" id="restart">Restart</button>
+    <select id="speed">
+      <option value="1">1x</option>
+      <option value="2">2x</option>
+      <option value="5">5x</option>
+      <option value="10">10x</option>
+    </select>
+    <input id="progress" type="range" min="0" max="1000" value="0" />
+  </div>
   <script>
     const map = L.map('map').setView([${center[0]}, ${center[1]}], 13);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -1430,9 +1533,12 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
     }).addTo(map);
 
     const points = $encodedPoints;
+    const timedPoints = $encodedTimed;
     if (points.length > 1) {
       const line = L.polyline(points, { color: '#0B6E4F', weight: 4 }).addTo(map);
       map.fitBounds(line.getBounds(), { padding: [28, 28] });
+    } else if (points.length === 1) {
+      map.setView(points[0], 15);
     }
 
     function endpointIcon(kind, label) {
@@ -1455,6 +1561,91 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
 
     ${punchInLat != null && punchInLng != null ? "L.marker([$punchInLat, $punchInLng], { icon: endpointIcon('ep-start', ''), zIndexOffset: 700 }).addTo(map).bindPopup('<strong>Start</strong><br>Punch In');" : ''}
     ${punchOutLat != null && punchOutLng != null ? "L.marker([$punchOutLat, $punchOutLng], { icon: endpointIcon('ep-end', ''), zIndexOffset: 700 }).addTo(map).bindPopup('<strong>End</strong><br>Punch Out');" : ''}
+    ${latestLat != null && latestLng != null ? "L.marker([$latestLat, $latestLng], { icon: endpointIcon('${isLive ? 'ep-live' : 'ep-stale'}', ''), zIndexOffset: 800 }).addTo(map).bindPopup('<strong>$latestLabel</strong>');" : ''}
+
+    const playBtn = document.getElementById('play');
+    const pauseBtn = document.getElementById('pause');
+    const restartBtn = document.getElementById('restart');
+    const speedSel = document.getElementById('speed');
+    const progress = document.getElementById('progress');
+    let playing = false;
+    let playhead = 0;
+    let timer = null;
+    let playbackMarker = null;
+    const startMs = timedPoints.length ? timedPoints[0].t : 0;
+    const endMs = timedPoints.length ? timedPoints[timedPoints.length - 1].t : 0;
+    const durationMs = Math.max(1, endMs - startMs);
+
+    function sampleAt(ms) {
+      if (!timedPoints.length) return null;
+      if (ms <= timedPoints[0].t) return timedPoints[0];
+      for (let i = 1; i < timedPoints.length; i++) {
+        if (timedPoints[i].t >= ms) {
+          const prev = timedPoints[i - 1];
+          const next = timedPoints[i];
+          const span = Math.max(1, next.t - prev.t);
+          const ratio = (ms - prev.t) / span;
+          return {
+            lat: prev.lat + (next.lat - prev.lat) * ratio,
+            lng: prev.lng + (next.lng - prev.lng) * ratio,
+            t: ms,
+          };
+        }
+      }
+      return timedPoints[timedPoints.length - 1];
+    }
+
+    function renderPlayback() {
+      const sample = sampleAt(startMs + playhead);
+      if (!sample) return;
+      if (!playbackMarker) {
+        playbackMarker = L.marker([sample.lat, sample.lng], {
+          icon: endpointIcon('ep-live', ''),
+          zIndexOffset: 900,
+        }).addTo(map);
+      } else {
+        playbackMarker.setLatLng([sample.lat, sample.lng]);
+      }
+      progress.value = String(Math.round((playhead / durationMs) * 1000));
+    }
+
+    function stopTimer() {
+      if (timer) { clearInterval(timer); timer = null; }
+    }
+
+    function tick() {
+      const speed = Number(speedSel.value || 1);
+      playhead = Math.min(durationMs, playhead + (250 * speed));
+      renderPlayback();
+      if (playhead >= durationMs) {
+        playing = false;
+        stopTimer();
+      }
+    }
+
+    playBtn && playBtn.addEventListener('click', function() {
+      if (timedPoints.length < 2) return;
+      playing = true;
+      stopTimer();
+      timer = setInterval(tick, 250);
+    });
+    pauseBtn && pauseBtn.addEventListener('click', function() {
+      playing = false;
+      stopTimer();
+    });
+    restartBtn && restartBtn.addEventListener('click', function() {
+      playhead = 0;
+      playing = false;
+      stopTimer();
+      renderPlayback();
+    });
+    progress && progress.addEventListener('input', function() {
+      playhead = (Number(progress.value) / 1000) * durationMs;
+      renderPlayback();
+    });
+    if (${playback ? 'true' : 'false'} && timedPoints.length) {
+      renderPlayback();
+    }
 
     window.__stopMarkers = [];
     const stops = $encodedStops;
@@ -1504,7 +1695,8 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
       body: FutureBuilder<Map<String, dynamic>>(
         future: _future,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+          if (snapshot.connectionState == ConnectionState.waiting &&
+              _latestData == null) {
             return const PgLoadingState();
           }
           if (snapshot.hasError) {
@@ -1517,21 +1709,27 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
             );
           }
 
-          final data = snapshot.data!;
-          if (data['has_route'] != true || _controller == null) {
-            return const PgEmptyState(
-              message: 'Route data not available for this attendance.',
-              icon: Icon(Icons.map_outlined),
-            );
-          }
-
+          final data = _latestData ?? snapshot.data!;
           final employee = _asMap(data['employee']);
           final attendance = _asMap(data['attendance']);
           final summary = _asMap(data['summary']);
+          final live = _asMap(data['live']);
           final punchIn = _asMap(attendance['punch_in']);
           final punchOut = _asMap(attendance['punch_out']);
           final distance = attendance['total_route_distance_km'] ??
               summary['total_distance_km'];
+          final duration = attendance['duration_label'] ??
+              summary['duration_label'] ??
+              attendance['working_hours'];
+          final active = live['tracking_active'] == true ||
+              attendance['display_status']?.toString() == 'Active';
+          final isLive = live['is_live'] == true;
+          final gpsLabel = active
+              ? (isLive
+                  ? (live['status_label']?.toString() ?? 'Live')
+                  : (live['status_label']?.toString() ??
+                      'Last known / GPS unavailable'))
+              : 'Completed';
           final stopCount = int.tryParse(
                 '${summary['stop_count'] ?? _stops.length}',
               ) ??
@@ -1545,6 +1743,43 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
                     sum + (int.tryParse('${s['duration_minutes'] ?? 0}') ?? 0),
               );
 
+          if ((data['has_route'] != true && live['latitude'] == null) ||
+              _controller == null) {
+            return ListView(
+              padding: const EdgeInsets.all(AppSpacing.screenPadding),
+              children: [
+                PgCard(
+                  child: Column(
+                    children: [
+                      PgInvoiceRow(
+                        label: 'Employee',
+                        value: employee['full_name']?.toString() ?? '-',
+                      ),
+                      PgInvoiceRow(
+                        label: 'Status',
+                        value: active ? 'Active' : 'Completed',
+                      ),
+                      PgInvoiceRow(
+                        label: 'Start',
+                        value: _formatTime(punchIn['time']),
+                      ),
+                      PgInvoiceRow(
+                        label: 'End',
+                        value: _formatTime(punchOut['time']),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const PgEmptyState(
+                  message:
+                      'No GPS points were recorded for this route session.',
+                  icon: Icon(Icons.map_outlined),
+                ),
+              ],
+            );
+          }
+
           return Column(
             children: [
               Padding(
@@ -1555,6 +1790,7 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
                   AppSpacing.sm,
                 ),
                 child: PgCard(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                   child: Column(
                     children: [
                       PgInvoiceRow(
@@ -1562,17 +1798,18 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
                         value: employee['full_name']?.toString() ?? '-',
                       ),
                       PgInvoiceRow(
-                        label: 'Date',
-                        value: attendance['attendance_date']?.toString() ?? '-',
+                        label: 'Status',
+                        value: active ? 'Active · $gpsLabel' : 'Completed',
                       ),
                       PgInvoiceRow(
-                        label: 'Punch In',
+                        label: 'Start',
                         value: _formatTime(punchIn['time']),
                       ),
-                      PgInvoiceRow(
-                        label: 'Punch Out',
-                        value: _formatTime(punchOut['time']),
-                      ),
+                      if (!active)
+                        PgInvoiceRow(
+                          label: 'End',
+                          value: _formatTime(punchOut['time']),
+                        ),
                       PgInvoiceRow(
                         label: 'Distance',
                         value: distance == null
@@ -1580,12 +1817,18 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
                             : '${double.tryParse('$distance')?.toStringAsFixed(1) ?? distance} km',
                       ),
                       PgInvoiceRow(
-                        label: 'Total Stoppages',
-                        value: '$stopCount',
+                        label: 'Duration',
+                        value: duration?.toString() ?? '-',
                       ),
                       PgInvoiceRow(
-                        label: 'Total Stoppage Time',
-                        value: stopCount == 0 ? '—' : '$stoppageMinutes min',
+                        label: isLive ? 'Live GPS' : 'Last GPS',
+                        value: _formatDateTime(live['last_gps_at']),
+                      ),
+                      PgInvoiceRow(
+                        label: 'Stoppages',
+                        value: stopCount == 0
+                            ? 'None'
+                            : '$stopCount · $stoppageMinutes min',
                       ),
                     ],
                   ),
