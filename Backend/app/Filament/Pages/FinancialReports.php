@@ -142,8 +142,9 @@ class FinancialReports extends CenterBudgetManagement
         }
     }
 
-    public function updatedCenterId(): void
+    public function updatedCenterId(mixed $value): void
     {
+        parent::updatedCenterId($value);
         $this->page = 1;
     }
 

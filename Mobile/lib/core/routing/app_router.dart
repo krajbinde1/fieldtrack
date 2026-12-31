@@ -99,6 +99,7 @@ import '../../modules/wallets/screens/wallet_list_screen.dart';
 import '../../modules/wallets/screens/wallet_screen.dart';
 import '../../modules/wallets/screens/wallet_transaction_screen.dart';
 import '../../modules/budget/screens/center_budget_screen.dart';
+import '../../modules/finance/screens/financial_reports_screen.dart';
 import '../updates/app_update_controller.dart';
 
 GoRouter createRouter(
@@ -222,7 +223,7 @@ GoRouter createRouter(
           path: '/financial-reports',
           builder: (_, state) {
             final qp = state.uri.queryParameters;
-            return CenterBudgetScreen(
+            return FinancialReportsScreen(
               auth: auth,
               centerId: int.tryParse(qp['center_id'] ?? ''),
               creditId: int.tryParse(qp['credit_id'] ?? ''),
