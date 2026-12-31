@@ -424,7 +424,8 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Text('Center ${detail['center_name'] ?? '—'}'),
               Text('Fund Amount ₹${detail['amount'] ?? '0.00'}'),
-              Text('Credit Date ${detail['credited_on'] ?? '—'}'),
+              Text('Actual Credit Date ${detail['actual_credit_date'] ?? detail['credited_on'] ?? '—'}'),
+              Text('System Entry Date ${detail['system_entry_date'] ?? '—'}'),
               Text('Credited By ${detail['credited_by'] ?? '—'}'),
               Text('Interest Rate ${detail['monthly_rate'] ?? '—'}%'),
               Text('Monthly Interest Amount ₹${detail['monthly_interest_amount'] ?? '0.00'}'),
@@ -485,7 +486,8 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
         title: const Text('Credit Fund'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: _amount, decoration: const InputDecoration(labelText: 'Fund Amount')),
-          TextField(controller: _creditDate, decoration: const InputDecoration(labelText: 'Actual Credit Date')),
+          TextField(controller: _creditDate, decoration: const InputDecoration(labelText: 'Actual Credit Date (YYYY-MM-DD)')),
+          Text('System Entry Date ${DateTime.now().toIso8601String().substring(0, 19).replaceFirst('T', ' ')}'),
           Text('Applicable Interest Rate ${summary['monthly_rate'] ?? '—'}%'),
           DropdownButtonFormField<String>(
             value: _paymentMode,

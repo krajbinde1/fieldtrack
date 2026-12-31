@@ -1562,14 +1562,14 @@ final class CenterBudgetService
             'principal_before' => $principalBefore,
             'interest_payment' => $interestPayment,
             'principal_return' => $principalReturn,
-            'fifo' => $this->fifoPreview($centerId, $principalReturn),
+            'fifo' => $this->fifoPreview($centerId, $principalReturn, $returnDate),
         ];
     }
 
     /**
      * @return list<array<string, mixed>>
      */
-    private function fifoPreview(int $centerId, string $principalReturn): array
+    private function fifoPreview(int $centerId, string $principalReturn, string $date): array
     {
         $remaining = Money::decimal($principalReturn);
         $rows = [];
@@ -1595,6 +1595,7 @@ final class CenterBudgetService
             ->where('center_id', $centerId)
             ->whereNull('reversed_at')
             ->where('remaining_principal', '>', 0)
+            ->whereDate('credited_on', '<=', $date)
             ->orderBy('credited_on')
             ->orderBy('id')
             ->get();
@@ -1672,6 +1673,7 @@ final class CenterBudgetService
             ->where('center_id', $centerId)
             ->whereNull('reversed_at')
             ->where('remaining_principal', '>', 0)
+            ->whereDate('credited_on', '<=', $date)
             ->orderBy('credited_on')
             ->orderBy('id')
             ->lockForUpdate()
@@ -1777,6 +1779,8 @@ final class CenterBudgetService
             'amount' => $credit->amount,
             'remaining_principal' => $credit->remaining_principal,
             'credited_on' => $credit->credited_on?->toDateString(),
+            'actual_credit_date' => $credit->credited_on?->toDateString(),
+            'system_entry_date' => $credit->created_at?->timezone('Asia/Kolkata')->toDateTimeString(),
             'credited_by' => $credit->creditedBy?->name,
             'direct_fund_authorization_id' => $credit->direct_fund_authorization_id,
             'utr' => $credit->utr,
@@ -1784,7 +1788,7 @@ final class CenterBudgetService
             'payment_mode' => $credit->payment_mode,
             'remarks' => $credit->remarks,
             'reversed_at' => $credit->reversed_at?->toDateTimeString(),
-            'monthly_rate' => $snapshot['monthly_rate'] ?? $this->calculator->monthlyRate(),
+            'monthly_rate' => $this->calculator->rateOn($credit->credited_on?->toDateString() ?? $this->calculator->businessDate()),
             'monthly_interest_amount' => $this->calculator->monthlyInterest(Money::decimal($credit->amount)),
             'review_status' => $review['review_status'],
             'review_status_label' => $review['review_status_label'],
@@ -2071,9 +2075,7 @@ final class CenterBudgetService
         ?int $requestId,
         ?int $authorizationId,
     ): CenterFundCredit {
-        if ($utr !== null && CenterFundCredit::query()->where('center_id', $centerId)->where('utr', $utr)->whereNull('reversed_at')->exists()) {
-            throw ValidationException::withMessages(['utr' => BudgetPaymentReference::duplicateMessage($paymentMode)]);
-        }
+        $this->assertFundCreditAllowed($centerId, $amount, $date, $utr, $paymentMode);
         $this->ensureBudgetRow($centerId);
         CenterBudget::query()->where('center_id', $centerId)->lockForUpdate()->first();
         try {
@@ -2130,7 +2132,102 @@ final class CenterBudgetService
             CenterFundCredit::class,
             (int) $credit->id,
         );
+        $this->recalculateAfterFundCredit($centerId, $date);
 
         return $credit;
+    }
+
+    private function assertFundCreditAllowed(int $centerId, string $amount, string $date, ?string $utr, string $paymentMode): void
+    {
+        $today = $this->calculator->businessDate();
+        if ($date > $today) {
+            throw ValidationException::withMessages(['credited_on' => 'Actual Credit Date cannot be in the future.']);
+        }
+        $budget = CenterBudget::query()->where('center_id', $centerId)->first();
+        $openingDate = $budget?->opening_as_of?->toDateString();
+        if ($budget instanceof CenterBudget && $budget->opening_status === 'verified' && $openingDate !== null && $date <= $openingDate) {
+            throw ValidationException::withMessages(['credited_on' => 'A fund credit cannot be dated on or before the verified opening balance date.']);
+        }
+        if ($utr !== null && CenterFundCredit::query()->where('center_id', $centerId)->where('utr', $utr)->whereNull('reversed_at')->exists()) {
+            throw ValidationException::withMessages(['utr' => BudgetPaymentReference::duplicateMessage($paymentMode)]);
+        }
+        $duplicate = CenterFundCredit::query()
+            ->where('center_id', $centerId)
+            ->whereNull('reversed_at')
+            ->where('amount', $amount)
+            ->whereDate('credited_on', $date)
+            ->where('payment_mode', $paymentMode)
+            ->when(
+                $utr !== null,
+                fn ($query) => $query->where('utr', $utr),
+                fn ($query) => $query->whereNull('utr'),
+            )
+            ->exists();
+        if ($duplicate) {
+            throw ValidationException::withMessages(['amount' => 'This fund credit matches an existing transaction for the same center, amount, date, and reference.']);
+        }
+        $laterReturn = CenterBudgetWithdrawal::query()
+            ->where('center_id', $centerId)
+            ->whereNull('reversed_at')
+            ->whereDate('withdrawn_on', '>', $date)
+            ->exists();
+        $laterInterest = CenterInterestSettlement::query()
+            ->where('center_id', $centerId)
+            ->whereDate('settled_on', '>', $date)
+            ->when(
+                \Illuminate\Support\Facades\Schema::hasColumn('center_interest_settlements', 'reversed_at'),
+                fn ($query) => $query->whereNull('reversed_at'),
+            )
+            ->exists();
+        if ($laterReturn || $laterInterest) {
+            throw ValidationException::withMessages(['credited_on' => 'A historical fund credit cannot change a later settled return or interest payment. Use the authorized reversal or correction process first.']);
+        }
+    }
+
+    private function recalculateAfterFundCredit(int $centerId, string $date): void
+    {
+        $this->replayFifoAllocations($centerId, $date);
+        $this->ledger->rebuildRunningBalances($centerId);
+        $this->ledger->rebuildPrincipalSnapshots($centerId);
+    }
+
+    private function replayFifoAllocations(int $centerId, string $date): void
+    {
+        $laterOrSameDayReturn = CenterBudgetWithdrawal::query()
+            ->where('center_id', $centerId)
+            ->whereNull('reversed_at')
+            ->whereDate('withdrawn_on', '>=', $date)
+            ->exists();
+        if (! $laterOrSameDayReturn) {
+            return;
+        }
+        $withdrawals = CenterBudgetWithdrawal::query()
+            ->where('center_id', $centerId)
+            ->whereNull('reversed_at')
+            ->orderBy('withdrawn_on')
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+        if ($withdrawals->isEmpty()) {
+            return;
+        }
+        $hasReversedAt = \Illuminate\Support\Facades\Schema::hasColumn('center_principal_repayments', 'reversed_at');
+        foreach ($this->activeRepayments($centerId)->lockForUpdate()->get() as $repayment) {
+            if ($hasReversedAt) {
+                $repayment->update(['reversed_at' => now()]);
+            } else {
+                $repayment->delete();
+            }
+        }
+        foreach (CenterFundCredit::query()->where('center_id', $centerId)->whereNull('reversed_at')->lockForUpdate()->get() as $credit) {
+            $credit->update(['remaining_principal' => $credit->amount]);
+        }
+        foreach ($withdrawals as $withdrawal) {
+            $principal = Money::decimal($withdrawal->principal_repaid ?? '0.00');
+            if (! Money::isPositive($principal)) {
+                continue;
+            }
+            $this->allocateFifo($centerId, $withdrawal, $principal, $withdrawal->withdrawn_on?->toDateString() ?? $this->calculator->businessDate());
+        }
     }
 }

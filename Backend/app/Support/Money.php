@@ -87,4 +87,31 @@ final class Money
 
         return ($negative ? '-₹' : '₹').number_format((float) $decimal, 2, '.', ',');
     }
+
+    public static function indianDecimal(string|int|float|null $amount): string
+    {
+        $decimal = self::decimal($amount);
+        $negative = str_starts_with($decimal, '-');
+        $decimal = ltrim($decimal, '-');
+        [$whole, $fraction] = array_pad(explode('.', $decimal, 2), 2, '00');
+        $fraction = str_pad(substr($fraction, 0, 2), 2, '0');
+        $lastThree = substr($whole, -3);
+        $leading = substr($whole, 0, -3);
+        if ($leading !== '') {
+            $leading = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $leading) ?? $leading;
+            $whole = $leading.','.$lastThree;
+        }
+
+        return ($negative && $whole.'.'.$fraction !== '0.00' ? '-' : '').$whole.'.'.$fraction;
+    }
+
+    public static function inrIndian(string|int|float|null $amount): string
+    {
+        $formatted = self::indianDecimal($amount);
+        if (str_starts_with($formatted, '-')) {
+            return '-₹'.substr($formatted, 1);
+        }
+
+        return '₹'.$formatted;
+    }
 }

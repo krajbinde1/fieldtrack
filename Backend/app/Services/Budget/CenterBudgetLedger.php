@@ -224,8 +224,14 @@ final class CenterBudgetLedger
         }
 
         usort($merged, function (array $left, array $right): int {
-            return [$left['date'] ?? '', $left['id'] ?? PHP_INT_MAX, $left['reference'] ?? '']
-                <=> [$right['date'] ?? '', $right['id'] ?? PHP_INT_MAX, $right['reference'] ?? ''];
+            return $this->chronologicalCompare(
+                (string) ($left['date'] ?? ''),
+                (string) ($left['transaction_type'] ?? ''),
+                $left['id'] ?? PHP_INT_MAX,
+                (string) ($right['date'] ?? ''),
+                (string) ($right['transaction_type'] ?? ''),
+                $right['id'] ?? PHP_INT_MAX,
+            );
         });
 
         $hasOpeningRow = collect($merged)->contains(fn (array $row): bool => ($row['transaction_type'] ?? '') === 'opening_balance');
@@ -315,7 +321,14 @@ final class CenterBudgetLedger
             $leftDate = $left['entry_date'] ?? $left['fund_credit_date'] ?? $left['principal_repayment_date'] ?? '';
             $rightDate = $right['entry_date'] ?? $right['fund_credit_date'] ?? $right['principal_repayment_date'] ?? '';
 
-            return [$leftDate, $left['id'] ?? PHP_INT_MAX] <=> [$rightDate, $right['id'] ?? PHP_INT_MAX];
+            return $this->chronologicalCompare(
+                (string) $leftDate,
+                (string) ($left['transaction_type'] ?? ''),
+                $left['id'] ?? PHP_INT_MAX,
+                (string) $rightDate,
+                (string) ($right['transaction_type'] ?? ''),
+                $right['id'] ?? PHP_INT_MAX,
+            );
         });
 
         $budget = CenterBudget::query()->where('center_id', $centerId)->first();
@@ -365,6 +378,15 @@ final class CenterBudgetLedger
             ->orderBy('entry_date')
             ->orderBy('id')
             ->get()
+            ->sort(fn (CenterBudgetLedgerEntry $left, CenterBudgetLedgerEntry $right): int => $this->chronologicalCompare(
+                $left->entry_date?->toDateString() ?? '',
+                (string) $left->transaction_type,
+                $left->id,
+                $right->entry_date?->toDateString() ?? '',
+                (string) $right->transaction_type,
+                $right->id,
+            ))
+            ->values()
             ->map(fn (CenterBudgetLedgerEntry $row): array => [
                 'id' => $row->id,
                 'date' => $row->entry_date?->toDateString(),
@@ -460,11 +482,70 @@ final class CenterBudgetLedger
                 ->orderBy('entry_date')
                 ->orderBy('id')
                 ->lockForUpdate()
-                ->get();
+                ->get()
+                ->sort(fn (CenterBudgetLedgerEntry $left, CenterBudgetLedgerEntry $right): int => $this->chronologicalCompare(
+                    $left->entry_date?->toDateString() ?? '',
+                    (string) $left->transaction_type,
+                    $left->id,
+                    $right->entry_date?->toDateString() ?? '',
+                    (string) $right->transaction_type,
+                    $right->id,
+                ))
+                ->values();
             foreach ($rows as $row) {
                 $running = Money::add(Money::sub($running, $row->debit), $row->credit);
                 $row->update(['running_balance' => $running]);
             }
         });
+    }
+
+    public function rebuildPrincipalSnapshots(int $centerId): void
+    {
+        $rows = CenterPrincipalLedgerEntry::query()
+            ->where('center_id', $centerId)
+            ->orderBy('entry_date')
+            ->orderBy('id')
+            ->get()
+            ->sort(fn (CenterPrincipalLedgerEntry $left, CenterPrincipalLedgerEntry $right): int => $this->chronologicalCompare(
+                $left->entry_date?->toDateString() ?? '',
+                (string) $left->transaction_type,
+                $left->id,
+                $right->entry_date?->toDateString() ?? '',
+                (string) $right->transaction_type,
+                $right->id,
+            ))
+            ->values();
+        foreach ($rows as $row) {
+            $date = $row->entry_date?->toDateString();
+            if ($date === null) {
+                continue;
+            }
+            $snapshot = $this->calculator->snapshot($centerId, $date);
+            $row->update([
+                'outstanding_principal' => $snapshot['outstanding_company_principal'],
+                'monthly_rate' => $this->calculator->rateOn($date),
+                'accrued_interest' => $snapshot['total_accrued_interest'],
+            ]);
+        }
+    }
+
+    private function chronologicalCompare(string $leftDate, string $leftType, mixed $leftId, string $rightDate, string $rightType, mixed $rightId): int
+    {
+        return [$leftDate, $this->chronologicalRank($leftType), $leftId]
+            <=> [$rightDate, $this->chronologicalRank($rightType), $rightId];
+    }
+
+    private function chronologicalRank(string $type): int
+    {
+        return match ($type) {
+            'opening_balance', 'opening_principal' => 1,
+            'company_fund_credit', 'fund_credit' => 2,
+            'income_credit' => 3,
+            'expense_payment' => 4,
+            'interest_payment' => 5,
+            'principal_return', 'principal_repayment', 'withdrawal_to_company' => 6,
+            'authorized_reversal', 'reversal' => 7,
+            default => 8,
+        };
     }
 }
