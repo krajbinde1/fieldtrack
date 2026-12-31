@@ -23,6 +23,7 @@ class ExpenseDetailScreen extends StatefulWidget {
     this.apiPrefix = '/expenses',
     this.canDecide = false,
     this.canPay = false,
+    this.readOnly = false,
     this.auth,
   });
 
@@ -30,6 +31,7 @@ class ExpenseDetailScreen extends StatefulWidget {
   final String apiPrefix;
   final bool canDecide;
   final bool canPay;
+  final bool readOnly;
   final AuthController? auth;
 
   @override
@@ -158,7 +160,13 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
               title: 'Expense Details',
               auth: auth,
               showBack: true,
-              onBack: () => context.pop(),
+              onBack: () {
+                if (Navigator.of(context).canPop()) {
+                  Navigator.of(context).pop();
+                } else {
+                  context.pop();
+                }
+              },
             ),
       body: FutureBuilder<ExpenseRecord>(
         future: _future,
@@ -187,7 +195,8 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
           final claim = _claim ?? snapshot.data!;
           return ExpenseDetailView(
             claim: claim,
-            canPay: claim.canPay,
+            canPay: widget.readOnly ? false : claim.canPay,
+            readOnly: widget.readOnly,
             acting: _acting,
             remarks: _remarks,
             reference: _reference,
@@ -199,7 +208,7 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
             onCompletionMethod: (value) => setState(() => _completionMethod = value),
             onOpenReceipt: _openReceipt,
             onOpenAttachment: _openAttachment,
-            onEdit: widget.apiPrefix == '/expenses' && claim.editable
+            onEdit: !widget.readOnly && widget.apiPrefix == '/expenses' && claim.editable
                 ? () => context.push('/expenses/${widget.claimId}/edit')
                 : null,
             onApprove: () {
@@ -394,6 +403,7 @@ class ExpenseDetailView extends StatelessWidget {
     required this.paymentMode,
     this.completionMethod = '',
     this.canDecide = false,
+    this.readOnly = false,
     this.acting = false,
     this.confirmWallet = false,
     this.onConfirmWallet,
@@ -413,6 +423,7 @@ class ExpenseDetailView extends StatelessWidget {
   final ExpenseRecord claim;
   final bool canDecide;
   final bool canPay;
+  final bool readOnly;
   final bool acting;
   final TextEditingController remarks;
   final TextEditingController reference;
@@ -432,8 +443,8 @@ class ExpenseDetailView extends StatelessWidget {
   final VoidCallback onPay;
   final VoidCallback? onFinanceReject;
 
-  bool get _canApprove => claim.canApprove;
-  bool get _canReject => claim.canReject;
+  bool get _canApprove => !readOnly && claim.canApprove;
+  bool get _canReject => !readOnly && claim.canReject;
   bool get _showActions => _canApprove || _canReject;
 
   @override
@@ -465,10 +476,12 @@ class ExpenseDetailView extends StatelessWidget {
                   children: [
                     Text('Expense Details', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: title)),
                     const SizedBox(height: 10),
-                    _line('Reference', claim.number, title, muted),
+                    if ('${claim.json['payment_reference'] ?? ''}'.trim().isNotEmpty && '${claim.json['payment_reference']}' != '—')
+                      _line('Payment ID', '${claim.json['payment_reference']}', title, muted),
+                    _line('Original Expense ID', claim.number, title, muted),
                     _line('Status', claim.statusLabel, title, muted),
                     if (claim.pendingWith.isNotEmpty) _line('Current stage', claim.pendingWith, title, muted),
-                    _line('Amount', amount, title, muted, emphasize: true),
+                    _line('Original Expense Amount', amount, title, muted, emphasize: true),
                     _line('Employee', claim.employeeName.isEmpty ? '—' : claim.employeeName, title, muted),
                     if (claim.designation.isNotEmpty) _line('Designation', claim.designation, title, muted),
                     _line('Center', claim.centerName.isEmpty ? '—' : claim.centerName, title, muted),
@@ -622,16 +635,37 @@ class ExpenseDetailView extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Payment information', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
+                      Text('Payment History', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
                       const SizedBox(height: 8),
-                      _line('Amount', _inr.format(double.tryParse('${claim.payment!['amount'] ?? claim.amount}') ?? 0), title, muted),
-                      _line('Mode', '${claim.payment!['payment_mode'] ?? '—'}', title, muted),
-                      _line('Paid on', '${claim.payment!['paid_on'] ?? '—'}', title, muted),
+                      if ('${claim.payment!['payment_reference'] ?? claim.json['payment_reference'] ?? ''}'.trim().isNotEmpty)
+                        _line('Payment ID', '${claim.payment!['payment_reference'] ?? claim.json['payment_reference']}', title, muted),
+                      _line('Actual Payment Amount', _inr.format(double.tryParse('${claim.payment!['amount'] ?? claim.amount}') ?? 0), title, muted),
+                      _line('Payment Mode', '${claim.payment!['payment_mode_label'] ?? claim.payment!['payment_mode'] ?? '—'}', title, muted),
+                      _line('Payment Date', '${claim.payment!['paid_on'] ?? '—'}', title, muted),
+                      _line('Payment Status', claim.statusLabel, title, muted),
                       _line('Paid by', '${claim.payment!['paid_by_name'] ?? '—'}', title, muted),
                       if ('${claim.payment!['reference_number'] ?? ''}'.isNotEmpty)
-                        _line('Reference', '${claim.payment!['reference_number']}', title, muted),
+                        _line('Bank UTR / Transaction Reference', '${claim.payment!['reference_number']}', title, muted),
                       if ('${claim.payment!['remarks'] ?? ''}'.isNotEmpty)
                         _line('Remarks', '${claim.payment!['remarks']}', title, muted),
+                    ],
+                  ),
+                ),
+              ] else if (claim.paymentStatus == 'paid' || claim.paymentStatus == 'settled_via_wallet') ...[
+                const SizedBox(height: 10),
+                _panel(
+                  surface,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Payment History', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
+                      const SizedBox(height: 8),
+                      if ('${claim.json['payment_reference'] ?? ''}'.trim().isNotEmpty && '${claim.json['payment_reference']}' != '—')
+                        _line('Payment ID', '${claim.json['payment_reference']}', title, muted),
+                      _line('Actual Payment Amount', amount, title, muted),
+                      _line('Payment Mode', claim.paymentStatus == 'settled_via_wallet' ? 'Wallet' : (claim.paymentTypeLabel.isEmpty ? '—' : claim.paymentTypeLabel), title, muted),
+                      _line('Payment Date', '${claim.json['actual_paid_date'] ?? claim.json['wallet_settled_at'] ?? '—'}', title, muted),
+                      _line('Payment Status', claim.statusLabel, title, muted),
                     ],
                   ),
                 ),

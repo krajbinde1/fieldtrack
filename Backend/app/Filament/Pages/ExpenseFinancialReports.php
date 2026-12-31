@@ -133,10 +133,40 @@ class ExpenseFinancialReports extends Page
 
     public function exportUrl(string $format): string
     {
-        if ($format === 'pdf' && ($this->paidBreakdown || $this->ledgerBreakdown)) {
+        if (in_array($format, ['pdf', 'xlsx'], true) && ($this->paidBreakdown || $this->ledgerBreakdown)) {
             $report = $this->paidBreakdown
                 ? ($this->report === 'asset_expenses' ? 'paid_asset' : ($this->report === 'operating_expenses' ? 'paid_operating' : 'paid'))
                 : ($this->expenseType === 'asset' ? 'asset' : ($this->expenseType === 'operating' ? 'operating' : ($this->expenseType === 'interest' ? 'interest_ledger' : 'ledger')));
+            if ($format === 'xlsx' && $this->ledgerBreakdown) {
+                return route('admin.financial-reports.xlsx', array_filter([
+                    'report' => $report,
+                    'center_id' => $this->centerId,
+                    'period' => $this->period !== '' ? $this->period : null,
+                    'from' => $this->from !== '' ? $this->from : null,
+                    'to' => $this->to !== '' ? $this->to : null,
+                    'payment_status' => $this->paymentStatus !== '' ? $this->paymentStatus : null,
+                    'category' => $this->category !== '' ? $this->category : null,
+                    'search' => $this->search !== '' ? $this->search : null,
+                    'expense_id' => $this->expenseId !== '' ? $this->expenseId : null,
+                    'reference' => $this->reference !== '' ? $this->reference : null,
+                    'party' => $this->party !== '' ? $this->party : null,
+                    'payment_mode' => $this->paymentMode !== '' ? $this->paymentMode : null,
+                    'sort' => $this->sort,
+                    'date_basis' => $this->dateBasis,
+                ], fn ($value) => $value !== null && $value !== ''));
+            }
+            if ($format === 'xlsx') {
+                return route('admin.expense-financial.report.xlsx', array_filter([
+                    'report' => $this->report,
+                    'scheme_id' => $this->schemeId,
+                    'center_id' => $this->centerId,
+                    'vendor_id' => $this->vendorId,
+                    'from' => $this->from !== '' ? $this->from : null,
+                    'to' => $this->to !== '' ? $this->to : null,
+                    'payment_status' => $this->paymentStatus !== '' ? $this->paymentStatus : null,
+                    'category' => $this->category !== '' ? $this->category : null,
+                ], fn ($value) => $value !== null && $value !== ''));
+            }
 
             return route('admin.financial-reports.pdf', array_filter([
                 'report' => $report,
@@ -147,6 +177,10 @@ class ExpenseFinancialReports extends Page
                 'payment_status' => $this->paymentStatus !== '' ? $this->paymentStatus : null,
                 'category' => $this->category !== '' ? $this->category : null,
                 'search' => $this->search !== '' ? $this->search : null,
+                'expense_id' => $this->expenseId !== '' ? $this->expenseId : null,
+                'reference' => $this->reference !== '' ? $this->reference : null,
+                'party' => $this->party !== '' ? $this->party : null,
+                'payment_mode' => $this->paymentMode !== '' ? $this->paymentMode : null,
                 'sort' => $this->sort,
                 'date_basis' => $this->dateBasis,
             ], fn ($value) => $value !== null && $value !== ''));
@@ -390,30 +424,33 @@ class ExpenseFinancialReports extends Page
         $ledger = $this->ledgerBreakdownData();
         $inr = app(\App\Services\Finance\CenterFinancialReportService::class);
         $rows = [];
+        $claimIds = [];
+        $grand = '0.00';
+        foreach ($ledger['all_rows'] ?? $ledger['rows'] as $row) {
+            $grand = \App\Support\Money::add($grand, $row['paid_amount'] ?? '0.00');
+        }
         foreach ($ledger['rows'] as $row) {
             $rows[] = [
-                $row['expense_id'],
-                $row['expense_date'] ?? '—',
-                $row['title'],
-                $row['expense_type'],
-                $row['category'],
+                $row['payment_reference'] ?? '—',
+                $inr->displayDate($row['expense_date'] ?? null),
+                $row['description'] ?? $row['title'],
+                $row['expense_type_label'] ?? $row['expense_type'],
+                $row['category_label'] ?? $row['category'],
                 $row['party'],
-                $inr->inr($row['original_amount']),
                 $inr->inr($row['paid_amount']),
-                $inr->inr($row['outstanding_amount']),
-                $row['payment_date'] ?? '—',
-                $row['payment_mode'] ?? '—',
-                $row['reference'] ?? '—',
+                $inr->displayDate($row['payment_date'] ?? null),
+                $row['payment_mode_label'] ?? $row['payment_mode'] ?? '—',
                 $row['payment_status'],
-                $row['claim_id'] ? (string) $row['claim_id'] : '',
             ];
+            $claimIds[] = $row['claim_id'] ? (string) $row['claim_id'] : '';
         }
 
         return [
             'title' => 'Expense Ledger',
-            'columns' => ['Expense ID', 'Expense Date', 'Expense Title', 'Expense Type', 'Expense Category', 'Vendor / Employee', 'Original Expense Amount', 'Paid Amount', 'Outstanding Amount', 'Payment Date', 'Payment Mode', 'Transaction Reference', 'Payment Status', 'View Expense'],
+            'columns' => ['Payment ID', 'Expense Date', 'Particulars', 'Type', 'Category', 'Vendor', 'Amount', 'Payment Date', 'Payment Mode', 'Payment Status'],
             'rows' => $rows,
-            'totals' => ['', '', '', '', '', 'Total', $inr->inr($ledger['breakdown']['recognized_expenses']), $inr->inr($ledger['breakdown']['paid_amount']), '', '', '', '', '', ''],
+            'claim_ids' => $claimIds,
+            'totals' => ['', '', '', '', '', 'Grand Total', $inr->inr($grand), '', '', ''],
             'summary' => ['total_expenses' => $ledger['breakdown']['total_expenses'], 'paid_amount' => $ledger['breakdown']['paid_amount'], 'pending_payment' => '0.00', 'item_count' => $ledger['total_rows']],
             'page' => $ledger['page'],
             'pages' => $ledger['pages'],

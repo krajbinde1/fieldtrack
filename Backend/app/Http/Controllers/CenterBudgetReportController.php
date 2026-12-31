@@ -173,13 +173,7 @@ class CenterBudgetReportController extends Controller
         }
 
         $ledger = $this->unifiedLedger($request, $user, $centerId);
-        $pdf = Pdf::loadView('budget.unified-ledger-report', [
-            'entries' => $ledger['entries'],
-            'periodTotals' => $ledger['period_totals'],
-            'current' => $ledger['current'],
-            'filters' => $ledger['filters'],
-            'generatedAt' => now('Asia/Kolkata')->toDateTimeString(),
-        ])->setPaper('a4', 'landscape');
+        $pdf = Pdf::loadView('budget.unified-ledger-report', app(\App\Services\Budget\UnifiedBudgetLedgerService::class)->pdfDocument($centerId, $ledger))->setPaper('a4', 'landscape');
 
         return $pdf->download('center-budget-ledger.pdf');
     }

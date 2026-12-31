@@ -72,6 +72,11 @@ class CenterFinancialReportController extends Controller
         return app(CenterFinancialReportsPdfController::class)->pdf($request);
     }
 
+    public function excel(Request $request): Response
+    {
+        return app(CenterFinancialReportsPdfController::class)->excel($request);
+    }
+
     private function user(Request $request): User
     {
         $user = $request->user();

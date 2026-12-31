@@ -23,7 +23,9 @@ use App\Services\Expenses\ExpenseFinancialReportService;
 use App\Services\OrganizationAccessService;
 use App\Support\BudgetPaymentReference;
 use App\Support\CenterFinancialPeriod;
+use App\Support\ExpensePaymentReference;
 use App\Support\Money;
+use App\Services\Expenses\ExpenseClaimService;
 use Illuminate\Support\Carbon;
 
 class CenterFinancialReportService
@@ -157,6 +159,104 @@ class CenterFinancialReportService
             ],
             'categories' => $this->expenseReports->categoryOptions(),
         ];
+    }
+
+    /**
+     * Shared Expense Ledger document for Web, PDF and Excel.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public function expenseLedgerDocument(User $user, array $filters): array
+    {
+        $filters['page'] = 1;
+        $filters['per_page'] = 10000;
+        $ledger = $this->ledger($user, $filters);
+        $rows = [];
+        $grand = '0.00';
+        foreach ($ledger['all_rows'] as $row) {
+            $grand = Money::add($grand, $row['paid_amount'] ?? '0.00');
+            $rows[] = [
+                'payment_reference' => $row['payment_reference'] ?? '—',
+                'expense_date' => $this->displayDate($row['expense_date'] ?? null),
+                'particulars' => (string) ($row['description'] ?? $row['title'] ?? ''),
+                'expense_type' => (string) ($row['expense_type_label'] ?? $row['expense_type'] ?? ''),
+                'category' => (string) ($row['category_label'] ?? $row['category'] ?? ''),
+                'vendor' => (string) ($row['party'] ?? '—'),
+                'amount' => $this->inr((string) ($row['paid_amount'] ?? '0.00')),
+                'amount_raw' => (string) ($row['paid_amount'] ?? '0.00'),
+                'payment_date' => $this->displayDate($row['payment_date'] ?? null),
+                'payment_mode' => (string) ($row['payment_mode_label'] ?? $row['payment_mode'] ?? '—'),
+                'payment_status' => (string) ($row['payment_status'] ?? 'Paid'),
+                'claim_id' => $row['claim_id'] ?? null,
+            ];
+        }
+        $centerId = $ledger['selected_center_id'] ?? null;
+        $center = $centerId ? Center::query()->with('scheme')->find($centerId) : null;
+        $organizationCenter = $center;
+        if ($organizationCenter === null) {
+            $fallbackId = (int) (($ledger['center_summaries'][0]['center_id'] ?? 0));
+            $organizationCenter = $fallbackId > 0 ? Center::query()->with('scheme')->find($fallbackId) : null;
+        }
+        $organization = $organizationCenter?->scheme?->pia_legal_name
+            ?: ($organizationCenter?->scheme?->name ?: (string) config('brand.developer', 'SkillNexus ERP'));
+        $logoPath = public_path('brand/skillnexus-logo.png');
+
+        return [
+            'title' => 'EXPENSE LEDGER REPORT',
+            'organization_name' => $organization,
+            'center_name' => $center?->name ?: ($ledger['all_centers'] ? 'All Centers' : '—'),
+            'financial_year' => $this->financialYearLabel($ledger['from'] ?? null, $ledger['to'] ?? null),
+            'period_label' => $this->periodLabel($ledger['from'] ?? null, $ledger['to'] ?? null),
+            'generated_at' => now('Asia/Kolkata')->format('d-m-Y H:i'),
+            'logo' => is_file($logoPath) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logoPath)) : null,
+            'summary' => [
+                'asset_expenses' => $this->inr((string) ($ledger['breakdown']['asset_expenses'] ?? '0.00')),
+                'operating_expenses' => $this->inr((string) ($ledger['breakdown']['operating_expenses'] ?? '0.00')),
+                'total_expenses' => $this->inr((string) ($ledger['breakdown']['total_expenses'] ?? '0.00')),
+            ],
+            'columns' => ['Payment ID', 'Expense Date', 'Particulars', 'Type', 'Category', 'Vendor', 'Amount', 'Payment Date', 'Payment Mode', 'Payment Status'],
+            'rows' => $rows,
+            'grand_total' => $this->inr($grand),
+            'grand_total_raw' => $grand,
+            'from' => $ledger['from'] ?? null,
+            'to' => $ledger['to'] ?? null,
+        ];
+    }
+
+    public function displayDate(mixed $value): string
+    {
+        $text = trim((string) $value);
+        if ($text === '' || $text === '—') {
+            return '—';
+        }
+        try {
+            return Carbon::parse(substr($text, 0, 10))->format('d-m-Y');
+        } catch (\Throwable) {
+            return $text;
+        }
+    }
+
+    private function financialYearLabel(?string $from, ?string $to): string
+    {
+        $anchor = $from ?: $to;
+        if ($anchor === null || $anchor === '') {
+            [$start] = CenterFinancialPeriod::financialYearRange(Carbon::now('Asia/Kolkata'));
+
+            return 'FY '.$start->format('Y').'-'.$start->copy()->addYear()->format('y');
+        }
+        [$start] = CenterFinancialPeriod::financialYearRange(Carbon::parse($anchor));
+
+        return 'FY '.$start->format('Y').'-'.$start->copy()->addYear()->format('y');
+    }
+
+    private function periodLabel(?string $from, ?string $to): string
+    {
+        if (($from === null || $from === '') && ($to === null || $to === '')) {
+            return 'All dates';
+        }
+
+        return $this->displayDate($from).' to '.$this->displayDate($to);
     }
 
     /**
@@ -458,7 +558,7 @@ class CenterFinancialReportService
             if (! Money::isPositive($amount) || $payment->paid_on === null) {
                 continue;
             }
-            $row = $this->paidRow($claim, $amount, $payment->paid_on->toDateString(), (string) $payment->payment_mode, $payment->reference_number, (int) $payment->id);
+            $row = $this->paidRow($claim, $amount, $payment->paid_on->toDateString(), (string) $payment->payment_mode, $payment->reference_number, (int) $payment->id, $payment);
             if (! $this->matchesClassification($row, $classification)) {
                 continue;
             }
@@ -468,7 +568,7 @@ class CenterFinancialReportService
         }
 
         $walletClaims = ExpenseClaim::query()
-            ->with(['vendor', 'employee', 'items', 'payment'])
+            ->with(['vendor', 'employee', 'items', 'payment', 'walletTransaction'])
             ->where('center_id', $centerId)
             ->where('status', ExpenseClaimStatus::Approved)
             ->where('payment_status', ExpensePaymentStatus::SettledViaWallet)
@@ -493,7 +593,7 @@ class CenterFinancialReportService
             if (! Money::isPositive($amount)) {
                 continue;
             }
-            $row = $this->paidRow($claim, $amount, $paidOn, 'wallet', null, null);
+            $row = $this->paidRow($claim, $amount, $paidOn, 'wallet', $claim->walletTransaction?->transaction_number, null, null);
             if (! $this->matchesClassification($row, $classification)) {
                 continue;
             }
@@ -527,7 +627,7 @@ class CenterFinancialReportService
             if (! Money::isPositive($amount)) {
                 continue;
             }
-            $row = $this->paidRow($claim, $amount, $paidOn, null, null, null);
+            $row = $this->paidRow($claim, $amount, $paidOn, $claim->payment_type?->value, null, null, null);
             if (! $this->matchesClassification($row, $classification)) {
                 continue;
             }
@@ -541,31 +641,41 @@ class CenterFinancialReportService
     /**
      * @return array<string, mixed>
      */
-    private function paidRow(ExpenseClaim $claim, string $amount, ?string $paidOn, ?string $mode, ?string $reference, ?int $paymentId): array
+    private function paidRow(ExpenseClaim $claim, string $amount, ?string $paidOn, ?string $mode, ?string $reference, ?int $paymentId, ?ExpensePayment $payment = null): array
     {
-        $item = $claim->items->first();
+        $item = $claim->items->sortBy(fn (ExpenseItem $row) => $row->expense_date?->toDateString() ?? '9999-12-31')->first()
+            ?? $claim->items->first();
         $split = $this->allocatePaidAmount($claim, $amount);
         $classification = Money::isPositive($split['asset']) && ! Money::isPositive($split['operating'])
             ? ExpenseClassification::Asset->value
             : (Money::isPositive($split['operating']) && ! Money::isPositive($split['asset'])
                 ? ExpenseClassification::Operating->value
                 : $this->classification($claim));
+        $description = $claim->items->pluck('description')->filter()->implode("\n");
+        $modeValue = $mode ?: '';
 
         return [
             'claim_id' => $claim->id,
             'payment_id' => $paymentId,
+            'payment_reference' => ExpensePaymentReference::forLedger($payment, $claim),
             'claim_number' => $claim->claim_number,
             'title' => (string) ($item?->description ?: $claim->claim_number),
+            'description' => $description !== '' ? $description : (string) ($item?->description ?: $claim->claim_number),
             'classification' => $classification,
+            'expense_type_label' => $classification === ExpenseClassification::Asset->value ? 'Asset' : 'Operating',
             'category' => (string) ($item?->getRawOriginal('type') ?? ''),
+            'category_label' => $item?->typeLabel() ?: 'Expense',
             'party' => $claim->vendor?->name ?: ($claim->employee?->name ?: '—'),
-            'expense_date' => $item?->expense_date?->toDateString(),
+            'original_amount' => Money::decimal($claim->total_amount),
+            'expense_date' => ExpensePaymentReference::expenseDate($claim) ?? $item?->expense_date?->toDateString(),
             'paid_on' => $paidOn,
             'paid_amount' => $amount,
             'asset_paid' => $split['asset'],
             'operating_paid' => $split['operating'],
-            'payment_mode' => $mode ?: '—',
-            'reference' => BudgetPaymentReference::display($reference, $mode),
+            'payment_mode' => $modeValue !== '' ? $modeValue : '—',
+            'payment_mode_label' => $modeValue !== '' ? ExpenseClaimService::paymentModeLabel($modeValue) : '—',
+            'payment_status' => $claim->paymentStatusLabel(),
+            'reference' => BudgetPaymentReference::display($reference, $modeValue !== '' ? $modeValue : null),
         ];
     }
 
@@ -661,10 +771,10 @@ class CenterFinancialReportService
                 if ($category !== '' && strtolower((string) $paid['category']) !== strtolower($category)) {
                     continue;
                 }
-                if ($search !== '' && ! str_contains(strtolower((string) $paid['title']), strtolower($search))) {
+                if ($search !== '' && ! str_contains(strtolower((string) $paid['title'].' '.$paid['description'].' '.$paid['payment_reference'].' '.$paid['claim_number']), strtolower($search))) {
                     continue;
                 }
-                if ($expenseId !== '' && ! str_contains(strtolower((string) $paid['claim_number']), strtolower($expenseId)) && (string) $paid['claim_id'] !== $expenseId) {
+                if ($expenseId !== '' && ! str_contains(strtolower((string) $paid['claim_number']), strtolower($expenseId)) && (string) $paid['claim_id'] !== $expenseId && ! str_contains(strtolower((string) $paid['payment_reference']), strtolower($expenseId))) {
                     continue;
                 }
                 if ($reference !== '' && ! str_contains(strtolower((string) $paid['reference']), strtolower($reference))) {
@@ -683,22 +793,28 @@ class CenterFinancialReportService
                     'entry_type' => 'expense',
                     'claim_id' => $paid['claim_id'],
                     'payment_id' => $paid['payment_id'],
+                    'payment_reference' => $paid['payment_reference'] ?? '—',
                     'expense_id' => $paid['claim_number'],
                     'expense_date' => $paid['expense_date'],
                     'title' => $paid['title'],
+                    'description' => $paid['description'] ?? $paid['title'],
                     'expense_type' => $type === 'asset' || $type === 'operating' ? $type : $paid['classification'],
+                    'expense_type_label' => ($type === 'asset' || $type === 'operating' ? $type : $paid['classification']) === ExpenseClassification::Asset->value ? 'Asset' : 'Operating',
                     'classification' => $type === 'asset' || $type === 'operating' ? $type : $paid['classification'],
                     'category' => $paid['category'],
+                    'category_label' => $paid['category_label'] ?? $paid['category'],
                     'party' => $paid['party'],
-                    'original_amount' => $paidAmount,
+                    'original_amount' => $paid['original_amount'] ?? $paidAmount,
                     'paid_amount' => $paidAmount,
+                    'amount' => $paidAmount,
                     'asset_paid' => $type === 'operating' ? '0.00' : $paid['asset_paid'],
                     'operating_paid' => $type === 'asset' ? '0.00' : $paid['operating_paid'],
                     'claim_paid_amount' => $paidAmount,
                     'outstanding_amount' => '0.00',
-                    'payment_status' => 'Paid',
+                    'payment_status' => $paid['payment_status'] ?? 'Paid',
                     'payment_date' => $paid['paid_on'],
                     'payment_mode' => $paid['payment_mode'],
+                    'payment_mode_label' => $paid['payment_mode_label'] ?? $paid['payment_mode'],
                     'reference' => $paid['reference'],
                     'sort_date' => $paid['paid_on'] ?? '',
                     'sort_amount' => $paidAmount,
@@ -708,10 +824,10 @@ class CenterFinancialReportService
 
         usort($rows, function (array $a, array $b) use ($sort): int {
             return match ($sort) {
-                'oldest' => [$a['sort_date'], $a['expense_id']] <=> [$b['sort_date'], $b['expense_id']],
+                'oldest' => [$a['sort_date'], $a['payment_reference'] ?? $a['expense_id']] <=> [$b['sort_date'], $b['payment_reference'] ?? $b['expense_id']],
                 'highest' => Money::compare($b['sort_amount'], $a['sort_amount']),
                 'lowest' => Money::compare($a['sort_amount'], $b['sort_amount']),
-                default => [$b['sort_date'], $b['expense_id']] <=> [$a['sort_date'], $a['expense_id']],
+                default => [$b['sort_date'], $b['payment_reference'] ?? $b['expense_id']] <=> [$a['sort_date'], $a['payment_reference'] ?? $a['expense_id']],
             };
         });
 

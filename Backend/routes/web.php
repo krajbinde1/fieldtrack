@@ -98,6 +98,7 @@ Route::middleware(FilamentAuthenticate::class)->group(function () {
     Route::get('/admin/center-budget/ledger/export.xlsx', [CenterBudgetReportController::class, 'ledgerExcel'])->name('admin.center-budget.ledger.xlsx');
     Route::get('/admin/center-budget/interest/export.pdf', [CenterBudgetReportController::class, 'interestPdf'])->name('admin.center-budget.interest.pdf');
     Route::get('/admin/financial-reports/export.pdf', [CenterFinancialReportsPdfController::class, 'pdf'])->name('admin.financial-reports.pdf');
+    Route::get('/admin/financial-reports/export.xlsx', [CenterFinancialReportsPdfController::class, 'excel'])->name('admin.financial-reports.xlsx');
     Route::get('/admin/payroll/settings/{setting}/logo', [PayrollReportController::class, 'logo'])->whereNumber('setting')->name('admin.payroll.logo');
     Route::get('/admin/expense-claims/{expenseClaim}/items/{item}/receipt/download', [ExpenseReceiptController::class, 'download'])
         ->whereNumber('expenseClaim')

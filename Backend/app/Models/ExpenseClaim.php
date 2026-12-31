@@ -19,6 +19,7 @@ class ExpenseClaim extends Model
         'scheme_id',
         'created_by_user_id',
         'claim_number',
+        'payment_reference',
         'status',
         'payment_status',
         'payment_type',
@@ -43,6 +44,15 @@ class ExpenseClaim extends Model
         'rejected_at',
         'rejection_remarks',
     ];
+
+    protected static function booted(): void
+    {
+        static::updating(function (ExpenseClaim $claim): void {
+            if ($claim->isDirty('payment_reference') && filled($claim->getOriginal('payment_reference'))) {
+                $claim->payment_reference = $claim->getOriginal('payment_reference');
+            }
+        });
+    }
 
     protected function casts(): array
     {

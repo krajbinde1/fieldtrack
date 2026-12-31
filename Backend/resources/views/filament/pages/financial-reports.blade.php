@@ -219,7 +219,7 @@
         @php($viewIndex = array_search('View Expense', $data['columns'], true))
         @php($wrapColumns = [])
         @foreach ($data['columns'] as $index => $column)
-            @if (in_array($column, ['Center', 'Description', 'Vendor', 'Reference', 'Expense Title', 'Vendor / Employee'], true))
+            @if (in_array($column, ['Center', 'Description', 'Vendor', 'Reference', 'Expense Title', 'Vendor / Employee', 'Particulars'], true))
                 @php($wrapColumns[] = $index)
             @endif
         @endforeach
@@ -272,7 +272,7 @@
                         </select>
                     </label>
                     <label>Search by Expense Title<input type="search" wire:model="search" class="sn-fin-control"></label>
-                    <label>Expense ID<input type="text" wire:model="expenseId" class="sn-fin-control"></label>
+                    <label>Payment ID / Expense ID<input type="text" wire:model="expenseId" class="sn-fin-control"></label>
                     <label>Transaction Reference<input type="text" wire:model="expenseReference" class="sn-fin-control"></label>
                 </details>
                 <div class="sn-fin-filter-actions">
@@ -287,6 +287,7 @@
                 </div>
                 <div class="sn-fin-exports">
                     <a class="sn-fin-export is-pdf" href="{{ $this->exportUrl('pdf') }}">PDF Export</a>
+                    <a class="sn-fin-export is-excel" href="{{ $this->exportUrl('xlsx') }}">Excel Export</a>
                 </div>
             </div>
             @include('filament.pages.partials.expense-financial-table', ['data' => $data, 'moneyColumns' => $moneyColumns, 'statusIndex' => $statusIndex, 'viewIndex' => $viewIndex, 'wrapColumns' => $wrapColumns])

@@ -101,6 +101,7 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
         Route::get('ledger', [CenterFinancialReportController::class, 'ledger']);
         Route::get('principal', [CenterFinancialReportController::class, 'principal']);
         Route::get('pdf', [CenterFinancialReportController::class, 'pdf']);
+        Route::get('xlsx', [CenterFinancialReportController::class, 'excel']);
     });
     Route::get('notifications', [AppNotificationController::class, 'index']);
     Route::post('notifications/read-all', [AppNotificationController::class, 'markAllRead']);

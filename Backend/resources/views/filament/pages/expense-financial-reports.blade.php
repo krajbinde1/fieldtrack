@@ -11,7 +11,7 @@
         $viewIndex = array_search('View Expense', $data['columns'], true);
         $wrapColumns = [];
         foreach ($data['columns'] as $index => $column) {
-            if (in_array($column, ['Center', 'Description', 'Vendor', 'Reference'], true)) {
+            if (in_array($column, ['Center', 'Description', 'Vendor', 'Reference', 'Particulars'], true)) {
                 $wrapColumns[] = $index;
             }
         }
@@ -125,6 +125,7 @@
                 </div>
                 <div class="sn-fin-exports">
                     <a class="sn-fin-export is-pdf" href="{{ $this->exportUrl('pdf') }}">PDF</a>
+                    <a class="sn-fin-export is-excel" href="{{ $this->exportUrl('xlsx') }}">Excel</a>
                 </div>
             </div>
             @include('filament.pages.partials.expense-financial-table', ['data' => $data, 'moneyColumns' => $moneyColumns, 'statusIndex' => $statusIndex, 'viewIndex' => $viewIndex, 'wrapColumns' => $wrapColumns])

@@ -25,6 +25,8 @@
                                 ])>{{ $cell }}</span>
                             @elseif ($viewIndex === $index && $cell !== '')
                                 <a href="{{ \App\Filament\Resources\ExpenseClaims\ExpenseClaimResource::getUrl('view', ['record' => $cell]) }}">View Expense Details</a>
+                            @elseif ($index === 0 && ! empty($data['claim_ids'][$loop->parent->index]))
+                                <a href="{{ \App\Filament\Resources\ExpenseClaims\ExpenseClaimResource::getUrl('view', ['record' => $data['claim_ids'][$loop->parent->index]]) }}">{{ $cell }}</a>
                             @else
                                 {{ $cell }}
                             @endif

@@ -2,13 +2,16 @@
 
 namespace App\Services\Budget;
 
+use App\Models\Center;
 use App\Models\CenterBudget;
 use App\Models\CenterBudgetWithdrawal;
 use App\Models\CenterFundCredit;
 use App\Models\CenterInterestPaymentAllocation;
 use App\Support\BudgetPaymentReference;
+use App\Support\CenterFinancialPeriod;
 use App\Support\CenterFundReference;
 use App\Support\Money;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
 
 final class UnifiedBudgetLedgerService
@@ -114,7 +117,114 @@ final class UnifiedBudgetLedgerService
                 'transaction_type' => $type,
                 'fund_reference' => $fundReference,
             ],
+            'as_of' => $asOf,
         ];
+    }
+
+    /**
+     * Display payload for the shared Budget Ledger PDF. Values come from the existing ledger.
+     *
+     * @param  array<string, mixed>  $ledger
+     * @return array<string, mixed>
+     */
+    public function pdfDocument(int $centerId, array $ledger): array
+    {
+        $center = Center::query()->with('scheme')->find($centerId);
+        $from = $ledger['filters']['from'] ?? null;
+        $to = $ledger['filters']['to'] ?? null;
+        $asOf = (string) ($ledger['as_of'] ?? $this->calculator->businessDate());
+        $current = $ledger['current'] ?? [];
+        $period = $ledger['period_totals'] ?? [];
+        $logoPath = public_path('brand/skillnexus-logo.png');
+        $rows = [];
+        foreach ($ledger['entries'] ?? [] as $row) {
+            $rows[] = [
+                'date' => $this->displayDate($row['date'] ?? null),
+                'particulars' => (string) ($row['particulars'] ?? $row['description'] ?? ''),
+                'fund_reference' => filled($row['fund_reference'] ?? null) ? (string) $row['fund_reference'] : '—',
+                'debit' => $this->displayMoney($row['debit'] ?? null),
+                'credit' => $this->displayMoney($row['credit'] ?? null),
+                'principal_outstanding' => $this->displayMoney($row['principal_outstanding'] ?? null),
+                'duration' => filled($row['duration'] ?? null) ? (string) $row['duration'] : '—',
+                'monthly_interest' => $this->displayMoney($row['monthly_interest'] ?? null),
+                'interest_outstanding' => $this->displayMoney($row['interest_outstanding'] ?? null),
+                'status' => filled($row['row_status'] ?? null) ? (string) $row['row_status'] : '—',
+            ];
+        }
+
+        return [
+            'title' => 'BUDGET LEDGER REPORT',
+            'organization_name' => $center?->scheme?->pia_legal_name ?: ($center?->scheme?->name ?: (string) config('brand.developer', 'SkillNexus ERP')),
+            'center_name' => $center?->name ?: '—',
+            'financial_year' => $this->financialYearLabel(is_string($from) ? $from : null, is_string($to) ? $to : null),
+            'period_label' => $this->periodLabel(is_string($from) ? $from : null, is_string($to) ? $to : null),
+            'generated_at' => now('Asia/Kolkata')->format('d-m-Y H:i'),
+            'calculation_date' => $this->displayDate($asOf),
+            'logo' => is_file($logoPath) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logoPath)) : null,
+            'available_fund' => $this->displayMoney($current['available_budget'] ?? '0.00'),
+            'total_debt' => $this->displayMoney($current['balance_outstanding'] ?? '0.00'),
+            'period_totals' => [
+                'fund_received' => $this->displayMoney($period['fund_received'] ?? '0.00'),
+                'income_received' => $this->displayMoney($period['income_received'] ?? '0.00'),
+                'interest_returned' => $this->displayMoney($period['interest_returned'] ?? '0.00'),
+                'principal_returned' => $this->displayMoney($period['principal_returned'] ?? '0.00'),
+            ],
+            'debt' => [
+                'principal_outstanding' => $this->displayMoney($current['outstanding_company_principal'] ?? '0.00'),
+                'interest_outstanding' => $this->displayMoney($current['outstanding_accrued_interest'] ?? '0.00'),
+                'total_debt' => $this->displayMoney($current['balance_outstanding'] ?? '0.00'),
+                'monthly_rate' => ($current['monthly_rate'] ?? '—').'%',
+                'monthly_interest' => $this->displayMoney($current['current_monthly_interest'] ?? '0.00'),
+            ],
+            'rows' => $rows,
+        ];
+    }
+
+    private function displayMoney(mixed $value): string
+    {
+        if ($value === null || $value === '' || $value === '—') {
+            return '—';
+        }
+        $formatter = new \NumberFormatter('en_IN', \NumberFormatter::DECIMAL);
+        $formatter->setAttribute(\NumberFormatter::MIN_FRACTION_DIGITS, 2);
+        $formatter->setAttribute(\NumberFormatter::MAX_FRACTION_DIGITS, 2);
+
+        return '₹'.$formatter->format((float) $value);
+    }
+
+    private function displayDate(mixed $value): string
+    {
+        $text = trim((string) $value);
+        if ($text === '' || $text === '—') {
+            return '—';
+        }
+        try {
+            return Carbon::parse(substr($text, 0, 10))->format('d-m-Y');
+        } catch (\Throwable) {
+            return $text;
+        }
+    }
+
+    private function financialYearLabel(?string $from, ?string $to): string
+    {
+        $anchor = $from ?: $to;
+        if ($anchor === null || $anchor === '') {
+            [$start] = CenterFinancialPeriod::financialYearRange(Carbon::now('Asia/Kolkata'));
+
+            return 'FY '.$start->format('Y').'-'.$start->copy()->addYear()->format('y');
+        }
+        [$start] = CenterFinancialPeriod::financialYearRange(Carbon::parse($anchor));
+
+        return 'FY '.$start->format('Y').'-'.$start->copy()->addYear()->format('y');
+    }
+
+    private function periodLabel(?string $from, ?string $to): string
+    {
+        if (($from === null || $from === '') && ($to === null || $to === '')) {
+            return 'All dates';
+        }
+
+        return $this->displayDate($from).' to '.$this->displayDate($to);
     }
 
     /**

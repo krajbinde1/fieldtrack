@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\PayrollArrayExport;
 use App\Models\User;
 use App\Services\Finance\CenterFinancialReportService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\Response;
 
 class CenterFinancialReportsPdfController extends Controller
@@ -27,51 +29,8 @@ class CenterFinancialReportsPdfController extends Controller
             $report = 'ledger';
         }
         if (in_array($report, ['ledger', 'asset', 'operating', 'interest_ledger'], true)) {
-            $ledger = $this->reports->ledger($user, [
-                'center_id' => $centerId,
-                'period' => $period,
-                'from' => $from,
-                'to' => $to,
-                'exclude_fund_interest' => $excludeFundInterest,
-                'expense_type' => $report === 'asset' ? 'asset' : ($report === 'operating' ? 'operating' : ($report === 'interest_ledger' ? 'interest' : 'all')),
-                'payment_status' => $request->query('payment_status'),
-                'category' => $request->query('category'),
-                'search' => $request->query('search'),
-                'sort' => $request->query('sort'),
-                'date_basis' => $request->query('date_basis'),
-                'page' => 1,
-                'per_page' => 10000,
-            ]);
-            $rows = [];
-            foreach ($ledger['all_rows'] as $row) {
-                $rows[] = [
-                    $row['expense_id'],
-                    $row['payment_date'] ?? '—',
-                    $row['title'],
-                    $row['expense_type'],
-                    $row['category'],
-                    $row['party'],
-                    $row['paid_amount'],
-                    $row['payment_mode'] ?? '—',
-                    $row['reference'] ?? '—',
-                ];
-            }
-            $payload = [
-                'title' => 'Expense Ledger',
-                'columns' => ['Expense ID', 'Payment Date', 'Particulars', 'Type', 'Category', 'Vendor / Employee', 'Paid Amount', 'Payment Mode', 'Reference'],
-                'rows' => $rows,
-                'totals' => ['', '', '', '', '', 'Total', $ledger['breakdown']['paid_amount'], '', ''],
-                'summary' => [
-                    'as_of' => $ledger['as_of'],
-                    'total_original_expenses' => $this->reports->inr($ledger['breakdown']['total_expenses']),
-                    'paid_amount' => $this->reports->inr($ledger['breakdown']['paid_amount']),
-                    'total_accrued_interest' => null,
-                    'total_expenses_including_interest' => $this->reports->inr($ledger['breakdown']['total_expenses']),
-                    'exclude_fund_interest' => true,
-                ],
-                'as_of' => $ledger['as_of'],
-            ];
-            $pdf = Pdf::loadView('expenses.financial-report', $payload + ['generatedAt' => now('Asia/Kolkata')->toDateTimeString()])->setPaper('a4', 'landscape');
+            $document = $this->reports->expenseLedgerDocument($user, $this->ledgerFilters($request, $report, $centerId, $period, $from, $to));
+            $pdf = Pdf::loadView('expenses.expense-ledger-report', $document)->setPaper('a4', 'landscape');
         } elseif (in_array($report, ['paid', 'paid_asset', 'paid_operating'], true)) {
             $classification = $report === 'paid_asset' ? 'asset' : ($report === 'paid_operating' ? 'operating' : null);
             $paid = $this->reports->paidBreakdown($user, $centerId, $period, $from, $to);
@@ -102,12 +61,28 @@ class CenterFinancialReportsPdfController extends Controller
             $pdf = Pdf::loadView('expenses.financial-report', $payload + ['generatedAt' => now('Asia/Kolkata')->toDateTimeString()])->setPaper('a4', 'landscape');
         } elseif ($report === 'budget' || $report === 'ledger_budget') {
             $board = $this->reports->board($user, $centerId, $period, $from, $to);
-            $payload = app(\App\Services\Budget\CenterBudgetReportService::class)->report($user, array_filter([
-                'center_id' => $board['selected_center_id'],
-                'from' => $board['from'],
-                'to' => $board['to'],
-            ]));
-            $pdf = Pdf::loadView('budget.financial-report', $payload + ['generatedAt' => now('Asia/Kolkata')->toDateTimeString()])->setPaper('a4', 'landscape');
+            $selectedCenterId = (int) ($board['selected_center_id'] ?? 0);
+            if ($selectedCenterId > 0) {
+                $ledger = app(\App\Services\Budget\CenterBudgetService::class)->unifiedLedger($user, $selectedCenterId, [
+                    'from' => $from ?: $board['from'],
+                    'to' => $to ?: $board['to'],
+                    'transaction_type' => $request->query('transaction_type'),
+                    'fund_reference' => $request->query('fund_reference') ?: $request->query('reference'),
+                    'fund_status' => $request->query('fund_status'),
+                    'review_status' => $request->query('review_status'),
+                ]);
+                $pdf = Pdf::loadView(
+                    'budget.unified-ledger-report',
+                    app(\App\Services\Budget\UnifiedBudgetLedgerService::class)->pdfDocument($selectedCenterId, $ledger),
+                )->setPaper('a4', 'landscape');
+            } else {
+                $payload = app(\App\Services\Budget\CenterBudgetReportService::class)->report($user, array_filter([
+                    'center_id' => $board['selected_center_id'],
+                    'from' => $board['from'],
+                    'to' => $board['to'],
+                ]));
+                $pdf = Pdf::loadView('budget.financial-report', $payload + ['generatedAt' => now('Asia/Kolkata')->toDateTimeString()])->setPaper('a4', 'landscape');
+            }
         } elseif ($report === 'interest') {
             $board = $this->reports->board($user, $centerId, $period, $from, $to);
             $rows = [];
@@ -156,5 +131,76 @@ class CenterFinancialReportsPdfController extends Controller
         }
 
         return $pdf->stream($filename);
+    }
+
+    public function excel(Request $request): Response
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && $this->reports->canView($user), 403);
+        $report = (string) $request->query('report', 'ledger');
+        if ($report === 'interest_ledger') {
+            $report = 'ledger';
+        }
+        $document = $this->reports->expenseLedgerDocument($user, $this->ledgerFilters(
+            $request,
+            $report,
+            $request->integer('center_id') ?: null,
+            $request->query('period'),
+            $request->query('from'),
+            $request->query('to'),
+        ));
+        $rows = [
+            [$document['title']],
+            ['Organization Name', $document['organization_name']],
+            ['Center Name', $document['center_name']],
+            ['Financial Year', $document['financial_year']],
+            ['Report Period', $document['period_label']],
+            ['Generated Date', $document['generated_at']],
+            [],
+            ['Asset Expenses', $document['summary']['asset_expenses'], 'Operating Expenses', $document['summary']['operating_expenses'], 'Total Expenses', $document['summary']['total_expenses']],
+            [],
+            $document['columns'],
+        ];
+        foreach ($document['rows'] as $row) {
+            $rows[] = [
+                $row['payment_reference'],
+                $row['expense_date'],
+                $row['particulars'],
+                $row['expense_type'],
+                $row['category'],
+                $row['vendor'],
+                $row['amount'],
+                $row['payment_date'],
+                $row['payment_mode'],
+                $row['payment_status'],
+            ];
+        }
+        $rows[] = ['Grand Total', '', '', '', '', '', $document['grand_total'], '', '', ''];
+
+        return Excel::download(new PayrollArrayExport($rows, 'Expense Ledger'), 'expense-ledger.xlsx');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function ledgerFilters(Request $request, string $report, ?int $centerId, mixed $period, mixed $from, mixed $to): array
+    {
+        return [
+            'center_id' => $centerId,
+            'period' => $period,
+            'from' => $from,
+            'to' => $to,
+            'exclude_fund_interest' => true,
+            'expense_type' => $report === 'asset' ? 'asset' : ($report === 'operating' ? 'operating' : 'all'),
+            'payment_status' => $request->query('payment_status'),
+            'category' => $request->query('category'),
+            'search' => $request->query('search'),
+            'sort' => $request->query('sort'),
+            'date_basis' => $request->query('date_basis'),
+            'expense_id' => $request->query('expense_id'),
+            'reference' => $request->query('reference'),
+            'party' => $request->query('party'),
+            'payment_mode' => $request->query('payment_mode'),
+        ];
     }
 }

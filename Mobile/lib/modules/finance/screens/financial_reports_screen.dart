@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -10,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/storage/session_store.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../expenses/screens/expense_detail_screen.dart';
 
 class FinancialReportsScreen extends StatefulWidget {
   const FinancialReportsScreen({
@@ -60,6 +62,9 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
   String _sort = 'latest';
   String _expenseFrom = '';
   String _expenseTo = '';
+  int _expensePage = 1;
+  int _expensePages = 1;
+  bool _expenseLoadingMore = false;
   final _search = TextEditingController();
   final _amount = TextEditingController();
   final _reason = TextEditingController();
@@ -157,7 +162,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
         _interest = interest;
         _budgetLedger = budgetLedger;
         _incomes = incomes;
-        _expenseLedger = expenseLedger;
+        _storeExpenseLedger(expenseLedger);
         _expenseFrom = '${board['from'] ?? _expenseFrom}';
         _expenseTo = '${board['to'] ?? _expenseTo}';
         _loading = false;
@@ -179,7 +184,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
     }
   }
 
-  Future<Map<String, dynamic>> _fetchExpenseLedger() async {
+  Future<Map<String, dynamic>> _fetchExpenseLedger({int page = 1}) async {
     final response = await _dio.get('/financial-reports/ledger', queryParameters: {
       ..._query,
       'expense_type': _expenseType,
@@ -188,8 +193,44 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
       if (_category.isNotEmpty) 'category': _category,
       if (_search.text.trim().isNotEmpty) 'search': _search.text.trim(),
       'sort': _sort,
+      'page': page,
+      'per_page': 25,
     });
     return Map<String, dynamic>.from((response.data as Map)['data'] as Map);
+  }
+
+  void _storeExpenseLedger(Map<String, dynamic> data, {bool append = false}) {
+    final incoming = _maps(data['rows']);
+    final existing = append ? _maps(_expenseLedger['rows']) : <Map<String, dynamic>>[];
+    _expenseLedger = {
+      ...data,
+      'rows': [...existing, ...incoming],
+    };
+    _expensePage = int.tryParse('${data['page'] ?? 1}') ?? 1;
+    _expensePages = int.tryParse('${data['pages'] ?? 1}') ?? 1;
+  }
+
+  Future<void> _reloadExpenseLedger() async {
+    final data = await _fetchExpenseLedger();
+    if (!mounted) return;
+    setState(() => _storeExpenseLedger(data));
+  }
+
+  Future<void> _loadMoreExpenses() async {
+    if (_expenseLoadingMore || _expensePage >= _expensePages) return;
+    setState(() => _expenseLoadingMore = true);
+    try {
+      final data = await _fetchExpenseLedger(page: _expensePage + 1);
+      if (!mounted) return;
+      setState(() {
+        _storeExpenseLedger(data, append: true);
+        _expenseLoadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _expenseLoadingMore = false);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Connection Error')));
+    }
   }
 
   List<Map<String, dynamic>> _maps(dynamic value) {
@@ -225,7 +266,19 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
     try {
       final response = await _dio.get<List<int>>(
         '/financial-reports/pdf',
-        queryParameters: {..._query, 'report': report, 'download': 1},
+        queryParameters: {
+          ..._query,
+          'report': report,
+          'download': 1,
+          if (report == 'ledger' || report == 'asset' || report == 'operating') ...{
+            'expense_type': _expenseType,
+            if (_expenseFrom.isNotEmpty) 'from': _expenseFrom,
+            if (_expenseTo.isNotEmpty) 'to': _expenseTo,
+            if (_category.isNotEmpty) 'category': _category,
+            if (_search.text.trim().isNotEmpty) 'search': _search.text.trim(),
+            'sort': _sort,
+          },
+        },
         options: Options(responseType: ResponseType.bytes),
       );
       final dir = await getTemporaryDirectory();
@@ -532,85 +585,299 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
   }
 
   List<Widget> _expenseLedgerTab() {
-    final rows = (_expenseLedger['rows'] as List? ?? const []).whereType<Map>().toList();
+    final rows = _maps(_expenseLedger['rows']);
     final breakdown = Map<String, dynamic>.from((_expenseLedger['breakdown'] as Map?) ?? const {});
-    final categories = (_expenseLedger['categories'] as Map? ?? const {}).map((key, value) => MapEntry('$key', '$value'));
+    final filtersActive = _expenseType != 'all' || _category.isNotEmpty || _sort != 'latest';
     return [
-      _summaryCard('Asset Expenses', breakdown['asset_expenses'], const Color(0xFF0F172A)),
-      _summaryCard('Operating Expenses', breakdown['operating_expenses'], const Color(0xFF0F172A)),
-      _summaryCard('Total Expenses', breakdown['total_expenses'], const Color(0xFFB91C1C)),
-      TextFormField(initialValue: _expenseFrom, decoration: const InputDecoration(labelText: 'From Date', isDense: true), onChanged: (value) => _expenseFrom = value),
-      TextFormField(initialValue: _expenseTo, decoration: const InputDecoration(labelText: 'To Date', isDense: true), onChanged: (value) => _expenseTo = value),
-      DropdownButton<String>(
-        value: _expenseType,
-        isExpanded: true,
-        items: const [
-          DropdownMenuItem(value: 'all', child: Text('All types')),
-          DropdownMenuItem(value: 'asset', child: Text('Asset')),
-          DropdownMenuItem(value: 'operating', child: Text('Operating')),
-        ],
-        onChanged: (value) => setState(() => _expenseType = value ?? 'all'),
-      ),
-      DropdownButton<String>(
-        value: _category,
-        isExpanded: true,
-        items: [
-          const DropdownMenuItem(value: '', child: Text('All categories')),
-          ...categories.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value, overflow: TextOverflow.ellipsis))),
-        ],
-        onChanged: (value) => setState(() => _category = value ?? ''),
-      ),
-      DropdownButton<String>(
-        value: _sort,
-        isExpanded: true,
-        items: const [
-          DropdownMenuItem(value: 'latest', child: Text('Latest Date')),
-          DropdownMenuItem(value: 'oldest', child: Text('Oldest Date')),
-          DropdownMenuItem(value: 'highest', child: Text('Highest Amount')),
-          DropdownMenuItem(value: 'lowest', child: Text('Lowest Amount')),
-        ],
-        onChanged: (value) => setState(() => _sort = value ?? 'latest'),
-      ),
-      TextField(controller: _search, decoration: const InputDecoration(labelText: 'Search by Expense Title', isDense: true)),
+      _compactExpenseSummary(breakdown),
+      const SizedBox(height: 6),
       Row(
         children: [
-          TextButton(
-            onPressed: () async {
-              final data = await _fetchExpenseLedger();
-              if (!mounted) return;
-              setState(() => _expenseLedger = data);
-            },
-            child: const Text('Apply Filters'),
+          Expanded(
+            child: SizedBox(
+              height: 38,
+              child: TextField(
+                controller: _search,
+                textInputAction: TextInputAction.search,
+                style: const TextStyle(fontSize: 13),
+                decoration: const InputDecoration(
+                  hintText: 'Search Expenses',
+                  isDense: true,
+                  prefixIcon: Icon(Icons.search, size: 18),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                ),
+                onSubmitted: (_) => _reloadExpenseLedger(),
+              ),
+            ),
           ),
-          TextButton(
-            onPressed: () async {
-              setState(() {
-                _expenseType = 'all';
-                _category = '';
-                _sort = 'latest';
-                _expenseFrom = '${_board['from'] ?? ''}';
-                _expenseTo = '${_board['to'] ?? ''}';
-                _search.clear();
-              });
-              final data = await _fetchExpenseLedger();
-              if (!mounted) return;
-              setState(() => _expenseLedger = data);
-            },
-            child: const Text('Reset Filters'),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: 'Filter',
+            onPressed: _openExpenseFilters,
+            icon: Icon(Icons.tune, color: filtersActive ? const Color(0xFF0F2744) : const Color(0xFF64748B)),
           ),
-          TextButton(onPressed: () => _pdf(_expenseType == 'asset' ? 'asset' : (_expenseType == 'operating' ? 'operating' : (_expenseType == 'interest' ? 'interest_ledger' : 'ledger'))), child: const Text('PDF')),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: 'PDF',
+            onPressed: () => _pdf(_expenseType == 'asset' ? 'asset' : (_expenseType == 'operating' ? 'operating' : 'ledger')),
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+          ),
         ],
       ),
-      ...rows.map((row) => Card(
-            margin: const EdgeInsets.only(bottom: 6),
-            child: ListTile(
-              dense: true,
-              title: Text('${row['payment_date'] ?? row['date'] ?? '—'} · ${row['title'] ?? row['description'] ?? ''}', overflow: TextOverflow.ellipsis),
-              subtitle: Text('${row['expense_type'] ?? ''} · ${row['category'] ?? ''}', overflow: TextOverflow.ellipsis),
-              trailing: Text(formatInr(row['paid_amount']), style: const TextStyle(fontWeight: FontWeight.w700)),
-            ),
-          )),
+      if (rows.isEmpty)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 16),
+          child: Text('No paid expenses for the selected filters.', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+        )
+      else
+        ...rows.map((row) => _expenseRow(row)),
+      if (_expensePage < _expensePages)
+        TextButton(
+          onPressed: _expenseLoadingMore ? null : _loadMoreExpenses,
+          child: Text(_expenseLoadingMore ? 'Loading…' : 'Load more'),
+        ),
     ];
+  }
+
+  Widget _compactExpenseSummary(Map<String, dynamic> breakdown) {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Total Expenses', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+            Text(formatInr(breakdown['total_expenses']), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Color(0xFFB91C1C))),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(child: _splitAmount('Asset Expenses', breakdown['asset_expenses'])),
+                const SizedBox(width: 8),
+                Expanded(child: _splitAmount('Operating Expenses', breakdown['operating_expenses'])),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _splitAmount(String label, dynamic value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+        Text(formatInr(value), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+      ],
+    );
+  }
+
+  Widget _expenseRow(Map<String, dynamic> row) {
+    final title = '${row['title'] ?? row['description'] ?? 'Expense'}';
+    final paymentId = '${row['payment_reference'] ?? '—'}';
+    final category = '${row['category_label'] ?? _categoryLabel('${row['category']}')}';
+    return InkWell(
+      onTap: () => _openExpenseDetails(row),
+      child: Container(
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0)))),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2, right: 8),
+              child: Icon(_expenseIcon('${row['category']}'), size: 18, color: const Color(0xFF475569)),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, height: 1.25)),
+                  const SizedBox(height: 2),
+                  Text(paymentId, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF0F2744))),
+                  Text('${_displayDate(row['payment_date'] ?? row['expense_date'])} · $category', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(formatInr(row['paid_amount'] ?? row['amount']), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+            const Icon(Icons.chevron_right, size: 18, color: Color(0xFF94A3B8)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openExpenseFilters() {
+    var type = _expenseType;
+    var category = _category;
+    var sort = _sort;
+    var from = _expenseFrom;
+    var to = _expenseTo;
+    final categories = (_expenseLedger['categories'] as Map? ?? const {}).map((key, value) => MapEntry('$key', '$value'));
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheet) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 12 + MediaQuery.viewInsetsOf(context).bottom),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('From Date'),
+                  trailing: Text(_displayDate(from)),
+                  onTap: () async {
+                    final picked = await _pickExpenseDate(from);
+                    if (picked != null) setSheet(() => from = picked);
+                  },
+                ),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('To Date'),
+                  trailing: Text(_displayDate(to)),
+                  onTap: () async {
+                    final picked = await _pickExpenseDate(to);
+                    if (picked != null) setSheet(() => to = picked);
+                  },
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: type,
+                  decoration: const InputDecoration(labelText: 'Expense Type', isDense: true),
+                  items: const [
+                    DropdownMenuItem(value: 'all', child: Text('All')),
+                    DropdownMenuItem(value: 'asset', child: Text('Asset')),
+                    DropdownMenuItem(value: 'operating', child: Text('Operating')),
+                  ],
+                  onChanged: (value) => setSheet(() => type = value ?? 'all'),
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: categories.containsKey(category) || category.isEmpty ? category : '',
+                  decoration: const InputDecoration(labelText: 'Expense Category', isDense: true),
+                  items: [
+                    const DropdownMenuItem(value: '', child: Text('All categories')),
+                    ...categories.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value))),
+                  ],
+                  onChanged: (value) => setSheet(() => category = value ?? ''),
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: sort,
+                  decoration: const InputDecoration(labelText: 'Sort', isDense: true),
+                  items: const [
+                    DropdownMenuItem(value: 'latest', child: Text('Latest Date')),
+                    DropdownMenuItem(value: 'oldest', child: Text('Oldest Date')),
+                    DropdownMenuItem(value: 'highest', child: Text('Highest Amount')),
+                    DropdownMenuItem(value: 'lowest', child: Text('Lowest Amount')),
+                  ],
+                  onChanged: (value) => setSheet(() => sort = value ?? 'latest'),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    TextButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        setState(() {
+                          _expenseType = 'all';
+                          _category = '';
+                          _sort = 'latest';
+                          _expenseFrom = '${_board['from'] ?? ''}';
+                          _expenseTo = '${_board['to'] ?? ''}';
+                          _search.clear();
+                        });
+                        _reloadExpenseLedger();
+                      },
+                      child: const Text('Reset Filters'),
+                    ),
+                    const Spacer(),
+                    FilledButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        setState(() {
+                          _expenseType = type;
+                          _category = category;
+                          _sort = sort;
+                          _expenseFrom = from;
+                          _expenseTo = to;
+                        });
+                        _reloadExpenseLedger();
+                      },
+                      child: const Text('Apply Filters'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<String?> _pickExpenseDate(String current) {
+    final initial = DateTime.tryParse(current) ?? DateTime.now();
+    return showDatePicker(context: context, initialDate: initial, firstDate: DateTime(2020), lastDate: DateTime(2100)).then((picked) => picked == null ? null : DateFormat('yyyy-MM-dd').format(picked));
+  }
+
+  void _openExpenseDetails(Map<String, dynamic> row) {
+    final claimId = int.tryParse('${row['claim_id'] ?? ''}');
+    if (claimId == null || claimId <= 0) return;
+    _open(ExpenseDetailScreen(
+      auth: widget.auth,
+      claimId: claimId,
+      apiPrefix: _expenseApiPrefix(),
+      canDecide: false,
+      canPay: false,
+      readOnly: true,
+    ));
+  }
+
+  String _expenseApiPrefix() {
+    final role = widget.auth.userRole;
+    if (role.isFinanceTeam) return '/finance/expenses';
+    if (role.isCenterManager) return '/manager/expenses';
+    if (role.isAdmin || role.isDirector || role.isCenterCoordinator) return '/director/expenses';
+    return '/expenses';
+  }
+
+  String _expenseTypeLabel(String value) {
+    return switch (value) {
+      'asset' => 'Asset',
+      'operating' => 'Operating',
+      _ => value.isEmpty ? 'Expense' : value,
+    };
+  }
+
+  String _categoryLabel(String value) {
+    final categories = (_expenseLedger['categories'] as Map? ?? const {});
+    final label = categories[value];
+    if (label != null && '$label'.isNotEmpty) return '$label';
+    if (value.isEmpty) return 'Expense';
+    return value.replaceAll('_', ' ');
+  }
+
+  IconData _expenseIcon(String category) {
+    final value = category.toLowerCase();
+    if (value.contains('travel') || value.contains('fuel')) return Icons.directions_car_outlined;
+    if (value.contains('food') || value.contains('mess')) return Icons.restaurant_outlined;
+    if (value.contains('rent') || value.contains('office')) return Icons.apartment_outlined;
+    if (value.contains('salary') || value.contains('staff')) return Icons.badge_outlined;
+    if (value.contains('asset') || value.contains('equipment')) return Icons.inventory_2_outlined;
+    if (value.contains('electric') || value.contains('utility')) return Icons.bolt_outlined;
+    return Icons.receipt_long_outlined;
+  }
+
+  String _displayDate(dynamic value) {
+    final text = '$value'.split(' ').first;
+    final parsed = DateTime.tryParse(text);
+    if (parsed == null) return text.isEmpty || text == 'null' ? '—' : text;
+    return DateFormat('dd MMM yyyy').format(parsed);
   }
 
   Widget _summaryCard(String label, dynamic value, Color color, {String? subtitle}) {
@@ -763,7 +1030,7 @@ class _FinancialReportsScreenState extends State<FinancialReportsScreen> {
       try {
         final data = await _fetchExpenseLedger();
         if (!mounted) return;
-        setState(() => _expenseLedger = data);
+        setState(() => _storeExpenseLedger(data));
       } catch (_) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Connection Error')));

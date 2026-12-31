@@ -21,7 +21,20 @@ class ExpensePayment extends Model
         'attachment_disk',
         'attachment_path',
         'attachment_name',
+        'payment_reference',
     ];
+
+    protected static function booted(): void
+    {
+        static::created(function (ExpensePayment $payment): void {
+            \App\Support\ExpensePaymentReference::assignToPayment($payment);
+        });
+        static::updating(function (ExpensePayment $payment): void {
+            if ($payment->isDirty('payment_reference') && filled($payment->getOriginal('payment_reference'))) {
+                $payment->payment_reference = $payment->getOriginal('payment_reference');
+            }
+        });
+    }
 
     protected function casts(): array
     {

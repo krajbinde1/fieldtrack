@@ -535,6 +535,7 @@ final class ExpenseClaimService
         ]);
         app(ExpensePaidDateService::class)->verifyOnPayment($claim, $user, $paidOn);
         $this->budgets->utilize($claim->fresh(), $user, $paidOn);
+        \App\Support\ExpensePaymentReference::assignToClaim($claim->fresh(['items', 'payment']));
         $fresh = $claim->fresh();
         $this->tellMobilizer(
             $fresh,
@@ -1036,6 +1037,7 @@ final class ExpenseClaimService
         return [
             'id' => $claim->id,
             'claim_number' => $claim->claim_number,
+            'payment_reference' => \App\Support\ExpensePaymentReference::forLedger($claim->payment, $claim),
             'status' => $claim->status->value,
             'status_label' => $claim->displayStatus(),
             'payment_status' => $claim->payment_status->value,
@@ -1058,6 +1060,7 @@ final class ExpenseClaimService
             'vendor_name' => $claim->vendor?->name,
             'wallet_settlement_status' => $claim->wallet_settlement_status,
             'wallet_settled_at' => $claim->wallet_settled_at?->toDateTimeString(),
+            'actual_paid_date' => $claim->actual_paid_date?->toDateString(),
             'wallet_confirmation_required' => $claim->usesCenterWallet() && $claim->pendingApprovalLevel() === 1 && $claim->wallet_confirmed_at === null,
             'wallet' => ($claim->usesCenterWallet() || $this->awaitingPayment($claim)) ? $this->settlementWalletPreview($claim) : null,
             'settlement_action' => $this->settlementAction($claim),
@@ -1141,6 +1144,8 @@ final class ExpenseClaimService
             'payment' => $claim->payment === null ? null : [
                 'amount' => number_format((float) $claim->payment->amount, 2, '.', ''),
                 'payment_mode' => $claim->payment->payment_mode,
+                'payment_mode_label' => self::paymentModeLabel((string) $claim->payment->payment_mode),
+                'payment_reference' => $claim->payment->payment_reference,
                 'reference_number' => $claim->payment->reference_number,
                 'paid_on' => $claim->payment->paid_on?->toDateString(),
                 'remarks' => $claim->payment->remarks,
@@ -2669,5 +2674,20 @@ final class ExpenseClaimService
             ->take($limit)
             ->values()
             ->all();
+    }
+
+    public static function paymentModeLabel(string $mode): string
+    {
+        return match (strtolower(trim($mode))) {
+            'cash' => 'Cash',
+            'upi' => 'UPI',
+            'bank_transfer' => 'Bank Transfer',
+            'neft' => 'NEFT',
+            'rtgs' => 'RTGS',
+            'imps' => 'IMPS',
+            'cheque' => 'Cheque',
+            'wallet' => 'Wallet',
+            default => $mode !== '' ? ucwords(str_replace('_', ' ', $mode)) : '—',
+        };
     }
 }

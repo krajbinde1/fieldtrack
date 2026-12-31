@@ -21,7 +21,12 @@ class ExpenseClaimInfolist
     {
         return $schema->components([
             Section::make('Claim')->columns(3)->schema([
-                TextEntry::make('claim_number')->label('Claim'),
+                TextEntry::make('claim_number')->label('Expense ID'),
+                TextEntry::make('payment_reference')
+                    ->label('Payment ID')
+                    ->placeholder('—')
+                    ->state(fn (ExpenseClaim $record): string => \App\Support\ExpensePaymentReference::forLedger($record->payment, $record))
+                    ->visible(fn (ExpenseClaim $record): bool => in_array($record->payment_status?->value, ['paid', 'settled_via_wallet'], true)),
                 TextEntry::make('employee.full_name')
                     ->label('Employee')
                     ->placeholder('—')
@@ -83,7 +88,7 @@ class ExpenseClaimInfolist
                     ->label('Payment mode')
                     ->visible(fn (ExpenseClaim $record): bool => $record->payment !== null),
                 TextEntry::make('payment.reference_number')
-                    ->label('Payment reference')
+                    ->label('Bank UTR / Transaction Reference')
                     ->placeholder('—')
                     ->visible(fn (ExpenseClaim $record): bool => $record->payment !== null),
                 TextEntry::make('payment.amount')
