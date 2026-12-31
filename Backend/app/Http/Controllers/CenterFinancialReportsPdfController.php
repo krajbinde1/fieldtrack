@@ -22,12 +22,17 @@ class CenterFinancialReportsPdfController extends Controller
         $from = $request->query('from');
         $to = $request->query('to');
 
+        $excludeFundInterest = $request->boolean('exclude_fund_interest');
+        if ($excludeFundInterest && $report === 'interest_ledger') {
+            $report = 'ledger';
+        }
         if (in_array($report, ['ledger', 'asset', 'operating', 'interest_ledger'], true)) {
             $ledger = $this->reports->ledger($user, [
                 'center_id' => $centerId,
                 'period' => $period,
                 'from' => $from,
                 'to' => $to,
+                'exclude_fund_interest' => $excludeFundInterest,
                 'expense_type' => $report === 'asset' ? 'asset' : ($report === 'operating' ? 'operating' : ($report === 'interest_ledger' ? 'interest' : 'all')),
                 'payment_status' => $request->query('payment_status'),
                 'category' => $request->query('category'),
@@ -64,8 +69,11 @@ class CenterFinancialReportsPdfController extends Controller
                     'as_of' => $ledger['as_of'],
                     'total_original_expenses' => $this->reports->inr($ledger['breakdown']['recognized_expenses']),
                     'paid_amount' => $this->reports->inr($ledger['breakdown']['paid_amount']),
-                    'total_accrued_interest' => $this->reports->inr($ledger['breakdown']['accrued_interest']),
-                    'total_expenses_including_interest' => $this->reports->inr($ledger['breakdown']['total_expenses']),
+                    'total_accrued_interest' => $excludeFundInterest ? null : $this->reports->inr($ledger['breakdown']['accrued_interest']),
+                    'total_expenses_including_interest' => $excludeFundInterest
+                        ? $this->reports->inr($ledger['breakdown']['total_expenses'])
+                        : $this->reports->inr($ledger['breakdown']['total_expenses']),
+                    'exclude_fund_interest' => $excludeFundInterest,
                 ],
                 'as_of' => $ledger['as_of'],
             ];

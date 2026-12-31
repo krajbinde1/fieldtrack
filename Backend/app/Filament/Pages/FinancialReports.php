@@ -113,7 +113,8 @@ class FinancialReports extends CenterBudgetManagement
         } elseif ($report === 'operating_expenses') {
             $this->expenseType = 'operating';
         } elseif ($report === 'interest') {
-            $this->expenseType = 'interest';
+            $this->tab = 'ledger';
+            $this->expenseType = '';
         }
     }
 
@@ -327,16 +328,23 @@ class FinancialReports extends CenterBudgetManagement
      */
     public function categoryOptions(): array
     {
-        return app(ExpenseFinancialReportService::class)->categoryOptions();
+        $options = app(ExpenseFinancialReportService::class)->categoryOptions();
+
+        return array_filter(
+            $options,
+            fn (string $label, string $code): bool => ! str_contains(strtolower($code.' '.$label), 'interest'),
+            ARRAY_FILTER_USE_BOTH,
+        );
     }
 
     public function exportUrl(string $format = 'pdf'): string
     {
         $window = $this->periodWindow();
-        $report = $this->expenseType === 'asset' ? 'asset' : ($this->expenseType === 'operating' ? 'operating' : ($this->expenseType === 'interest' ? 'interest_ledger' : 'ledger'));
+        $report = $this->expenseType === 'asset' ? 'asset' : ($this->expenseType === 'operating' ? 'operating' : 'ledger');
 
         return route('admin.financial-reports.pdf', array_filter([
             'report' => $report,
+            'exclude_fund_interest' => 1,
             'center_id' => $this->intOrNull($this->centerId),
             'period' => $this->period,
             'from' => $this->expenseFrom !== '' ? $this->expenseFrom : $window['from'],
@@ -365,7 +373,8 @@ class FinancialReports extends CenterBudgetManagement
             'period' => $this->period,
             'from' => $this->expenseFrom !== '' ? $this->expenseFrom : $window['from'],
             'to' => $this->expenseTo !== '' ? $this->expenseTo : $window['to'],
-            'expense_type' => $this->expenseType !== '' ? $this->expenseType : 'all',
+            'expense_type' => in_array($this->expenseType, ['asset', 'operating'], true) ? $this->expenseType : 'all',
+            'exclude_fund_interest' => true,
             'payment_status' => $this->paymentStatus,
             'category' => $this->category,
             'search' => $this->search,

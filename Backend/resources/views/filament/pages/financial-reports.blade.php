@@ -89,11 +89,14 @@
             <button type="button" class="ft-budget-has-chevron" wire:click="openPopup('income')"><span>Income Received</span><strong>{{ $inr($periodIncome) }}<i class="ft-budget-chevron" aria-hidden="true"></i></strong></button>
             <button type="button" class="ft-budget-has-chevron" wire:click="openPopup('expenses')"><span>Paid Expenses</span><strong>{{ $inr($periodPaid) }}<i class="ft-budget-chevron" aria-hidden="true"></i></strong></button>
         </div>
-        <div class="ft-budget-expense-grid">
+        <div class="ft-budget-expense-grid is-three">
             <button type="button" wire:click="openExpenseLedger('asset')"><span>Asset Expenses</span><strong>{{ $inr($report['asset_expenses'] ?? '0.00') }}</strong></button>
             <button type="button" wire:click="openExpenseLedger('operating')"><span>Operating Expenses</span><strong>{{ $inr($report['operating_expenses'] ?? '0.00') }}</strong></button>
-            <button type="button" wire:click="openExpenseLedger('interest')"><span>Accrued Interest</span><strong>{{ $inr($report['accrued_interest'] ?? '0.00') }}</strong></button>
-            <button type="button" wire:click="openExpenseLedger('')"><span>Total Expenses</span><strong>{{ $inr($report['total_expenses'] ?? '0.00') }}</strong></button>
+            <button type="button" wire:click="openExpenseLedger('')"><span>Center Expenses</span><strong>{{ $inr($report['center_expenses'] ?? $report['recognized_expenses'] ?? '0.00') }}</strong></button>
+        </div>
+        <div class="ft-budget-summary">
+            <button type="button" class="ft-budget-has-chevron" wire:click="$set('tab', 'ledger')"><span>Finance Cost</span><strong>{{ $inr($report['finance_cost'] ?? $report['accrued_interest'] ?? '0.00') }}<i class="ft-budget-chevron" aria-hidden="true"></i></strong></button>
+            <button type="button"><span>Net Profit / Loss</span><strong>{{ $inr($report['net_profit_loss'] ?? '0.00') }}</strong></button>
         </div>
     @endif
 
@@ -224,10 +227,9 @@
             @endif
         @endforeach
         <div class="sn-fin-report">
-            <div class="ft-budget-expense-grid">
+            <div class="ft-budget-expense-grid is-three">
                 <button type="button" wire:click="openExpenseLedger('asset')"><span>Asset Expenses</span><strong>{{ $inr($ledger['breakdown']['asset_expenses'] ?? '0.00') }}</strong></button>
                 <button type="button" wire:click="openExpenseLedger('operating')"><span>Operating Expenses</span><strong>{{ $inr($ledger['breakdown']['operating_expenses'] ?? '0.00') }}</strong></button>
-                <button type="button" wire:click="openExpenseLedger('interest')"><span>Accrued Interest</span><strong>{{ $inr($ledger['breakdown']['accrued_interest'] ?? '0.00') }}</strong></button>
                 <button type="button" wire:click="openExpenseLedger('')"><span>Total Expenses</span><strong>{{ $inr($ledger['breakdown']['total_expenses'] ?? '0.00') }}</strong></button>
             </div>
             <form class="sn-fin-filters" wire:submit="applyFilters">
@@ -238,7 +240,6 @@
                         <option value="">All</option>
                         <option value="asset">Asset</option>
                         <option value="operating">Operating</option>
-                        <option value="interest">Interest</option>
                     </select>
                 </label>
                 <label>Payment Status

@@ -116,7 +116,19 @@ class CenterFinancialReportService
         abort_unless($this->canView($user), 403);
         $centerId = isset($filters['center_id']) ? (int) $filters['center_id'] : null;
         $board = $this->board($user, $centerId, $filters['period'] ?? null, $filters['from'] ?? null, $filters['to'] ?? null);
+        $excludeFundInterest = ! empty($filters['exclude_fund_interest']);
+        if ($excludeFundInterest && (($filters['expense_type'] ?? '') === 'interest')) {
+            $filters['expense_type'] = 'all';
+        }
         $rows = $this->ledgerRows($user, $board, $filters);
+        if ($excludeFundInterest) {
+            $rows = array_values(array_filter(
+                $rows,
+                fn (array $row): bool => ($row['entry_type'] ?? '') !== 'interest'
+                    && ($row['classification'] ?? '') !== 'interest'
+                    && ($row['expense_type'] ?? '') !== 'interest',
+            ));
+        }
         $page = max(1, (int) ($filters['page'] ?? 1));
         $perPage = min(100, max(10, (int) ($filters['per_page'] ?? 25)));
         $totalRows = count($rows);
@@ -143,7 +155,8 @@ class CenterFinancialReportService
                 $operating = Money::add($operating, $row['original_amount']);
             }
         }
-        $interest = (string) ($board['summary']['accrued_interest'] ?? '0.00');
+        $interest = $excludeFundInterest ? '0.00' : (string) ($board['summary']['accrued_interest'] ?? '0.00');
+        $centerExpenses = Money::add($asset, $operating);
 
         return $board + [
             'rows' => array_slice($rows, ($page - 1) * $perPage, $perPage),
@@ -156,7 +169,8 @@ class CenterFinancialReportService
                 'asset_expenses' => $asset,
                 'operating_expenses' => $operating,
                 'accrued_interest' => $interest,
-                'total_expenses' => Money::add(Money::add($asset, $operating), $interest),
+                'center_expenses' => $centerExpenses,
+                'total_expenses' => $excludeFundInterest ? $centerExpenses : Money::add($centerExpenses, $interest),
                 'recognized_expenses' => $recognized,
                 'paid_amount' => $paid,
             ],
@@ -243,12 +257,13 @@ class CenterFinancialReportService
             'columns' => ['Metric', 'Amount (₹)'],
             'rows' => [
                 ['Total Income', $summary['total_income']],
-                ['Total Expenses', $summary['total_expenses']],
+                ['Center Expenses', $summary['center_expenses'] ?? $summary['recognized_expenses']],
+                ['Finance Cost', $summary['finance_cost'] ?? $summary['accrued_interest']],
                 ['Net Profit / Loss', $summary['net_profit_loss']],
                 ['Total Paid Expenses', $summary['total_paid_expenses']],
                 ['Available Budget ('.$board['balance_label'].')', $summary['available_budget']],
                 ['Outstanding Company Fund ('.$board['balance_label'].')', $summary['outstanding_company_fund']],
-                ['Total Accrued Interest', $summary['accrued_interest']],
+                ['Balance Outstanding', $summary['balance_outstanding']],
                 ['Monthly Interest', $summary['monthly_interest']],
             ],
             'totals' => [],
@@ -316,7 +331,8 @@ class CenterFinancialReportService
                 $accrued = '0.00';
             }
         }
-        $totalExpenses = Money::add($recognized, $accrued);
+        $centerExpenses = Money::add(Money::decimal($overview['asset_expenses']), Money::decimal($overview['operating_expenses']));
+        $totalExpenses = Money::add($centerExpenses, $accrued);
         $net = Money::sub($income, $totalExpenses);
         $record = CenterBudget::query()->where('center_id', $centerId)->first();
 
@@ -327,7 +343,9 @@ class CenterFinancialReportService
             'recognized_expenses' => $recognized,
             'asset_expenses' => Money::decimal($overview['asset_expenses']),
             'operating_expenses' => Money::decimal($overview['operating_expenses']),
+            'center_expenses' => Money::add(Money::decimal($overview['asset_expenses']), Money::decimal($overview['operating_expenses'])),
             'accrued_interest' => $accrued,
+            'finance_cost' => $accrued,
             'total_expenses' => $totalExpenses,
             'net_profit_loss' => $net,
             'is_profit' => Money::compare($net, '0.00') > 0,
@@ -356,8 +374,8 @@ class CenterFinancialReportService
     private function consolidate(array $summaries, string $asOf): array
     {
         $keys = [
-            'total_income', 'recognized_expenses', 'asset_expenses', 'operating_expenses', 'accrued_interest',
-            'total_expenses', 'net_profit_loss', 'total_paid_expenses', 'available_budget', 'company_fund_received',
+            'total_income', 'recognized_expenses', 'asset_expenses', 'operating_expenses', 'center_expenses', 'accrued_interest',
+            'finance_cost', 'total_expenses', 'net_profit_loss', 'total_paid_expenses', 'available_budget', 'company_fund_received',
             'income_received', 'paid_expenses', 'fund_returned', 'outstanding_company_fund', 'balance_outstanding', 'monthly_interest',
             'total_accrued_interest',
         ];
@@ -640,7 +658,10 @@ class CenterFinancialReportService
             }
         }
 
-        if ($type === 'all' || $type === 'interest') {
+        if (! empty($filters['exclude_fund_interest'])) {
+            $type = $type === 'interest' ? 'all' : $type;
+        }
+        if (($type === 'all' || $type === 'interest') && empty($filters['exclude_fund_interest'])) {
             $interest = (string) ($board['summary']['accrued_interest'] ?? '0.00');
             if (Money::isPositive($interest) || $type === 'interest') {
                 $rows[] = [

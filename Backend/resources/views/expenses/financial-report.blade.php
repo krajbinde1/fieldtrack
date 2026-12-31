@@ -22,8 +22,12 @@
             Original Expenses: {{ $summary['total_original_expenses'] ?? $summary['total_expenses'] ?? '' }}
             · Paid Amount: {{ $summary['paid_amount'] ?? '' }}
             · Pending Payment: {{ $summary['pending_payment'] ?? '' }}
-            · Accrued Interest: {{ $summary['total_accrued_interest'] ?? '' }}
-            · Total Including Interest: {{ $summary['total_expenses_including_interest'] ?? '' }}
+            @if (empty($summary['exclude_fund_interest']))
+                · Accrued Interest: {{ $summary['total_accrued_interest'] ?? '' }}
+                · Total Including Interest: {{ $summary['total_expenses_including_interest'] ?? '' }}
+            @else
+                · Total Expenses: {{ $summary['total_expenses_including_interest'] ?? $summary['total_original_expenses'] ?? '' }}
+            @endif
         </p>
     @endif
     <table>
