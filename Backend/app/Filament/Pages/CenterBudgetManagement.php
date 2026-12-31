@@ -231,6 +231,9 @@ class CenterBudgetManagement extends Page
         if ($this->showCreditForm && $this->creditIdempotencyKey === '') {
             $this->creditIdempotencyKey = (string) str()->uuid();
         }
+        if ($this->showCreditForm) {
+            $this->syncCreditSelections();
+        }
     }
 
     public function openIncomeForm(): void
@@ -250,6 +253,12 @@ class CenterBudgetManagement extends Page
     public function updatedCenterId(mixed $value): void
     {
         $this->centerId = $this->intOrNull($value);
+        $this->syncCreditSelections();
+    }
+
+    public function updatedCreditSource(): void
+    {
+        $this->syncCreditSelections();
     }
 
     public function updatedRequestId(mixed $value): void
@@ -278,19 +287,37 @@ class CenterBudgetManagement extends Page
             $this->creditIdempotencyKey = (string) str()->uuid();
         }
         $saved = $this->run(function (): void {
+            $this->syncCreditSelections();
+            $centerId = $this->intOrNull($this->centerId);
+            if ($centerId === null) {
+                throw ValidationException::withMessages(['center_id' => 'Select a center.']);
+            }
             $payload = [
-                'center_id' => $this->intOrNull($this->centerId),
+                'center_id' => $centerId,
                 'amount' => $this->amount,
                 'credited_on' => $this->creditDate,
                 'payment_mode' => $this->paymentMode,
                 'utr' => $this->paymentMode === 'cash' ? null : $this->utr,
                 'remarks' => $this->remarks,
                 'idempotency_key' => $this->creditIdempotencyKey,
+                'credit_source' => $this->creditSource,
             ];
             if ($this->creditSource === 'direct') {
-                $payload['direct_fund_authorization_id'] = $this->intOrNull($this->authorizationId);
+                $valid = $this->validDirectAuthorizations($centerId);
+                if ($valid === []) {
+                    throw ValidationException::withMessages(['direct_fund_authorization_id' => 'No Director-authorized Direct Fund Credit is available for the selected center.']);
+                }
+                $authorizationId = $this->intOrNull($this->authorizationId);
+                if ($authorizationId === null) {
+                    throw ValidationException::withMessages(['direct_fund_authorization_id' => 'Select a Director-authorized Direct Fund Credit for the selected center.']);
+                }
+                $payload['direct_fund_authorization_id'] = $authorizationId;
             } else {
-                $payload['fund_raise_request_id'] = $this->intOrNull($this->requestId);
+                $requestId = $this->intOrNull($this->requestId);
+                if ($requestId === null) {
+                    throw ValidationException::withMessages(['fund_raise_request_id' => 'Select an approved Fund Raise Request.']);
+                }
+                $payload['fund_raise_request_id'] = $requestId;
             }
             app(CenterBudgetService::class)->creditFund($this->actor(), $payload, $this->uploadedDocuments());
         }, 'Company fund credited.');
@@ -401,6 +428,10 @@ class CenterBudgetManagement extends Page
             Notification::make()->title(collect($exception->errors())->flatten()->first() ?: 'Could not complete the action.')->danger()->send();
 
             return false;
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
+            Notification::make()->title('The selected fund authorization or request could not be found.')->danger()->send();
+
+            return false;
         }
     }
 
@@ -408,6 +439,74 @@ class CenterBudgetManagement extends Page
     {
         $this->paymentMode = 'bank_transfer';
         $this->utr = '';
+    }
+
+    private function syncCreditSelections(): void
+    {
+        $centerId = $this->intOrNull($this->centerId);
+        if ($this->creditSource === 'direct') {
+            $valid = $this->validDirectAuthorizations($centerId);
+            $ids = array_map(fn (array $row): int => (int) $row['id'], $valid);
+            $current = $this->intOrNull($this->authorizationId);
+            if ($current !== null && in_array($current, $ids, true)) {
+                $this->authorizationId = $current;
+
+                return;
+            }
+            $this->authorizationId = count($ids) === 1 ? $ids[0] : null;
+
+            return;
+        }
+
+        $valid = $this->validPendingCredits($centerId);
+        $ids = array_map(fn (array $row): int => (int) $row['id'], $valid);
+        $current = $this->intOrNull($this->requestId);
+        if ($current !== null && in_array($current, $ids, true)) {
+            $this->requestId = $current;
+
+            return;
+        }
+        $this->requestId = count($ids) === 1 ? $ids[0] : null;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function validDirectAuthorizations(?int $centerId = null): array
+    {
+        $centerId ??= $this->intOrNull($this->centerId);
+        if ($centerId === null) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            app(CenterBudgetService::class)->directAuthorizations($this->actor(), $centerId),
+            function (array $row) use ($centerId): bool {
+                return (int) ($row['center_id'] ?? 0) === $centerId
+                    && in_array($row['status'] ?? '', ['authorized', 'partially_credited'], true)
+                    && \App\Support\Money::compare((string) ($row['remaining_amount'] ?? '0.00'), '0.00') > 0;
+            },
+        ));
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function validPendingCredits(?int $centerId = null): array
+    {
+        $centerId ??= $this->intOrNull($this->centerId);
+        if ($centerId === null) {
+            return [];
+        }
+        $requests = app(CenterBudgetService::class)->requests($this->actor(), $centerId);
+
+        return array_values(array_filter(
+            $requests,
+            function (array $row) use ($centerId): bool {
+                return (int) ($row['center_id'] ?? 0) === $centerId
+                    && in_array($row['status'] ?? '', ['approved_pending_budget_credit', 'partially_credited'], true);
+            },
+        ));
     }
 
     private function intOrNull(mixed $value): ?int

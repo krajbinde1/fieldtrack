@@ -246,8 +246,9 @@ final class CenterBudgetService
      */
     public function creditFund(User $user, array $payload, array $documents = []): array
     {
+        $source = strtolower(trim((string) ($payload['credit_source'] ?? '')));
         $authorizationId = (int) ($payload['direct_fund_authorization_id'] ?? 0);
-        if ($authorizationId > 0) {
+        if ($source === 'direct' || $authorizationId > 0) {
             return $this->creditDirectFund($user, $payload, $documents);
         }
 
@@ -263,6 +264,9 @@ final class CenterBudgetService
     {
         abort_unless($this->access->canCredit($user), 403);
         $requestId = (int) ($payload['fund_raise_request_id'] ?? $payload['request_id'] ?? 0);
+        if ($requestId <= 0) {
+            throw ValidationException::withMessages(['fund_raise_request_id' => 'Select an approved Fund Raise Request.']);
+        }
         $amount = $this->money($payload['amount'] ?? $payload['credit_amount'] ?? null, 'amount');
         $date = $this->date($payload['credited_on'] ?? $payload['credit_date'] ?? null, 'credited_on');
         $paymentMode = $this->paymentMode($payload['payment_mode'] ?? null);
@@ -277,7 +281,10 @@ final class CenterBudgetService
                     return $this->creditPayload($existing);
                 }
             }
-            $request = FundRaiseRequest::query()->whereKey($requestId)->lockForUpdate()->firstOrFail();
+            $request = FundRaiseRequest::query()->whereKey($requestId)->lockForUpdate()->first();
+            if (! $request instanceof FundRaiseRequest) {
+                throw ValidationException::withMessages(['fund_raise_request_id' => 'Select an approved Fund Raise Request.']);
+            }
             $this->access->assertCenter($user, (int) $request->center_id);
             if (! in_array($request->status, ['approved_pending_budget_credit', 'partially_credited'], true)) {
                 throw ValidationException::withMessages(['fund_raise_request_id' => 'Finance can credit only an approved Fund Raise Request.']);
@@ -355,6 +362,10 @@ final class CenterBudgetService
     {
         abort_unless($this->access->canCredit($user), 403);
         $authorizationId = (int) ($payload['direct_fund_authorization_id'] ?? 0);
+        if ($authorizationId <= 0) {
+            throw ValidationException::withMessages(['direct_fund_authorization_id' => 'Select a Director-authorized Direct Fund Credit for the selected center.']);
+        }
+        $centerId = (int) ($payload['center_id'] ?? 0);
         $amount = $this->money($payload['amount'] ?? $payload['credit_amount'] ?? null, 'amount');
         $date = $this->date($payload['credited_on'] ?? $payload['credit_date'] ?? null, 'credited_on');
         $paymentMode = $this->paymentMode($payload['payment_mode'] ?? null);
@@ -362,15 +373,21 @@ final class CenterBudgetService
         $remarks = $this->nullable($payload['remarks'] ?? null);
         $key = $this->nullable($payload['idempotency_key'] ?? null);
 
-        return DB::transaction(function () use ($user, $authorizationId, $amount, $date, $utr, $paymentMode, $remarks, $key, $documents): array {
+        return DB::transaction(function () use ($user, $authorizationId, $centerId, $amount, $date, $utr, $paymentMode, $remarks, $key, $documents): array {
             if ($key !== null) {
                 $existing = CenterFundCredit::query()->where('idempotency_key', $key)->first();
                 if ($existing instanceof CenterFundCredit) {
                     return $this->creditPayload($existing);
                 }
             }
-            $authorization = CenterDirectFundAuthorization::query()->whereKey($authorizationId)->lockForUpdate()->firstOrFail();
+            $authorization = CenterDirectFundAuthorization::query()->whereKey($authorizationId)->lockForUpdate()->first();
+            if (! $authorization instanceof CenterDirectFundAuthorization) {
+                throw ValidationException::withMessages(['direct_fund_authorization_id' => 'Select a Director-authorized Direct Fund Credit for the selected center.']);
+            }
             $this->access->assertCenter($user, (int) $authorization->center_id);
+            if ($centerId > 0 && $centerId !== (int) $authorization->center_id) {
+                throw ValidationException::withMessages(['direct_fund_authorization_id' => 'The selected Direct Fund Authorization does not belong to the selected center.']);
+            }
             if (! in_array($authorization->status, ['authorized', 'partially_credited'], true)) {
                 throw ValidationException::withMessages(['direct_fund_authorization_id' => 'Finance can credit only a Director-authorized Direct Fund Credit.']);
             }

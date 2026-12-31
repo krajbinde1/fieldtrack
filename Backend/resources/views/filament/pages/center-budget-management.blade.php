@@ -114,7 +114,7 @@
         @if ($showCreditForm && ! empty($actions['credit_approved_fund']))
             <form class="ft-budget-form" wire:submit.prevent="creditFund">
                 <label>Center
-                    <select wire:model="centerId">
+                    <select wire:model.live="centerId">
                         <option value="">Select center</option>
                         @foreach (($board['dashboard']['centers'] ?? []) as $center)
                             <option value="{{ $center->id }}">{{ $center->name }}</option>
@@ -128,21 +128,24 @@
                     </select>
                 </label>
                 @if ($creditSource === 'direct')
+                    @php($validAuthorizations = $this->validDirectAuthorizations())
                     <label>Direct Fund Authorization
                         <select wire:model="authorizationId">
                             <option value="">Select authorization</option>
-                            @foreach ($board['authorizations'] as $row)
-                                @if (in_array($row['status'], ['authorized', 'partially_credited'], true))
-                                    <option value="{{ $row['id'] }}">{{ $row['reference'] }} · ₹{{ $row['remaining_amount'] }} remaining</option>
-                                @endif
+                            @foreach ($validAuthorizations as $row)
+                                <option value="{{ $row['id'] }}">{{ $row['reference'] }} · {{ $row['authorized_by'] ?: 'Director' }} · ₹{{ $row['remaining_amount'] }} remaining</option>
                             @endforeach
                         </select>
                     </label>
+                    @if ($validAuthorizations === [])
+                        <p class="ft-budget-muted is-wide">No Director-authorized Direct Fund Credit is available for the selected center.</p>
+                    @endif
                 @else
+                    @php($validRequests = $this->validPendingCredits())
                     <label>Approved Fund Raise Request
                         <select wire:model="requestId">
                             <option value="">Select request</option>
-                            @foreach ($board['pending_credits'] as $row)
+                            @foreach ($validRequests as $row)
                                 <option value="{{ $row['id'] }}">{{ $row['reference'] }} · ₹{{ $row['remaining_approved'] }} remaining</option>
                             @endforeach
                         </select>
