@@ -38,6 +38,7 @@ class ManagerRouteTrackingScreen extends StatelessWidget {
       lockSingleCenter: prefix == 'manager',
       listLoader: ({
         required String filter,
+        String? status,
         String? date,
         String? dateFrom,
         String? dateTo,
@@ -47,6 +48,7 @@ class ManagerRouteTrackingScreen extends StatelessWidget {
       }) async {
         final result = await api.listRouteTracking(
           filter: filter,
+          status: status,
           date: date,
           dateFrom: dateFrom,
           dateTo: dateTo,

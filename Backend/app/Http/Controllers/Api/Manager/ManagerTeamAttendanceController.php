@@ -157,6 +157,7 @@ class ManagerTeamAttendanceController extends Controller
 
         $attendance->load('employee:id,full_name,employee_code,mobile,designation,department,profile_photo_path,updated_at');
         $analysis = $this->routeAnalysisService->analyze($attendance);
+        $playback = $this->routeAnalysisService->playbackMap($analysis);
         $routePoints = $this->routeAnalysisService->formatRoutePointsForResponse($attendance);
         $hasRoute = count($routePoints) > 0
             || ($attendance->punch_in_latitude !== null && $attendance->punch_in_longitude !== null);
@@ -201,7 +202,9 @@ class ManagerTeamAttendanceController extends Controller
                 'summary' => $analysis['summary'],
                 'has_route' => $hasRoute,
                 'route_points' => $routePoints,
-                'stops' => $analysis['stops'] ?? [],
+                'map_points' => $playback['map_points'],
+                'stops' => $playback['stops'],
+                'diagnostics' => $analysis['diagnostics'] ?? [],
                 'timeline' => $analysis['timeline'] ?? [],
             ],
         ]);

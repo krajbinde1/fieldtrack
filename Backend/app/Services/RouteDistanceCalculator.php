@@ -159,6 +159,22 @@ class RouteDistanceCalculator
      * @param  array<string, mixed>  $previous
      * @param  array<string, mixed>  $current
      */
+    public function ignoresSegment(array $previous, array $current): bool
+    {
+        $segmentDistance = $this->haversineDistanceMeters(
+            (float) $previous['latitude'],
+            (float) $previous['longitude'],
+            (float) $current['latitude'],
+            (float) $current['longitude'],
+        );
+
+        return $this->shouldIgnoreSegment($previous, $current, $segmentDistance);
+    }
+
+    /**
+     * @param  array<string, mixed>  $previous
+     * @param  array<string, mixed>  $current
+     */
     private function shouldIgnoreSegment(array $previous, array $current, float $segmentDistance): bool
     {
         // Keep small legitimate gaps; only drop impossible teleports by speed.

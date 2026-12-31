@@ -32,6 +32,7 @@ class DirectorRouteTrackingController extends Controller
             'center_id' => ['nullable', 'integer'],
             'employee_id' => ['nullable', 'integer'],
             'filter' => ['nullable', 'string', 'max:40'],
+            'status' => ['nullable', 'string', 'max:20'],
             'active_only' => ['nullable', 'boolean'],
         ]);
 

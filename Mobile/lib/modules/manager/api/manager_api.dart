@@ -101,6 +101,7 @@ class ManagerApi {
     int? centerId,
     int? employeeId,
     String filter = 'today',
+    String? status,
   }) async {
     try {
       final response = await _dio.get(
@@ -113,6 +114,7 @@ class ManagerApi {
           if (search != null && search.isNotEmpty) 'search': search,
           'center_id': ?centerId,
           'employee_id': ?employeeId,
+          if (status != null && status.isNotEmpty) 'status': status,
         },
       );
       final raw = response.data;

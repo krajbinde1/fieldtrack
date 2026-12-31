@@ -44,7 +44,8 @@ class EmployeeRouteTrackingService
      */
     public function list(User $user, array $filters = []): array
     {
-        $window = $this->resolveWindow($filters);
+        $status = $this->listStatus($filters);
+        $window = $this->resolveWindow($this->periodFilters($filters));
         $centerId = isset($filters['center_id']) ? (int) $filters['center_id'] : null;
         if ($centerId !== null && $centerId < 1) {
             $centerId = null;
@@ -63,25 +64,35 @@ class EmployeeRouteTrackingService
             ->orderByDesc('id')
             ->get();
 
+        $activeRoutes = $sessions->filter(fn (Attendance $attendance): bool => $this->isGenuinelyActive($attendance))->count();
+        $completedRoutes = $sessions->filter(fn (Attendance $attendance): bool => filled($attendance->punch_out_time))->count();
+        $totalRoutes = $sessions->count();
+
+        if ($status === 'active') {
+            $sessions = $sessions->filter(fn (Attendance $attendance): bool => $this->isGenuinelyActive($attendance))->values();
+        } elseif ($status === 'completed') {
+            $sessions = $sessions->filter(fn (Attendance $attendance): bool => filled($attendance->punch_out_time))->values();
+        }
+
         $latestPoints = $this->latestPoints($sessions->pluck('id')->map(fn ($id): int => (int) $id)->all());
         $rows = $sessions->map(function (Attendance $attendance) use ($latestPoints): array {
             return $this->listItem($attendance, $latestPoints[$attendance->id] ?? null);
         })->values()->all();
 
-        $summary = $this->summary($user, $centerId);
-
         return [
             'data' => $rows,
             'meta' => [
                 'filter' => $window['filter'],
+                'status' => $status,
                 'date' => $window['date'],
                 'date_from' => $window['from'],
                 'date_to' => $window['to'],
                 'timezone' => AttendanceCalendar::TIMEZONE,
-                'total_routes' => count($rows),
-                'active_routes' => $summary['active_routes'],
-                'today_routes' => $summary['today_routes'],
-                'completed_today' => $summary['completed_today'],
+                'total_routes' => $totalRoutes,
+                'active_routes' => $activeRoutes,
+                'completed_routes' => $completedRoutes,
+                'today_routes' => $totalRoutes,
+                'completed_today' => $completedRoutes,
                 'centers' => $this->centerOptions($user),
                 'employees' => $optionEmployees->map(fn (Employee $employee): array => [
                     'id' => (int) $employee->id,
@@ -121,6 +132,7 @@ class EmployeeRouteTrackingService
         $this->assertCanViewSession($user, $attendance);
         $attendance->load(['employee.user', 'employee.center:id,name']);
         $analysis = $this->analysis->analyze($attendance);
+        $playback = $this->analysis->playbackMap($analysis);
         $routePoints = $this->analysis->formatRoutePointsForResponse($attendance);
         $latest = $this->latestPoints([(int) $attendance->id])[$attendance->id] ?? null;
         $live = $this->live->describe($attendance, $latest, null);
@@ -177,7 +189,9 @@ class EmployeeRouteTrackingService
             ],
             'has_route' => $hasRoute,
             'route_points' => $routePoints,
-            'stops' => $analysis['stops'] ?? [],
+            'map_points' => $playback['map_points'],
+            'stops' => $playback['stops'],
+            'diagnostics' => $analysis['diagnostics'] ?? [],
             'timeline' => $analysis['timeline'] ?? [],
             'live' => [
                 'tracking_active' => $active,
@@ -224,6 +238,59 @@ class EmployeeRouteTrackingService
             403,
             'Route tracking is limited to Employee login roles.',
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    private function listStatus(array $filters): string
+    {
+        $status = strtolower(trim((string) ($filters['status'] ?? '')));
+        if (in_array($status, ['active', 'completed', 'all'], true)) {
+            return $status === 'all' ? 'all' : $status;
+        }
+
+        $filter = strtolower(trim((string) ($filters['filter'] ?? '')));
+        if ($filter === self::FILTER_ACTIVE || ! empty($filters['active_only'])) {
+            return 'active';
+        }
+        if (in_array($filter, [self::FILTER_COMPLETED_TODAY, 'completed'], true)) {
+            return 'completed';
+        }
+
+        return 'all';
+    }
+
+    /**
+     * Period filters stay independent of the Active / Completed card selection.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    private function periodFilters(array $filters): array
+    {
+        $filter = strtolower(trim((string) ($filters['filter'] ?? '')));
+        if (in_array($filter, [self::FILTER_ACTIVE, self::FILTER_COMPLETED_TODAY, 'completed'], true)) {
+            $filters['filter'] = filled($filters['date'] ?? null)
+                ? self::FILTER_DATE
+                : (filled($filters['date_from'] ?? $filters['from'] ?? null) ? self::FILTER_RANGE : self::FILTER_TODAY);
+            $filters['active_only'] = false;
+        }
+
+        return $filters;
+    }
+
+    private function isGenuinelyActive(Attendance $attendance): bool
+    {
+        if (! $attendance->isRouteTrackingActive()) {
+            return false;
+        }
+
+        $date = $attendance->attendance_date?->toDateString();
+        $today = AttendanceCalendar::today()->toDateString();
+        $yesterday = AttendanceCalendar::today()->subDay()->toDateString();
+
+        return $date === $today || $date === $yesterday;
     }
 
     /**

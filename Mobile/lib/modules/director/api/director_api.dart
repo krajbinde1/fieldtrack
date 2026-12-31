@@ -58,6 +58,7 @@ class DirectorApi {
     int? centerId,
     int? employeeId,
     String filter = 'today',
+    String? status,
     bool activeOnly = false,
   }) async {
     try {
@@ -71,6 +72,7 @@ class DirectorApi {
           if (search != null && search.isNotEmpty) 'search': search,
           'center_id': ?centerId,
           'employee_id': ?employeeId,
+          if (status != null && status.isNotEmpty) 'status': status,
           if (activeOnly) 'active_only': 1,
         },
       );

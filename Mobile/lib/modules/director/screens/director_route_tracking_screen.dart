@@ -18,6 +18,7 @@ import '../api/director_api.dart';
 typedef RouteTrackingListLoader = Future<DirectorRouteTrackingListResult>
     Function({
   required String filter,
+  String? status,
   String? date,
   String? dateFrom,
   String? dateTo,
@@ -60,7 +61,9 @@ class _DirectorRouteTrackingScreenState
     extends State<DirectorRouteTrackingScreen> {
   late Future<DirectorRouteTrackingListResult> _future;
   late String _filter;
+  late String _status;
   late DateTime _date;
+  bool _loading = false;
   DateTime? _rangeFrom;
   DateTime? _rangeTo;
   int? _centerId;
@@ -81,7 +84,12 @@ class _DirectorRouteTrackingScreenState
   @override
   void initState() {
     super.initState();
-    _filter = widget.filter;
+    _filter = widget.filter == 'active' || widget.filter == 'completed' || widget.filter == 'completed_today'
+        ? 'today'
+        : widget.filter;
+    _status = widget.filter == 'active'
+        ? 'active'
+        : (widget.filter == 'completed' || widget.filter == 'completed_today' ? 'completed' : 'all');
     _date = _istToday;
     _centerId = widget.centerId;
     _future = _load();
@@ -89,12 +97,18 @@ class _DirectorRouteTrackingScreenState
 
   String _ymd(DateTime value) => DateFormat('yyyy-MM-dd').format(value);
 
+  String? get _periodDate {
+    if (_filter == 'date' || _filter == 'yesterday') return _ymd(_date);
+    return null;
+  }
+
   Future<DirectorRouteTrackingListResult> _load() async {
     final loader = widget.listLoader;
     final result = loader != null
         ? await loader(
             filter: _filter,
-            date: _filter == 'date' ? _ymd(_date) : null,
+            status: _status,
+            date: _periodDate,
             dateFrom: _filter == 'range' && _rangeFrom != null
                 ? _ymd(_rangeFrom!)
                 : null,
@@ -105,7 +119,8 @@ class _DirectorRouteTrackingScreenState
           )
         : await _directorApi.listRouteTracking(
             filter: _filter,
-            date: _filter == 'date' ? _ymd(_date) : null,
+            status: _status,
+            date: _periodDate,
             dateFrom: _filter == 'range' && _rangeFrom != null
                 ? _ymd(_rangeFrom!)
                 : null,
@@ -152,20 +167,32 @@ class _DirectorRouteTrackingScreenState
   }
 
   Future<void> _reload() async {
-    setState(() => _future = _load());
-    await _future;
+    setState(() {
+      _loading = true;
+      _future = _load();
+    });
+    try {
+      await _future;
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _applyFilter(String filter) async {
     setState(() {
       _filter = filter;
-      if (filter == 'today' || filter == 'active' || filter == 'completed_today') {
+      if (filter == 'today') {
         _date = _istToday;
       }
       if (filter == 'yesterday') {
         _date = _istToday.subtract(const Duration(days: 1));
       }
     });
+    await _reload();
+  }
+
+  Future<void> _applyStatus(String status) async {
+    setState(() => _status = status);
     await _reload();
   }
 
@@ -229,21 +256,24 @@ class _DirectorRouteTrackingScreenState
   }
 
   String _heading() {
-    return switch (_filter) {
-      'active' => 'Currently Active Routes',
-      'completed_today' => 'Completed Today',
+    final period = switch (_filter) {
       'yesterday' => 'Yesterday · ${DateFormat('d MMM yyyy').format(_date)}',
       'date' => DateFormat('EEE, d MMM yyyy').format(_date),
       'range' =>
         '${DateFormat('d MMM').format(_rangeFrom ?? _date)} – ${DateFormat('d MMM yyyy').format(_rangeTo ?? _date)}',
       _ => 'Today · ${DateFormat('d MMM yyyy').format(_istToday)}',
     };
+    return switch (_status) {
+      'active' => 'Active · $period',
+      'completed' => 'Completed · $period',
+      _ => period,
+    };
   }
 
   String _emptyMessage() {
+    if (_status == 'active') return 'No active employee routes';
+    if (_status == 'completed') return 'No completed routes for the selected period';
     return switch (_filter) {
-      'active' => 'No active employee routes',
-      'completed_today' => 'No completed routes today',
       'yesterday' => 'No routes recorded yesterday',
       'date' || 'range' => 'No routes recorded for the selected dates',
       _ => 'No routes recorded today',
@@ -257,17 +287,17 @@ class _DirectorRouteTrackingScreenState
   Widget _summaryCard({
     required String label,
     required String value,
-    required String filter,
+    required String status,
     required Color color,
   }) {
-    final selected = _filter == filter;
+    final selected = _status == status;
     return Expanded(
       child: Material(
         color: selected ? color.withValues(alpha: 0.14) : Colors.white,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: () => _applyFilter(filter),
+          onTap: () => _applyStatus(status),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
             decoration: BoxDecoration(
@@ -338,8 +368,9 @@ class _DirectorRouteTrackingScreenState
           child: FutureBuilder<DirectorRouteTrackingListResult>(
             future: _future,
             builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting &&
-                  !snapshot.hasData) {
+              if (_loading ||
+                  (snapshot.connectionState == ConnectionState.waiting &&
+                      !snapshot.hasData)) {
                 return const PgLoadingState();
               }
               if (snapshot.hasError) {
@@ -376,21 +407,21 @@ class _DirectorRouteTrackingScreenState
                       _summaryCard(
                         label: 'Active Routes',
                         value: '${meta['active_routes'] ?? 0}',
-                        filter: 'active',
+                        status: 'active',
                         color: const Color(0xFF7C3AED),
                       ),
                       const SizedBox(width: 8),
                       _summaryCard(
-                        label: "Today's Routes",
-                        value: '${meta['today_routes'] ?? 0}',
-                        filter: 'today',
+                        label: 'Total Routes',
+                        value: '${meta['total_routes'] ?? 0}',
+                        status: 'all',
                         color: AppColors.primary,
                       ),
                       const SizedBox(width: 8),
                       _summaryCard(
-                        label: 'Completed Today',
-                        value: '${meta['completed_today'] ?? 0}',
-                        filter: 'completed_today',
+                        label: 'Completed Routes',
+                        value: '${meta['completed_routes'] ?? meta['completed_today'] ?? 0}',
+                        status: 'completed',
                         color: const Color(0xFF0F766E),
                       ),
                     ],

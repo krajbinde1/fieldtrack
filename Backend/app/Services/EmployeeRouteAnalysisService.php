@@ -128,8 +128,68 @@ class EmployeeRouteAnalysisService
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * Validated GPS points for mobile playback, with gap flags and running distance.
+     *
+     * @param  array<string, mixed>  $analysis
+     * @return array{map_points: list<array<string, mixed>>, stops: list<array<string, mixed>>}
      */
+    public function playbackMap(array $analysis): array
+    {
+        $validPoints = $analysis['valid_points'] ?? [];
+        $mapPoints = [];
+        $cumulativeMeters = 0.0;
+
+        foreach ($validPoints as $index => $point) {
+            $gapBefore = false;
+            if ($index > 0) {
+                $previous = $validPoints[$index - 1];
+                $gapBefore = $this->distanceCalculator->ignoresSegment($previous, $point);
+                if (! $gapBefore) {
+                    $cumulativeMeters += $this->distanceCalculator->haversineDistanceMeters(
+                        (float) $previous['latitude'],
+                        (float) $previous['longitude'],
+                        (float) $point['latitude'],
+                        (float) $point['longitude'],
+                    );
+                }
+            }
+
+            $recordedAt = $point['recorded_at'] ?? null;
+            $mapPoints[] = [
+                'latitude' => (float) $point['latitude'],
+                'longitude' => (float) $point['longitude'],
+                'recorded_at' => $recordedAt instanceof Carbon ? $this->formatDateTime($recordedAt) : $recordedAt,
+                'gap_before' => $gapBefore,
+                'distance_km' => round($cumulativeMeters / 1000, 3),
+            ];
+        }
+
+        $stops = [];
+        foreach (($analysis['stops'] ?? []) as $index => $stop) {
+            $start = isset($stop['start_time']) ? Carbon::parse($stop['start_time']) : null;
+            $end = isset($stop['end_time']) ? Carbon::parse($stop['end_time']) : null;
+            $durationMinutes = ($start !== null && $end !== null)
+                ? max(0, (int) $start->diffInMinutes($end))
+                : (int) ($stop['duration_minutes'] ?? 0);
+
+            $stops[] = [
+                'sequence' => $index + 1,
+                'start_time' => $stop['start_time'] ?? null,
+                'end_time' => $stop['end_time'] ?? null,
+                'duration_minutes' => $durationMinutes,
+                'duration_label' => $this->formatDurationLabel($durationMinutes),
+                'latitude' => isset($stop['latitude']) ? (float) $stop['latitude'] : null,
+                'longitude' => isset($stop['longitude']) ? (float) $stop['longitude'] : null,
+                'location' => $this->coordinateLabel($stop['latitude'] ?? null, $stop['longitude'] ?? null),
+            ];
+        }
+
+        return [
+            'map_points' => $mapPoints,
+            'stops' => $stops,
+        ];
+    }
+
     public function formatValidPointsForMap(array $validPoints): array
     {
         return array_map(fn (array $point): array => [
