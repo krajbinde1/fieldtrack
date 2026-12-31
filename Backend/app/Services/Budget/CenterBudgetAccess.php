@@ -20,14 +20,12 @@ final class CenterBudgetAccess
 
     public function canRequestFunds(User $user): bool
     {
-        return $user->isCenterManager()
-            || $user->isCenterCoordinator()
-            || $user->isFinanceTeam();
+        return false;
     }
 
     public function canInitiateFundRaiseRequest(User $user): bool
     {
-        return $user->isCenterCoordinator() || $user->isFinanceTeam();
+        return false;
     }
 
     public function canCoordinate(User $user): bool
@@ -40,6 +38,16 @@ final class CenterBudgetAccess
         return $user->isDirector();
     }
 
+    public function fundRequestWorkflowEnabled(): bool
+    {
+        return false;
+    }
+
+    public function canAcknowledgeFundCredit(User $user): bool
+    {
+        return $user->isDirector() || $user->isCenterCoordinator();
+    }
+
     public function canCredit(User $user): bool
     {
         return $user->isFinanceTeam();
@@ -47,7 +55,7 @@ final class CenterBudgetAccess
 
     public function canAuthorizeDirectFund(User $user): bool
     {
-        return $user->isDirector();
+        return false;
     }
 
     public function canRecordIncome(User $user): bool

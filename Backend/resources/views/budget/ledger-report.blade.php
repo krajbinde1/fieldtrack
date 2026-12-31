@@ -14,17 +14,16 @@
 </head>
 <body>
     <h1>Budget Ledger</h1>
-    <p>Generated {{ $generatedAt }}. Available Budget ₹{{ $summary['available_budget'] ?? '0.00' }}. Reserved Budget ₹{{ $summary['reserved_budget'] ?? '0.00' }}.</p>
+    <p>Generated {{ $generatedAt }}. Available Budget ₹{{ $summary['actual_available_budget'] ?? $summary['available_budget'] ?? '0.00' }}.</p>
     <table>
         <thead>
             <tr>
                 <th>Date</th>
                 <th>Particulars</th>
+                <th>Reference</th>
                 <th class="num">Debit</th>
                 <th class="num">Credit</th>
                 <th class="num">Running Balance</th>
-                <th>Reference</th>
-                <th>Entered By</th>
             </tr>
         </thead>
         <tbody>
@@ -32,11 +31,10 @@
                 <tr>
                     <td>{{ $row['date'] }}</td>
                     <td>{{ $row['description'] }}</td>
+                    <td>{{ $row['reference'] }}</td>
                     <td class="num">{{ $row['debit'] }}</td>
                     <td class="num">{{ $row['credit'] }}</td>
                     <td class="num">{{ $row['running_balance'] }}</td>
-                    <td>{{ $row['reference'] }}</td>
-                    <td>{{ $row['entered_by'] ?? '' }}</td>
                 </tr>
             @endforeach
         </tbody>

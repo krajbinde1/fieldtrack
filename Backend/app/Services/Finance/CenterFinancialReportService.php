@@ -328,7 +328,7 @@ class CenterFinancialReportService
             'is_profit' => Money::compare($net, '0.00') > 0,
             'is_loss' => Money::compare($net, '0.00') < 0,
             'total_paid_expenses' => $paid,
-            'available_budget' => $budget['available_budget'],
+            'available_budget' => $budget['actual_available_budget'] ?? $budget['available_budget'],
             'company_fund_received' => $budget['total_company_fund_credited'],
             'income_received' => $budget['total_income_received'],
             'paid_expenses' => $paid,
@@ -711,6 +711,14 @@ class CenterFinancialReportService
             $outstanding = '0.00';
         }
         $available = Money::sub(Money::sub(Money::add($credits, $income), $paid), $returns);
+        $interestPaid = '0.00';
+        foreach (\App\Models\CenterInterestSettlement::query()
+            ->where('center_id', $centerId)
+            ->whereDate('settled_on', '<=', $asOf)
+            ->get() as $settlement) {
+            $interestPaid = Money::add($interestPaid, $settlement->amount);
+        }
+        $available = Money::sub($available, $interestPaid);
         $accrued = $this->calculator->accruedInterest($centerId, $asOf, '0.00', null);
 
         return array_merge($snapshot, [

@@ -73,7 +73,7 @@ final class CenterBudgetNotifier
             'fund-req:'.$requestId.':pending-credit',
             'Approved fund pending Finance credit',
             $center->name.' approved fund of ₹'.$amount.' is pending budget credit.',
-            '/admin/center-budget?section=credits',
+            '/admin/center-budget?section=overview',
             $center->id,
         );
     }
@@ -121,6 +121,45 @@ final class CenterBudgetNotifier
             '/center-budget?center_id='.$center->id,
             $center->id,
         );
+    }
+
+    public function fundCreditPosted(Center $center, \App\Models\CenterFundCredit $credit, User $actor): void
+    {
+        $center->loadMissing(['directors', 'coordinators']);
+        $users = $this->notifier->watchers($center);
+        $snapshot = app(\App\Services\Budget\CenterBudgetCalculator::class)->snapshot((int) $center->id);
+        $rate = (string) ($snapshot['monthly_rate'] ?? '0.00');
+        $monthly = app(\App\Services\Budget\CenterBudgetCalculator::class)->monthlyInterest((string) $credit->amount);
+        $reference = (string) ($credit->utr ?: $credit->reference);
+        $body = $center->name
+            .' received ₹'.$credit->amount
+            .' on '.$credit->credited_on?->toDateString()
+            .' credited by '.$actor->name
+            .'. Interest rate '.$rate.'%. Monthly interest ₹'.$monthly
+            .'. Mode '.($credit->payment_mode ?: '—')
+            .'. Reference '.$reference
+            .($credit->remarks ? '. '.$credit->remarks : '.');
+        $route = '/center-budget?center_id='.$center->id.'&credit_id='.$credit->id;
+        $webRoute = '/admin/center-budget?center_id='.$center->id.'&section=ledger&popup=credit&credit_id='.$credit->id;
+        $this->notifier->notifyUsers($users, 'fund_credit_posted', 'fund-credit:'.$credit->id.':posted', 'Fund credited', $body, $route, [
+            'center_id' => (string) $center->id,
+            'credit_id' => (string) $credit->id,
+            'web_route' => $webRoute,
+        ]);
+    }
+
+    public function fundCreditDisputed(Center $center, \App\Models\CenterFundCredit $credit, User $actor, string $reason): void
+    {
+        $finance = User::query()->where('role', 'finance_team')->where('is_active', true)->get()
+            ->filter(fn (User $user): bool => $user->financeCenters()->whereKey($center->id)->exists() || $user->financeCenters()->count() === 0);
+        $body = $center->name.' fund credit '.$credit->reference.' of ₹'.$credit->amount.' was disputed by '.$actor->name.'. '.$reason;
+        $route = '/center-budget?center_id='.$center->id.'&credit_id='.$credit->id;
+        $webRoute = '/admin/center-budget?center_id='.$center->id.'&section=ledger&popup=credit&credit_id='.$credit->id;
+        $this->notifier->notifyUsers($finance, 'fund_credit_disputed', 'fund-credit:'.$credit->id.':disputed:'.$actor->id, 'Fund credit disputed', $body, $route, [
+            'center_id' => (string) $center->id,
+            'credit_id' => (string) $credit->id,
+            'web_route' => $webRoute,
+        ]);
     }
 
     public function incomeRecorded(Center $center, int $incomeId, string $amount): void

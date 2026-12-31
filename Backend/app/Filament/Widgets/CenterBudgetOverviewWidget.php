@@ -47,8 +47,8 @@ class CenterBudgetOverviewWidget extends Widget
         }
 
         return app(CenterBudgetCalculator::class)->snapshot($centerId) + [
-            'url' => CenterBudgetManagement::getUrl(['section' => 'dashboard']),
-            'request_url' => CenterBudgetManagement::getUrl(['section' => 'dashboard']),
+            'url' => CenterBudgetManagement::getUrl(['section' => 'overview']),
+            'request_url' => CenterBudgetManagement::getUrl(['section' => 'overview']),
         ];
     }
 }

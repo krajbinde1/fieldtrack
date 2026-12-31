@@ -148,15 +148,15 @@
                 <p class="sn-fr-note">Opening company fund balances are unverified. Outstanding Company Fund uses posted fund credits and verified opening principal only.</p>
             @endif
         @else
-            <a class="sn-fr-card is-interest" href="{{ \App\Filament\Pages\CenterBudgetManagement::getUrl(['section' => 'interest', 'center_id' => $this->centerId]) }}">
+            <a class="sn-fr-card is-interest" href="{{ \App\Filament\Pages\CenterBudgetManagement::getUrl(['section' => 'overview', 'popup' => 'interest', 'center_id' => $this->centerId]) }}">
                 <span>Total Accrued Interest</span>
                 <strong>{{ $this->inr($summary['total_accrued_interest'] ?? '0.00') }}</strong>
             </a>
             <div class="sn-fr-rows">
-                <a href="{{ \App\Filament\Pages\CenterBudgetManagement::getUrl(['section' => 'interest', 'center_id' => $this->centerId]) }}"><span>Outstanding Company Fund</span><strong>{{ $this->inr($summary['outstanding_company_fund'] ?? '0.00') }}</strong></a>
-                <a href="{{ \App\Filament\Pages\CenterBudgetManagement::getUrl(['section' => 'interest', 'center_id' => $this->centerId]) }}"><span>Monthly Interest</span><strong>{{ $this->inr($summary['monthly_interest'] ?? '0.00') }}</strong></a>
+                <a href="{{ \App\Filament\Pages\CenterBudgetManagement::getUrl(['section' => 'overview', 'popup' => 'balance', 'center_id' => $this->centerId]) }}"><span>Outstanding Company Fund</span><strong>{{ $this->inr($summary['outstanding_company_fund'] ?? '0.00') }}</strong></a>
+                <a href="{{ \App\Filament\Pages\CenterBudgetManagement::getUrl(['section' => 'overview', 'popup' => 'interest', 'center_id' => $this->centerId]) }}"><span>Monthly Interest</span><strong>{{ $this->inr($summary['monthly_interest'] ?? '0.00') }}</strong></a>
             </div>
-            <a class="sn-fr-nav" href="{{ \App\Filament\Pages\CenterBudgetManagement::getUrl(['section' => 'interest', 'center_id' => $this->centerId]) }}">Interest Statement <span>›</span></a>
+            <a class="sn-fr-nav" href="{{ \App\Filament\Pages\CenterBudgetManagement::getUrl(['section' => 'overview', 'popup' => 'interest', 'center_id' => $this->centerId]) }}">Interest Statement <span>›</span></a>
         @endif
         @endif
     </div>

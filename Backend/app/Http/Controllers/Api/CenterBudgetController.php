@@ -5,14 +5,17 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\BudgetWithdrawalRequest;
 use App\Models\CenterBudgetReversal;
+use App\Models\CenterFundCredit;
 use App\Models\FundRaiseRequest;
 use App\Models\User;
 use App\Services\Budget\CenterBudgetReportService;
 use App\Services\Budget\CenterBudgetService;
 use App\Services\Finance\CenterIncomeAttachmentService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CenterBudgetController extends Controller
@@ -59,6 +62,16 @@ class CenterBudgetController extends Controller
     public function credits(Request $request): JsonResponse
     {
         return $this->ok($this->budgets->credits($this->user($request), $request->integer('center_id') ?: null));
+    }
+
+    public function showCredit(Request $request, CenterFundCredit $centerFundCredit): JsonResponse
+    {
+        return $this->ok($this->budgets->creditDetail($this->user($request), $centerFundCredit));
+    }
+
+    public function acknowledgeCredit(Request $request, CenterFundCredit $centerFundCredit): JsonResponse
+    {
+        return $this->ok($this->budgets->acknowledgeFundCredit($this->user($request), $centerFundCredit, $request->all()));
     }
 
     public function storeCredit(Request $request): JsonResponse
@@ -118,6 +131,37 @@ class CenterBudgetController extends Controller
         return $this->ok($this->budgets->executeWithdrawal($this->user($request), $request->all()), 201);
     }
 
+    public function previewReturn(Request $request): JsonResponse
+    {
+        $centerId = $request->integer('center_id');
+        abort_unless($centerId > 0, 422, 'Select a center.');
+
+        return $this->ok($this->budgets->previewReturn(
+            $this->user($request),
+            $centerId,
+            (string) $request->input('amount', '0'),
+            $request->input('return_date') ?: $request->input('withdrawn_on'),
+        ));
+    }
+
+    public function storeReturn(Request $request): JsonResponse
+    {
+        return $this->ok($this->budgets->returnFund($this->user($request), $request->all()), 201);
+    }
+
+    public function paidExpenses(Request $request): JsonResponse
+    {
+        $centerId = $request->integer('center_id');
+        abort_unless($centerId > 0, 422, 'Select a center.');
+
+        return $this->ok($this->budgets->paidExpenseDetail(
+            $this->user($request),
+            $centerId,
+            $request->query('from'),
+            $request->query('to'),
+        ));
+    }
+
     public function ledger(Request $request): JsonResponse
     {
         $centerId = $request->integer('center_id');
@@ -130,6 +174,7 @@ class CenterBudgetController extends Controller
             $request->query('to'),
             $request->query('transaction_type'),
             $request->query('reference'),
+            $request->query('review_status'),
         ));
     }
 
@@ -144,6 +189,48 @@ class CenterBudgetController extends Controller
             $request->query('as_of') ?: $request->query('to'),
             $request->query('from'),
         ));
+    }
+
+    public function ledgerPdf(Request $request): Response
+    {
+        $centerId = $request->integer('center_id');
+        abort_unless($centerId > 0, 422, 'Select a center.');
+        $ledger = $this->budgets->ledger(
+            $this->user($request),
+            $centerId,
+            $request->query('from'),
+            $request->query('to'),
+            $request->query('transaction_type'),
+            $request->query('reference'),
+            $request->query('review_status'),
+        );
+        $pdf = Pdf::loadView('budget.ledger-report', [
+            'entries' => $ledger['entries'],
+            'summary' => $ledger['summary'],
+            'generatedAt' => now('Asia/Kolkata')->toDateTimeString(),
+        ])->setPaper('a4', 'landscape');
+
+        return $pdf->download('center-budget-ledger.pdf');
+    }
+
+    public function interestPdf(Request $request): Response
+    {
+        $centerId = $request->integer('center_id');
+        abort_unless($centerId > 0, 422, 'Select a center.');
+        $statement = $this->budgets->interestStatement(
+            $this->user($request),
+            $centerId,
+            $request->query('as_of') ?: $request->query('to'),
+            $request->query('from'),
+        );
+        $pdf = Pdf::loadView('budget.interest-report', [
+            'summary' => $statement['summary'],
+            'lots' => $statement['lots'],
+            'history' => $statement['history'] ?? [],
+            'generatedAt' => now('Asia/Kolkata')->toDateTimeString(),
+        ])->setPaper('a4', 'landscape');
+
+        return $pdf->download('center-budget-interest.pdf');
     }
 
     public function reports(Request $request): JsonResponse

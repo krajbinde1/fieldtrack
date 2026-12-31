@@ -96,17 +96,17 @@ class CenterBudgetReportController extends Controller
             $request->query('to'),
             $request->query('transaction_type'),
             $request->query('reference'),
+            $request->query('review_status'),
         );
-        $rows = [['Date', 'Particulars', 'Debit', 'Credit', 'Running Balance', 'Reference', 'Entered By']];
+        $rows = [['Date', 'Particulars', 'Reference', 'Debit', 'Credit', 'Running Balance']];
         foreach ($ledger['entries'] as $entry) {
             $rows[] = [
                 $entry['date'],
                 $entry['description'],
+                $entry['reference'],
                 $entry['debit'],
                 $entry['credit'],
                 $entry['running_balance'],
-                $entry['reference'],
-                $entry['entered_by'] ?? '',
             ];
         }
 
@@ -125,6 +125,7 @@ class CenterBudgetReportController extends Controller
             $request->query('to'),
             $request->query('transaction_type'),
             $request->query('reference'),
+            $request->query('review_status'),
         );
         $pdf = Pdf::loadView('budget.ledger-report', [
             'entries' => $ledger['entries'],
@@ -133,6 +134,27 @@ class CenterBudgetReportController extends Controller
         ])->setPaper('a4', 'landscape');
 
         return $pdf->download('center-budget-ledger.pdf');
+    }
+
+    public function interestPdf(Request $request): Response
+    {
+        $user = $this->actor($request);
+        $centerId = $request->integer('center_id');
+        abort_unless($centerId > 0, 422, 'Select a center.');
+        $statement = $this->budgets->interestStatement(
+            $user,
+            $centerId,
+            $request->query('to') ?: $request->query('as_of'),
+            $request->query('from'),
+        );
+        $pdf = Pdf::loadView('budget.interest-report', [
+            'summary' => $statement['summary'],
+            'lots' => $statement['lots'],
+            'history' => $statement['history'] ?? [],
+            'generatedAt' => now('Asia/Kolkata')->toDateTimeString(),
+        ])->setPaper('a4', 'landscape');
+
+        return $pdf->download('center-budget-interest.pdf');
     }
 
     /**

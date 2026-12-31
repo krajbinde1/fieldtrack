@@ -14,6 +14,8 @@ class CenterInterestSettlement extends Model
         'utr',
         'remarks',
         'recorded_by',
+        'center_budget_withdrawal_id',
+        'reversed_at',
     ];
 
     protected function casts(): array
@@ -21,6 +23,7 @@ class CenterInterestSettlement extends Model
         return [
             'amount' => 'decimal:2',
             'settled_on' => 'date',
+            'reversed_at' => 'datetime',
         ];
     }
 }

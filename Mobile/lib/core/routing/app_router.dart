@@ -207,6 +207,7 @@ GoRouter createRouter(
           builder: (_, state) => CenterBudgetScreen(
             auth: auth,
             centerId: int.tryParse(state.uri.queryParameters['center_id'] ?? ''),
+            creditId: int.tryParse(state.uri.queryParameters['credit_id'] ?? ''),
           ),
         ),
         GoRoute(

@@ -60,10 +60,14 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
         Route::get('requests', [CenterBudgetController::class, 'requests']);
         Route::get('requests/{fundRaiseRequest}', [CenterBudgetController::class, 'showRequest'])->whereNumber('fundRaiseRequest');
         Route::get('credits', [CenterBudgetController::class, 'credits']);
+        Route::get('credits/{centerFundCredit}', [CenterBudgetController::class, 'showCredit'])->whereNumber('centerFundCredit');
+        Route::post('credits/{centerFundCredit}/acknowledge', [CenterBudgetController::class, 'acknowledgeCredit'])->whereNumber('centerFundCredit');
         Route::get('authorizations', [CenterBudgetController::class, 'authorizations']);
         Route::get('incomes', [CenterBudgetController::class, 'incomes']);
         Route::get('ledger', [CenterBudgetController::class, 'ledger']);
+        Route::get('ledger.pdf', [CenterBudgetController::class, 'ledgerPdf']);
         Route::get('interest', [CenterBudgetController::class, 'interest']);
+        Route::get('interest.pdf', [CenterBudgetController::class, 'interestPdf']);
         Route::get('reports', [CenterBudgetController::class, 'reports']);
         Route::get('reports/export', [CenterBudgetController::class, 'export']);
         Route::post('requests', [CenterBudgetController::class, 'storeRequest']);
@@ -76,6 +80,9 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
         Route::post('withdrawals', [CenterBudgetController::class, 'storeWithdrawal']);
         Route::post('withdrawals/{budgetWithdrawalRequest}/approve', [CenterBudgetController::class, 'approveWithdrawal'])->whereNumber('budgetWithdrawalRequest');
         Route::post('withdrawals/execute', [CenterBudgetController::class, 'executeWithdrawal']);
+        Route::get('returns/preview', [CenterBudgetController::class, 'previewReturn']);
+        Route::post('returns', [CenterBudgetController::class, 'storeReturn']);
+        Route::get('paid-expenses', [CenterBudgetController::class, 'paidExpenses']);
         Route::post('interest-settlements', [CenterBudgetController::class, 'settleInterest']);
         Route::get('reconciliation', [CenterBudgetController::class, 'reconciliation']);
         Route::post('opening-balances', [CenterBudgetController::class, 'saveOpening']);

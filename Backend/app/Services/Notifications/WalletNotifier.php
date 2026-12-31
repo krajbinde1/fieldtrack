@@ -37,7 +37,7 @@ final class WalletNotifier
 
         $mobile = $user->isFinanceTeam() ? '' : NotificationRoutes::mobile($route);
         $data = ['type' => $type, 'route' => $mobile] + $extra;
-        if (str_starts_with($route, '/admin')) {
+        if (! isset($data['web_route']) && str_starts_with($route, '/admin')) {
             $data['web_route'] = $route;
         }
 

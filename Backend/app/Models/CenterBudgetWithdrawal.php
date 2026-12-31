@@ -14,6 +14,8 @@ class CenterBudgetWithdrawal extends Model
         'reference',
         'amount',
         'principal_repaid',
+        'interest_paid',
+        'interest_settlement_id',
         'surplus_returned',
         'withdrawn_on',
         'payment_mode',
@@ -29,6 +31,7 @@ class CenterBudgetWithdrawal extends Model
         return [
             'amount' => 'decimal:2',
             'principal_repaid' => 'decimal:2',
+            'interest_paid' => 'decimal:2',
             'surplus_returned' => 'decimal:2',
             'withdrawn_on' => 'date',
             'reversed_at' => 'datetime',

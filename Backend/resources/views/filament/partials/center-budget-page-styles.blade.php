@@ -1,25 +1,39 @@
 <style>
-    .ft-budget-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; margin-bottom: 16px; }
+    .ft-budget-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; margin-bottom: 14px; }
     .ft-budget-toolbar label { font-size: 13px; color: #334155; font-weight: 600; }
-    .ft-budget-toolbar select, .ft-budget-form input, .ft-budget-form select, .ft-budget-form textarea, .ft-budget-filters input, .ft-budget-filters select { display: block; width: 100%; margin-top: 4px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; font-size: 14px; background: #fff; color: #0f172a; }
-    .ft-budget-tabs { display: flex; gap: 4px; overflow-x: auto; margin: 0 0 16px; border-bottom: 1px solid #e2e8f0; }
+    .ft-budget-toolbar select, .ft-budget-form input, .ft-budget-form select, .ft-budget-form textarea, .ft-budget-filters input, .ft-budget-filters select, .ft-budget-modal input, .ft-budget-modal select, .ft-budget-modal textarea { display: block; width: 100%; margin-top: 4px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; font-size: 14px; background: #fff; color: #0f172a; }
+    .ft-budget-tabs { display: flex; gap: 4px; overflow-x: auto; margin: 0 0 14px; border-bottom: 1px solid #e2e8f0; }
     .ft-budget-tabs button { flex: 0 0 auto; padding: 10px 14px; color: #64748b; font-size: 14px; font-weight: 600; background: transparent; border: 0; border-bottom: 2px solid transparent; white-space: nowrap; cursor: pointer; }
     .ft-budget-tabs button.is-active { color: #0f766e; border-bottom-color: #0f766e; }
-    .ft-budget-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
-    .ft-budget-card { border: 1px solid #e2e8f0; background: #fff; border-radius: 12px; padding: 12px 16px; }
-    .ft-budget-card.is-primary { background: #ecfdf5; border-color: #a7f3d0; }
+    .ft-budget-badge { display: inline-flex; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 6px; align-items: center; justify-content: center; border-radius: 999px; background: #0f766e; color: #fff; font-size: 11px; }
+    .ft-budget-hero { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+    .ft-budget-card { border: 1px solid #e2e8f0; background: #fff; border-radius: 14px; padding: 16px 18px; box-shadow: 0 8px 24px rgba(15, 23, 42, .04); }
+    button.ft-budget-card { width: 100%; text-align: left; cursor: pointer; }
+    .ft-budget-card.is-available { background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 100%); border-color: #86efac; }
+    .ft-budget-card.is-principal { background: linear-gradient(180deg, #0f2744 0%, #16375f 100%); border-color: #0f2744; }
     .ft-budget-card span { display: block; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: #64748b; }
-    .ft-budget-card strong { display: block; margin-top: 4px; font-size: 18px; color: #0f172a; }
-    .ft-budget-note { margin: 0 0 16px; padding: 10px 12px; border: 1px solid #fde68a; background: #fffbeb; border-radius: 10px; color: #92400e; font-size: 13px; }
-    .ft-budget-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .ft-budget-card strong { display: block; margin-top: 6px; font-size: 24px; color: #0f172a; }
+    .ft-budget-card.is-available strong { color: #047857; }
+    .ft-budget-card.is-principal span, .ft-budget-card.is-principal strong { color: #f8fafc; }
+    .ft-budget-summary { border: 1px solid #e2e8f0; background: #fff; border-radius: 14px; overflow: hidden; margin-bottom: 14px; }
+    .ft-budget-summary button { display: flex; width: 100%; justify-content: space-between; gap: 12px; padding: 11px 16px; border: 0; border-top: 1px solid #f1f5f9; background: #fff; color: #0f172a; font-size: 14px; cursor: pointer; text-align: left; }
+    .ft-budget-summary button:first-child { border-top: 0; }
+    .ft-budget-summary button:hover { background: #f8fafc; }
+    .ft-budget-summary span { color: #475569; }
+    .ft-budget-summary strong { font-variant-numeric: tabular-nums; }
+    .ft-budget-note { margin: 0 0 14px; padding: 10px 12px; border: 1px solid #fde68a; background: #fffbeb; border-radius: 10px; color: #92400e; font-size: 13px; }
+    .ft-budget-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; position: relative; }
     .ft-budget-button { display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: #0f766e; color: #fff; padding: 8px 14px; font-size: 14px; font-weight: 600; text-decoration: none; border: 0; cursor: pointer; }
     .ft-budget-button.is-secondary { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; }
     .ft-budget-button.is-danger { background: #b91c1c; }
-    .ft-budget-form, .ft-budget-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
-    .ft-budget-form .is-wide, .ft-budget-filters .is-wide { grid-column: 1 / -1; }
-    .ft-budget-form label, .ft-budget-filters label { font-size: 13px; color: #334155; font-weight: 600; }
+    .ft-budget-menu { position: absolute; top: 42px; left: 132px; z-index: 20; min-width: 180px; padding: 6px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; box-shadow: 0 12px 30px rgba(15, 23, 42, .12); }
+    .ft-budget-menu button { display: block; width: 100%; padding: 8px 10px; border: 0; background: transparent; text-align: left; border-radius: 8px; cursor: pointer; }
+    .ft-budget-menu button:hover { background: #f8fafc; }
+    .ft-budget-form, .ft-budget-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px; padding: 14px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+    .ft-budget-form .is-wide, .ft-budget-filters .is-wide, .ft-budget-modal .is-wide { grid-column: 1 / -1; }
+    .ft-budget-form label, .ft-budget-filters label, .ft-budget-modal label { font-size: 13px; color: #334155; font-weight: 600; }
     .ft-budget-form-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
-    .ft-budget-table-wrap { overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; margin-bottom: 16px; }
+    .ft-budget-table-wrap { overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; margin-bottom: 14px; }
     .ft-budget-table { width: 100%; border-collapse: collapse; font-size: 14px; }
     .ft-budget-table th, .ft-budget-table td { padding: 8px 12px; text-align: left; border-top: 1px solid #e2e8f0; vertical-align: top; }
     .ft-budget-table th.num, .ft-budget-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -27,8 +41,15 @@
     .ft-budget-muted { color: #64748b; font-size: 13px; }
     .ft-budget-status { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #f1f5f9; color: #334155; font-size: 12px; font-weight: 600; }
     .ft-budget-error { color: #b91c1c; font-size: 13px; margin: 0 0 12px; }
+    .ft-budget-overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15, 23, 42, .45); }
+    .ft-budget-modal { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 16px; border-radius: 14px; background: #fff; box-shadow: 0 24px 60px rgba(15, 23, 42, .2); }
+    .ft-budget-modal h3 { margin: 0 0 12px; font-size: 16px; }
+    .ft-budget-modal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .ft-budget-center-lock { margin: 0 0 12px; font-size: 13px; color: #334155; }
+    .ft-budget-interest { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
     @media (max-width: 720px) {
-        .ft-budget-grid { grid-template-columns: 1fr 1fr; }
-        .ft-budget-form, .ft-budget-filters { grid-template-columns: 1fr; }
+        .ft-budget-hero, .ft-budget-interest, .ft-budget-modal-grid, .ft-budget-form, .ft-budget-filters { grid-template-columns: 1fr; }
+        .ft-budget-menu { left: 0; }
+        .ft-budget-card strong { font-size: 20px; }
     }
 </style>

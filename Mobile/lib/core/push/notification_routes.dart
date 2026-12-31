@@ -22,6 +22,7 @@ class NotificationRoutes {
     '/director/admissions',
     '/payroll',
     '/notifications',
+    '/center-budget',
   ];
 
   static String? sanitize(String? raw) {

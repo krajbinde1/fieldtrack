@@ -7,7 +7,6 @@ use App\Models\FundRaiseRequest;
 use App\Models\User;
 use App\Services\AdminCenterContext;
 use App\Services\Budget\CenterBudgetAccess;
-use App\Services\Budget\CenterBudgetReportService;
 use App\Services\Budget\CenterBudgetService;
 use BackedEnum;
 use Filament\Notifications\Notification;
@@ -34,7 +33,7 @@ class CenterBudgetManagement extends Page
 
     protected string $view = 'filament.pages.center-budget-management';
 
-    public string $section = 'dashboard';
+    public string $section = 'overview';
 
     public mixed $centerId = null;
 
@@ -80,6 +79,15 @@ class CenterBudgetManagement extends Page
 
     public string $ledgerReference = '';
 
+    public string $reviewStatus = '';
+
+    public mixed $creditId = null;
+
+    public string $disagreeReason = '';
+
+    /** @var array<string, mixed> */
+    public array $creditDetail = [];
+
     public bool $showCreditForm = false;
 
     public bool $showFundRaiseForm = false;
@@ -91,6 +99,15 @@ class CenterBudgetManagement extends Page
     public bool $showWithdrawalForm = false;
 
     public bool $showAuthorizationForm = false;
+
+    public bool $showTransactionMenu = false;
+
+    public string $popup = '';
+
+    public string $returnDate = '';
+
+    /** @var array<string, mixed> */
+    public array $returnPreview = [];
 
     public $supportingDocument = null;
 
@@ -104,13 +121,23 @@ class CenterBudgetManagement extends Page
         } elseif (count($centers) === 1) {
             $this->centerId = $centers[0];
         }
+        $queryCenter = request()->integer('center_id');
+        if ($queryCenter > 0 && in_array($queryCenter, $centers, true)) {
+            $this->centerId = $queryCenter;
+        }
         $today = now('Asia/Kolkata')->toDateString();
         $this->creditDate = $today;
         $this->incomeDate = $today;
+        $this->returnDate = $today;
         $this->to = $today;
-        $section = (string) request()->query('section', $this->section);
-        if (in_array($section, ['dashboard', 'requests', 'credits', 'income', 'withdrawals', 'ledger', 'interest', 'reports'], true)) {
-            $this->section = $section;
+        $this->section = $this->normalizeSection((string) request()->query('section', $this->section));
+        $popup = (string) request()->query('popup', '');
+        if (in_array($popup, ['available', 'balance', 'income', 'expenses', 'interest', 'funds', 'credit'], true)) {
+            $this->popup = $popup;
+        }
+        $creditId = request()->integer('credit_id');
+        if ($creditId > 0) {
+            $this->openCreditDetails($creditId);
         }
     }
 
@@ -151,16 +178,9 @@ class CenterBudgetManagement extends Page
             'authorizations' => $service->directAuthorizations($user, $centerId),
             'incomes' => $service->incomes($user, $centerId),
             'withdrawals' => $service->withdrawalRequests($user, $centerId),
-            'ledger' => $centerId ? $service->ledger($user, (int) $centerId, $this->from ?: null, $this->to ?: null, $this->ledgerType ?: null, $this->ledgerReference ?: null) : ['entries' => [], 'reservations' => [], 'summary' => []],
-            'interest' => $centerId ? $service->interestStatement($user, (int) $centerId, $this->to ?: null, $this->from ?: null) : ['summary' => [], 'statement' => [], 'principal_ledger' => [], 'lots' => []],
-            'report' => app(CenterBudgetReportService::class)->report($user, array_filter([
-                'center_id' => $centerId,
-                'from' => $this->from ?: null,
-                'to' => $this->to ?: null,
-            ])),
-            'reconciliation' => ($user->isAdmin() || $user->isDirector() || $user->isFinanceTeam())
-                ? $service->reconciliation($user, $centerId)
-                : ['centers' => []],
+            'ledger' => $centerId ? $service->ledger($user, (int) $centerId, $this->from ?: null, $this->to ?: null, $this->ledgerType ?: null, $this->ledgerReference ?: null, $this->reviewStatus ?: null) : ['entries' => [], 'reservations' => [], 'summary' => []],
+            'interest' => $centerId ? $service->interestStatement($user, (int) $centerId, $this->to ?: null, $this->from ?: null) : ['summary' => [], 'statement' => [], 'principal_ledger' => [], 'lots' => [], 'history' => []],
+            'paid_expenses' => $centerId ? $service->paidExpenseDetail($user, (int) $centerId, $this->from ?: null, $this->to ?: null) : ['total_paid_expenses' => '0.00', 'asset_expenses' => '0.00', 'operating_expenses' => '0.00', 'entries' => []],
             'uses_admin_tabs' => $user->isAdmin(),
             'all_centers_label' => ($user->isAdmin() || $user->isDirector()) ? 'All Centers' : 'All assigned centers',
         ];
@@ -168,10 +188,110 @@ class CenterBudgetManagement extends Page
 
     public function openFundRaiseForm(): void
     {
-        $this->showFundRaiseForm = ! $this->showFundRaiseForm;
-        if ($this->showFundRaiseForm && $this->requestIdempotencyKey === '') {
+        $this->closeModals();
+        $this->showFundRaiseForm = true;
+        if ($this->requestIdempotencyKey === '') {
             $this->requestIdempotencyKey = (string) str()->uuid();
         }
+    }
+
+    public function openTransactionMenu(): void
+    {
+        $this->closeModals();
+        $this->showTransactionMenu = true;
+    }
+
+    public function openPopup(string $popup): void
+    {
+        $this->closeModals();
+        $this->popup = $popup;
+    }
+
+    public function closePopup(): void
+    {
+        $this->popup = '';
+        $this->creditDetail = [];
+        $this->disagreeReason = '';
+    }
+
+    public function refreshReturnPreview(): void
+    {
+        $centerId = $this->intOrNull($this->centerId);
+        if ($centerId === null || $this->amount === '') {
+            $this->returnPreview = [];
+
+            return;
+        }
+        try {
+            $this->returnPreview = app(CenterBudgetService::class)->previewReturn(
+                $this->actor(),
+                $centerId,
+                $this->amount,
+                $this->returnDate !== '' ? $this->returnDate : $this->creditDate,
+            );
+        } catch (ValidationException $exception) {
+            $this->returnPreview = ['error' => collect($exception->errors())->flatten()->first()];
+        }
+    }
+
+    public function updatedAmount(): void
+    {
+        if ($this->showWithdrawalForm) {
+            $this->refreshReturnPreview();
+        }
+    }
+
+    public function updatedReturnDate(): void
+    {
+        if ($this->showWithdrawalForm) {
+            $this->refreshReturnPreview();
+        }
+    }
+
+    public function openTransaction(string $type): void
+    {
+        $this->closeModals();
+        if ($type === 'credit') {
+            $this->openCreditForm();
+
+            return;
+        }
+        if ($type === 'income') {
+            $this->openIncomeForm();
+
+            return;
+        }
+        if ($type === 'return') {
+            $this->showWithdrawalForm = true;
+            $this->resetPaymentFields();
+            $this->returnDate = $this->returnDate !== '' ? $this->returnDate : now('Asia/Kolkata')->toDateString();
+            if ($this->withdrawalIdempotencyKey === '') {
+                $this->withdrawalIdempotencyKey = (string) str()->uuid();
+            }
+        }
+    }
+
+    public function openLedgerType(string $type = ''): void
+    {
+        $this->section = 'ledger';
+        $this->ledgerType = $type;
+        $this->closeModals();
+    }
+
+    public function closeModals(): void
+    {
+        $this->showFundRaiseForm = false;
+        $this->showTransactionMenu = false;
+        $this->closeTransactionForms();
+        $this->showAuthorizationForm = false;
+        $this->popup = '';
+        $this->returnPreview = [];
+    }
+
+    public function updatedSection(string $value): void
+    {
+        $this->section = $this->normalizeSection($value);
+        $this->closeModals();
     }
 
     public function requestFund(): void
@@ -247,21 +367,21 @@ class CenterBudgetManagement extends Page
 
     public function openCreditForm(): void
     {
-        $this->showCreditForm = ! $this->showCreditForm;
+        $this->closeTransactionForms();
+        $this->showCreditForm = true;
         $this->resetPaymentFields();
-        if ($this->showCreditForm && $this->creditIdempotencyKey === '') {
+        if ($this->creditIdempotencyKey === '') {
             $this->creditIdempotencyKey = (string) str()->uuid();
         }
-        if ($this->showCreditForm) {
-            $this->syncCreditSelections();
-        }
+        $this->syncCreditSelections();
     }
 
     public function openIncomeForm(): void
     {
-        $this->showIncomeForm = ! $this->showIncomeForm;
+        $this->closeTransactionForms();
+        $this->showIncomeForm = true;
         $this->resetPaymentFields();
-        if ($this->showIncomeForm && $this->incomeIdempotencyKey === '') {
+        if ($this->incomeIdempotencyKey === '') {
             $this->incomeIdempotencyKey = (string) str()->uuid();
         }
     }
@@ -302,18 +422,63 @@ class CenterBudgetManagement extends Page
         return \App\Support\BudgetPaymentReference::fieldLabel($this->paymentMode);
     }
 
+    public function openCreditDetails(int $creditId): void
+    {
+        $this->closeModals();
+        $this->creditId = $creditId;
+        $this->popup = 'credit';
+        $this->disagreeReason = '';
+        try {
+            $this->creditDetail = app(CenterBudgetService::class)->creditDetail(
+                $this->actor(),
+                \App\Models\CenterFundCredit::query()->findOrFail($creditId),
+            );
+        } catch (ValidationException $exception) {
+            $this->creditDetail = ['error' => collect($exception->errors())->flatten()->first()];
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
+            $this->creditDetail = ['error' => 'The selected fund credit could not be found.'];
+        }
+    }
+
+    public function agreeCredit(): void
+    {
+        $this->submitCreditResponse('agree');
+    }
+
+    public function disagreeCredit(): void
+    {
+        $this->submitCreditResponse('disagree');
+    }
+
+    private function submitCreditResponse(string $response): void
+    {
+        $creditId = $this->intOrNull($this->creditId);
+        if ($creditId === null) {
+            return;
+        }
+        $saved = $this->run(function () use ($creditId, $response): void {
+            app(CenterBudgetService::class)->acknowledgeFundCredit(
+                $this->actor(),
+                \App\Models\CenterFundCredit::query()->findOrFail($creditId),
+                ['response' => $response, 'reason' => $this->disagreeReason],
+            );
+        }, $response === 'agree' ? 'Fund credit acknowledged.' : 'Fund credit disputed.');
+        if ($saved) {
+            $this->openCreditDetails($creditId);
+        }
+    }
+
     public function creditFund(): void
     {
         if ($this->creditIdempotencyKey === '') {
             $this->creditIdempotencyKey = (string) str()->uuid();
         }
         $saved = $this->run(function (): void {
-            $this->syncCreditSelections();
             $centerId = $this->intOrNull($this->centerId);
             if ($centerId === null) {
                 throw ValidationException::withMessages(['center_id' => 'Select a center.']);
             }
-            $payload = [
+            app(CenterBudgetService::class)->creditFund($this->actor(), [
                 'center_id' => $centerId,
                 'amount' => $this->amount,
                 'credited_on' => $this->creditDate,
@@ -321,26 +486,7 @@ class CenterBudgetManagement extends Page
                 'utr' => $this->paymentMode === 'cash' ? null : $this->utr,
                 'remarks' => $this->remarks,
                 'idempotency_key' => $this->creditIdempotencyKey,
-                'credit_source' => $this->creditSource,
-            ];
-            if ($this->creditSource === 'direct') {
-                $valid = $this->validDirectAuthorizations($centerId);
-                if ($valid === []) {
-                    throw ValidationException::withMessages(['direct_fund_authorization_id' => 'No Director-authorized Direct Fund Credit is available for the selected center.']);
-                }
-                $authorizationId = $this->intOrNull($this->authorizationId);
-                if ($authorizationId === null) {
-                    throw ValidationException::withMessages(['direct_fund_authorization_id' => 'Select a Director-authorized Direct Fund Credit for the selected center.']);
-                }
-                $payload['direct_fund_authorization_id'] = $authorizationId;
-            } else {
-                $requestId = $this->intOrNull($this->requestId);
-                if ($requestId === null) {
-                    throw ValidationException::withMessages(['fund_raise_request_id' => 'Select an approved Fund Raise Request.']);
-                }
-                $payload['fund_raise_request_id'] = $requestId;
-            }
-            app(CenterBudgetService::class)->creditFund($this->actor(), $payload, $this->uploadedDocuments());
+            ], $this->uploadedDocuments());
         }, 'Company fund credited.');
         if ($saved) {
             $this->showCreditForm = false;
@@ -371,12 +517,14 @@ class CenterBudgetManagement extends Page
 
     public function requestWithdrawal(): void
     {
-        $this->run(fn () => app(CenterBudgetService::class)->requestWithdrawal($this->actor(), [
+        $saved = $this->run(fn () => app(CenterBudgetService::class)->requestWithdrawal($this->actor(), [
             'center_id' => $this->intOrNull($this->centerId),
             'amount' => $this->amount,
             'reason' => $this->reason,
-        ]), 'Withdrawal requested.');
-        $this->showWithdrawalForm = false;
+        ]), 'Fund return requested.');
+        if ($saved) {
+            $this->showWithdrawalForm = false;
+        }
     }
 
     public function executeWithdrawal(): void
@@ -384,17 +532,25 @@ class CenterBudgetManagement extends Page
         if ($this->withdrawalIdempotencyKey === '') {
             $this->withdrawalIdempotencyKey = (string) str()->uuid();
         }
-        $saved = $this->run(fn () => app(CenterBudgetService::class)->executeWithdrawal($this->actor(), [
-            'budget_withdrawal_request_id' => $this->intOrNull($this->withdrawalId),
-            'amount' => $this->amount,
-            'withdrawn_on' => $this->creditDate,
-            'payment_mode' => $this->paymentMode,
-            'utr' => $this->paymentMode === 'cash' ? null : $this->utr,
-            'remarks' => $this->remarks,
-            'idempotency_key' => $this->withdrawalIdempotencyKey,
-        ]), 'Withdrawal completed.');
+        $saved = $this->run(function (): void {
+            $this->refreshReturnPreview();
+            if (! empty($this->returnPreview['error'])) {
+                throw ValidationException::withMessages(['amount' => (string) $this->returnPreview['error']]);
+            }
+            app(CenterBudgetService::class)->returnFund($this->actor(), [
+                'center_id' => $this->intOrNull($this->centerId),
+                'budget_withdrawal_request_id' => $this->intOrNull($this->withdrawalId),
+                'amount' => $this->amount,
+                'withdrawn_on' => $this->returnDate !== '' ? $this->returnDate : $this->creditDate,
+                'payment_mode' => $this->paymentMode,
+                'utr' => $this->paymentMode === 'cash' ? null : $this->utr,
+                'remarks' => $this->remarks,
+                'idempotency_key' => $this->withdrawalIdempotencyKey,
+            ]);
+        }, 'Fund return completed.');
         if ($saved) {
             $this->withdrawalIdempotencyKey = '';
+            $this->showWithdrawalForm = false;
         }
     }
 
@@ -460,6 +616,21 @@ class CenterBudgetManagement extends Page
     {
         $this->paymentMode = 'bank_transfer';
         $this->utr = '';
+    }
+
+    private function closeTransactionForms(): void
+    {
+        $this->showCreditForm = false;
+        $this->showIncomeForm = false;
+        $this->showWithdrawalForm = false;
+    }
+
+    private function normalizeSection(string $section): string
+    {
+        return match ($section) {
+            'ledger' => $section,
+            default => 'overview',
+        };
     }
 
     private function syncCreditSelections(): void

@@ -40,6 +40,7 @@ use App\Filament\Pages\TaskDashboard;
 use App\Filament\Pages\TeamWiseTasks;
 use App\Filament\Resources\ExpenseCategoryCatalogs\ExpenseCategoryCatalogResource;
 use App\Filament\Resources\Vendors\VendorResource;
+use App\Models\FundRaiseRequest;
 use App\Models\User;
 
 final class AdminModuleTabs
@@ -233,14 +234,8 @@ final class AdminModuleTabs
             [
                 'match' => ['admin/center-budget', 'admin/income-interest-adjustment'],
                 'tabs' => [
-                    self::tab('Budget Dashboard', CenterBudgetManagement::getUrl(['section' => 'dashboard']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'dashboard']),
-                    self::tab('Fund Raise Requests', CenterBudgetManagement::getUrl(['section' => 'requests']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'requests']),
-                    self::tab('Fund Credits', CenterBudgetManagement::getUrl(['section' => 'credits']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'credits']),
-                    self::tab('Income Received', CenterBudgetManagement::getUrl(['section' => 'income']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'income']),
-                    self::tab('Budget Withdrawal', CenterBudgetManagement::getUrl(['section' => 'withdrawals']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'withdrawals']),
-                    self::tab('Budget Ledger', CenterBudgetManagement::getUrl(['section' => 'ledger']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'ledger']),
-                    self::tab('Interest Statement', CenterBudgetManagement::getUrl(['section' => 'interest']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'interest']),
-                    self::tab('Financial Reports', CenterBudgetManagement::getUrl(['section' => 'reports']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'reports']),
+                    self::tab('Overview', CenterBudgetManagement::getUrl(['section' => 'overview']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'overview']),
+                    self::tab('Ledger', CenterBudgetManagement::getUrl(['section' => 'ledger']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'ledger']),
                 ],
             ],
             [
@@ -270,6 +265,15 @@ final class AdminModuleTabs
                 ],
             ],
         ];
+    }
+
+    private static function fundRequestsLabel(): string
+    {
+        $pending = FundRaiseRequest::query()
+            ->whereNotIn('status', ['budget_credited', 'rejected'])
+            ->count();
+
+        return $pending > 0 ? 'Fund Requests ('.$pending.')' : 'Fund Requests';
     }
 
     /**
@@ -302,7 +306,13 @@ final class AdminModuleTabs
             $active = self::pathMatches($path, $tab['prefixes']);
             if ($active && $tab['query'] !== []) {
                 foreach ($tab['query'] as $key => $value) {
-                    $current = (string) request()->query($key, $key === 'section' ? 'dashboard' : '');
+                    $current = (string) request()->query($key, $key === 'section' ? 'overview' : '');
+                    if ($key === 'section') {
+                        $current = match ($current) {
+                            'requests', 'ledger' => $current,
+                            default => 'overview',
+                        };
+                    }
                     if ($current !== (string) $value) {
                         $active = false;
                     }

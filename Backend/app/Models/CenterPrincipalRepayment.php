@@ -13,6 +13,7 @@ class CenterPrincipalRepayment extends Model
         'amount',
         'repaid_on',
         'opening_principal',
+        'reversed_at',
     ];
 
     protected function casts(): array
@@ -21,6 +22,7 @@ class CenterPrincipalRepayment extends Model
             'amount' => 'decimal:2',
             'repaid_on' => 'date',
             'opening_principal' => 'boolean',
+            'reversed_at' => 'datetime',
         ];
     }
 }
