@@ -8,6 +8,7 @@ import '../../../core/widgets/design/pg_card.dart';
 import '../../../core/widgets/design/pg_empty_state.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_status_badge.dart';
+import '../../attendance/screens/attendance_register_screen.dart';
 import '../../auth/providers/auth_controller.dart';
 import '../api/director_api.dart';
 
@@ -54,61 +55,79 @@ class _DirectorTodayAttendanceScreenState
 
   @override
   Widget build(BuildContext context) {
-    return PgPageScaffold(
-      title: 'Today Attendance',
-      showBack: true,
-      body: RefreshIndicator(
-        onRefresh: _reload,
-        child: FutureBuilder<DirectorWorkforceResult>(
-          future: _future,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const PgLoadingState();
-            }
-            if (snapshot.hasError) {
-              return PgErrorState(
-                message: '${snapshot.error}',
-                onRetry: _reload,
-              );
-            }
-            final rows = snapshot.data?.rows ?? const <Map<String, dynamic>>[];
-            final punchedIn = _group(rows, 'punched_in');
-            final punchedOut = _group(rows, 'punched_out');
-            final notIn = _group(rows, 'not_punched_in');
+    return DefaultTabController(
+      length: 2,
+      child: PgPageScaffold(
+        title: 'Attendance',
+        showBack: true,
+        bottom: const TabBar(
+          tabs: [
+            Tab(text: 'Today Attendance'),
+            Tab(text: 'Attendance Register'),
+          ],
+        ),
+        body: TabBarView(
+          children: [
+            RefreshIndicator(
+              onRefresh: _reload,
+              child: FutureBuilder<DirectorWorkforceResult>(
+                future: _future,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const PgLoadingState();
+                  }
+                  if (snapshot.hasError) {
+                    return PgErrorState(
+                      message: '${snapshot.error}',
+                      onRetry: _reload,
+                    );
+                  }
+                  final rows = snapshot.data?.rows ?? const <Map<String, dynamic>>[];
+                  final punchedIn = _group(rows, 'punched_in');
+                  final punchedOut = _group(rows, 'punched_out');
+                  final notIn = _group(rows, 'not_punched_in');
 
-            return ListView(
-              padding: const EdgeInsets.all(AppSpacing.screenPadding),
-              children: [
-                _SummaryRow(
-                  punchedIn: punchedIn.length + punchedOut.length,
-                  total: rows.length,
-                  punchedOut: punchedOut.length,
-                  notIn: notIn.length,
-                ),
-                const SizedBox(height: 16),
-                _Section(
-                  title: 'Punched In',
-                  color: const Color(0xFF0F766E),
-                  items: punchedIn,
-                  empty: 'Nobody is currently punched in.',
-                ),
-                const SizedBox(height: 16),
-                _Section(
-                  title: 'Punched Out',
-                  color: const Color(0xFF2563EB),
-                  items: punchedOut,
-                  empty: 'Nobody has punched out yet.',
-                ),
-                const SizedBox(height: 16),
-                _Section(
-                  title: 'Not Punched In',
-                  color: const Color(0xFFEA580C),
-                  items: notIn,
-                  empty: 'Everyone applicable has punched in.',
-                ),
-              ],
-            );
-          },
+                  return ListView(
+                    padding: const EdgeInsets.all(AppSpacing.screenPadding),
+                    children: [
+                      _SummaryRow(
+                        punchedIn: punchedIn.length + punchedOut.length,
+                        total: rows.length,
+                        punchedOut: punchedOut.length,
+                        notIn: notIn.length,
+                      ),
+                      const SizedBox(height: 16),
+                      _Section(
+                        title: 'Punched In',
+                        color: const Color(0xFF0F766E),
+                        items: punchedIn,
+                        empty: 'Nobody is currently punched in.',
+                      ),
+                      const SizedBox(height: 16),
+                      _Section(
+                        title: 'Punched Out',
+                        color: const Color(0xFF2563EB),
+                        items: punchedOut,
+                        empty: 'Nobody has punched out yet.',
+                      ),
+                      const SizedBox(height: 16),
+                      _Section(
+                        title: 'Not Punched In',
+                        color: const Color(0xFFEA580C),
+                        items: notIn,
+                        empty: 'Everyone applicable has punched in.',
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+            AttendanceRegisterPanel(
+              auth: widget.auth,
+              apiPrefix: 'director',
+              centerId: widget.centerId,
+            ),
+          ],
         ),
       ),
     );

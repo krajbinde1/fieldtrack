@@ -16,6 +16,7 @@ import '../../../core/widgets/design/pg_detail_widgets.dart';
 import '../../../core/widgets/design/pg_empty_state.dart';
 import '../../../core/widgets/design/pg_status_badge.dart';
 import '../../../core/widgets/role_shell_widgets.dart';
+import '../../attendance/screens/attendance_register_screen.dart';
 import '../../auth/providers/auth_controller.dart';
 import '../../profile/profile_photo.dart';
 import '../api/manager_api.dart';
@@ -156,10 +157,23 @@ class _ManagerTeamAttendanceScreenState
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
       backgroundColor: AppColors.background,
-      appBar: RoleAppBar(title: 'Team Attendance', auth: widget.auth),
-      body: RefreshIndicator(
+      appBar: RoleAppBar(
+        title: 'Attendance',
+        auth: widget.auth,
+        bottom: const TabBar(
+          tabs: [
+            Tab(text: 'Today Attendance'),
+            Tab(text: 'Attendance Register'),
+          ],
+        ),
+      ),
+      body: TabBarView(
+        children: [
+          RefreshIndicator(
         onRefresh: _reload,
         child: FutureBuilder<ManagerTeamAttendanceListResult>(
           future: _future,
@@ -338,7 +352,15 @@ class _ManagerTeamAttendanceScreenState
             );
           },
         ),
+          ),
+          AttendanceRegisterPanel(
+            auth: widget.auth,
+            apiPrefix: widget.apiPrefix,
+            centerId: widget.centerId,
+          ),
+        ],
       ),
+    ),
     );
   }
 }

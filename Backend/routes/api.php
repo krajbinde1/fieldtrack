@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\AdmissionLookupController;
 use App\Http\Controllers\Api\AppNotificationController;
 use App\Http\Controllers\Api\AppVersionController;
 use App\Http\Controllers\Api\AttendanceController;
+use App\Http\Controllers\Api\AttendanceRegisterController;
 use App\Http\Controllers\Api\CenterBudgetController;
 use App\Http\Controllers\Api\CenterFinancialReportController;
 use App\Http\Controllers\Api\CenterWalletController;
@@ -180,6 +181,10 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
             ->whereNumber('employee');
         Route::get('team-attendance/{attendance}', [ManagerTeamAttendanceController::class, 'show'])
             ->whereNumber('attendance');
+        Route::get('attendance-register', [AttendanceRegisterController::class, 'index']);
+        Route::get('attendance-register/export', [AttendanceRegisterController::class, 'export']);
+        Route::get('attendance-register/{attendance}', [AttendanceRegisterController::class, 'show'])
+            ->whereNumber('attendance');
         Route::get('route-tracking', [ManagerRouteTrackingController::class, 'index']);
         Route::get('route-tracking/{attendance}', [ManagerRouteTrackingController::class, 'show'])
             ->whereNumber('attendance');
@@ -225,6 +230,10 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
         Route::get('team-attendance', [ManagerTeamAttendanceController::class, 'index']);
         Route::get('team-attendance/employees/{employee}', [ManagerTeamAttendanceController::class, 'employeeHistory']);
         Route::get('team-attendance/{attendance}', [ManagerTeamAttendanceController::class, 'show']);
+        Route::get('attendance-register', [AttendanceRegisterController::class, 'index']);
+        Route::get('attendance-register/export', [AttendanceRegisterController::class, 'export']);
+        Route::get('attendance-register/{attendance}', [AttendanceRegisterController::class, 'show'])
+            ->whereNumber('attendance');
         Route::get('admissions', [SupervisorAdmissionController::class, 'index']);
         Route::get('admissions/summary', [SupervisorAdmissionController::class, 'summary']);
         Route::get('admissions/confirmed-by-center', [SupervisorAdmissionController::class, 'confirmedByCenter']);
