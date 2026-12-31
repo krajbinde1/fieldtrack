@@ -87,9 +87,7 @@ class _DirectorRouteTrackingScreenState
     _filter = widget.filter == 'active' || widget.filter == 'completed' || widget.filter == 'completed_today'
         ? 'today'
         : widget.filter;
-    _status = widget.filter == 'active'
-        ? 'active'
-        : (widget.filter == 'completed' || widget.filter == 'completed_today' ? 'completed' : 'all');
+    _status = 'all';
     _date = _istToday;
     _centerId = widget.centerId;
     _future = _load();
@@ -181,6 +179,7 @@ class _DirectorRouteTrackingScreenState
   Future<void> _applyFilter(String filter) async {
     setState(() {
       _filter = filter;
+      _status = 'all';
       if (filter == 'today') {
         _date = _istToday;
       }
@@ -207,6 +206,7 @@ class _DirectorRouteTrackingScreenState
     setState(() {
       _date = DateTime(picked.year, picked.month, picked.day);
       _filter = 'date';
+      _status = 'all';
     });
     await _reload();
   }
@@ -226,6 +226,7 @@ class _DirectorRouteTrackingScreenState
       _rangeFrom = DateTime(picked.start.year, picked.start.month, picked.start.day);
       _rangeTo = DateTime(picked.end.year, picked.end.month, picked.end.day);
       _filter = 'range';
+      _status = 'all';
     });
     await _reload();
   }
