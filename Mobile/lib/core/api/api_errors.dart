@@ -48,12 +48,29 @@ bool isEmployeeInactiveResponse(Object? data) {
 }
 
 bool isConnectionFailure(DioException error) {
-  return error.response == null &&
-      (error.type == DioExceptionType.connectionError ||
-          error.type == DioExceptionType.connectionTimeout ||
-          error.type == DioExceptionType.sendTimeout ||
-          error.type == DioExceptionType.receiveTimeout ||
-          (error.type == DioExceptionType.unknown && error.error is SocketException));
+  if (error.response != null) return false;
+  if (error.type == DioExceptionType.connectionError ||
+      error.type == DioExceptionType.connectionTimeout ||
+      error.type == DioExceptionType.sendTimeout ||
+      error.type == DioExceptionType.receiveTimeout) {
+    return true;
+  }
+  if (error.error is SocketException) return true;
+  return isConnectionFailureMessage('${error.message ?? ''} ${error.error ?? ''}');
+}
+
+bool isConnectionFailureMessage(String message) {
+  final lower = message.toLowerCase();
+  return lower.contains('unable to connect') ||
+      lower.contains('timed out') ||
+      lower.contains('timeout') ||
+      lower.contains('socket') ||
+      lower.contains('failed host lookup') ||
+      lower.contains('connection error') ||
+      lower.contains('network is unreachable') ||
+      lower.contains('no address associated') ||
+      lower.contains('connection refused') ||
+      lower.contains('connection reset');
 }
 
 String connectionFailureMessage({String prefix = 'Unable to connect to server'}) {

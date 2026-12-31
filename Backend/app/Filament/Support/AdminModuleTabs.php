@@ -232,24 +232,22 @@ final class AdminModuleTabs
                 ],
             ],
             [
-                'match' => ['admin/center-budget', 'admin/income-interest-adjustment'],
+                'match' => ['admin/income-interest-adjustment'],
                 'tabs' => [
-                    self::tab('Overview', CenterBudgetManagement::getUrl(['section' => 'overview']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'overview']),
-                    self::tab('Ledger', CenterBudgetManagement::getUrl(['section' => 'ledger']), ['admin/center-budget'], CenterBudgetManagement::canAccess(), ['section' => 'ledger']),
+                    self::tab('Income Interest Adjustment', IncomeInterestAdjustment::getUrl(), ['admin/income-interest-adjustment'], IncomeInterestAdjustment::canAccess()),
                 ],
             ],
             [
                 'match' => [
                     'admin/financial-reports',
+                    'admin/center-budget',
                     'admin/expense-financial-reports',
                     'admin/payment-reports',
                     'admin/center-incomes',
                 ],
                 'tabs' => [
-                    self::tab('Financial Reports', \App\Filament\Pages\FinancialReports::getUrl(), ['admin/financial-reports'], \App\Filament\Pages\FinancialReports::canAccess()),
-                    self::tab('Expense Reports', ExpenseFinancialReports::getUrl(), ['admin/expense-financial-reports'], ExpenseFinancialReports::canAccess()),
+                    self::tab('Financial Reports', \App\Filament\Pages\FinancialReports::getUrl(), ['admin/financial-reports', 'admin/center-budget', 'admin/expense-financial-reports'], \App\Filament\Pages\FinancialReports::canAccess()),
                     self::tab('Payment Reports', FinancePaymentReports::getUrl(), ['admin/payment-reports'], FinancePaymentReports::canAccess()),
-                    self::tab('Interest Reports', ExpenseFinancialReports::getUrl(['report' => 'interest']), ['admin/expense-financial-reports'], ExpenseFinancialReports::canAccess(), ['report' => 'interest']),
                     self::tab('Income Reports', ManageCenterIncomes::getUrl(), ['admin/center-incomes'], ManageCenterIncomes::canAccess()),
                 ],
             ],

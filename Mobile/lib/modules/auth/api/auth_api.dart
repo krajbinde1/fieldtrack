@@ -62,7 +62,7 @@ class AuthApi {
 
   Future<AuthSession> me(String token) async {
     try {
-      final response = await _dio.get('/me');
+      final response = await _dio.get('/me').timeout(const Duration(seconds: 10));
       final body = Map<String, dynamic>.from(response.data);
       return AuthSession.fromJson({...body, 'token': token});
     } on DioException catch (error) {

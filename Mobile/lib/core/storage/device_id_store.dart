@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -84,7 +86,9 @@ class DeviceIdStore {
   static Future<String?> _readAndroidId() async {
     if (kIsWeb) return null;
     try {
-      final value = await _channel.invokeMethod<String>('androidId');
+      final value = await _channel
+          .invokeMethod<String>('androidId')
+          .timeout(const Duration(seconds: 4));
       return value;
     } on MissingPluginException {
       return null;
@@ -102,7 +106,9 @@ class DeviceIdStore {
 
   Future<String?> _readLegacyId() async {
     try {
-      final existing = await _storage.read(key: _secureKey);
+      final existing = await _storage
+          .read(key: _secureKey)
+          .timeout(const Duration(seconds: 4));
       if (existing != null && existing.trim().isNotEmpty) {
         final value = existing.trim();
         await _mirrorPrefs(value);
@@ -113,7 +119,9 @@ class DeviceIdStore {
     }
 
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await SharedPreferences.getInstance().timeout(
+        const Duration(seconds: 4),
+      );
       final existing = prefs.getString(_prefsKey);
       if (existing != null && existing.trim().isNotEmpty) {
         final value = existing.trim();

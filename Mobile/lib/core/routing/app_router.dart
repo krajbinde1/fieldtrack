@@ -33,7 +33,6 @@ import '../../modules/director/screens/director_today_attendance_screen.dart';
 import '../../modules/expenses/screens/expense_dashboard_screen.dart';
 import '../../modules/expenses/screens/expense_detail_screen.dart';
 import '../../modules/expenses/screens/expense_financial_summary_screen.dart';
-import '../../modules/finance/screens/financial_reports_screen.dart';
 import '../../modules/expenses/screens/expense_form_screen.dart';
 import '../../modules/expenses/screens/expense_queue_screen.dart';
 import '../../modules/notifications/screens/notification_list_screen.dart';
@@ -116,7 +115,7 @@ GoRouter createRouter(
         if (updates.shouldShowUpdate) {
           return location == '/update-required' ? null : '/update-required';
         }
-        if (auth.initializing || updates.checking) {
+        if (auth.initializing || updates.checking || auth.needsStartupRetry) {
           return location == '/splash' ? null : '/splash';
         }
         if (!auth.authenticated) return location == '/login' ? null : '/login';
@@ -138,7 +137,7 @@ GoRouter createRouter(
       routes: [
         GoRoute(
           path: '/splash',
-          builder: (_, _) => SplashScreen(auth: auth),
+          builder: (_, _) => SplashScreen(auth: auth, updates: updates),
         ),
         GoRoute(
           path: '/update-required',
@@ -208,6 +207,7 @@ GoRouter createRouter(
             auth: auth,
             centerId: int.tryParse(state.uri.queryParameters['center_id'] ?? ''),
             creditId: int.tryParse(state.uri.queryParameters['credit_id'] ?? ''),
+            returnId: int.tryParse(state.uri.queryParameters['return_id'] ?? ''),
           ),
         ),
         GoRoute(
@@ -222,9 +222,12 @@ GoRouter createRouter(
           path: '/financial-reports',
           builder: (_, state) {
             final qp = state.uri.queryParameters;
-            return FinancialReportsScreen(
+            return CenterBudgetScreen(
               auth: auth,
               centerId: int.tryParse(qp['center_id'] ?? ''),
+              creditId: int.tryParse(qp['credit_id'] ?? ''),
+              returnId: int.tryParse(qp['return_id'] ?? ''),
+              tab: qp['tab'] ?? 'overview',
               period: qp['period'],
               from: qp['from'],
               to: qp['to'],

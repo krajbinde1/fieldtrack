@@ -71,7 +71,9 @@ class ExpenseApprovalAlertController extends ChangeNotifier {
   ExpenseApprovalAlertData? activeAlert;
   bool loading = false;
   Timer? _pollTimer;
+  Timer? _retryTimer;
   bool _polling = false;
+  int _pollFailures = 0;
 
   void bind({
     required bool Function() isAuthenticated,
@@ -93,6 +95,9 @@ class ExpenseApprovalAlertController extends ChangeNotifier {
   void onLoggedOut() {
     _pollTimer?.cancel();
     _pollTimer = null;
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _pollFailures = 0;
     _queue.clear();
     _queuedKeys.clear();
     activeAlert = null;
@@ -106,7 +111,9 @@ class ExpenseApprovalAlertController extends ChangeNotifier {
   }
 
   Future<void> _loadIgnored() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await SharedPreferences.getInstance().timeout(
+      const Duration(seconds: 4),
+    );
     _ignoredKeys = (prefs.getStringList(_ignoredKey) ?? const [])
         .where((key) => key.isNotEmpty)
         .toSet();
@@ -142,8 +149,10 @@ class ExpenseApprovalAlertController extends ChangeNotifier {
     if (_polling || _isAuthenticated?.call() != true) return;
     _polling = true;
     try {
-      final api = await NotificationApi.create();
-      final response = await api.list(unreadOnly: true);
+      final api = await NotificationApi.create().timeout(const Duration(seconds: 6));
+      final response = await api.list(unreadOnly: true).timeout(
+        const Duration(seconds: 12),
+      );
       final ids = <int>[];
       for (final item in response.items) {
         final type = '${item['type'] ?? ''}';
@@ -159,11 +168,25 @@ class ExpenseApprovalAlertController extends ChangeNotifier {
       for (final id in ids) {
         _enqueue(id);
       }
+      _pollFailures = 0;
+      _retryTimer?.cancel();
+      _retryTimer = null;
     } catch (error) {
       debugPrint('Expense approval alert poll failed: $error');
+      _schedulePollRetry();
     } finally {
       _polling = false;
     }
+  }
+
+  void _schedulePollRetry() {
+    if (_isAuthenticated?.call() != true) return;
+    _pollFailures = (_pollFailures + 1).clamp(1, 4);
+    final delay = Duration(seconds: 4 * _pollFailures);
+    _retryTimer?.cancel();
+    _retryTimer = Timer(delay, () {
+      unawaited(pollUnread());
+    });
   }
 
   void _enqueue(int notificationId, {String dedupeKey = ''}) {
@@ -186,8 +209,10 @@ class ExpenseApprovalAlertController extends ChangeNotifier {
       activeAlert = null;
       notifyListeners();
       try {
-        final api = await NotificationApi.create();
-        final result = await api.expenseApprovalAlert(id);
+        final api = await NotificationApi.create().timeout(const Duration(seconds: 6));
+        final result = await api.expenseApprovalAlert(id).timeout(
+          const Duration(seconds: 12),
+        );
         if (!result.eligible || result.data == null) {
           loading = false;
           activeAlert = null;

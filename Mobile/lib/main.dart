@@ -42,7 +42,13 @@ void main() {
       debugPrint('API base URL: ${ApiConfig.baseUrl}');
     }
 
-    await _startFirebase();
+    ExpenseApprovalAlertController.instance.bind(
+      isAuthenticated: () => authController.authenticated,
+      canOpenRoute: (path) =>
+          RoutePermissions.canAccessPath(path, authController.userRole),
+      navigate: (route) => appRouter.push(route),
+    );
+    unawaited(_startFirebase());
     unawaited(_safeStartupHousekeeping());
     runApp(const ProviderScope(child: SkillNexusApp()));
   }, (error, stack) {
@@ -52,13 +58,6 @@ void main() {
 }
 
 Future<void> _startFirebase() async {
-  ExpenseApprovalAlertController.instance.bind(
-    isAuthenticated: () => authController.authenticated,
-    canOpenRoute: (path) =>
-        RoutePermissions.canAccessPath(path, authController.userRole),
-    navigate: (route) => appRouter.push(route),
-  );
-
   if (kIsWeb || !Platform.isAndroid) return;
   if (kDebugMode &&
       (ApiConfig.usesDevelopmentApi || ApiConfig.isUsbDebugBuild)) {
@@ -66,7 +65,7 @@ Future<void> _startFirebase() async {
     return;
   }
   try {
-    await Firebase.initializeApp();
+    await Firebase.initializeApp().timeout(const Duration(seconds: 8));
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
     PushNotificationService.instance.onOpenRoute = (route) {
       if (!authController.authenticated) {
@@ -79,7 +78,9 @@ Future<void> _startFirebase() async {
       }
       appRouter.push(route);
     };
-    await PushNotificationService.instance.start();
+    await PushNotificationService.instance.start().timeout(
+      const Duration(seconds: 8),
+    );
   } catch (_) {
     debugPrint('Firebase initialization failed.');
   }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\BudgetWithdrawalRequest;
 use App\Models\CenterBudgetReversal;
+use App\Models\CenterBudgetWithdrawal;
 use App\Models\CenterFundCredit;
 use App\Models\FundRaiseRequest;
 use App\Models\User;
@@ -141,7 +142,18 @@ class CenterBudgetController extends Controller
             $centerId,
             (string) $request->input('amount', '0'),
             $request->input('return_date') ?: $request->input('withdrawn_on'),
+            $request->input('fund_id') ?: $request->input('center_fund_credit_id') ?: $request->input('selected_fund_id'),
         ));
+    }
+
+    public function showReturn(Request $request, CenterBudgetWithdrawal $centerBudgetWithdrawal): JsonResponse
+    {
+        return $this->ok($this->budgets->returnDetail($this->user($request), $centerBudgetWithdrawal));
+    }
+
+    public function acknowledgeReturn(Request $request, CenterBudgetWithdrawal $centerBudgetWithdrawal): JsonResponse
+    {
+        return $this->ok($this->budgets->acknowledgeFundReturn($this->user($request), $centerBudgetWithdrawal, $request->all()));
     }
 
     public function storeReturn(Request $request): JsonResponse

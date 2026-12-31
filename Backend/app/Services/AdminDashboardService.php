@@ -12,7 +12,6 @@ use App\Filament\Pages\AppUpdateSettings;
 use App\Filament\Pages\CenterDashboard;
 use App\Filament\Pages\CenterWalletOverview;
 use App\Filament\Pages\DeviceManagement;
-use App\Filament\Pages\ExpenseFinancialReports;
 use App\Filament\Pages\PayrollPage;
 use App\Filament\Pages\PayrollReports;
 use App\Filament\Resources\Admissions\AdmissionResource;
@@ -638,7 +637,8 @@ final class AdminDashboardService
                 'exact' => $this->inr($monthlyIncluding),
                 'raw' => $monthlyIncluding,
                 'hint' => 'Selected month · Original '.$this->inr($monthlyExpenses).' · as of '.$asOf,
-                'url' => ExpenseFinancialReports::getUrl().'?'.http_build_query(array_filter([
+                'url' => \App\Filament\Pages\FinancialReports::getUrl().'?'.http_build_query(array_filter([
+                    'tab' => 'expenses',
                     'from' => $monthStart,
                     'to' => $monthEnd,
                     'scheme_id' => $projectId,
@@ -866,8 +866,8 @@ final class AdminDashboardService
                 ['label' => 'Withdrawal to Company', 'value' => $this->inr($summary['total_withdrawal_to_company'] ?? 0)],
                 ['label' => 'Pending Fund Requests', 'value' => (string) ($summary['pending_fund_raise_requests'] ?? 0)],
             ],
-            'url' => \App\Filament\Pages\CenterBudgetManagement::getUrl(),
-            'report_url' => \App\Filament\Pages\CenterBudgetManagement::getUrl(['section' => 'reports']),
+            'url' => \App\Filament\Pages\FinancialReports::getUrl(),
+            'report_url' => \App\Filament\Pages\FinancialReports::getUrl(['tab' => 'overview']),
         ];
         $payload['as_of'] = $summary['as_of'] ?? now('Asia/Kolkata')->toDateString();
 
@@ -1040,8 +1040,8 @@ final class AdminDashboardService
         if (DeviceManagement::canAccess()) {
             $actions[] = ['label' => 'Device Management', 'url' => DeviceManagement::getUrl(), 'icon' => 'devices'];
         }
-        if (ExpenseFinancialReports::canAccess()) {
-            $actions[] = ['label' => 'Financial Reports', 'url' => ExpenseFinancialReports::getUrl(), 'icon' => 'reports'];
+        if (\App\Filament\Pages\FinancialReports::canAccess()) {
+            $actions[] = ['label' => 'Financial Reports', 'url' => \App\Filament\Pages\FinancialReports::getUrl(), 'icon' => 'reports'];
         }
         if (PayrollReports::canAccess()) {
             $actions[] = ['label' => 'Payroll Reports', 'url' => PayrollReports::getUrl(), 'icon' => 'payroll'];

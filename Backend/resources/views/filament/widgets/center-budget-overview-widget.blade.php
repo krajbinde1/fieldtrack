@@ -4,9 +4,9 @@
 @php($availableNegative = \App\Support\Money::compare($available, '0.00') < 0)
 <div>
     <div class="ft-budget-toolbar">
-        <strong>Center Budget</strong>
+        <strong>Financial Reports</strong>
         @if (! empty($data['url']))
-            <a href="{{ $data['url'] }}" class="ft-budget-button is-secondary">Open Center Budget</a>
+            <a href="{{ $data['url'] }}" class="ft-budget-button is-secondary">Open Financial Reports</a>
         @endif
     </div>
     <div class="ft-budget-hero">

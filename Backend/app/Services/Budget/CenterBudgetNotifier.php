@@ -73,7 +73,7 @@ final class CenterBudgetNotifier
             'fund-req:'.$requestId.':pending-credit',
             'Approved fund pending Finance credit',
             $center->name.' approved fund of ₹'.$amount.' is pending budget credit.',
-            '/admin/center-budget?section=overview',
+            '/admin/financial-reports?tab=overview',
             $center->id,
         );
     }
@@ -140,7 +140,7 @@ final class CenterBudgetNotifier
             .'. Reference '.$reference
             .($credit->remarks ? '. '.$credit->remarks : '.');
         $route = '/center-budget?center_id='.$center->id.'&credit_id='.$credit->id;
-        $webRoute = '/admin/center-budget?center_id='.$center->id.'&section=ledger&popup=credit&credit_id='.$credit->id;
+        $webRoute = '/admin/financial-reports?center_id='.$center->id.'&tab=ledger&popup=credit&credit_id='.$credit->id;
         $this->notifier->notifyUsers($users, 'fund_credit_posted', 'fund-credit:'.$credit->id.':posted', 'Fund credited', $body, $route, [
             'center_id' => (string) $center->id,
             'credit_id' => (string) $credit->id,
@@ -154,7 +154,7 @@ final class CenterBudgetNotifier
             ->filter(fn (User $user): bool => $user->financeCenters()->whereKey($center->id)->exists() || $user->financeCenters()->count() === 0);
         $body = $center->name.' fund credit '.$credit->reference.' of ₹'.$credit->amount.' was disputed by '.$actor->name.'. '.$reason;
         $route = '/center-budget?center_id='.$center->id.'&credit_id='.$credit->id;
-        $webRoute = '/admin/center-budget?center_id='.$center->id.'&section=ledger&popup=credit&credit_id='.$credit->id;
+        $webRoute = '/admin/financial-reports?center_id='.$center->id.'&tab=ledger&popup=credit&credit_id='.$credit->id;
         $this->notifier->notifyUsers($finance, 'fund_credit_disputed', 'fund-credit:'.$credit->id.':disputed:'.$actor->id, 'Fund credit disputed', $body, $route, [
             'center_id' => (string) $center->id,
             'credit_id' => (string) $credit->id,
@@ -202,6 +202,41 @@ final class CenterBudgetNotifier
             '/center-budget?center_id='.$center->id,
             $center->id,
         );
+    }
+
+    public function fundReturnPosted(Center $center, \App\Models\CenterBudgetWithdrawal $withdrawal, User $actor): void
+    {
+        $users = $this->notifier->watchers($center);
+        $body = $center->name
+            .' returned ₹'.$withdrawal->amount
+            .' on '.$withdrawal->withdrawn_on?->toDateString()
+            .' by '.$actor->name
+            .'. Interest '.($withdrawal->interest_paid ?? '0.00')
+            .'. Principal '.($withdrawal->principal_repaid ?? '0.00')
+            .'. Mode '.($withdrawal->payment_mode ?: '—')
+            .'. Reference '.($withdrawal->utr ?: $withdrawal->reference)
+            .($withdrawal->remarks ? '. '.$withdrawal->remarks : '.');
+        $route = '/center-budget?center_id='.$center->id.'&return_id='.$withdrawal->id;
+        $webRoute = '/admin/financial-reports?center_id='.$center->id.'&tab=ledger&popup=return&return_id='.$withdrawal->id;
+        $this->notifier->notifyUsers($users, 'fund_return_posted', 'fund-return:'.$withdrawal->id.':posted', 'Fund returned', $body, $route, [
+            'center_id' => (string) $center->id,
+            'return_id' => (string) $withdrawal->id,
+            'web_route' => $webRoute,
+        ]);
+    }
+
+    public function fundReturnDisputed(Center $center, \App\Models\CenterBudgetWithdrawal $withdrawal, User $actor, string $reason): void
+    {
+        $finance = User::query()->where('role', 'finance_team')->where('is_active', true)->get()
+            ->filter(fn (User $user): bool => $user->financeCenters()->whereKey($center->id)->exists() || $user->financeCenters()->count() === 0);
+        $body = $center->name.' fund return '.$withdrawal->reference.' of ₹'.$withdrawal->amount.' was disputed by '.$actor->name.'. '.$reason;
+        $route = '/center-budget?center_id='.$center->id.'&return_id='.$withdrawal->id;
+        $webRoute = '/admin/financial-reports?center_id='.$center->id.'&tab=ledger&popup=return&return_id='.$withdrawal->id;
+        $this->notifier->notifyUsers($finance, 'fund_return_disputed', 'fund-return:'.$withdrawal->id.':disputed:'.$actor->id, 'Fund return disputed', $body, $route, [
+            'center_id' => (string) $center->id,
+            'return_id' => (string) $withdrawal->id,
+            'web_route' => $webRoute,
+        ]);
     }
 
     /**

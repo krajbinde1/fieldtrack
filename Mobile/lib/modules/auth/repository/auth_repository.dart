@@ -41,17 +41,19 @@ class AuthRepository {
       if (_isConnectionMessage(error.message)) {
         return AuthRestoreResult(session: stored, connectionError: error);
       }
-      // Auth rejected (401/403/etc.) — clear stale credentials.
-      await store.clear();
-      return AuthRestoreResult(
-        session: null,
-        connectionError: error.isSessionReplaced
-            ? const AuthApiException(
-                SessionReplacedException.userMessage,
-                code: SessionReplacedException.code,
-              )
-            : error,
-      );
+      if (_isAuthRejection(error)) {
+        await store.clear();
+        return AuthRestoreResult(
+          session: null,
+          connectionError: error.isSessionReplaced
+              ? const AuthApiException(
+                  SessionReplacedException.userMessage,
+                  code: SessionReplacedException.code,
+                )
+              : error,
+        );
+      }
+      return AuthRestoreResult(session: stored, connectionError: error);
     } catch (_) {
       return AuthRestoreResult(
         session: stored,
@@ -147,11 +149,15 @@ class AuthRepository {
     }
   }
 
-  bool _isConnectionMessage(String message) {
-    final lower = message.toLowerCase();
-    return lower.contains('unable to connect') ||
-        lower.contains('timed out') ||
-        lower.contains('timeout');
+  bool _isConnectionMessage(String message) => isConnectionFailureMessage(message);
+
+  bool _isAuthRejection(AuthApiException error) {
+    if (error.isSessionReplaced) return true;
+    final lower = error.message.toLowerCase();
+    return lower.contains('session expired') ||
+        lower.contains('employee account is inactive') ||
+        lower.contains('unauthenticated') ||
+        lower.contains('unauthorized');
   }
 }
 

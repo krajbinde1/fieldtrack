@@ -167,12 +167,12 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
                       return DashboardModuleCard(
                         data: const DashboardModuleCardData(
                           icon: Icon(Icons.percent_rounded),
-                          title: 'Center Budget',
-                          subtitle: 'Fund requests, credits, and interest',
+                          title: 'Financial Reports',
+                          subtitle: 'Budget, expenses, and fund management',
                           accent: Color(0xFF7C3AED),
                           background: Color(0xFFF0E9FF),
                         ),
-                        onTap: () => _open('/center-budget'),
+                        onTap: () => _open('/financial-reports'),
                       );
                     }
                     if (index == 2) {

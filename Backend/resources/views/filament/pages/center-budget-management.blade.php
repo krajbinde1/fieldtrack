@@ -10,7 +10,7 @@
     @php($balance = $summary['balance_outstanding'] ?? $summary['outstanding_company_principal'] ?? '0.00')
     @php($availableNegative = \App\Support\Money::compare($available, '0.00') < 0)
     @php($inr = static fn ($amount) => \App\Support\Money::inrIndian($amount ?? '0.00'))
-    @php($canTransact = ! empty($actions['credit_approved_fund']) || ! empty($actions['add_income']) || ! empty($actions['withdraw_budget']) || ! empty($actions['execute_withdrawal']))
+    @php($canTransact = ! empty($actions['credit_approved_fund']) || ! empty($actions['add_income']) || ! empty($actions['execute_withdrawal']))
 
     <div class="ft-budget-toolbar">
         <label>Center
@@ -33,9 +33,9 @@
                             @if (! empty($actions['add_income']))
                                 <button type="button" role="menuitem" wire:click="openTransaction('income')">Add Income</button>
                             @endif
-                            @if (! empty($actions['withdraw_budget']) || ! empty($actions['execute_withdrawal']))
-                                <button type="button" role="menuitem" wire:click="openTransaction('return')">Return Fund</button>
-                            @endif
+                    @if (! empty($actions['execute_withdrawal']))
+                        <button type="button" role="menuitem" wire:click="openTransaction('return')">Return Fund</button>
+                    @endif
                         </div>
                     @endif
                 </div>
@@ -109,6 +109,8 @@
                         <td>
                             @if (($row['transaction_type'] ?? '') === 'company_fund_credit' && ! empty($row['credit_id']))
                                 <button type="button" class="ft-budget-button is-secondary ft-budget-review" wire:click="openCreditDetails({{ $row['credit_id'] }})">{{ $row['review_status_label'] ?? 'Pending Review' }}<i class="ft-budget-chevron" aria-hidden="true"></i></button>
+                            @elseif (in_array($row['transaction_type'] ?? '', ['interest_payment', 'principal_return', 'withdrawal_to_company'], true) && ! empty($row['return_id']))
+                                <button type="button" class="ft-budget-button is-secondary ft-budget-review" wire:click="openReturnDetails({{ $row['return_id'] }})">{{ $row['review_status_label'] ?? 'Pending Review' }}<i class="ft-budget-chevron" aria-hidden="true"></i></button>
                             @else
                                 —
                             @endif
@@ -163,7 +165,7 @@
                 </div>
                 <div class="ft-budget-form-actions">
                     <button type="button" class="ft-budget-button is-secondary ft-budget-review" wire:click="openPopup('funds')">View Fund-wise Details<i class="ft-budget-chevron" aria-hidden="true"></i></button>
-                    @if (! empty($actions['withdraw_budget']) || ! empty($actions['execute_withdrawal']))
+                    @if (! empty($actions['execute_withdrawal']))
                         <button type="button" class="ft-budget-button" wire:click="openTransaction('return')">Return Fund</button>
                     @endif
                     <button type="button" class="ft-budget-button is-secondary" wire:click="closePopup">Close</button>
@@ -335,6 +337,60 @@
                         </tbody>
                     </table>
                 </div>
+                <button type="button" class="ft-budget-button is-secondary" wire:click="closePopup">Close</button>
+            </div>
+        </div>
+    @endif
+
+    @if ($popup === 'return')
+        <div class="ft-budget-overlay" wire:click.self="closePopup">
+            <div class="ft-budget-modal" style="width:min(720px,100%)">
+                <h3>Fund Return Details</h3>
+                @if (! empty($returnDetail['error']))
+                    <p class="ft-budget-error">{{ $returnDetail['error'] }}</p>
+                @else
+                    <div class="ft-budget-summary">
+                        <button type="button"><span>Center</span><strong>{{ $returnDetail['center_name'] ?? '—' }}</strong></button>
+                        <button type="button"><span>Return Amount</span><strong>{{ $inr($returnDetail['amount'] ?? '0.00') }}</strong></button>
+                        <button type="button"><span>Return Date</span><strong>{{ $returnDetail['withdrawn_on'] ?? '—' }}</strong></button>
+                        <button type="button"><span>Interest Payment</span><strong>{{ $inr($returnDetail['interest_paid'] ?? '0.00') }}</strong></button>
+                        <button type="button"><span>Principal Return</span><strong>{{ $inr($returnDetail['principal_repaid'] ?? '0.00') }}</strong></button>
+                        <button type="button"><span>Returned By</span><strong>{{ $returnDetail['returned_by'] ?? '—' }}</strong></button>
+                        <button type="button"><span>Payment Mode</span><strong>{{ $returnDetail['payment_mode'] ?? '—' }}</strong></button>
+                        <button type="button"><span>Transaction Reference</span><strong>{{ $returnDetail['utr_display'] ?? $returnDetail['reference'] ?? '—' }}</strong></button>
+                        <button type="button"><span>Review Status</span><strong>{{ $returnDetail['review_status_label'] ?? 'Pending Review' }}</strong></button>
+                    </div>
+                    <p><strong>Director Response:</strong> {{ $returnDetail['director_response']['response_label'] ?? 'Pending' }}
+                        @if (! empty($returnDetail['director_response']['responder_name']))
+                            · {{ $returnDetail['director_response']['responder_name'] }}
+                            · {{ $returnDetail['director_response']['responded_at'] ?? '' }}
+                        @endif
+                    </p>
+                    <p><strong>Center Coordinator Response:</strong> {{ $returnDetail['coordinator_response']['response_label'] ?? 'Pending' }}
+                        @if (! empty($returnDetail['coordinator_response']['responder_name']))
+                            · {{ $returnDetail['coordinator_response']['responder_name'] }}
+                            · {{ $returnDetail['coordinator_response']['responded_at'] ?? '' }}
+                        @endif
+                    </p>
+                    @if (! empty($returnDetail['director_response']['reason']) || ! empty($returnDetail['coordinator_response']['reason']))
+                        <p><strong>Disagreement Reason:</strong> {{ $returnDetail['director_response']['reason'] ?? $returnDetail['coordinator_response']['reason'] }}</p>
+                    @endif
+                    @if (! empty($returnDetail['acknowledgement_history']))
+                        <p><strong>Acknowledgement History</strong></p>
+                        @foreach ($returnDetail['acknowledgement_history'] as $event)
+                            <p class="ft-budget-muted">{{ $event['responded_at'] }} · {{ $event['responder_name'] }} · {{ $event['responder_role_label'] }} · {{ $event['response_label'] }}{{ ! empty($event['reason']) ? ' · '.$event['reason'] : '' }}</p>
+                        @endforeach
+                    @endif
+                    @php($actorRole = auth()->user()?->isDirector() ? 'director' : (auth()->user()?->isCenterCoordinator() ? 'center_coordinator' : null))
+                    @php($alreadyResponded = $actorRole === 'director' ? (($returnDetail['director_response']['response'] ?? 'pending') !== 'pending') : ($actorRole === 'center_coordinator' ? (($returnDetail['coordinator_response']['response'] ?? 'pending') !== 'pending') : true))
+                    @if (! empty($actions['acknowledge_fund_return']) && ! $alreadyResponded)
+                        <label class="is-wide">Disagreement Reason<input wire:model="disagreeReason" /></label>
+                        <div class="ft-budget-form-actions">
+                            <button type="button" class="ft-budget-button" wire:click="agreeReturn">Agree</button>
+                            <button type="button" class="ft-budget-button is-danger" wire:click="disagreeReturn">Disagree</button>
+                        </div>
+                    @endif
+                @endif
                 <button type="button" class="ft-budget-button is-secondary" wire:click="closePopup">Close</button>
             </div>
         </div>
@@ -514,7 +570,7 @@
         </div>
     @endif
 
-    @if ($showWithdrawalForm && (! empty($actions['withdraw_budget']) || ! empty($actions['execute_withdrawal'])))
+    @if ($showWithdrawalForm && ! empty($actions['execute_withdrawal']))
         <div class="ft-budget-overlay" wire:click.self="closeModals">
             <div class="ft-budget-modal">
                 <h3>Return Fund</h3>
@@ -524,75 +580,56 @@
                 <div class="ft-budget-summary">
                     <button type="button"><span>Available Budget</span><strong class="{{ $availableNegative ? 'ft-budget-amount is-negative' : '' }}">{{ $inr($available) }}</strong></button>
                     <button type="button"><span>Principal Outstanding</span><strong>{{ $inr($summary['outstanding_company_principal'] ?? '0.00') }}</strong></button>
-                    <button type="button"><span>Interest Outstanding</span><strong>{{ $inr($summary['outstanding_accrued_interest'] ?? '0.00') }}</strong></button>
+                    <button type="button"><span>Interest Outstanding (All Funds)</span><strong>{{ $inr($summary['outstanding_accrued_interest'] ?? '0.00') }}</strong></button>
                     <button type="button"><span>Balance Outstanding</span><strong>{{ $inr($balance) }}</strong></button>
                 </div>
-                @if (! empty($actions['withdraw_budget']) && empty($actions['execute_withdrawal']))
-                    <form wire:submit.prevent="requestWithdrawal">
-                        <div class="ft-budget-modal-grid">
-                            <label>Amount<input wire:model="amount" inputmode="decimal" /></label>
-                            <label class="is-wide">Reason<input wire:model="reason" /></label>
-                        </div>
-                        <div class="ft-budget-form-actions">
-                            <button type="submit" class="ft-budget-button">Submit Return Request</button>
-                            <button type="button" class="ft-budget-button is-secondary" wire:click="closeModals">Cancel</button>
-                        </div>
-                    </form>
-                @endif
-                @if (! empty($actions['execute_withdrawal']))
-                    <form wire:submit.prevent="executeWithdrawal">
-                        <div class="ft-budget-modal-grid">
-                            <label>Return Date<input type="date" wire:model.live="returnDate" /></label>
-                            <label>Total Return Amount<input wire:model.live="amount" inputmode="decimal" /></label>
-                            <label>Payment Mode
-                                <select wire:model.live="paymentMode">
-                                    <option value="bank_transfer">Bank Transfer</option>
-                                    <option value="neft">NEFT</option>
-                                    <option value="rtgs">RTGS</option>
-                                    <option value="imps">IMPS</option>
-                                    <option value="upi">UPI</option>
-                                    <option value="cheque">Cheque</option>
-                                    <option value="cash">Cash</option>
-                                </select>
-                            </label>
-                            @if ($paymentMode !== 'cash')
-                                <label>{{ $this->referenceLabel() }}<input wire:model="utr" /></label>
-                            @endif
-                            <label class="is-wide">Approved Return Request
-                                <select wire:model="withdrawalId">
-                                    <option value="">Direct Finance return</option>
-                                    @foreach (($board['withdrawals'] ?? []) as $row)
-                                        @if ($row['status'] === 'approved_pending_execution')
-                                            <option value="{{ $row['id'] }}">{{ $row['reference'] }} · {{ $inr($row['approved_amount'] ?? '0.00') }}</option>
-                                        @endif
-                                    @endforeach
-                                </select>
-                            </label>
-                            <label class="is-wide">Remarks<input wire:model="remarks" /></label>
-                        </div>
-                        @if (! empty($returnPreview['error']))
-                            <p class="ft-budget-error">{{ $returnPreview['error'] }}</p>
-                        @elseif ($returnPreview !== [])
-                            <div class="ft-budget-summary">
-                                <button type="button"><span>Interest Payment</span><strong>{{ $inr($returnPreview['interest_payment'] ?? '0.00') }}</strong></button>
-                                <button type="button"><span>Principal Return</span><strong>{{ $inr($returnPreview['principal_return'] ?? '0.00') }}</strong></button>
-                                <button type="button"><span>Available After Return</span><strong class="{{ \App\Support\Money::compare($returnPreview['available_budget_after'] ?? '0.00', '0.00') < 0 ? 'ft-budget-amount is-negative' : '' }}">{{ $inr($returnPreview['available_budget_after'] ?? '0.00') }}</strong></button>
-                                <button type="button"><span>Principal After Return</span><strong>{{ $inr($returnPreview['principal_outstanding_after'] ?? '0.00') }}</strong></button>
-                                <button type="button"><span>Interest After Return</span><strong>{{ $inr($returnPreview['interest_outstanding_after'] ?? '0.00') }}</strong></button>
-                                <button type="button"><span>Balance After Return</span><strong>{{ $inr($returnPreview['balance_outstanding_after'] ?? '0.00') }}</strong></button>
-                                <button type="button"><span>New Monthly Interest</span><strong>{{ $inr($returnPreview['monthly_interest_after'] ?? '0.00') }}</strong></button>
-                                <button type="button"><span>Next Interest Date</span><strong>{{ $returnPreview['next_interest_calculation_date'] ?? '—' }}</strong></button>
-                            </div>
-                            @foreach (($returnPreview['fifo'] ?? []) as $lot)
-                                <p class="ft-budget-muted">{{ $lot['original_credit_date'] ?? '' }} · {{ $lot['reference'] ?? '' }} · Return {{ $inr($lot['principal_return'] ?? '0.00') }} · Remaining {{ $inr($lot['principal_outstanding_after'] ?? '0.00') }}</p>
-                            @endforeach
+                <form wire:submit.prevent="executeWithdrawal">
+                    <div class="ft-budget-modal-grid">
+                        <label class="is-wide">Select Fund
+                            <select wire:model.live="selectedFundId">
+                                <option value="">Select original fund credit</option>
+                                @foreach (($board['return_funds'] ?? []) as $fund)
+                                    <option value="{{ $fund['fund_id'] }}">{{ $fund['original_credit_date'] }} · {{ $fund['reference'] }} · Original {{ $inr($fund['original_amount'] ?? '0.00') }} · Remaining {{ $inr($fund['remaining_principal'] ?? '0.00') }} · {{ $fund['interest_rate'] ?? '—' }}%</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <label>Return Date<input type="date" wire:model.live="returnDate" /></label>
+                        <label>Total Return Amount<input wire:model.live="amount" inputmode="decimal" /></label>
+                        <label>Payment Mode
+                            <select wire:model.live="paymentMode">
+                                <option value="bank_transfer">Bank Transfer</option>
+                                <option value="neft">NEFT</option>
+                                <option value="rtgs">RTGS</option>
+                                <option value="imps">IMPS</option>
+                                <option value="upi">UPI</option>
+                                <option value="cheque">Cheque</option>
+                                <option value="cash">Cash</option>
+                            </select>
+                        </label>
+                        @if ($paymentMode !== 'cash')
+                            <label>{{ $this->referenceLabel() }}<input wire:model="utr" /></label>
                         @endif
-                        <div class="ft-budget-form-actions">
-                            <button type="submit" class="ft-budget-button">Confirm Return</button>
-                            <button type="button" class="ft-budget-button is-secondary" wire:click="closeModals">Cancel</button>
+                        <label class="is-wide">Remarks<input wire:model="remarks" /></label>
+                    </div>
+                    @if (! empty($returnPreview['error']))
+                        <p class="ft-budget-error">{{ $returnPreview['error'] }}</p>
+                    @elseif ($returnPreview !== [])
+                        <div class="ft-budget-summary">
+                            <button type="button"><span>Interest Payment (All Funds)</span><strong>{{ $inr($returnPreview['interest_payment'] ?? '0.00') }}</strong></button>
+                            <button type="button"><span>Principal Return (Selected Fund)</span><strong>{{ $inr($returnPreview['principal_return'] ?? '0.00') }}</strong></button>
+                            <button type="button"><span>Selected Fund Balance</span><strong>{{ $inr($returnPreview['selected_fund_balance'] ?? '0.00') }}</strong></button>
+                            <button type="button"><span>Total Principal Outstanding</span><strong>{{ $inr($returnPreview['total_principal_outstanding'] ?? $returnPreview['principal_outstanding_after'] ?? '0.00') }}</strong></button>
+                            <button type="button"><span>Interest Outstanding</span><strong>{{ $inr($returnPreview['interest_outstanding'] ?? $returnPreview['interest_outstanding_after'] ?? '0.00') }}</strong></button>
+                            <button type="button"><span>Available Budget After Return</span><strong class="{{ \App\Support\Money::compare($returnPreview['available_budget_after'] ?? '0.00', '0.00') < 0 ? 'ft-budget-amount is-negative' : '' }}">{{ $inr($returnPreview['available_budget_after'] ?? '0.00') }}</strong></button>
+                            <button type="button"><span>Balance Outstanding</span><strong>{{ $inr($returnPreview['balance_outstanding'] ?? $returnPreview['balance_outstanding_after'] ?? '0.00') }}</strong></button>
+                            <button type="button"><span>New Monthly Interest Amount</span><strong>{{ $inr($returnPreview['new_monthly_interest_amount'] ?? $returnPreview['monthly_interest_after'] ?? '0.00') }}</strong></button>
                         </div>
-                    </form>
-                @endif
+                    @endif
+                    <div class="ft-budget-form-actions">
+                        <button type="submit" class="ft-budget-button">Confirm Return</button>
+                        <button type="button" class="ft-budget-button is-secondary" wire:click="closeModals">Cancel</button>
+                    </div>
+                </form>
             </div>
         </div>
     @endif

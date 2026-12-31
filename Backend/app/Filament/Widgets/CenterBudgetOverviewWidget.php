@@ -2,7 +2,7 @@
 
 namespace App\Filament\Widgets;
 
-use App\Filament\Pages\CenterBudgetManagement;
+use App\Filament\Pages\FinancialReports;
 use App\Models\User;
 use App\Services\AdminCenterContext;
 use App\Services\Budget\CenterBudgetAccess;
@@ -39,7 +39,7 @@ class CenterBudgetOverviewWidget extends Widget
         if ($center === null) {
             $ids = app(CenterBudgetAccess::class)->centerIds($user);
             if (count($ids) !== 1) {
-                return ['url' => CenterBudgetManagement::getUrl()];
+                return ['url' => FinancialReports::getUrl()];
             }
             $centerId = $ids[0];
         } else {
@@ -47,8 +47,8 @@ class CenterBudgetOverviewWidget extends Widget
         }
 
         return app(CenterBudgetCalculator::class)->snapshot($centerId) + [
-            'url' => CenterBudgetManagement::getUrl(['section' => 'overview']),
-            'request_url' => CenterBudgetManagement::getUrl(['section' => 'overview']),
+            'url' => FinancialReports::getUrl(['tab' => 'overview']),
+            'request_url' => FinancialReports::getUrl(['tab' => 'overview']),
         ];
     }
 }

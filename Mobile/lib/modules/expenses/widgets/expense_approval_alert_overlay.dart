@@ -16,19 +16,14 @@ class ExpenseApprovalAlertOverlay extends StatelessWidget {
       builder: (context, _) {
         final controller = ExpenseApprovalAlertController.instance;
         final alert = controller.activeAlert;
-        final visible = alert != null || controller.loading;
-        if (!visible) {
+        if (alert == null) {
           return const IgnorePointer(child: SizedBox.shrink());
         }
 
         return Material(
           color: AppColors.primary,
           child: SafeArea(
-            child: alert == null
-                ? const Center(
-                    child: CircularProgressIndicator(color: Colors.white),
-                  )
-                : _AlertBody(alert: alert),
+            child: _AlertBody(alert: alert),
           ),
         );
       },

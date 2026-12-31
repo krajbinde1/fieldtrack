@@ -574,11 +574,11 @@ class _InterestSummary extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: InkWell(
-        onTap: () => onOpen('/center-budget'),
+        onTap: () => onOpen('/financial-reports'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Center Budget & Fund Management', style: TextStyle(fontWeight: FontWeight.w800)),
+            const Text('Financial Reports', style: TextStyle(fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             Text('Available budget ₹${values['available_budget'] ?? '0.00'} · Paid expenses ₹${values['total_paid_expenses'] ?? '0.00'}'),
             Text('Outstanding principal ₹${values['outstanding_company_principal'] ?? '0.00'} · Monthly interest ₹${values['current_monthly_interest'] ?? '0.00'}'),

@@ -58,7 +58,7 @@
                     ₹{{ number_format((float) $data['total_income'], 2) }}
                 </div>
             </div>
-            <a href="{{ \App\Filament\Pages\ExpenseFinancialReports::getUrl() }}?center_id={{ $data['center_id'] }}&from={{ $data['from'] }}&to={{ $data['to'] }}" class="rounded-xl border border-red-100 bg-red-50 p-2.5 dark:border-red-900 dark:bg-red-950/40">
+            <a href="{{ \App\Filament\Pages\FinancialReports::getUrl() }}?tab=expenses&center_id={{ $data['center_id'] }}&from={{ $data['from'] }}&to={{ $data['to'] }}" class="rounded-xl border border-red-100 bg-red-50 p-2.5 dark:border-red-900 dark:bg-red-950/40">
                 <div class="text-xs font-semibold text-red-800 dark:text-red-200">Total Expenses</div>
                 <div class="mt-0.5 text-lg font-bold tabular-nums text-red-900 dark:text-red-100 truncate" title="₹{{ number_format((float) ($data['original_expenses'] ?? $data['total_expenses']), 2) }}">
                     ₹{{ number_format((float) ($data['original_expenses'] ?? $data['total_expenses']), 2) }}

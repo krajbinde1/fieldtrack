@@ -9,10 +9,12 @@ use App\Models\CenterBudget;
 use App\Models\CenterBudgetReversal;
 use App\Models\CenterBudgetSetting;
 use App\Models\CenterBudgetWithdrawal;
+use App\Models\CenterBudgetWithdrawalAcknowledgement;
 use App\Models\CenterDirectFundAuthorization;
 use App\Models\CenterFundCredit;
 use App\Models\CenterFundCreditAcknowledgement;
 use App\Models\CenterIncome;
+use App\Models\CenterInterestPaymentAllocation;
 use App\Models\CenterInterestSettlement;
 use App\Models\CenterPrincipalRepayment;
 use App\Models\ExpenseClaim;
@@ -70,6 +72,7 @@ final class CenterBudgetService
             'summary' => $selected,
             'center_summaries' => $centers,
             'actions' => $this->actions($user),
+            'eligible_return_funds' => $centerId !== null ? $this->eligibleReturnFunds($centerId, $asOf) : [],
             'settings' => [
                 'cutover_date' => $this->calculator->cutoverDate(),
                 'enforcement_enabled' => CenterBudgetSetting::current()->budget_enforcement_enabled,
@@ -653,7 +656,7 @@ final class CenterBudgetService
         $remarks = $this->nullable($payload['remarks'] ?? $payload['reason'] ?? null);
         $key = $this->nullable($payload['idempotency_key'] ?? null);
 
-        return DB::transaction(function () use ($user, $requestId, $amount, $date, $utr, $paymentMode, $remarks, $key): array {
+        return DB::transaction(function () use ($user, $requestId, $amount, $date, $utr, $paymentMode, $remarks, $key, $payload): array {
             if ($key !== null) {
                 $existing = CenterBudgetWithdrawal::query()->where('idempotency_key', $key)->first();
                 if ($existing instanceof CenterBudgetWithdrawal) {
@@ -669,7 +672,7 @@ final class CenterBudgetService
                 throw ValidationException::withMessages(['amount' => 'Withdrawal cannot exceed the approved amount.']);
             }
 
-            return $this->postReturn($user, $request, $amount, $date, $paymentMode, $utr, $remarks, $key);
+            return $this->postReturn($user, $request, $amount, $date, $paymentMode, $utr, $remarks, $key, $this->selectedReturnFund($payload));
         });
     }
 
@@ -680,16 +683,17 @@ final class CenterBudgetService
     public function returnFund(User $user, array $payload): array
     {
         abort_unless($this->access->canExecuteWithdrawal($user), 403);
-        $requestId = (int) ($payload['budget_withdrawal_request_id'] ?? $payload['request_id'] ?? 0);
-        if ($requestId > 0) {
-            return $this->executeWithdrawal($user, $payload);
-        }
         $centerId = $this->resolveCenterId($user, $payload['center_id'] ?? null);
         $this->access->assertCenter($user, $centerId);
         $amount = $this->money($payload['amount'] ?? null, 'amount');
+        $date = $this->date($payload['withdrawn_on'] ?? $payload['withdrawal_date'] ?? $payload['return_date'] ?? null, 'withdrawn_on');
+        $paymentMode = $this->paymentMode($payload['payment_mode'] ?? null);
+        $utr = BudgetPaymentReference::resolve($payload + ['payment_mode' => $paymentMode]);
+        $remarks = $this->nullable($payload['remarks'] ?? $payload['reason'] ?? null);
         $key = $this->nullable($payload['idempotency_key'] ?? null);
+        $selectedFund = $this->selectedReturnFund($payload);
 
-        return DB::transaction(function () use ($user, $centerId, $amount, $payload, $key): array {
+        return DB::transaction(function () use ($user, $centerId, $amount, $date, $paymentMode, $utr, $remarks, $key, $selectedFund): array {
             if ($key !== null) {
                 $existing = CenterBudgetWithdrawal::query()->where('idempotency_key', $key)->first();
                 if ($existing instanceof CenterBudgetWithdrawal) {
@@ -702,31 +706,28 @@ final class CenterBudgetService
                 'status' => 'approved_pending_execution',
                 'requested_amount' => $amount,
                 'approved_amount' => $amount,
-                'reason' => trim((string) ($payload['remarks'] ?? $payload['reason'] ?? 'Fund return')),
+                'reason' => $remarks ?: 'Fund return',
                 'requested_by' => $user->id,
                 'approved_by' => $user->id,
                 'approved_at' => now(),
                 'idempotency_key' => $key !== null ? 'req-'.$key : null,
             ]);
 
-            return $this->executeWithdrawal($user, $payload + [
-                'budget_withdrawal_request_id' => $request->id,
-                'amount' => $amount,
-            ]);
+            return $this->postReturn($user, $request, $amount, $date, $paymentMode, $utr, $remarks, $key, $selectedFund);
         });
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function previewReturn(User $user, int $centerId, string $amount, ?string $date = null): array
+    public function previewReturn(User $user, int $centerId, string $amount, ?string $date = null, mixed $selectedFund = null): array
     {
         $this->access->assertCenter($user, $centerId);
         $amount = $this->money($amount, 'amount');
         $returnDate = $this->calculator->businessDate($date);
         $this->assertReturnDateOpen($centerId, $returnDate);
-        $allocation = $this->allocateReturn($centerId, $amount, $returnDate);
-        $afterDate = $returnDate;
+        $fund = $this->selectedReturnFund(['fund_id' => $selectedFund, 'center_fund_credit_id' => $selectedFund]);
+        $allocation = $this->allocateReturn($centerId, $amount, $returnDate, $fund);
         $principalAfter = Money::sub($allocation['principal_before'], $allocation['principal_return']);
         if (Money::compare($principalAfter, '0.00') < 0) {
             $principalAfter = '0.00';
@@ -735,27 +736,63 @@ final class CenterBudgetService
         if (Money::compare($interestAfter, '0.00') < 0) {
             $interestAfter = '0.00';
         }
+        $selectedAfter = Money::sub($allocation['selected_principal_before'], $allocation['principal_return']);
+        if (Money::compare($selectedAfter, '0.00') < 0) {
+            $selectedAfter = '0.00';
+        }
 
         return [
             'return_date' => $returnDate,
             'total_return_amount' => $amount,
+            'selected_fund' => $allocation['selected_fund'],
+            'eligible_funds' => $this->eligibleReturnFunds($centerId, $returnDate),
             'interest_payment' => $allocation['interest_payment'],
+            'interest_payment_all_funds' => $allocation['interest_payment'],
             'principal_return' => $allocation['principal_return'],
+            'principal_return_selected_fund' => $allocation['principal_return'],
+            'selected_fund_balance' => $selectedAfter,
             'available_budget_before' => $allocation['available_before'],
             'available_budget_after' => Money::sub($allocation['available_before'], $amount),
             'principal_outstanding_before' => $allocation['principal_before'],
             'principal_outstanding_after' => $principalAfter,
+            'total_principal_outstanding' => $principalAfter,
             'interest_outstanding_before' => $allocation['interest_before'],
             'interest_outstanding_after' => $interestAfter,
+            'interest_outstanding' => $interestAfter,
             'balance_outstanding_before' => Money::add($allocation['principal_before'], $allocation['interest_before']),
             'balance_outstanding_after' => Money::add($principalAfter, $interestAfter),
+            'balance_outstanding' => Money::add($principalAfter, $interestAfter),
             'monthly_interest_after' => $this->calculator->monthlyInterest($principalAfter),
-            'next_interest_calculation_date' => Money::isPositive($principalAfter)
-                ? \Illuminate\Support\Carbon::parse($afterDate)->addDay()->toDateString()
-                : null,
-            'fifo' => $allocation['fifo'],
+            'new_monthly_interest_amount' => $this->calculator->monthlyInterest($principalAfter),
+            'interest_allocations' => $allocation['interest_allocations'],
             'cutoff_date' => $allocation['cutoff_date'],
         ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function eligibleReturnFunds(int $centerId, ?string $date = null): array
+    {
+        $asOf = $this->calculator->businessDate($date);
+        $rate = $this->calculator->rateOn($asOf);
+        $rows = [];
+        foreach ($this->calculator->fundWiseDetails($centerId, $asOf) as $lot) {
+            if (! Money::isPositive($lot['principal_outstanding'] ?? '0.00') && ! Money::isPositive($lot['interest_outstanding'] ?? '0.00')) {
+                continue;
+            }
+            $rows[] = [
+                'fund_id' => (string) $lot['lot_id'],
+                'reference' => $lot['reference'],
+                'original_credit_date' => $lot['original_credit_date'],
+                'original_amount' => $lot['original_amount'],
+                'remaining_principal' => $lot['principal_outstanding'],
+                'interest_rate' => $rate,
+                'label' => ($lot['original_credit_date'] ?? '').' · '.$lot['reference'].' · Original ₹'.$lot['original_amount'].' · Remaining ₹'.$lot['principal_outstanding'].' · '.$rate.'%',
+            ];
+        }
+
+        return $rows;
     }
 
     /**
@@ -835,6 +872,71 @@ final class CenterBudgetService
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    public function returnDetail(User $user, CenterBudgetWithdrawal $withdrawal): array
+    {
+        $this->access->assertCenter($user, (int) $withdrawal->center_id);
+        $withdrawal->loadMissing(['executedBy', 'center', 'selectedCredit', 'repayments']);
+
+        return $this->withdrawalPayload($withdrawal) + [
+            'center_name' => $withdrawal->center?->name,
+            'returned_by' => $withdrawal->executedBy?->name,
+            'system_entry_date' => $withdrawal->created_at?->timezone('Asia/Kolkata')->toDateTimeString(),
+            'remarks' => $withdrawal->remarks,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function acknowledgeFundReturn(User $user, CenterBudgetWithdrawal $withdrawal, array $payload): array
+    {
+        abort_unless($this->access->canAcknowledgeFundReturn($user), 403);
+        $this->access->assertCenter($user, (int) $withdrawal->center_id);
+        abort_unless(\Illuminate\Support\Facades\Schema::hasTable('center_budget_withdrawal_acknowledgements'), 422, 'Fund return acknowledgement is not available until the acknowledgement migration is applied.');
+        $response = strtolower(trim((string) ($payload['response'] ?? $payload['action'] ?? '')));
+        if (! in_array($response, ['agree', 'agreed', 'disagree', 'disagreed'], true)) {
+            throw ValidationException::withMessages(['response' => 'Choose Agree or Disagree.']);
+        }
+        $agreed = in_array($response, ['agree', 'agreed'], true);
+        $reason = $this->nullable($payload['reason'] ?? $payload['remarks'] ?? null);
+        if (! $agreed && ($reason === null || $reason === '')) {
+            throw ValidationException::withMessages(['reason' => 'Enter a disagreement reason.']);
+        }
+        $role = $user->isDirector() ? 'director' : 'center_coordinator';
+
+        return DB::transaction(function () use ($user, $withdrawal, $agreed, $reason, $role): array {
+            $withdrawal = CenterBudgetWithdrawal::query()->whereKey($withdrawal->id)->lockForUpdate()->firstOrFail();
+            $existing = CenterBudgetWithdrawalAcknowledgement::query()
+                ->where('center_budget_withdrawal_id', $withdrawal->id)
+                ->where('responder_role', $role)
+                ->lockForUpdate()
+                ->first();
+            if ($existing instanceof CenterBudgetWithdrawalAcknowledgement) {
+                throw ValidationException::withMessages(['response' => 'This role has already submitted an acknowledgement for this fund return.']);
+            }
+            CenterBudgetWithdrawalAcknowledgement::query()->create([
+                'center_id' => $withdrawal->center_id,
+                'center_budget_withdrawal_id' => $withdrawal->id,
+                'responder_user_id' => $user->id,
+                'responder_name' => $user->name,
+                'responder_role' => $role,
+                'response' => $agreed ? 'agreed' : 'disagreed',
+                'reason' => $agreed ? null : $reason,
+                'responded_at' => now(),
+            ]);
+            if (! $agreed) {
+                $center = Center::query()->findOrFail($withdrawal->center_id);
+                $this->notifier->fundReturnDisputed($center, $withdrawal->fresh(['center']), $user, (string) $reason);
+            }
+
+            return $this->returnDetail($user, $withdrawal->fresh(['executedBy', 'center', 'selectedCredit', 'repayments']));
+        });
+    }
+
+    /**
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
@@ -906,7 +1008,7 @@ final class CenterBudgetService
         if (in_array($status, ['pending_review', 'acknowledged', 'disputed'], true)) {
             $entries = array_values(array_filter(
                 $entries,
-                fn (array $row): bool => ($row['transaction_type'] ?? '') === 'company_fund_credit'
+                fn (array $row): bool => in_array($row['transaction_type'] ?? '', ['company_fund_credit', 'interest_payment', 'principal_return', 'withdrawal_to_company'], true)
                     && ($row['review_status'] ?? '') === $status,
             ));
         }
@@ -1416,6 +1518,7 @@ final class CenterBudgetService
             'credit_approved_fund' => $this->access->canCredit($user),
             'authorize_direct_fund' => $this->access->fundRequestWorkflowEnabled() && $this->access->canAuthorizeDirectFund($user),
             'acknowledge_fund_credit' => $this->access->canAcknowledgeFundCredit($user),
+            'acknowledge_fund_return' => $this->access->canAcknowledgeFundReturn($user),
             'add_income' => $this->access->canRecordIncome($user),
             'withdraw_budget' => $this->access->canRequestWithdrawal($user),
             'execute_withdrawal' => $this->access->canExecuteWithdrawal($user),
@@ -1436,13 +1539,17 @@ final class CenterBudgetService
         ?string $utr,
         ?string $remarks,
         ?string $key,
+        array $selectedFund,
     ): array {
         $centerId = (int) $request->center_id;
         $this->ensureBudgetRow($centerId);
         CenterBudget::query()->where('center_id', $centerId)->lockForUpdate()->first();
         $this->assertReturnDateOpen($centerId, $date);
-        $preview = $this->previewReturn($user, $centerId, $amount, $date);
-        $allocation = $this->allocateReturn($centerId, $amount, $date);
+        if ($utr !== null && CenterBudgetWithdrawal::query()->where('center_id', $centerId)->where('utr', $utr)->whereNull('reversed_at')->exists()) {
+            throw ValidationException::withMessages(['utr' => BudgetPaymentReference::duplicateMessage($paymentMode)]);
+        }
+        $preview = $this->previewReturn($user, $centerId, $amount, $date, $selectedFund['fund_id']);
+        $allocation = $this->allocateReturn($centerId, $amount, $date, $selectedFund);
         $payload = [
             'center_id' => $centerId,
             'budget_withdrawal_request_id' => $request->id,
@@ -1457,6 +1564,10 @@ final class CenterBudgetService
             'idempotency_key' => $key,
             'executed_by' => $user->id,
         ];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('center_budget_withdrawals', 'center_fund_credit_id')) {
+            $payload['center_fund_credit_id'] = $selectedFund['credit_id'];
+            $payload['opening_principal'] = $selectedFund['opening'];
+        }
         if (\Illuminate\Support\Facades\Schema::hasColumn('center_budget_withdrawals', 'interest_paid')) {
             $payload['interest_paid'] = $allocation['interest_payment'];
         }
@@ -1479,6 +1590,7 @@ final class CenterBudgetService
             if (\Illuminate\Support\Facades\Schema::hasColumn('center_budget_withdrawals', 'interest_settlement_id')) {
                 $withdrawal->update(['interest_settlement_id' => $settlement->id]);
             }
+            $this->storeInterestAllocations($centerId, $settlement, $withdrawal, $allocation['interest_allocations'], $date);
             $this->ledger->postBudget(
                 $centerId,
                 $date,
@@ -1494,7 +1606,7 @@ final class CenterBudgetService
             );
         }
         if (Money::isPositive($allocation['principal_return'])) {
-            $this->allocateFifo($centerId, $withdrawal, $allocation['principal_return'], $date);
+            $this->allocateSelectedFund($centerId, $withdrawal, $allocation['principal_return'], $date, $selectedFund);
             $this->ledger->postBudget(
                 $centerId,
                 $date,
@@ -1521,7 +1633,7 @@ final class CenterBudgetService
         }
         $request->update(['status' => 'completed']);
         $center = Center::query()->findOrFail($centerId);
-        $this->notifier->withdrawalCompleted($center, (int) $withdrawal->id, $amount);
+        $this->notifier->fundReturnPosted($center, $withdrawal->fresh(['executedBy', 'center', 'selectedCredit']), $user);
 
         return $this->withdrawalPayload($withdrawal->fresh(['repayments'])) + [
             'preview' => $preview,
@@ -1531,7 +1643,7 @@ final class CenterBudgetService
     /**
      * @return array<string, mixed>
      */
-    private function allocateReturn(int $centerId, string $amount, string $returnDate): array
+    private function allocateReturn(int $centerId, string $amount, string $returnDate, array $selectedFund): array
     {
         $cutoff = \Illuminate\Support\Carbon::parse($returnDate)->subDay()->toDateString();
         $before = $this->calculator->snapshot($centerId, $cutoff);
@@ -1540,19 +1652,23 @@ final class CenterBudgetService
         if (Money::compare($amount, $available) > 0) {
             throw ValidationException::withMessages(['amount' => 'Return cannot exceed the available budget.']);
         }
-        $interestBefore = $before['outstanding_accrued_interest'];
+        $interestBefore = Money::sub($before['total_accrued_interest'], $current['interest_settled'] ?? $current['interest_paid'] ?? '0.00');
+        if (Money::compare($interestBefore, '0.00') < 0) {
+            $interestBefore = '0.00';
+        }
         $principalBefore = $current['outstanding_company_principal'];
-        $liability = Money::add($principalBefore, $interestBefore);
-        if (Money::compare($amount, $liability) > 0) {
-            throw ValidationException::withMessages(['amount' => 'Return cannot exceed the outstanding principal and interest.']);
+        $selected = $this->selectedFundBalance($centerId, $returnDate, $selectedFund);
+        $maxReturn = Money::add($interestBefore, $selected['remaining_principal']);
+        if (Money::compare($amount, $maxReturn) > 0) {
+            throw ValidationException::withMessages(['amount' => 'Return cannot exceed outstanding interest across all funds plus the selected fund outstanding principal.']);
         }
         $interestPayment = Money::compare($amount, $interestBefore) > 0 ? $interestBefore : $amount;
         $principalReturn = Money::sub($amount, $interestPayment);
         if (Money::isPositive($principalReturn) && Money::compare($interestPayment, $interestBefore) < 0) {
             throw ValidationException::withMessages(['amount' => 'Principal cannot be returned while outstanding interest remains unpaid.']);
         }
-        if (Money::compare($principalReturn, $principalBefore) > 0) {
-            throw ValidationException::withMessages(['amount' => 'Principal return cannot exceed outstanding principal.']);
+        if (Money::compare($principalReturn, $selected['remaining_principal']) > 0) {
+            throw ValidationException::withMessages(['amount' => 'Principal return cannot exceed the selected fund outstanding principal.']);
         }
 
         return [
@@ -1560,9 +1676,11 @@ final class CenterBudgetService
             'available_before' => $available,
             'interest_before' => $interestBefore,
             'principal_before' => $principalBefore,
+            'selected_principal_before' => $selected['remaining_principal'],
+            'selected_fund' => $selected,
             'interest_payment' => $interestPayment,
             'principal_return' => $principalReturn,
-            'fifo' => $this->fifoPreview($centerId, $principalReturn, $returnDate),
+            'interest_allocations' => $this->allocateInterestOldestFirst($centerId, $cutoff, $returnDate, $interestPayment),
         ];
     }
 
@@ -1820,20 +1938,40 @@ final class CenterBudgetService
                 $ids[] = (int) $row['source_id'];
             }
         }
+        $returnIds = [];
+        foreach ($entries as $row) {
+            if ($this->ledgerRowIsFundReturn($row) && ! empty($row['source_id'])) {
+                $returnIds[] = (int) $row['source_id'];
+            }
+        }
         $credits = $ids === []
             ? collect()
             : CenterFundCredit::query()->whereIn('id', array_unique($ids))->get()->keyBy('id');
+        $returns = $returnIds === []
+            ? collect()
+            : CenterBudgetWithdrawal::query()->whereIn('id', array_unique($returnIds))->get()->keyBy('id');
 
         foreach ($entries as &$row) {
-            if (($row['transaction_type'] ?? '') !== 'company_fund_credit') {
+            if (($row['transaction_type'] ?? '') === 'company_fund_credit') {
+                $credit = $credits->get((int) ($row['source_id'] ?? 0));
+                if (! $credit instanceof CenterFundCredit) {
+                    continue;
+                }
+                $review = $this->reviewSummary($this->loadCreditRelations($credit));
+                $row['credit_id'] = $credit->id;
+                $row['review_status'] = $review['review_status'];
+                $row['review_status_label'] = $review['review_status_label'];
                 continue;
             }
-            $credit = $credits->get((int) ($row['source_id'] ?? 0));
-            if (! $credit instanceof CenterFundCredit) {
+            if (! $this->ledgerRowIsFundReturn($row)) {
                 continue;
             }
-            $review = $this->reviewSummary($this->loadCreditRelations($credit));
-            $row['credit_id'] = $credit->id;
+            $withdrawal = $returns->get((int) ($row['source_id'] ?? 0));
+            if (! $withdrawal instanceof CenterBudgetWithdrawal) {
+                continue;
+            }
+            $review = $this->returnReviewSummary($withdrawal);
+            $row['return_id'] = $withdrawal->id;
             $row['review_status'] = $review['review_status'];
             $row['review_status_label'] = $review['review_status_label'];
         }
@@ -1954,7 +2092,10 @@ final class CenterBudgetService
             'payment_mode' => $withdrawal->payment_mode,
             'utr' => $withdrawal->utr,
             'utr_display' => BudgetPaymentReference::display($withdrawal->utr, $withdrawal->payment_mode),
-        ];
+            'center_fund_credit_id' => $withdrawal->center_fund_credit_id,
+            'opening_principal' => (bool) $withdrawal->opening_principal,
+            'selected_fund_id' => $withdrawal->opening_principal ? 'opening' : ($withdrawal->center_fund_credit_id ? (string) $withdrawal->center_fund_credit_id : null),
+        ] + $this->returnReviewSummary($withdrawal);
     }
 
     /**
@@ -2227,7 +2368,286 @@ final class CenterBudgetService
             if (! Money::isPositive($principal)) {
                 continue;
             }
-            $this->allocateFifo($centerId, $withdrawal, $principal, $withdrawal->withdrawn_on?->toDateString() ?? $this->calculator->businessDate());
+            $date = $withdrawal->withdrawn_on?->toDateString() ?? $this->calculator->businessDate();
+            if ($this->withdrawalHasSelectedFund($withdrawal)) {
+                $this->allocateSelectedFund($centerId, $withdrawal, $principal, $date, [
+                    'fund_id' => $withdrawal->opening_principal ? 'opening' : (string) $withdrawal->center_fund_credit_id,
+                    'credit_id' => $withdrawal->opening_principal ? null : (int) $withdrawal->center_fund_credit_id,
+                    'opening' => (bool) $withdrawal->opening_principal,
+                ]);
+            } else {
+                $this->allocateFifo($centerId, $withdrawal, $principal, $date);
+            }
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array{fund_id: string, credit_id: int|null, opening: bool}
+     */
+    private function selectedReturnFund(array $payload): array
+    {
+        $raw = trim((string) ($payload['fund_id'] ?? $payload['selected_fund_id'] ?? $payload['center_fund_credit_id'] ?? ''));
+        if ($raw === '') {
+            throw ValidationException::withMessages(['fund_id' => 'Select the original fund credit.']);
+        }
+        if ($raw === 'opening') {
+            return ['fund_id' => 'opening', 'credit_id' => null, 'opening' => true];
+        }
+        if (! ctype_digit($raw) || (int) $raw <= 0) {
+            throw ValidationException::withMessages(['fund_id' => 'Select the original fund credit.']);
+        }
+
+        return ['fund_id' => $raw, 'credit_id' => (int) $raw, 'opening' => false];
+    }
+
+    /**
+     * @param  array{fund_id: string, credit_id: int|null, opening: bool}  $selectedFund
+     * @return array<string, mixed>
+     */
+    private function selectedFundBalance(int $centerId, string $date, array $selectedFund): array
+    {
+        foreach ($this->calculator->fundWiseDetails($centerId, $date) as $lot) {
+            if ((string) $lot['lot_id'] !== $selectedFund['fund_id']) {
+                continue;
+            }
+
+            return [
+                'fund_id' => (string) $lot['lot_id'],
+                'reference' => $lot['reference'],
+                'original_credit_date' => $lot['original_credit_date'],
+                'original_amount' => $lot['original_amount'],
+                'remaining_principal' => $lot['principal_outstanding'],
+                'interest_rate' => $this->calculator->rateOn($date),
+            ];
+        }
+
+        throw ValidationException::withMessages(['fund_id' => 'Select an eligible original fund credit.']);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function allocateInterestOldestFirst(int $centerId, string $cutoff, string $returnDate, string $amount): array
+    {
+        $remaining = Money::decimal($amount);
+        $rows = [];
+        $lots = $this->interestLotsForReturn($centerId, $cutoff, $returnDate);
+        usort($lots, function (array $left, array $right): int {
+            return [$left['original_credit_date'] ?? '', $left['lot_id'] ?? '']
+                <=> [$right['original_credit_date'] ?? '', $right['lot_id'] ?? ''];
+        });
+        foreach ($lots as $lot) {
+            if (! Money::isPositive($remaining)) {
+                break;
+            }
+            $due = Money::decimal($lot['interest_outstanding'] ?? '0.00');
+            if (! Money::isPositive($due)) {
+                continue;
+            }
+            $take = Money::compare($remaining, $due) > 0 ? $due : $remaining;
+            $rows[] = [
+                'fund_id' => (string) $lot['lot_id'],
+                'reference' => $lot['reference'],
+                'original_credit_date' => $lot['original_credit_date'],
+                'interest_payment' => $take,
+                'opening' => ($lot['lot_id'] ?? '') === 'opening',
+                'center_fund_credit_id' => ($lot['lot_id'] ?? '') === 'opening' ? null : (int) $lot['lot_id'],
+            ];
+            $remaining = Money::sub($remaining, $take);
+        }
+        if (Money::isPositive($remaining) && $lots !== []) {
+            if ($rows === []) {
+                $lot = $lots[0];
+                $rows[] = [
+                    'fund_id' => (string) $lot['lot_id'],
+                    'reference' => $lot['reference'],
+                    'original_credit_date' => $lot['original_credit_date'],
+                    'interest_payment' => $remaining,
+                    'opening' => ($lot['lot_id'] ?? '') === 'opening',
+                    'center_fund_credit_id' => ($lot['lot_id'] ?? '') === 'opening' ? null : (int) $lot['lot_id'],
+                ];
+            } else {
+                $rows[0]['interest_payment'] = Money::add($rows[0]['interest_payment'], $remaining);
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function interestLotsForReturn(int $centerId, string $cutoff, string $returnDate): array
+    {
+        $lots = $this->calculator->fundWiseDetails($centerId, $cutoff);
+        $paidByLot = [];
+        $allocatedSameDay = '0.00';
+        if (\Illuminate\Support\Facades\Schema::hasTable('center_interest_payment_allocations')) {
+            foreach (CenterInterestPaymentAllocation::query()
+                ->where('center_id', $centerId)
+                ->whereDate('allocated_on', '>', $cutoff)
+                ->whereDate('allocated_on', '<=', $returnDate)
+                ->get() as $row) {
+                $lotId = $row->opening_principal ? 'opening' : (string) $row->center_fund_credit_id;
+                $paidByLot[$lotId] = Money::add($paidByLot[$lotId] ?? '0.00', $row->amount);
+                $allocatedSameDay = Money::add($allocatedSameDay, $row->amount);
+            }
+        }
+        $settledCutoff = $this->calculator->snapshot($centerId, $cutoff)['interest_settled'] ?? '0.00';
+        $settledReturn = $this->calculator->snapshot($centerId, $returnDate)['interest_settled'] ?? '0.00';
+        $unallocatedSameDay = Money::sub(Money::sub($settledReturn, $settledCutoff), $allocatedSameDay);
+        if (Money::compare($unallocatedSameDay, '0.00') < 0) {
+            $unallocatedSameDay = '0.00';
+        }
+        usort($lots, function (array $left, array $right): int {
+            return [$left['original_credit_date'] ?? '', $left['lot_id'] ?? '']
+                <=> [$right['original_credit_date'] ?? '', $right['lot_id'] ?? ''];
+        });
+        foreach ($lots as &$lot) {
+            $due = Money::decimal($lot['interest_outstanding'] ?? '0.00');
+            $paid = $paidByLot[(string) ($lot['lot_id'] ?? '')] ?? '0.00';
+            $due = Money::compare($paid, $due) > 0 ? '0.00' : Money::sub($due, $paid);
+            if (Money::isPositive($unallocatedSameDay) && Money::isPositive($due)) {
+                $take = Money::compare($unallocatedSameDay, $due) > 0 ? $due : $unallocatedSameDay;
+                $due = Money::sub($due, $take);
+                $unallocatedSameDay = Money::sub($unallocatedSameDay, $take);
+            }
+            $lot['interest_outstanding'] = $due;
+        }
+        unset($lot);
+
+        return $lots;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function ledgerRowIsFundReturn(array $row): bool
+    {
+        if (! in_array($row['transaction_type'] ?? '', ['interest_payment', 'principal_return', 'withdrawal_to_company'], true)) {
+            return false;
+        }
+        $sourceType = (string) ($row['source_type'] ?? '');
+
+        return $sourceType === CenterBudgetWithdrawal::class || $sourceType === 'withdrawal';
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $allocations
+     */
+    private function storeInterestAllocations(int $centerId, CenterInterestSettlement $settlement, CenterBudgetWithdrawal $withdrawal, array $allocations, string $date): void
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('center_interest_payment_allocations')) {
+            return;
+        }
+        foreach ($allocations as $row) {
+            CenterInterestPaymentAllocation::query()->create([
+                'center_id' => $centerId,
+                'center_interest_settlement_id' => $settlement->id,
+                'center_budget_withdrawal_id' => $withdrawal->id,
+                'center_fund_credit_id' => $row['center_fund_credit_id'],
+                'opening_principal' => (bool) $row['opening'],
+                'amount' => $row['interest_payment'],
+                'allocated_on' => $date,
+            ]);
+        }
+    }
+
+    /**
+     * @param  array{fund_id: string, credit_id: int|null, opening: bool}  $selectedFund
+     */
+    private function allocateSelectedFund(int $centerId, CenterBudgetWithdrawal $withdrawal, string $amount, string $date, array $selectedFund): void
+    {
+        if ($selectedFund['opening']) {
+            CenterPrincipalRepayment::query()->create([
+                'center_id' => $centerId,
+                'center_budget_withdrawal_id' => $withdrawal->id,
+                'center_fund_credit_id' => null,
+                'amount' => $amount,
+                'repaid_on' => $date,
+                'opening_principal' => true,
+            ]);
+
+            return;
+        }
+        $lot = CenterFundCredit::query()->whereKey($selectedFund['credit_id'])->lockForUpdate()->first();
+        if (! $lot instanceof CenterFundCredit || (int) $lot->center_id !== $centerId || $lot->reversed_at !== null) {
+            throw ValidationException::withMessages(['fund_id' => 'Select an eligible original fund credit.']);
+        }
+        $balance = $this->selectedFundBalance($centerId, $date, $selectedFund);
+        if (Money::compare($amount, $balance['remaining_principal']) > 0) {
+            throw ValidationException::withMessages(['amount' => 'Principal return cannot exceed the selected fund outstanding principal.']);
+        }
+        CenterPrincipalRepayment::query()->create([
+            'center_id' => $centerId,
+            'center_budget_withdrawal_id' => $withdrawal->id,
+            'center_fund_credit_id' => $lot->id,
+            'amount' => $amount,
+            'repaid_on' => $date,
+            'opening_principal' => false,
+        ]);
+        $lot->update(['remaining_principal' => Money::sub($balance['remaining_principal'], $amount)]);
+    }
+
+    private function withdrawalHasSelectedFund(CenterBudgetWithdrawal $withdrawal): bool
+    {
+        return (bool) $withdrawal->opening_principal || (int) $withdrawal->center_fund_credit_id > 0;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function returnReviewSummary(CenterBudgetWithdrawal $withdrawal): array
+    {
+        $history = [];
+        $director = null;
+        $coordinator = null;
+        if (\Illuminate\Support\Facades\Schema::hasTable('center_budget_withdrawal_acknowledgements')) {
+            $withdrawal->loadMissing(['acknowledgements']);
+            foreach ($withdrawal->acknowledgements->sortBy('responded_at') as $row) {
+                $item = [
+                    'responder_name' => $row->responder_name,
+                    'responder_role' => $row->responder_role,
+                    'responder_role_label' => $row->responder_role === 'director' ? 'Director' : 'Center Coordinator',
+                    'response' => $row->response,
+                    'response_label' => $row->response === 'agreed' ? 'Agreed' : 'Disagreed',
+                    'reason' => $row->reason,
+                    'responded_at' => $row->responded_at?->timezone('Asia/Kolkata')->toDateTimeString(),
+                ];
+                $history[] = $item;
+                if ($row->responder_role === 'director') {
+                    $director = $item;
+                }
+                if ($row->responder_role === 'center_coordinator') {
+                    $coordinator = $item;
+                }
+            }
+        }
+        $disputed = ($director['response'] ?? '') === 'disagreed' || ($coordinator['response'] ?? '') === 'disagreed';
+        $acknowledged = ($director['response'] ?? '') === 'agreed' && ($coordinator['response'] ?? '') === 'agreed';
+        $status = $disputed ? 'disputed' : ($acknowledged ? 'acknowledged' : 'pending_review');
+
+        return [
+            'review_status' => $status,
+            'review_status_label' => match ($status) {
+                'acknowledged' => 'Acknowledged',
+                'disputed' => 'Disputed',
+                default => 'Pending Review',
+            },
+            'director_response' => $director ?? [
+                'responder_role' => 'director',
+                'responder_role_label' => 'Director',
+                'response' => 'pending',
+                'response_label' => 'Pending',
+            ],
+            'coordinator_response' => $coordinator ?? [
+                'responder_role' => 'center_coordinator',
+                'responder_role_label' => 'Center Coordinator',
+                'response' => 'pending',
+                'response_label' => 'Pending',
+            ],
+            'acknowledgement_history' => $history,
+        ];
     }
 }

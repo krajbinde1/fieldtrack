@@ -48,6 +48,11 @@ final class CenterBudgetAccess
         return $user->isDirector() || $user->isCenterCoordinator();
     }
 
+    public function canAcknowledgeFundReturn(User $user): bool
+    {
+        return $user->isDirector() || $user->isCenterCoordinator();
+    }
+
     public function canCredit(User $user): bool
     {
         return $user->isFinanceTeam();

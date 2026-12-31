@@ -4,62 +4,99 @@ namespace App\Filament\Pages;
 
 use App\Filament\Support\AdminModuleTabs;
 use App\Models\User;
+use App\Services\Expenses\ExpenseFinancialReportService;
 use App\Services\Finance\CenterFinancialReportService;
+use App\Support\CenterFinancialPeriod;
 use BackedEnum;
 use Filament\Navigation\NavigationItem;
-use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 
-class FinancialReports extends Page
+class FinancialReports extends CenterBudgetManagement
 {
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentChartBar;
-
-    protected static string|\UnitEnum|null $navigationGroup = 'Finance & Expenses';
-
-    protected static ?int $navigationSort = 3;
-
-    protected static ?string $navigationLabel = 'Financial Reports';
+    protected static ?string $slug = 'financial-reports';
 
     protected static ?string $title = 'Financial Reports';
 
-    protected static ?string $slug = 'financial-reports';
+    protected static ?string $navigationLabel = 'Financial Reports';
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentChartBar;
+
+    protected static ?int $navigationSort = 3;
 
     protected string $view = 'filament.pages.financial-reports';
 
     public string $tab = 'overview';
 
-    public mixed $centerId = null;
-
     public string $period = 'financial_year';
 
-    public string $from = '';
+    public string $periodFrom = '';
 
-    public string $to = '';
+    public string $periodTo = '';
 
-    public bool $principal = false;
+    public string $expenseFrom = '';
+
+    public string $expenseTo = '';
+
+    public string $expenseType = '';
+
+    public string $paymentStatus = '';
+
+    public string $category = '';
+
+    public string $dateBasis = 'expense_date';
+
+    public string $sort = 'latest';
+
+    public string $search = '';
+
+    public string $expenseId = '';
+
+    public string $expenseReference = '';
+
+    public string $party = '';
+
+    public string $expensePaymentMode = '';
+
+    public int $page = 1;
+
+    public int $perPage = 25;
 
     public function mount(): void
     {
-        $tab = (string) request()->query('tab', 'overview');
-        if (in_array($tab, ['overview', 'budget', 'interest'], true)) {
-            $this->tab = $tab;
+        parent::mount();
+
+        $requested = (string) request()->query('tab', request()->query('section', 'overview'));
+        $this->tab = match ($requested) {
+            'ledger', 'budget' => 'ledger',
+            'expenses', 'expense', 'interest' => 'expenses',
+            default => 'overview',
+        };
+        if (request()->boolean('ledger') || request()->boolean('paid') || request()->filled('report')) {
+            $this->tab = 'expenses';
         }
-        $this->principal = request()->boolean('principal');
-        $this->centerId = request()->integer('center_id') ?: $this->centerId;
+
         $this->period = (string) request()->query('period', $this->period);
-        $this->from = (string) request()->query('from', $this->from);
-        $this->to = (string) request()->query('to', $this->to);
-        $board = $this->board();
-        if ($this->intOrNull($this->centerId) === null && ! empty($board['selected_center_id'])) {
-            $this->centerId = $board['selected_center_id'];
+        $this->periodFrom = (string) request()->query('from', $this->periodFrom);
+        $this->periodTo = (string) request()->query('to', $this->periodTo);
+        $this->syncExpensePeriod();
+        if (request()->filled('from')) {
+            $this->expenseFrom = (string) request()->query('from');
         }
-    }
+        if (request()->filled('to')) {
+            $this->expenseTo = (string) request()->query('to');
+        }
 
-    public static function canAccess(): bool
-    {
-        $user = auth()->user();
-
-        return $user instanceof User && app(CenterFinancialReportService::class)->canView($user);
+        $report = (string) request()->query('report', '');
+        $expenseType = (string) request()->query('expense_type', '');
+        if ($expenseType !== '') {
+            $this->expenseType = $expenseType;
+        } elseif ($report === 'asset_expenses') {
+            $this->expenseType = 'asset';
+        } elseif ($report === 'operating_expenses') {
+            $this->expenseType = 'operating';
+        } elseif ($report === 'interest') {
+            $this->expenseType = 'interest';
+        }
     }
 
     public static function shouldRegisterNavigation(): bool
@@ -79,10 +116,35 @@ class FinancialReports extends Page
                 ->sort(static::getNavigationSort())
                 ->isActiveWhen(fn (): bool => AdminModuleTabs::requestMatches([
                     'admin/financial-reports',
+                    'admin/center-budget',
                     'admin/expense-financial-reports',
                 ]))
                 ->url(static::getNavigationUrl()),
         ];
+    }
+
+    public function updatedPeriod(): void
+    {
+        $this->syncExpensePeriod();
+    }
+
+    public function updatedPeriodFrom(): void
+    {
+        if ($this->period === 'custom') {
+            $this->syncExpensePeriod();
+        }
+    }
+
+    public function updatedPeriodTo(): void
+    {
+        if ($this->period === 'custom') {
+            $this->syncExpensePeriod();
+        }
+    }
+
+    public function updatedCenterId(): void
+    {
+        $this->page = 1;
     }
 
     /**
@@ -90,58 +152,217 @@ class FinancialReports extends Page
      */
     public function board(): array
     {
+        $board = parent::board();
         $user = auth()->user();
         if (! $user instanceof User) {
-            return ['summary' => [], 'centers' => []];
+            $board['report'] = ['summary' => [], 'from' => null, 'to' => null];
+
+            return $board;
         }
 
-        return app(CenterFinancialReportService::class)->board(
+        $window = $this->periodWindow();
+        $report = app(CenterFinancialReportService::class)->board(
             $user,
             $this->intOrNull($this->centerId),
             $this->period,
-            $this->from !== '' ? $this->from : null,
-            $this->to !== '' ? $this->to : null,
+            $window['from'],
+            $window['to'],
         );
+        $board['report'] = $report;
+        $centerId = $this->intOrNull($this->centerId) ?? ($board['dashboard']['selected_center_id'] ?? null);
+        if ($centerId) {
+            $board['paid_expenses'] = app(\App\Services\Budget\CenterBudgetService::class)->paidExpenseDetail(
+                $user,
+                (int) $centerId,
+                $window['from'],
+                $window['to'],
+            );
+            $board['period_incomes'] = array_values(array_filter(
+                $board['incomes'] ?? [],
+                function (array $row) use ($window): bool {
+                    $date = (string) ($row['income_date'] ?? $row['received_on'] ?? '');
+                    if ($date === '') {
+                        return true;
+                    }
+                    if ($window['from'] !== null && $date < $window['from']) {
+                        return false;
+                    }
+                    if ($window['to'] !== null && $date > $window['to']) {
+                        return false;
+                    }
+
+                    return true;
+                },
+            ));
+        } else {
+            $board['period_incomes'] = $board['incomes'] ?? [];
+        }
+
+        return $board;
     }
 
-    public function inr(mixed $amount): string
+    public function openExpenseLedger(string $expenseType = ''): void
     {
-        return app(CenterFinancialReportService::class)->inr((string) ($amount ?? '0.00'));
+        $this->closePopup();
+        $this->tab = 'expenses';
+        $this->expenseType = $expenseType;
+        $this->page = 1;
+        $this->syncExpensePeriod();
     }
 
-    public function reportQuery(array $extra = []): array
+    public function applyFilters(): void
     {
-        $board = $this->board();
+        $this->page = 1;
+    }
 
-        return array_filter([
-            'center_id' => $this->intOrNull($this->centerId) ?: ($board['selected_center_id'] ?? null),
+    public function resetFilters(): void
+    {
+        $this->expenseType = '';
+        $this->paymentStatus = '';
+        $this->category = '';
+        $this->dateBasis = 'expense_date';
+        $this->sort = 'latest';
+        $this->search = '';
+        $this->expenseId = '';
+        $this->expenseReference = '';
+        $this->party = '';
+        $this->expensePaymentMode = '';
+        $this->page = 1;
+        $this->syncExpensePeriod();
+    }
+
+    public function goToPage(int $page): void
+    {
+        $this->page = max(1, $page);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function categoryOptions(): array
+    {
+        return app(ExpenseFinancialReportService::class)->categoryOptions();
+    }
+
+    public function exportUrl(string $format = 'pdf'): string
+    {
+        $window = $this->periodWindow();
+        $report = $this->expenseType === 'asset' ? 'asset' : ($this->expenseType === 'operating' ? 'operating' : ($this->expenseType === 'interest' ? 'interest_ledger' : 'ledger'));
+
+        return route('admin.financial-reports.pdf', array_filter([
+            'report' => $report,
+            'center_id' => $this->intOrNull($this->centerId),
             'period' => $this->period,
-            'from' => $this->from !== '' ? $this->from : ($board['from'] ?? null),
-            'to' => $this->to !== '' ? $this->to : ($board['to'] ?? null),
-        ] + $extra, fn ($value) => $value !== null && $value !== '');
+            'from' => $this->expenseFrom !== '' ? $this->expenseFrom : $window['from'],
+            'to' => $this->expenseTo !== '' ? $this->expenseTo : $window['to'],
+            'payment_status' => $this->paymentStatus !== '' ? $this->paymentStatus : null,
+            'category' => $this->category !== '' ? $this->category : null,
+            'search' => $this->search !== '' ? $this->search : null,
+            'sort' => $this->sort,
+            'date_basis' => $this->dateBasis,
+        ], fn ($value) => $value !== null && $value !== ''));
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function principalData(): array
+    public function ledgerBreakdownData(): array
     {
         $user = auth()->user();
-        $centerId = $this->intOrNull($this->centerId);
-        if (! $user instanceof User || $centerId === null) {
-            return [];
+        if (! $user instanceof User) {
+            return ['rows' => [], 'breakdown' => [], 'page' => 1, 'pages' => 1, 'total_rows' => 0];
         }
+        $window = $this->periodWindow();
 
-        return app(CenterFinancialReportService::class)->principalReconciliation($user, $centerId, $this->to !== '' ? $this->to : null);
+        return app(CenterFinancialReportService::class)->ledger($user, [
+            'center_id' => $this->intOrNull($this->centerId),
+            'period' => $this->period,
+            'from' => $this->expenseFrom !== '' ? $this->expenseFrom : $window['from'],
+            'to' => $this->expenseTo !== '' ? $this->expenseTo : $window['to'],
+            'expense_type' => $this->expenseType !== '' ? $this->expenseType : 'all',
+            'payment_status' => $this->paymentStatus,
+            'category' => $this->category,
+            'search' => $this->search,
+            'expense_id' => $this->expenseId,
+            'reference' => $this->expenseReference,
+            'party' => $this->party,
+            'payment_mode' => $this->expensePaymentMode,
+            'sort' => $this->sort,
+            'date_basis' => $this->dateBasis,
+            'page' => $this->page,
+            'per_page' => $this->perPage,
+        ]);
     }
 
-    private function intOrNull(mixed $value): ?int
+    /**
+     * @return array<string, mixed>
+     */
+    public function reportData(): array
     {
-        if ($value === null || $value === '' || $value === false) {
-            return null;
+        $ledger = $this->ledgerBreakdownData();
+        $inr = app(CenterFinancialReportService::class);
+        $rows = [];
+        foreach ($ledger['rows'] ?? [] as $row) {
+            $rows[] = [
+                $row['expense_id'] ?? '',
+                $row['expense_date'] ?? '—',
+                $row['title'] ?? '',
+                $row['expense_type'] ?? '',
+                $row['category'] ?? '',
+                $row['party'] ?? '',
+                $inr->inr($row['original_amount'] ?? '0.00'),
+                $inr->inr($row['paid_amount'] ?? '0.00'),
+                $inr->inr($row['outstanding_amount'] ?? '0.00'),
+                $row['payment_date'] ?? '—',
+                $row['payment_mode'] ?? '—',
+                $row['reference'] ?? '—',
+                $row['payment_status'] ?? '',
+                ! empty($row['claim_id']) ? (string) $row['claim_id'] : '',
+            ];
         }
-        $id = (int) $value;
 
-        return $id > 0 ? $id : null;
+        return [
+            'title' => 'Expense Ledger',
+            'columns' => ['Expense ID', 'Expense Date', 'Expense Title', 'Expense Type', 'Expense Category', 'Vendor / Employee', 'Original Expense Amount', 'Paid Amount', 'Outstanding Amount', 'Payment Date', 'Payment Mode', 'Transaction Reference', 'Payment Status', 'View Expense'],
+            'rows' => $rows,
+            'totals' => ['', '', '', '', '', 'Total', $inr->inr($ledger['breakdown']['recognized_expenses'] ?? '0.00'), $inr->inr($ledger['breakdown']['paid_amount'] ?? '0.00'), '', '', '', '', '', ''],
+            'summary' => [
+                'total_expenses' => $ledger['breakdown']['total_expenses'] ?? '0.00',
+                'paid_amount' => $ledger['breakdown']['paid_amount'] ?? '0.00',
+                'pending_payment' => '0.00',
+                'item_count' => $ledger['total_rows'] ?? 0,
+            ],
+            'page' => $ledger['page'] ?? 1,
+            'pages' => $ledger['pages'] ?? 1,
+            'total_rows' => $ledger['total_rows'] ?? 0,
+            'from' => $ledger['from'] ?? $this->expenseFrom,
+            'to' => $ledger['to'] ?? $this->expenseTo,
+        ];
+    }
+
+    /**
+     * @return array{period: string, from: ?string, to: ?string}
+     */
+    public function periodWindow(): array
+    {
+        $window = CenterFinancialPeriod::resolve(
+            $this->period,
+            $this->periodFrom !== '' ? $this->periodFrom : null,
+            $this->periodTo !== '' ? $this->periodTo : null,
+        );
+
+        return [
+            'period' => $window['period'],
+            'from' => $window['from'],
+            'to' => $window['to'],
+        ];
+    }
+
+    private function syncExpensePeriod(): void
+    {
+        $window = $this->periodWindow();
+        $this->expenseFrom = (string) ($window['from'] ?? '');
+        $this->expenseTo = (string) ($window['to'] ?? '');
+        $this->page = 1;
     }
 }

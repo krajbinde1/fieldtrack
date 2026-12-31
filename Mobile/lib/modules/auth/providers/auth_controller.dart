@@ -30,6 +30,7 @@ class AuthController extends ChangeNotifier {
   bool initializing = true;
   bool loading = false;
   bool photoBusy = false;
+  bool needsStartupRetry = false;
   double? photoProgress;
   String? message;
 
@@ -62,6 +63,7 @@ class AuthController extends ChangeNotifier {
 
   Future<void> initialize() async {
     initializing = true;
+    needsStartupRetry = false;
     message = null;
     _notify();
     try {
@@ -95,6 +97,7 @@ class AuthController extends ChangeNotifier {
           message = SessionReplacedException.userMessage;
         } else {
           message = _shortConnectionMessage(result.connectionError!.message);
+          needsStartupRetry = session == null;
         }
       }
     } catch (error) {
@@ -105,11 +108,14 @@ class AuthController extends ChangeNotifier {
         session = null;
       }
       message = connectionFailureMessage();
+      needsStartupRetry = session == null;
     } finally {
       initializing = false;
       _notify();
     }
   }
+
+  Future<void> retryStartup() => initialize();
 
   Future<bool> login(String loginId, String password) async {
     if (loading) return false;
@@ -119,6 +125,7 @@ class AuthController extends ChangeNotifier {
     _notify();
     try {
       session = await _repository.login(loginId, password);
+      needsStartupRetry = false;
       debugPrint(
         'AuthController.login success '
         '(authenticated=$authenticated, role=${session?.user.role})',
@@ -265,12 +272,7 @@ class AuthController extends ChangeNotifier {
   }
 
   String _shortConnectionMessage(String raw) {
-    final lower = raw.toLowerCase();
-    if (lower.contains('unable to connect') ||
-        lower.contains('timed out') ||
-        lower.contains('timeout') ||
-        lower.contains('socket') ||
-        lower.contains('network')) {
+    if (isConnectionFailureMessage(raw)) {
       return connectionFailureMessage();
     }
     return raw;

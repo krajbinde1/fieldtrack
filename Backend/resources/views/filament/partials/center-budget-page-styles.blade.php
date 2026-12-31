@@ -55,8 +55,15 @@
     .ft-budget-modal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .ft-budget-center-lock { margin: 0 0 12px; font-size: 13px; color: #334155; }
     .ft-budget-interest { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .ft-budget-expense-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .ft-budget-expense-grid button { border: 1px solid #e2e8f0; background: #fff; border-radius: 12px; padding: 12px 14px; text-align: left; cursor: pointer; }
+    .ft-budget-expense-grid span { display: block; font-size: 12px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #64748b; }
+    .ft-budget-expense-grid strong { display: block; margin-top: 6px; font-size: 18px; color: #0f172a; font-variant-numeric: tabular-nums; }
+    @media (max-width: 980px) {
+        .ft-budget-expense-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
     @media (max-width: 720px) {
-        .ft-budget-hero, .ft-budget-interest, .ft-budget-modal-grid, .ft-budget-form, .ft-budget-filters { grid-template-columns: 1fr; }
+        .ft-budget-hero, .ft-budget-interest, .ft-budget-modal-grid, .ft-budget-form, .ft-budget-filters, .ft-budget-expense-grid { grid-template-columns: 1fr; }
         .ft-budget-menu { right: 0; left: auto; }
         .ft-budget-card strong { font-size: 20px; }
     }

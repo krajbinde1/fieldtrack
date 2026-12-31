@@ -10,13 +10,29 @@ import '../../../core/api/api_client.dart';
 import '../../../core/storage/session_store.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../finance/screens/financial_reports_screen.dart';
 
 class CenterBudgetScreen extends StatefulWidget {
-  const CenterBudgetScreen({super.key, required this.auth, this.centerId, this.creditId});
+  const CenterBudgetScreen({
+    super.key,
+    required this.auth,
+    this.centerId,
+    this.creditId,
+    this.returnId,
+    this.tab = 'overview',
+    this.period,
+    this.from,
+    this.to,
+  });
 
   final AuthController auth;
   final int? centerId;
   final int? creditId;
+  final int? returnId;
+  final String tab;
+  final String? period;
+  final String? from;
+  final String? to;
 
   @override
   State<CenterBudgetScreen> createState() => _CenterBudgetScreenState();
@@ -32,7 +48,11 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
   List<Map<String, dynamic>> _history = [];
   Map<String, dynamic> _paid = const {};
   Map<String, dynamic> _preview = const {};
+  Map<String, dynamic> _report = const {};
   String _section = 'overview';
+  String _period = 'financial_year';
+  String? _from;
+  String? _to;
   String? _error;
   bool _loading = true;
   int? _centerId;
@@ -46,12 +66,20 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
   int? _requestId;
   String _paymentMode = 'bank_transfer';
   String _reviewStatus = '';
+  String? _selectedFundId;
   bool _openedCredit = false;
+  bool _openedReturn = false;
 
   @override
   void initState() {
     super.initState();
     _centerId = widget.centerId;
+    _section = widget.tab == 'ledger' || widget.tab == 'budget'
+        ? 'ledger'
+        : (widget.tab == 'expenses' || widget.tab == 'expense' ? 'expenses' : 'overview');
+    _period = widget.period ?? 'financial_year';
+    _from = widget.from;
+    _to = widget.to;
     _load();
   }
 
@@ -80,6 +108,15 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
       List<Map<String, dynamic>> lots = [];
       List<Map<String, dynamic>> history = [];
       Map<String, dynamic> paid = const {};
+      Map<String, dynamic> report = const {};
+      final reportResponse = await dio.get('/financial-reports', queryParameters: {
+        if (_centerId != null) 'center_id': _centerId,
+        'period': _period,
+        if (_from != null && _from!.isNotEmpty) 'from': _from,
+        if (_to != null && _to!.isNotEmpty) 'to': _to,
+      });
+      report = Map<String, dynamic>.from((reportResponse.data as Map)['data'] as Map);
+      _centerId ??= report['selected_center_id'] as int?;
       if (_centerId != null) {
         final ledgerResponse = await dio.get('/center-budget/ledger', queryParameters: {
           'center_id': _centerId,
@@ -98,7 +135,11 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
             .whereType<Map>()
             .map((row) => Map<String, dynamic>.from(row))
             .toList();
-        final paidResponse = await dio.get('/center-budget/paid-expenses', queryParameters: {'center_id': _centerId});
+        final paidResponse = await dio.get('/center-budget/paid-expenses', queryParameters: {
+          'center_id': _centerId,
+          if (report['from'] != null) 'from': report['from'],
+          if (report['to'] != null) 'to': report['to'],
+        });
         paid = Map<String, dynamic>.from((paidResponse.data as Map)['data'] as Map? ?? const {});
       }
       if (!mounted) return;
@@ -111,11 +152,16 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
         _lots = lots;
         _history = history;
         _paid = paid;
+        _report = report;
         _loading = false;
       });
       if (!_openedCredit && widget.creditId != null) {
         _openedCredit = true;
         await _openCreditDetails(widget.creditId!);
+      }
+      if (!_openedReturn && widget.returnId != null) {
+        _openedReturn = true;
+        await _openReturnDetails(widget.returnId!);
       }
     } catch (error) {
       if (!mounted) return;
@@ -145,13 +191,14 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
   }
 
   Future<void> _previewReturn({VoidCallback? refresh}) async {
-    if (_centerId == null || _amount.text.trim().isEmpty) return;
+    if (_centerId == null || _amount.text.trim().isEmpty || _selectedFundId == null) return;
     try {
       final dio = ApiClient(SessionStore(), onUnauthorized: widget.auth.sessionExpired).dio;
       final response = await dio.get('/center-budget/returns/preview', queryParameters: {
         'center_id': _centerId,
         'amount': _amount.text,
         'return_date': _returnDate.text.trim().isEmpty ? DateTime.now().toIso8601String().substring(0, 10) : _returnDate.text.trim(),
+        if (_selectedFundId != null) 'fund_id': _selectedFundId,
       });
       if (!mounted) return;
       setState(() => _preview = Map<String, dynamic>.from((response.data as Map)['data'] as Map));
@@ -200,10 +247,12 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
     final centers = (_dashboard['centers'] as List? ?? const []).whereType<Map>().toList();
     final available = summary['actual_available_budget'] ?? summary['available_budget'];
     final balance = summary['balance_outstanding'] ?? summary['outstanding_company_principal'];
+    final reportSummary = Map<String, dynamic>.from((_report['summary'] as Map?) ?? const {});
+    final availableNegative = (double.tryParse('${available ?? 0}') ?? 0) < 0;
 
     return PgPageScaffold(
       auth: widget.auth,
-      title: 'Center Budget & Fund Management',
+      title: 'Financial Reports',
       showBack: true,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -230,12 +279,27 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                             _load();
                           },
                         ),
+                      DropdownButton<String>(
+                        value: _period,
+                        items: const [
+                          DropdownMenuItem(value: 'financial_year', child: Text('Financial Year')),
+                          DropdownMenuItem(value: 'this_month', child: Text('This Month')),
+                          DropdownMenuItem(value: 'last_month', child: Text('Last Month')),
+                          DropdownMenuItem(value: 'all_time', child: Text('All')),
+                          DropdownMenuItem(value: 'custom', child: Text('Custom Date Range')),
+                        ],
+                        onChanged: (value) {
+                          setState(() => _period = value ?? 'financial_year');
+                          _load();
+                        },
+                      ),
                       Wrap(
                         spacing: 8,
                         children: [
                           for (final item in const [
                             ['overview', 'Overview'],
-                            ['ledger', 'Ledger'],
+                            ['ledger', 'Budget Ledger'],
+                            ['expenses', 'Expense Ledger'],
                           ])
                             ChoiceChip(
                               label: Text(item[1]),
@@ -245,13 +309,21 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                         ],
                       ),
                       const SizedBox(height: 12),
+                      if (actions['credit_approved_fund'] == true || actions['add_income'] == true || actions['execute_withdrawal'] == true)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: FilledButton(
+                            onPressed: () => _openTransaction(actions),
+                            child: const Text('+ New Transaction'),
+                          ),
+                        ),
                       if (_section == 'overview') ...[
                         if (summary['activated'] != true)
                           const Padding(
                             padding: EdgeInsets.only(bottom: 8),
                             child: Text('Opening balances are unverified. Opening amounts stay excluded until verification and activation.'),
                           ),
-                        _card('Available Budget', available, highlight: true, onTap: () => _showDetail('Available Budget', [
+                        _card('Available Budget', available, highlight: true, negative: availableNegative, onTap: () => _showDetail('Available Budget', [
                               Text('Verified Opening Budget ₹${summary['activated'] == true ? (summary['opening_available_budget'] ?? '0.00') : '0.00'}'),
                               Text('Fund Received ₹${summary['total_company_fund_credited'] ?? '0.00'}'),
                               Text('Income Received ₹${summary['total_income_received'] ?? '0.00'}'),
@@ -266,9 +338,11 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                               Text('Fund Returned (Principal) ₹${summary['principal_returned'] ?? '0.00'}'),
                               Text('Principal Outstanding ₹${summary['outstanding_company_principal'] ?? '0.00'}'),
                               Text('Current Interest Rate ${summary['monthly_rate'] ?? '—'}%'),
-                              Text('Monthly Interest Amount ₹${summary['current_monthly_interest'] ?? '0.00'}'),
-                              Text('Interest Outstanding ₹${summary['outstanding_accrued_interest'] ?? '0.00'}'),
-                              Text('Balance Outstanding ₹${balance ?? '0.00'}'),
+                              Text('Monthly Interest Amount ${formatInr(summary['current_monthly_interest'])}'),
+                              Text('Total Accrued Interest ${formatInr(summary['total_accrued_interest'])}'),
+                              Text('Interest Recovered ${formatInr(summary['interest_paid'] ?? summary['interest_settled'])}'),
+                              Text('Interest Outstanding ${formatInr(summary['outstanding_accrued_interest'])}'),
+                              Text('Balance Outstanding ${formatInr(balance)}'),
                               TextButton(
                                 onPressed: () {
                                   Navigator.pop(context);
@@ -278,7 +352,7 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                                 },
                                 child: const Text('View Fund-wise Details'),
                               ),
-                              if (actions['withdraw_budget'] == true || actions['execute_withdrawal'] == true)
+                              if (actions['execute_withdrawal'] == true)
                                 TextButton(
                                   onPressed: () {
                                     Navigator.pop(context);
@@ -287,34 +361,32 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                                   child: const Text('Return Fund'),
                                 ),
                             ])),
-                        _card('Income Received', summary['total_income_received'], onTap: () => _showDetail('Income Received', [
-                              Text('Total Income ₹${summary['total_income_received'] ?? '0.00'}'),
-                              ..._incomes.map((row) => Text('${row['income_date'] ?? ''} · ${row['category'] ?? row['source'] ?? ''} · ₹${row['amount']}')),
+                        _card('Income Received', reportSummary['total_income'] ?? summary['total_income_received'], onTap: () => _showDetail('Income Received', [
+                              Text('Total Income ${formatInr(reportSummary['total_income'] ?? summary['total_income_received'])}'),
+                              ..._incomes.map((row) => Text('${row['income_date'] ?? ''} · ${row['category'] ?? row['source'] ?? ''} · ${formatInr(row['amount'])}')),
                               TextButton(onPressed: () => _downloadPdf('/center-budget/ledger.pdf', 'center-budget-income.pdf', query: {'transaction_type': 'income_credit'}), child: const Text('Export PDF')),
                             ])),
-                        _card('Paid Expenses', summary['total_paid_expenses'], onTap: () => _showDetail('Paid Expenses', [
-                              Text('Total ₹${_paid['total_paid_expenses'] ?? summary['total_paid_expenses'] ?? '0.00'}'),
-                              Text('Asset ₹${_paid['asset_expenses'] ?? '0.00'}'),
-                              Text('Operating ₹${_paid['operating_expenses'] ?? '0.00'}'),
-                              ..._maps(_paid['entries']).map((row) => Text('${row['date']} · ${row['reference']} · ₹${row['amount']}')),
+                        _card('Paid Expenses', reportSummary['total_paid_expenses'] ?? summary['total_paid_expenses'], onTap: () => _showDetail('Paid Expenses', [
+                              Text('Total ${formatInr(_paid['total_paid_expenses'] ?? reportSummary['total_paid_expenses'] ?? summary['total_paid_expenses'])}'),
+                              Text('Asset ${formatInr(_paid['asset_expenses'])}'),
+                              Text('Operating ${formatInr(_paid['operating_expenses'])}'),
+                              ..._maps(_paid['entries']).map((row) => Text('${row['date']} · ${row['reference']} · ${formatInr(row['amount'])}')),
                               TextButton(onPressed: () => _downloadPdf('/center-budget/ledger.pdf', 'center-budget-expenses.pdf', query: {'transaction_type': 'expense_payment'}), child: const Text('Export PDF')),
                             ])),
-                        _card('Total Interest', summary['total_accrued_interest'], onTap: () => _showDetail('Total Interest', [
-                              Text('Principal Outstanding ₹${summary['outstanding_company_principal'] ?? '0.00'}'),
-                              Text('Rate ${summary['monthly_rate'] ?? '—'}%'),
-                              Text('Monthly Interest ₹${summary['current_monthly_interest'] ?? '0.00'}'),
-                              Text('Accrued ₹${summary['total_accrued_interest'] ?? '0.00'}'),
-                              Text('Paid ₹${summary['interest_paid'] ?? '0.00'}'),
-                              Text('Outstanding ₹${summary['outstanding_accrued_interest'] ?? '0.00'}'),
-                              ..._lots.map((row) => Text('${row['original_credit_date']} · ${row['reference']} · Accrued ₹${row['interest_accrued']} · Paid ₹${row['interest_paid']} · ${row['status']}')),
-                              ..._history.map((row) => Text('${row['date']} · ${row['reference']} · ₹${row['interest_accrued']}')),
-                              TextButton(onPressed: () => _downloadPdf('/center-budget/interest.pdf', 'center-budget-interest.pdf'), child: const Text('Export PDF')),
-                            ])),
-                        if (actions['request_fund'] == true || actions['initiate_fund_raise_request'] == true || actions['credit_approved_fund'] == true || actions['add_income'] == true || actions['execute_withdrawal'] == true || actions['withdraw_budget'] == true)
-                          FilledButton(
-                            onPressed: () => _openTransaction(actions),
-                            child: const Text('+ New Transaction'),
-                          ),
+                        _card('Asset Expenses', reportSummary['asset_expenses'], onTap: () => _openExpenseLedger('asset')),
+                        _card('Operating Expenses', reportSummary['operating_expenses'], onTap: () => _openExpenseLedger('operating')),
+                        _card('Accrued Interest', reportSummary['accrued_interest'], onTap: () => _openExpenseLedger('interest')),
+                        _card('Total Expenses', reportSummary['total_expenses'], onTap: () => _openExpenseLedger('all')),
+                      ],
+                      if (_section == 'expenses') ...[
+                        _card('Asset Expenses', reportSummary['asset_expenses'], onTap: () => _openExpenseLedger('asset')),
+                        _card('Operating Expenses', reportSummary['operating_expenses'], onTap: () => _openExpenseLedger('operating')),
+                        _card('Accrued Interest', reportSummary['accrued_interest'], onTap: () => _openExpenseLedger('interest')),
+                        _card('Total Expenses', reportSummary['total_expenses'], onTap: () => _openExpenseLedger('all')),
+                        FilledButton(
+                          onPressed: () => _openExpenseLedger('all'),
+                          child: const Text('Open Expense Ledger'),
+                        ),
                       ],
                       if (_section == 'ledger') ...[
                         Wrap(
@@ -347,7 +419,12 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                                       onPressed: () => _openCreditDetails((row['credit_id'] as num).toInt()),
                                       child: Text('${row['review_status_label'] ?? 'Pending Review'}'),
                                     )
-                                  : Text('${row['running_balance']}'),
+                                  : ((row['return_id'] != null)
+                                      ? TextButton(
+                                          onPressed: () => _openReturnDetails((row['return_id'] as num).toInt()),
+                                          child: Text('${row['review_status_label'] ?? 'Pending Review'}'),
+                                        )
+                                      : Text('${row['running_balance']}')),
                             )),
                       ],
                     ],
@@ -367,7 +444,7 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
               ListTile(title: const Text('Credit Fund'), onTap: () { Navigator.pop(context); _creditDialog(); }),
             if (actions['add_income'] == true)
               ListTile(title: const Text('Add Income'), onTap: () { Navigator.pop(context); _incomeDialog(); }),
-            if (actions['withdraw_budget'] == true || actions['execute_withdrawal'] == true)
+            if (actions['execute_withdrawal'] == true)
               ListTile(title: const Text('Return Fund'), onTap: () { Navigator.pop(context); _returnDialog(actions); }),
           ],
         ),
@@ -478,6 +555,76 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
     }
   }
 
+  Future<void> _openReturnDetails(int returnId) async {
+    try {
+      final dio = ApiClient(SessionStore(), onUnauthorized: widget.auth.sessionExpired).dio;
+      final response = await dio.get('/center-budget/returns/$returnId');
+      final detail = Map<String, dynamic>.from((response.data as Map)['data'] as Map);
+      if (!mounted) return;
+      final actions = Map<String, dynamic>.from(_dashboard['actions'] as Map? ?? const {});
+      final role = widget.auth.userRole;
+      final already = role.isDirector
+          ? (detail['director_response'] is Map && detail['director_response']['response'] != 'pending')
+          : role.isCenterCoordinator
+              ? (detail['coordinator_response'] is Map && detail['coordinator_response']['response'] != 'pending')
+              : true;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Fund Return Details'),
+          content: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text('Center ${detail['center_name'] ?? '—'}'),
+              Text('Return Amount ₹${detail['amount'] ?? '0.00'}'),
+              Text('Return Date ${detail['withdrawn_on'] ?? '—'}'),
+              Text('Interest Payment ₹${detail['interest_paid'] ?? '0.00'}'),
+              Text('Principal Return ₹${detail['principal_repaid'] ?? '0.00'}'),
+              Text('Returned By ${detail['returned_by'] ?? '—'}'),
+              Text('Review Status ${detail['review_status_label'] ?? 'Pending Review'}'),
+              Text('Director Response ${detail['director_response'] is Map ? (detail['director_response']['response_label'] ?? 'Pending') : 'Pending'}'),
+              Text('Coordinator Response ${detail['coordinator_response'] is Map ? (detail['coordinator_response']['response_label'] ?? 'Pending') : 'Pending'}'),
+              if (detail['director_response'] is Map && (detail['director_response']['reason'] ?? '') != '')
+                Text('Disagreement Reason ${detail['director_response']['reason']}'),
+              if (detail['coordinator_response'] is Map && (detail['coordinator_response']['reason'] ?? '') != '')
+                Text('Disagreement Reason ${detail['coordinator_response']['reason']}'),
+              if (actions['acknowledge_fund_return'] == true && !already)
+                TextField(controller: _disagreeReason, decoration: const InputDecoration(labelText: 'Disagreement Reason')),
+            ]),
+          ),
+          actions: [
+            if (actions['acknowledge_fund_return'] == true && !already) ...[
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  _post('/center-budget/returns/$returnId/acknowledge', {'response': 'agree'});
+                },
+                child: const Text('Agree'),
+              ),
+              TextButton(
+                onPressed: () {
+                  if (_disagreeReason.text.trim().isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a disagreement reason.')));
+                    return;
+                  }
+                  Navigator.pop(context);
+                  _post('/center-budget/returns/$returnId/acknowledge', {
+                    'response': 'disagree',
+                    'reason': _disagreeReason.text.trim(),
+                  });
+                },
+                child: const Text('Disagree'),
+              ),
+            ],
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
   void _creditDialog() {
     final summary = Map<String, dynamic>.from(_dashboard['summary'] as Map? ?? const {});
     showDialog<void>(
@@ -561,8 +708,31 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
     );
   }
 
+  Future<void> _refreshEligibleReturnFunds({VoidCallback? refresh}) async {
+    if (_centerId == null) return;
+    try {
+      final dio = ApiClient(SessionStore(), onUnauthorized: widget.auth.sessionExpired).dio;
+      final response = await dio.get('/center-budget/dashboard', queryParameters: {
+        'center_id': _centerId,
+        'as_of': _returnDate.text.trim().isEmpty ? DateTime.now().toIso8601String().substring(0, 10) : _returnDate.text.trim(),
+      });
+      if (!mounted) return;
+      final data = Map<String, dynamic>.from((response.data as Map)['data'] as Map);
+      setState(() {
+        _dashboard = {
+          ..._dashboard,
+          'eligible_return_funds': data['eligible_return_funds'] ?? _dashboard['eligible_return_funds'],
+        };
+      });
+      refresh?.call();
+    } catch (_) {}
+  }
+
   void _returnDialog(Map<String, dynamic> actions) {
     final summary = Map<String, dynamic>.from(_dashboard['summary'] as Map? ?? const {});
+    _selectedFundId = null;
+    _preview = const {};
+    _refreshEligibleReturnFunds();
     showDialog<void>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -572,9 +742,28 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text('Available Budget ₹${summary['actual_available_budget'] ?? summary['available_budget'] ?? '0.00'}'),
             Text('Principal Outstanding ₹${summary['outstanding_company_principal'] ?? '0.00'}'),
-            Text('Interest Outstanding ₹${summary['outstanding_accrued_interest'] ?? '0.00'}'),
+            Text('Interest Outstanding (All Funds) ₹${summary['outstanding_accrued_interest'] ?? '0.00'}'),
             Text('Balance Outstanding ₹${summary['balance_outstanding'] ?? '0.00'}'),
-            TextField(controller: _returnDate, decoration: const InputDecoration(labelText: 'Return Date'), onChanged: (_) => _previewReturn(refresh: () => setDialogState(() {}))),
+            DropdownButtonFormField<String>(
+              value: _selectedFundId,
+              decoration: const InputDecoration(labelText: 'Select Fund'),
+              items: _maps(_dashboard['eligible_return_funds']).map((fund) => DropdownMenuItem(
+                value: '${fund['fund_id']}',
+                child: Text('${fund['original_credit_date']} · ${fund['reference']} · Original ₹${fund['original_amount']} · Remaining ₹${fund['remaining_principal']} · ${fund['interest_rate']}%'),
+              )).toList(),
+              onChanged: (value) {
+                setDialogState(() => _selectedFundId = value);
+                _previewReturn(refresh: () => setDialogState(() {}));
+              },
+            ),
+            TextField(
+              controller: _returnDate,
+              decoration: const InputDecoration(labelText: 'Return Date'),
+              onChanged: (_) {
+                _refreshEligibleReturnFunds(refresh: () => setDialogState(() {}));
+                _previewReturn(refresh: () => setDialogState(() {}));
+              },
+            ),
             TextField(controller: _amount, decoration: const InputDecoration(labelText: 'Total Return Amount'), onChanged: (_) => _previewReturn(refresh: () => setDialogState(() {}))),
             if (actions['execute_withdrawal'] == true) ...[
               DropdownButtonFormField<String>(
@@ -585,20 +774,19 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                 ],
                 onChanged: (value) => setDialogState(() { _paymentMode = value ?? 'bank_transfer'; _utr.clear(); }),
               ),
-              if (_paymentMode != 'cash') TextField(controller: _utr, decoration: const InputDecoration(labelText: 'UTR Number')),
+              if (_paymentMode != 'cash') TextField(controller: _utr, decoration: const InputDecoration(labelText: 'Bank Transaction Reference')),
             ],
             TextField(controller: _reason, decoration: const InputDecoration(labelText: 'Remarks')),
             if (_preview['error'] != null) Text('${_preview['error']}'),
             if (_preview['interest_payment'] != null) ...[
-              Text('Interest Payment ₹${_preview['interest_payment']}'),
-              Text('Principal Return ₹${_preview['principal_return']}'),
-              Text('Available After ₹${_preview['available_budget_after']}'),
-              Text('Principal After ₹${_preview['principal_outstanding_after']}'),
-              Text('Interest After ₹${_preview['interest_outstanding_after']}'),
-              Text('Balance After ₹${_preview['balance_outstanding_after']}'),
-              Text('New Monthly Interest ₹${_preview['monthly_interest_after']}'),
-              Text('Next Interest Date ${_preview['next_interest_calculation_date'] ?? '—'}'),
-              ..._maps(_preview['fifo']).map((lot) => Text('${lot['original_credit_date']} · ${lot['reference']} · Return ₹${lot['principal_return']} · Remaining ₹${lot['principal_outstanding_after']}')),
+              Text('Interest Payment (All Funds) ₹${_preview['interest_payment']}'),
+              Text('Principal Return (Selected Fund) ₹${_preview['principal_return']}'),
+              Text('Selected Fund Balance ₹${_preview['selected_fund_balance']}'),
+              Text('Total Principal Outstanding ₹${_preview['total_principal_outstanding'] ?? _preview['principal_outstanding_after']}'),
+              Text('Interest Outstanding ₹${_preview['interest_outstanding'] ?? _preview['interest_outstanding_after']}'),
+              Text('Available Budget After Return ₹${_preview['available_budget_after']}'),
+              Text('Balance Outstanding ₹${_preview['balance_outstanding'] ?? _preview['balance_outstanding_after']}'),
+              Text('New Monthly Interest Amount ₹${_preview['new_monthly_interest_amount'] ?? _preview['monthly_interest_after']}'),
             ],
           ]),
         ),
@@ -610,18 +798,13 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
               if (actions['execute_withdrawal'] == true) {
                 _post('/center-budget/returns', {
                   'center_id': _centerId,
+                  'fund_id': _selectedFundId,
                   'amount': _amount.text,
                   'withdrawn_on': _returnDate.text.trim().isEmpty ? DateTime.now().toIso8601String().substring(0, 10) : _returnDate.text.trim(),
                   'payment_mode': _paymentMode,
                   if (_paymentMode != 'cash') 'utr': _utr.text,
                   'remarks': _reason.text,
                   'idempotency_key': DateTime.now().microsecondsSinceEpoch.toString(),
-                });
-              } else {
-                _post('/center-budget/withdrawals', {
-                  'center_id': _centerId,
-                  'amount': _amount.text,
-                  'reason': _reason.text.isEmpty ? 'Fund return' : _reason.text,
                 });
               }
             },
@@ -633,13 +816,29 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
     );
   }
 
-  Widget _card(String label, Object? value, {bool highlight = false, bool navy = false, VoidCallback? onTap}) {
+  void _openExpenseLedger(String type) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => FinancialLedgerScreen(
+        auth: widget.auth,
+        query: {
+          if (_centerId != null) 'center_id': _centerId,
+          'period': _period,
+          if (_report['from'] != null) 'from': _report['from'],
+          if (_report['to'] != null) 'to': _report['to'],
+          'expense_type': type,
+        },
+      ),
+    ));
+  }
+
+  Widget _card(String label, Object? value, {bool highlight = false, bool navy = false, bool negative = false, VoidCallback? onTap}) {
+    final amountColor = navy ? Colors.white : (negative ? const Color(0xFFB91C1C) : null);
     return Card(
-      color: highlight ? const Color(0xFFD1FAE5) : (navy ? const Color(0xFF0F2744) : null),
+      color: negative ? const Color(0xFFFEE2E2) : (highlight ? const Color(0xFFD1FAE5) : (navy ? const Color(0xFF0F2744) : null)),
       child: ListTile(
         onTap: onTap,
         title: Text(label, style: TextStyle(color: navy ? Colors.white : null)),
-        trailing: Text('₹${value ?? '0.00'}', style: TextStyle(fontWeight: FontWeight.w700, color: navy ? Colors.white : null)),
+        trailing: Text(formatInr(value), style: TextStyle(fontWeight: FontWeight.w700, color: amountColor)),
       ),
     );
   }

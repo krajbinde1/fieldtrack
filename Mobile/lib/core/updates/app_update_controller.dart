@@ -133,43 +133,49 @@ class AppUpdateController extends ChangeNotifier {
   }
 
   Future<void> _initialize() async {
-    if (!playStore && await _installer.distribution() == 'play') {
-      playStore = true;
-    }
     checking = true;
     _notify();
     try {
-      if (!Platform.isAndroid) {
-        required = false;
-        optional = false;
-        return;
-      }
-
-      final info = await PackageInfo.fromPlatform();
-      installedVersion = info.version;
-      installedBuild = int.tryParse(info.buildNumber) ?? 0;
-
-      final persisted = await _store.readConfirmed();
-      if (persisted != null && installedBuild >= persisted.latestBuild) {
-        await _store.clearConfirmed();
-      } else if (persisted != null &&
-          _enforceForceUpdate(persisted) &&
-          installedBuild < persisted.latestBuild) {
-        latest = persisted;
-        required = true;
-        optional = false;
-        checking = false;
-        _notify();
-      }
-
-      await _refreshFromApi();
+      await _initializeBody().timeout(const Duration(seconds: 12));
     } catch (error) {
       debugPrint('App update initialize failed: $error');
-      await _applyPersistedIfStillOutdated();
+      try {
+        await _applyPersistedIfStillOutdated().timeout(const Duration(seconds: 3));
+      } catch (_) {}
     } finally {
       checking = false;
       _notify();
     }
+  }
+
+  Future<void> _initializeBody() async {
+    if (!playStore && await _installer.distribution() == 'play') {
+      playStore = true;
+    }
+    if (!Platform.isAndroid) {
+      required = false;
+      optional = false;
+      return;
+    }
+
+    final info = await PackageInfo.fromPlatform().timeout(const Duration(seconds: 4));
+    installedVersion = info.version;
+    installedBuild = int.tryParse(info.buildNumber) ?? 0;
+
+    final persisted = await _store.readConfirmed();
+    if (persisted != null && installedBuild >= persisted.latestBuild) {
+      await _store.clearConfirmed();
+    } else if (persisted != null &&
+        _enforceForceUpdate(persisted) &&
+        installedBuild < persisted.latestBuild) {
+      latest = persisted;
+      required = true;
+      optional = false;
+      checking = false;
+      _notify();
+    }
+
+    await _refreshFromApi();
   }
 
   Future<void> _checkFromForeground() async {
@@ -195,7 +201,7 @@ class AppUpdateController extends ChangeNotifier {
 
   Future<void> _refreshFromApi() async {
     try {
-      final remote = await _api.fetch();
+      final remote = await _api.fetch().timeout(const Duration(seconds: 10));
       latest = remote;
       if (installedBuild < remote.latestBuild) {
         if (_enforceForceUpdate(remote)) {

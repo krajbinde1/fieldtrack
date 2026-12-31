@@ -2,7 +2,7 @@
 
 namespace App\Filament\Widgets;
 
-use App\Filament\Pages\CenterBudgetManagement;
+use App\Filament\Pages\FinancialReports;
 use App\Models\User;
 use App\Services\Expenses\IncomeAdjustmentService;
 use Filament\Widgets\Widget;
@@ -31,7 +31,7 @@ class ExpenseInterestSummaryWidget extends Widget
         }
 
         return app(IncomeAdjustmentService::class)->dashboard($user) + [
-            'url' => CenterBudgetManagement::getUrl(),
+            'url' => FinancialReports::getUrl(),
         ];
     }
 }

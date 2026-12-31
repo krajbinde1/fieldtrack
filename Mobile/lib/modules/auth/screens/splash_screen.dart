@@ -3,13 +3,15 @@ import 'package:flutter/material.dart';
 import '../../../core/brand/brand.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_spacing.dart';
+import '../../../core/updates/app_update_controller.dart';
 import '../providers/auth_controller.dart';
 
 /// Lightweight bootstrap screen shown while session restore runs.
 class SplashScreen extends StatelessWidget {
-  const SplashScreen({super.key, required this.auth});
+  const SplashScreen({super.key, required this.auth, this.updates});
 
   final AuthController auth;
+  final AppUpdateController? updates;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +25,10 @@ class SplashScreen extends StatelessWidget {
               listenable: auth,
               builder: (context, _) {
                 final message = auth.message;
-                final hasError = message != null && message.isNotEmpty;
+                final hasError = auth.needsStartupRetry &&
+                    message != null &&
+                    message.isNotEmpty;
+                final starting = auth.initializing || (updates?.checking ?? false);
 
                 return Column(
                   mainAxisSize: MainAxisSize.min,
@@ -35,16 +40,17 @@ class SplashScreen extends StatelessWidget {
                       fit: BoxFit.contain,
                     ),
                     const SizedBox(height: AppSpacing.xxl),
-                    SizedBox(
-                      width: 28,
-                      height: 28,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.4,
-                        color: AppColors.primary,
-                        backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+                    if (!hasError || starting)
+                      SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.4,
+                          color: AppColors.primary,
+                          backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
+                    if (!hasError || starting) const SizedBox(height: AppSpacing.md),
                     Text(
                       hasError ? message : 'Starting…',
                       textAlign: TextAlign.center,
@@ -55,6 +61,16 @@ class SplashScreen extends StatelessWidget {
                             fontWeight: FontWeight.w500,
                           ),
                     ),
+                    if (hasError && !starting) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      FilledButton(
+                        onPressed: () {
+                          auth.retryStartup();
+                          updates?.retryCheck();
+                        },
+                        child: const Text('Retry'),
+                      ),
+                    ],
                     if (!hasError) ...[
                       const SizedBox(height: AppSpacing.xxl),
                       Text(

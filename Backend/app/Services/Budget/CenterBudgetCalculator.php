@@ -10,6 +10,7 @@ use App\Models\CenterBudgetSetting;
 use App\Models\CenterBudgetWithdrawal;
 use App\Models\CenterFundCredit;
 use App\Models\CenterIncome;
+use App\Models\CenterInterestPaymentAllocation;
 use App\Models\CenterInterestSettlement;
 use App\Models\CenterPrincipalRepayment;
 use App\Models\ExpenseClaim;
@@ -184,6 +185,7 @@ final class CenterBudgetCalculator
         $active = $budget instanceof CenterBudget && $budget->isActive();
         $openingDate = $active ? $budget->opening_as_of?->toDateString() : null;
         $openingPrincipal = $active ? Money::decimal($budget->opening_principal) : '0.00';
+        $openingAccrued = $active ? Money::decimal($budget->opening_accrued_interest) : '0.00';
         $lots = $this->lots($centerId, $asOfDate, $openingPrincipal, $openingDate);
         $repayments = $this->repayments($centerId, $asOfDate);
         $accruedByLot = [];
@@ -217,6 +219,15 @@ final class CenterBudgetCalculator
             $this->applyRepayment($closingLots, $repayment);
         }
         $paidInterest = $this->interestSettled($centerId, $asOfDate);
+        $allocatedPaid = $this->allocatedInterestByLot($centerId, $asOfDate);
+        $allocatedTotal = '0.00';
+        foreach ($allocatedPaid as $allocatedAmount) {
+            $allocatedTotal = Money::add($allocatedTotal, $allocatedAmount);
+        }
+        $unallocatedPaid = Money::sub($paidInterest, $allocatedTotal);
+        if (Money::compare($unallocatedPaid, '0.00') < 0) {
+            $unallocatedPaid = '0.00';
+        }
         $rows = [];
         foreach ($closingLots as $lot) {
             $returned = '0.00';
@@ -233,8 +244,17 @@ final class CenterBudgetCalculator
                 ? $openingPrincipal
                 : ($credit instanceof CenterFundCredit ? Money::decimal($credit->amount) : Money::add($lot['remaining'], $returned));
             $accrued = $this->roundInterest($accruedByLot[$lot['id']] ?? 0);
-            $paid = Money::compare($paidInterest, $accrued) > 0 ? $accrued : $paidInterest;
-            $paidInterest = Money::sub($paidInterest, $paid);
+            if ($lot['opening'] && Money::isPositive($openingAccrued)) {
+                $accrued = Money::add($accrued, $openingAccrued);
+            }
+            $paid = $allocatedPaid[$lot['id']] ?? '0.00';
+            if (Money::compare($paid, $accrued) > 0) {
+                $paid = $accrued;
+            }
+            $remainingAccrued = Money::sub($accrued, $paid);
+            $legacyPaid = Money::compare($unallocatedPaid, $remainingAccrued) > 0 ? $remainingAccrued : $unallocatedPaid;
+            $paid = Money::add($paid, $legacyPaid);
+            $unallocatedPaid = Money::sub($unallocatedPaid, $legacyPaid);
             $interestOutstanding = Money::sub($accrued, $paid);
             $principalOutstanding = $lot['remaining'];
             $rows[] = [
@@ -524,6 +544,26 @@ final class CenterBudgetCalculator
         }
 
         return $total;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function allocatedInterestByLot(int $centerId, string $asOf): array
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('center_interest_payment_allocations')) {
+            return [];
+        }
+        $paid = [];
+        foreach (CenterInterestPaymentAllocation::query()
+            ->where('center_id', $centerId)
+            ->whereDate('allocated_on', '<=', $asOf)
+            ->get() as $row) {
+            $lotId = $row->opening_principal ? 'opening' : (string) $row->center_fund_credit_id;
+            $paid[$lotId] = Money::add($paid[$lotId] ?? '0.00', $row->amount);
+        }
+
+        return $paid;
     }
 
     private function interestSettled(int $centerId, string $asOf): string

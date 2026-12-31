@@ -296,6 +296,11 @@ class CenterFinancialReportService
         if (! $budget['activated']) {
             $budget = $this->postedSnapshot($centerId, $asOf, $budget);
         }
+        $today = $this->calculator->businessDate(null);
+        $current = $this->calculator->snapshot($centerId, $today);
+        if (! $current['activated']) {
+            $current = $this->postedSnapshot($centerId, $today, $current);
+        }
         $paid = $this->paidTotal($centerId, $window['from'], $window['to'] ?: $asOf);
         $income = Money::decimal($overview['total_income']);
         $recognized = Money::decimal($overview['total_expenses']);
@@ -328,17 +333,18 @@ class CenterFinancialReportService
             'is_profit' => Money::compare($net, '0.00') > 0,
             'is_loss' => Money::compare($net, '0.00') < 0,
             'total_paid_expenses' => $paid,
-            'available_budget' => $budget['actual_available_budget'] ?? $budget['available_budget'],
-            'company_fund_received' => $budget['total_company_fund_credited'],
-            'income_received' => $budget['total_income_received'],
+            'available_budget' => $current['actual_available_budget'] ?? $current['available_budget'],
+            'company_fund_received' => $current['total_company_fund_credited'],
+            'income_received' => $current['total_income_received'],
             'paid_expenses' => $paid,
-            'fund_returned' => $budget['total_withdrawal_to_company'],
-            'outstanding_company_fund' => $budget['outstanding_company_principal'],
-            'monthly_interest' => $budget['current_monthly_interest'],
-            'total_accrued_interest' => $budget['total_accrued_interest'],
+            'fund_returned' => $current['total_withdrawal_to_company'],
+            'outstanding_company_fund' => $current['outstanding_company_principal'],
+            'balance_outstanding' => $current['balance_outstanding'] ?? Money::add($current['outstanding_company_principal'], $current['outstanding_accrued_interest']),
+            'monthly_interest' => $current['current_monthly_interest'],
+            'total_accrued_interest' => $current['total_accrued_interest'],
             'opening_status' => $record?->opening_status ?? 'unverified',
-            'activated' => (bool) $budget['activated'],
-            'as_of' => $asOf,
+            'activated' => (bool) $current['activated'],
+            'as_of' => $today,
             'includes_accrued_interest' => true,
         ];
     }
@@ -352,7 +358,7 @@ class CenterFinancialReportService
         $keys = [
             'total_income', 'recognized_expenses', 'asset_expenses', 'operating_expenses', 'accrued_interest',
             'total_expenses', 'net_profit_loss', 'total_paid_expenses', 'available_budget', 'company_fund_received',
-            'income_received', 'paid_expenses', 'fund_returned', 'outstanding_company_fund', 'monthly_interest',
+            'income_received', 'paid_expenses', 'fund_returned', 'outstanding_company_fund', 'balance_outstanding', 'monthly_interest',
             'total_accrued_interest',
         ];
         $summary = [

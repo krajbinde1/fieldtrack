@@ -11,8 +11,9 @@ class AppUpdateApi {
     final response = await _dio.get<Object>(
       '/app-version',
       options: Options(
-        receiveTimeout: const Duration(seconds: 10),
-        sendTimeout: const Duration(seconds: 10),
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 8),
+        sendTimeout: const Duration(seconds: 8),
       ),
     );
     final body = response.data;

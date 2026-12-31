@@ -78,36 +78,22 @@ class ExpenseFinancialReports extends Page
 
     public function mount(): void
     {
-        $report = (string) request()->query('report', '');
-        if (in_array($report, ['item_wise', 'asset_expenses', 'operating_expenses', 'interest'], true)) {
-            $this->report = $report;
-        }
-        $this->schemeId = request()->integer('scheme_id') ?: null;
-        $this->centerId = request()->integer('center_id') ?: $this->centerId;
-        $this->from = (string) request()->query('from', $this->from);
-        $this->to = (string) request()->query('to', $this->to);
-        $this->period = (string) request()->query('period', $this->period);
-        $this->asOf = (string) request()->query('as_of', $this->asOf);
-        $this->paidBreakdown = request()->boolean('paid');
-        $this->ledgerBreakdown = request()->boolean('ledger');
-        if (request()->query('report') === 'asset_expenses') {
-            $this->expenseType = 'asset';
-        } elseif (request()->query('report') === 'operating_expenses') {
-            $this->expenseType = 'operating';
-        }
-        $user = auth()->user();
-        if ($user instanceof User && $this->centerId !== null) {
-            abort_unless(
-                app(OrganizationAccessService::class)->centerQuery($user)->whereKey($this->centerId)->exists(),
-                403,
-            );
-        }
-        if ($user instanceof User && $this->centerId === null) {
-            $ids = app(OrganizationAccessService::class)->visibleCenterIds($user);
-            if (is_array($ids) && count($ids) === 1) {
-                $this->centerId = (int) $ids[0];
-            }
-        }
+        $query = request()->query();
+        $report = (string) ($query['report'] ?? '');
+        $expenseType = match ($report) {
+            'asset_expenses' => 'asset',
+            'operating_expenses' => 'operating',
+            'interest' => 'interest',
+            default => (string) ($query['expense_type'] ?? ''),
+        };
+        $this->redirect(FinancialReports::getUrl(array_filter([
+            'tab' => 'expenses',
+            'center_id' => $query['center_id'] ?? null,
+            'period' => $query['period'] ?? null,
+            'from' => $query['from'] ?? null,
+            'to' => $query['to'] ?? null,
+            'expense_type' => $expenseType !== '' ? $expenseType : null,
+        ], fn ($value) => $value !== null && $value !== '')), navigate: false);
     }
 
     public function applyFilters(): void

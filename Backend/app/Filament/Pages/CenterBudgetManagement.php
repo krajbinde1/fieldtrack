@@ -65,6 +65,13 @@ class CenterBudgetManagement extends Page
 
     public mixed $withdrawalId = null;
 
+    public mixed $selectedFundId = null;
+
+    public mixed $returnId = null;
+
+    /** @var array<string, mixed> */
+    public array $returnDetail = [];
+
     public string $creditIdempotencyKey = '';
 
     public string $incomeIdempotencyKey = '';
@@ -113,6 +120,27 @@ class CenterBudgetManagement extends Page
 
     public function mount(): void
     {
+        if (static::class === self::class) {
+            $query = request()->query();
+            $tab = match ((string) ($query['tab'] ?? $query['section'] ?? 'overview')) {
+                'ledger', 'budget' => 'ledger',
+                'expenses', 'expense' => 'expenses',
+                default => 'overview',
+            };
+            $this->redirect(FinancialReports::getUrl(array_filter([
+                'tab' => $tab,
+                'center_id' => $query['center_id'] ?? null,
+                'popup' => $query['popup'] ?? null,
+                'credit_id' => $query['credit_id'] ?? null,
+                'return_id' => $query['return_id'] ?? null,
+                'period' => $query['period'] ?? null,
+                'from' => $query['from'] ?? null,
+                'to' => $query['to'] ?? null,
+            ], fn ($value) => $value !== null && $value !== '')), navigate: false);
+
+            return;
+        }
+
         $user = auth()->user();
         $centers = $user instanceof User ? app(CenterBudgetAccess::class)->centerIds($user) : [];
         $selected = $user instanceof User ? app(AdminCenterContext::class)->centerFor($user) : null;
@@ -132,12 +160,16 @@ class CenterBudgetManagement extends Page
         $this->to = $today;
         $this->section = $this->normalizeSection((string) request()->query('section', $this->section));
         $popup = (string) request()->query('popup', '');
-        if (in_array($popup, ['available', 'balance', 'income', 'expenses', 'interest', 'funds', 'credit'], true)) {
+        if (in_array($popup, ['available', 'balance', 'income', 'expenses', 'interest', 'funds', 'credit', 'return'], true)) {
             $this->popup = $popup;
         }
         $creditId = request()->integer('credit_id');
         if ($creditId > 0) {
             $this->openCreditDetails($creditId);
+        }
+        $returnId = request()->integer('return_id');
+        if ($returnId > 0) {
+            $this->openReturnDetails($returnId);
         }
     }
 
@@ -150,7 +182,7 @@ class CenterBudgetManagement extends Page
 
     public static function shouldRegisterNavigation(): bool
     {
-        return static::canAccess();
+        return false;
     }
 
     public static function getNavigationGroup(): ?string
@@ -181,6 +213,9 @@ class CenterBudgetManagement extends Page
             'ledger' => $centerId ? $service->ledger($user, (int) $centerId, $this->from ?: null, $this->to ?: null, $this->ledgerType ?: null, $this->ledgerReference ?: null, $this->reviewStatus ?: null) : ['entries' => [], 'reservations' => [], 'summary' => []],
             'interest' => $centerId ? $service->interestStatement($user, (int) $centerId, $this->to ?: null, $this->from ?: null) : ['summary' => [], 'statement' => [], 'principal_ledger' => [], 'lots' => [], 'history' => []],
             'paid_expenses' => $centerId ? $service->paidExpenseDetail($user, (int) $centerId, $this->from ?: null, $this->to ?: null) : ['total_paid_expenses' => '0.00', 'asset_expenses' => '0.00', 'operating_expenses' => '0.00', 'entries' => []],
+            'return_funds' => $centerId
+                ? $service->eligibleReturnFunds((int) $centerId, $this->showWithdrawalForm && $this->returnDate !== '' ? $this->returnDate : null)
+                : ($dashboard['eligible_return_funds'] ?? []),
             'uses_admin_tabs' => $user->isAdmin(),
             'all_centers_label' => ($user->isAdmin() || $user->isDirector()) ? 'All Centers' : 'All assigned centers',
         ];
@@ -211,13 +246,60 @@ class CenterBudgetManagement extends Page
     {
         $this->popup = '';
         $this->creditDetail = [];
+        $this->returnDetail = [];
         $this->disagreeReason = '';
+    }
+
+    public function openReturnDetails(int $returnId): void
+    {
+        $this->closeModals();
+        $this->returnId = $returnId;
+        $this->popup = 'return';
+        $this->disagreeReason = '';
+        try {
+            $this->returnDetail = app(CenterBudgetService::class)->returnDetail(
+                $this->actor(),
+                \App\Models\CenterBudgetWithdrawal::query()->findOrFail($returnId),
+            );
+        } catch (ValidationException $exception) {
+            $this->returnDetail = ['error' => collect($exception->errors())->flatten()->first()];
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
+            $this->returnDetail = ['error' => 'The selected fund return could not be found.'];
+        }
+    }
+
+    public function agreeReturn(): void
+    {
+        $this->submitReturnResponse('agree');
+    }
+
+    public function disagreeReturn(): void
+    {
+        $this->submitReturnResponse('disagree');
+    }
+
+    private function submitReturnResponse(string $response): void
+    {
+        $returnId = $this->intOrNull($this->returnId);
+        if ($returnId === null) {
+            return;
+        }
+        $saved = $this->run(function () use ($returnId, $response): void {
+            app(CenterBudgetService::class)->acknowledgeFundReturn(
+                $this->actor(),
+                \App\Models\CenterBudgetWithdrawal::query()->findOrFail($returnId),
+                ['response' => $response, 'reason' => $this->disagreeReason],
+            );
+        }, $response === 'agree' ? 'Fund return acknowledged.' : 'Fund return disputed.');
+        if ($saved) {
+            $this->openReturnDetails($returnId);
+        }
     }
 
     public function refreshReturnPreview(): void
     {
         $centerId = $this->intOrNull($this->centerId);
-        if ($centerId === null || $this->amount === '') {
+        if ($centerId === null || $this->amount === '' || $this->selectedFundId === null || $this->selectedFundId === '') {
             $this->returnPreview = [];
 
             return;
@@ -228,6 +310,7 @@ class CenterBudgetManagement extends Page
                 $centerId,
                 $this->amount,
                 $this->returnDate !== '' ? $this->returnDate : $this->creditDate,
+                $this->selectedFundId,
             );
         } catch (ValidationException $exception) {
             $this->returnPreview = ['error' => collect($exception->errors())->flatten()->first()];
@@ -242,6 +325,13 @@ class CenterBudgetManagement extends Page
     }
 
     public function updatedReturnDate(): void
+    {
+        if ($this->showWithdrawalForm) {
+            $this->refreshReturnPreview();
+        }
+    }
+
+    public function updatedSelectedFundId(): void
     {
         if ($this->showWithdrawalForm) {
             $this->refreshReturnPreview();
@@ -264,6 +354,7 @@ class CenterBudgetManagement extends Page
         if ($type === 'return') {
             $this->showWithdrawalForm = true;
             $this->resetPaymentFields();
+            $this->selectedFundId = null;
             $this->returnDate = $this->returnDate !== '' ? $this->returnDate : now('Asia/Kolkata')->toDateString();
             if ($this->withdrawalIdempotencyKey === '') {
                 $this->withdrawalIdempotencyKey = (string) str()->uuid();
@@ -539,7 +630,7 @@ class CenterBudgetManagement extends Page
             }
             app(CenterBudgetService::class)->returnFund($this->actor(), [
                 'center_id' => $this->intOrNull($this->centerId),
-                'budget_withdrawal_request_id' => $this->intOrNull($this->withdrawalId),
+                'fund_id' => $this->selectedFundId,
                 'amount' => $this->amount,
                 'withdrawn_on' => $this->returnDate !== '' ? $this->returnDate : $this->creditDate,
                 'payment_mode' => $this->paymentMode,
@@ -701,7 +792,7 @@ class CenterBudgetManagement extends Page
         ));
     }
 
-    private function intOrNull(mixed $value): ?int
+    protected function intOrNull(mixed $value): ?int
     {
         if ($value === null || $value === '' || $value === false) {
             return null;
@@ -711,7 +802,7 @@ class CenterBudgetManagement extends Page
         return $id > 0 ? $id : null;
     }
 
-    private function actor(): User
+    protected function actor(): User
     {
         $user = auth()->user();
         abort_unless($user instanceof User, 403);

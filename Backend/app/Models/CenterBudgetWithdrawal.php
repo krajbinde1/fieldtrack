@@ -11,6 +11,8 @@ class CenterBudgetWithdrawal extends Model
     protected $fillable = [
         'center_id',
         'budget_withdrawal_request_id',
+        'center_fund_credit_id',
+        'opening_principal',
         'reference',
         'amount',
         'principal_repaid',
@@ -35,7 +37,28 @@ class CenterBudgetWithdrawal extends Model
             'surplus_returned' => 'decimal:2',
             'withdrawn_on' => 'date',
             'reversed_at' => 'datetime',
+            'opening_principal' => 'boolean',
         ];
+    }
+
+    public function acknowledgements(): HasMany
+    {
+        return $this->hasMany(CenterBudgetWithdrawalAcknowledgement::class);
+    }
+
+    public function selectedCredit(): BelongsTo
+    {
+        return $this->belongsTo(CenterFundCredit::class, 'center_fund_credit_id');
+    }
+
+    public function executedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'executed_by');
+    }
+
+    public function center(): BelongsTo
+    {
+        return $this->belongsTo(Center::class);
     }
 
     public function repayments(): HasMany

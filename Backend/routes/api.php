@@ -82,6 +82,8 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
         Route::post('withdrawals/execute', [CenterBudgetController::class, 'executeWithdrawal']);
         Route::get('returns/preview', [CenterBudgetController::class, 'previewReturn']);
         Route::post('returns', [CenterBudgetController::class, 'storeReturn']);
+        Route::get('returns/{centerBudgetWithdrawal}', [CenterBudgetController::class, 'showReturn'])->whereNumber('centerBudgetWithdrawal');
+        Route::post('returns/{centerBudgetWithdrawal}/acknowledge', [CenterBudgetController::class, 'acknowledgeReturn'])->whereNumber('centerBudgetWithdrawal');
         Route::get('paid-expenses', [CenterBudgetController::class, 'paidExpenses']);
         Route::post('interest-settlements', [CenterBudgetController::class, 'settleInterest']);
         Route::get('reconciliation', [CenterBudgetController::class, 'reconciliation']);

@@ -361,10 +361,20 @@ class _FinancialLedgerScreenState extends State<FinancialLedgerScreen> {
   String _sort = 'latest';
   String _dateBasis = 'expense_date';
   String _category = '';
+  String _from = '';
+  String _to = '';
+  String _party = '';
+  String _paymentMode = '';
+  String _expenseId = '';
+  String _reference = '';
   final _search = TextEditingController();
   @override
   void initState() {
     super.initState();
+    final initialType = '${widget.query['expense_type'] ?? 'all'}';
+    _type = initialType.isEmpty ? 'all' : initialType;
+    _from = '${widget.query['from'] ?? ''}';
+    _to = '${widget.query['to'] ?? ''}';
     _load();
   }
 
@@ -384,9 +394,15 @@ class _FinancialLedgerScreenState extends State<FinancialLedgerScreen> {
     final response = await dio.get('/financial-reports/ledger', queryParameters: {
       ...widget.query,
       'expense_type': _type,
+      if (_from.isNotEmpty) 'from': _from,
+      if (_to.isNotEmpty) 'to': _to,
       if (_status.isNotEmpty) 'payment_status': _status,
       if (_category.isNotEmpty) 'category': _category,
       if (_search.text.trim().isNotEmpty) 'search': _search.text.trim(),
+      if (_party.isNotEmpty) 'party': _party,
+      if (_paymentMode.isNotEmpty) 'payment_mode': _paymentMode,
+      if (_expenseId.isNotEmpty) 'expense_id': _expenseId,
+      if (_reference.isNotEmpty) 'reference': _reference,
       'date_basis': _dateBasis,
       'sort': _sort,
     });
@@ -437,6 +453,16 @@ class _FinancialLedgerScreenState extends State<FinancialLedgerScreen> {
             Text('Operating Expenses ${formatInr(breakdown['operating_expenses'])}'),
             Text('Accrued Interest ${formatInr(breakdown['accrued_interest'])}'),
             Text('Total Expenses ${formatInr(breakdown['total_expenses'])}'),
+            TextFormField(
+              initialValue: _from,
+              decoration: const InputDecoration(labelText: 'From Date'),
+              onChanged: (value) => _from = value,
+            ),
+            TextFormField(
+              initialValue: _to,
+              decoration: const InputDecoration(labelText: 'To Date'),
+              onChanged: (value) => _to = value,
+            ),
             DropdownButton<String>(value: _type, items: const [
               DropdownMenuItem(value: 'all', child: Text('All')),
               DropdownMenuItem(value: 'asset', child: Text('Asset')),
@@ -467,24 +493,44 @@ class _FinancialLedgerScreenState extends State<FinancialLedgerScreen> {
               DropdownMenuItem(value: 'highest', child: Text('Highest Amount')),
               DropdownMenuItem(value: 'lowest', child: Text('Lowest Amount')),
             ], onChanged: (value) { setState(() => _sort = value ?? 'latest'); _load(); }),
-            TextField(
-              controller: _search,
-              decoration: const InputDecoration(labelText: 'Search by Expense Title'),
-              onSubmitted: (_) => _load(),
+            ExpansionTile(
+              title: const Text('Advanced Filters'),
+              children: [
+                TextFormField(decoration: const InputDecoration(labelText: 'Vendor / Employee'), onChanged: (value) => _party = value),
+                TextFormField(decoration: const InputDecoration(labelText: 'Payment Mode'), onChanged: (value) => _paymentMode = value),
+                TextFormField(decoration: const InputDecoration(labelText: 'Expense ID'), onChanged: (value) => _expenseId = value),
+                TextFormField(decoration: const InputDecoration(labelText: 'Transaction Reference'), onChanged: (value) => _reference = value),
+                TextField(
+                  controller: _search,
+                  decoration: const InputDecoration(labelText: 'Search by Expense Title'),
+                  onSubmitted: (_) => _load(),
+                ),
+              ],
             ),
-            TextButton(
-              onPressed: () {
-                setState(() {
-                  _type = 'all';
-                  _status = '';
-                  _sort = 'latest';
-                  _dateBasis = 'expense_date';
-                  _category = '';
-                  _search.clear();
-                });
-                _load();
-              },
-              child: const Text('Reset Filters'),
+            Row(
+              children: [
+                TextButton(onPressed: _load, child: const Text('Apply Filters')),
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      _type = 'all';
+                      _status = '';
+                      _sort = 'latest';
+                      _dateBasis = 'expense_date';
+                      _category = '';
+                      _from = '${widget.query['from'] ?? ''}';
+                      _to = '${widget.query['to'] ?? ''}';
+                      _party = '';
+                      _paymentMode = '';
+                      _expenseId = '';
+                      _reference = '';
+                      _search.clear();
+                    });
+                    _load();
+                  },
+                  child: const Text('Reset Filters'),
+                ),
+              ],
             ),
           ],
           ...rows.map((row) => Card(

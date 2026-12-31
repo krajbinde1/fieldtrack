@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,7 +22,9 @@ class NotificationApi {
   final Dio _dio;
 
   static Future<NotificationApi> create() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await SharedPreferences.getInstance().timeout(
+      const Duration(seconds: 4),
+    );
     final dio = ApiDio.create(logTag: 'Notifications API');
     dio.interceptors.add(
       InterceptorsWrapper(
@@ -47,7 +51,7 @@ class NotificationApi {
       final response = await _dio.get(
         '/notifications',
         queryParameters: unreadOnly ? {'unread': '1'} : null,
-      );
+      ).timeout(const Duration(seconds: 12));
       final body = response.data;
       final rows = body is Map ? body['data'] : null;
       return (
@@ -84,7 +88,9 @@ class NotificationApi {
     int id,
   ) {
     return _call(() async {
-      final response = await _dio.get('/notifications/$id/expense-approval-alert');
+      final response = await _dio
+          .get('/notifications/$id/expense-approval-alert')
+          .timeout(const Duration(seconds: 12));
       final body = response.data;
       if (body is! Map) {
         return (eligible: false, data: null);
