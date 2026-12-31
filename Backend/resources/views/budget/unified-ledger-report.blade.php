@@ -18,7 +18,8 @@
         .balances .label { display: block; font-size: 8px; font-weight: bold; }
         .balances .value { display: block; font-size: 16px; font-weight: bold; margin-top: 2px; }
         .available { background: #dcfce7; color: #166534; }
-        .debt-box { background: #183153; color: #ffffff; }
+        .debt-box { background: #fef2f2; color: #b91c1c; }
+        .balances .as-on { display: block; font-size: 8px; margin-top: 2px; }
         .summary { width: 100%; border-collapse: collapse; border-spacing: 0; margin: 0 0 8px; background: #E9EEF4; }
         .summary td { border: 0; padding: 6px 8px; color: #183153; width: 25%; }
         .summary .label { display: block; font-size: 8px; }
@@ -76,26 +77,28 @@
             <td class="available">
                 <span class="label">Available Fund</span>
                 <span class="value">{{ $available_fund }}</span>
+                <span class="as-on">As on {{ $calculation_date }}</span>
             </td>
             <td class="debt-box">
-                <span class="label">Total Debt</span>
+                <span class="label">Total Debt (Including Interest)</span>
                 <span class="value">{{ $total_debt }}</span>
+                <span class="as-on">As on {{ $calculation_date }}</span>
             </td>
         </tr>
     </table>
     <table class="summary">
         <tr>
-            <td><span class="label">Fund Received</span><span class="value">{{ $period_totals['fund_received'] }}</span></td>
-            <td><span class="label">Income Received</span><span class="value">{{ $period_totals['income_received'] }}</span></td>
-            <td><span class="label">Interest Returned</span><span class="value">{{ $period_totals['interest_returned'] }}</span></td>
-            <td><span class="label">Principal Returned</span><span class="value">{{ $period_totals['principal_returned'] }}</span></td>
+            <td><span class="label">Total Debt Received</span><span class="value">{{ $period_totals['fund_received'] }}</span></td>
+            <td><span class="label">Total Income Received</span><span class="value">{{ $period_totals['income_received'] }}</span></td>
+            <td><span class="label">Total Interest Paid</span><span class="value">{{ $period_totals['interest_returned'] }}</span></td>
+            <td><span class="label">Total Principal Repaid</span><span class="value">{{ $period_totals['principal_returned'] }}</span></td>
         </tr>
     </table>
     <table class="debt">
         <tr>
             <td><span class="label">Principal Outstanding</span><span class="value">{{ $debt['principal_outstanding'] }}</span></td>
             <td><span class="label">Interest Outstanding</span><span class="value">{{ $debt['interest_outstanding'] }}</span></td>
-            <td><span class="label">Total Debt</span><span class="value total">{{ $debt['total_debt'] }}</span></td>
+            <td><span class="label">Total Debt (Including Interest)</span><span class="value total">{{ $debt['total_debt'] }}</span></td>
             <td><span class="label">Monthly Interest Rate</span><span class="value">{{ $debt['monthly_rate'] }}</span></td>
             <td><span class="label">Total Monthly Interest</span><span class="value">{{ $debt['monthly_interest'] }}</span></td>
         </tr>

@@ -44,6 +44,7 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
   List<Map<String, dynamic>> _incomes = [];
   List<Map<String, dynamic>> _withdrawals = [];
   List<Map<String, dynamic>> _ledger = [];
+  Map<String, dynamic> _ledgerBoard = const {};
   List<Map<String, dynamic>> _lots = [];
   List<Map<String, dynamic>> _history = [];
   Map<String, dynamic> _paid = const {};
@@ -105,6 +106,7 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
         if (_centerId != null) 'center_id': _centerId,
       });
       List<Map<String, dynamic>> ledger = [];
+      Map<String, dynamic> ledgerBoard = const {};
       List<Map<String, dynamic>> lots = [];
       List<Map<String, dynamic>> history = [];
       Map<String, dynamic> paid = const {};
@@ -121,9 +123,12 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
         final ledgerResponse = await dio.get('/center-budget/ledger', queryParameters: {
           'center_id': _centerId,
           'unified': 1,
+          if (report['from'] != null) 'from': report['from'],
+          if (report['to'] != null) 'to': report['to'],
           if (_reviewStatus.isNotEmpty) 'review_status': _reviewStatus,
         });
-        ledger = (((ledgerResponse.data as Map)['data'] as Map)['entries'] as List? ?? const [])
+        ledgerBoard = Map<String, dynamic>.from((ledgerResponse.data as Map)['data'] as Map);
+        ledger = ((ledgerBoard['entries'] as List?) ?? const [])
             .whereType<Map>()
             .map((row) => Map<String, dynamic>.from(row))
             .toList();
@@ -150,6 +155,7 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
         _incomes = _maps((incomes.data as Map)['data']);
         _withdrawals = _maps((withdrawals.data as Map)['data']);
         _ledger = ledger;
+        _ledgerBoard = ledgerBoard;
         _lots = lots;
         _history = history;
         _paid = paid;
@@ -389,11 +395,16 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                         ),
                       ],
                       if (_section == 'ledger') ...[
+                        ..._ledgerSummaryCards(),
                         Wrap(
                           spacing: 8,
                           children: [
                             TextButton(
-                              onPressed: () => _downloadPdf('/center-budget/ledger.pdf', 'center-budget-ledger.pdf'),
+                              onPressed: () => _downloadPdf('/center-budget/ledger.pdf', 'center-budget-ledger.pdf', query: {
+                                'unified': 1,
+                                if (_report['from'] != null) 'from': _report['from'],
+                                if (_report['to'] != null) 'to': _report['to'],
+                              }),
                               child: const Text('Export PDF'),
                             ),
                             DropdownButton<String>(
@@ -829,6 +840,73 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
         },
       ),
     ));
+  }
+
+  List<Widget> _ledgerSummaryCards() {
+    final periodTotals = Map<String, dynamic>.from((_ledgerBoard['period_totals'] as Map?) ?? const {});
+    final current = Map<String, dynamic>.from((_ledgerBoard['current'] as Map?) ?? const {});
+    final asOn = _asOnDate(_ledgerBoard['as_of'] ?? _report['as_of']);
+    final available = current['available_budget'] ?? '0.00';
+    final debt = current['balance_outstanding'] ?? '0.00';
+    final availableNegative = (double.tryParse('$available') ?? 0) < 0;
+    Widget mini(String label, dynamic value) => SizedBox(
+          width: 156,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFE2E8F0))),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                Text(formatInr(value), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+              ],
+            ),
+          ),
+        );
+    Widget balance(String label, dynamic value, Color text, Color background) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(12)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: text)),
+                const SizedBox(height: 4),
+                Text(formatInr(value), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: text)),
+                if (asOn.isNotEmpty) Text('As on $asOn', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: text)),
+              ],
+            ),
+          ),
+        );
+    return [
+      Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          mini('Total Debt Received', periodTotals['fund_received']),
+          mini('Total Income Received', periodTotals['income_received']),
+          mini('Total Interest Paid', periodTotals['interest_returned']),
+          mini('Total Principal Repaid', periodTotals['principal_returned']),
+        ],
+      ),
+      const SizedBox(height: 6),
+      Row(
+        children: [
+          balance('Available Fund', available, availableNegative ? const Color(0xFFB91C1C) : const Color(0xFF047857), availableNegative ? const Color(0xFFFEE2E2) : const Color(0xFFD1FAE5)),
+          const SizedBox(width: 8),
+          balance('Total Debt (Including Interest)', debt, const Color(0xFFB91C1C), const Color(0xFFFEE2E2)),
+        ],
+      ),
+      const SizedBox(height: 6),
+    ];
+  }
+
+  String _asOnDate(dynamic value) {
+    final parsed = DateTime.tryParse('$value'.split(' ').first);
+    if (parsed == null) return '';
+    final day = parsed.day.toString().padLeft(2, '0');
+    final month = parsed.month.toString().padLeft(2, '0');
+    return '$day-$month-${parsed.year}';
   }
 
   Widget _card(String label, Object? value, {bool highlight = false, bool navy = false, bool negative = false, VoidCallback? onTap}) {

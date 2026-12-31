@@ -17,6 +17,9 @@
     .ft-budget-card.is-available strong { color: #047857; }
     .ft-budget-card.is-available.is-negative strong, .ft-budget-amount.is-negative { color: #b91c1c; }
     .ft-budget-card.is-principal span, .ft-budget-card.is-principal strong { color: #f8fafc; }
+    .ft-budget-card.is-debt { background: linear-gradient(180deg, #fef2f2 0%, #ffffff 100%); border-color: #fca5a5; }
+    .ft-budget-card.is-debt span, .ft-budget-card.is-debt strong { color: #b91c1c; }
+    .ft-budget-card .as-on { display: block; margin-top: 2px; font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; color: inherit; opacity: .85; }
     .ft-budget-summary { border: 1px solid #e2e8f0; background: #fff; border-radius: 14px; overflow: hidden; margin-bottom: 14px; }
     .ft-budget-summary button { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 16px; border: 0; border-top: 1px solid #f1f5f9; background: #fff; color: #0f172a; font-size: 14px; cursor: pointer; text-align: left; }
     .ft-budget-summary button:first-child { border-top: 0; }
@@ -27,6 +30,7 @@
     .ft-budget-chevron { display: inline-block; width: 7px; height: 7px; border-right: 2px solid currentColor; border-top: 2px solid currentColor; transform: rotate(45deg); opacity: .7; flex: 0 0 auto; }
     button.ft-budget-card .ft-budget-chevron { position: absolute; right: 16px; top: 50%; margin-top: -4px; }
     .ft-budget-card.is-principal .ft-budget-chevron { border-color: #f8fafc; }
+    .ft-budget-card.is-debt .ft-budget-chevron { border-color: #b91c1c; }
     .ft-budget-note { margin: 0 0 14px; padding: 10px 12px; border: 1px solid #fde68a; background: #fffbeb; border-radius: 10px; color: #92400e; font-size: 13px; }
     .ft-budget-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; position: relative; overflow: visible; }
     .ft-budget-button { display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: #0f766e; color: #fff; padding: 8px 14px; font-size: 14px; font-weight: 600; text-decoration: none; border: 0; cursor: pointer; }

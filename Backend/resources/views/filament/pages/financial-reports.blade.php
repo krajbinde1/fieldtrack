@@ -14,6 +14,7 @@
     @php($ledgerAvailable = $currentTotals['available_budget'] ?? $available)
     @php($ledgerBalance = $currentTotals['balance_outstanding'] ?? $balance)
     @php($ledgerAvailableNegative = \App\Support\Money::compare($ledgerAvailable, '0.00') < 0)
+    @php($ledgerAsOn = ! empty($ledgerBoard['as_of']) ? \Illuminate\Support\Carbon::parse($ledgerBoard['as_of'])->format('d-m-Y') : '')
     @php($available = $summary['actual_available_budget'] ?? $summary['available_budget'] ?? '0.00')
     @php($balance = $summary['balance_outstanding'] ?? $summary['outstanding_company_principal'] ?? '0.00')
     @php($availableNegative = \App\Support\Money::compare($available, '0.00') < 0)
@@ -100,14 +101,14 @@
     @if ($tab === 'ledger')
         @if ($centerId)
             <div class="ft-budget-ledger-cards">
-                <article><span>Fund Received</span><strong>{{ $inr($periodTotals['fund_received'] ?? '0.00') }}</strong></article>
-                <article><span>Income Received</span><strong>{{ $inr($periodTotals['income_received'] ?? '0.00') }}</strong></article>
-                <article><span>Interest Returned</span><strong>{{ $inr($periodTotals['interest_returned'] ?? '0.00') }}</strong></article>
-                <article><span>Principal Returned</span><strong>{{ $inr($periodTotals['principal_returned'] ?? '0.00') }}</strong></article>
+                <article><span>Total Debt Received</span><strong>{{ $inr($periodTotals['fund_received'] ?? '0.00') }}</strong></article>
+                <article><span>Total Income Received</span><strong>{{ $inr($periodTotals['income_received'] ?? '0.00') }}</strong></article>
+                <article><span>Total Interest Paid</span><strong>{{ $inr($periodTotals['interest_returned'] ?? '0.00') }}</strong></article>
+                <article><span>Total Principal Repaid</span><strong>{{ $inr($periodTotals['principal_returned'] ?? '0.00') }}</strong></article>
             </div>
             <div class="ft-budget-hero">
-                <button type="button" class="ft-budget-card is-available {{ $ledgerAvailableNegative ? 'is-negative' : '' }}" wire:click="openPopup('available')"><span>Available Fund</span><strong>{{ $inr($ledgerAvailable) }}</strong><i class="ft-budget-chevron" aria-hidden="true"></i></button>
-                <button type="button" class="ft-budget-card is-principal" wire:click="openPopup('balance')"><span>Total Debt</span><strong>{{ $inr($ledgerBalance) }}</strong><i class="ft-budget-chevron" aria-hidden="true"></i></button>
+                <button type="button" class="ft-budget-card is-available {{ $ledgerAvailableNegative ? 'is-negative' : '' }}" wire:click="openPopup('available')"><span>Available Fund</span><strong>{{ $inr($ledgerAvailable) }}</strong>@if ($ledgerAsOn !== '')<small class="as-on">As on {{ $ledgerAsOn }}</small>@endif<i class="ft-budget-chevron" aria-hidden="true"></i></button>
+                <button type="button" class="ft-budget-card is-debt" wire:click="openPopup('balance')"><span>Total Debt (Including Interest)</span><strong>{{ $inr($ledgerBalance) }}</strong>@if ($ledgerAsOn !== '')<small class="as-on">As on {{ $ledgerAsOn }}</small>@endif<i class="ft-budget-chevron" aria-hidden="true"></i></button>
             </div>
             <div class="ft-budget-ledger-meta">
                 <span>Current Monthly Interest Rate <strong>{{ $currentTotals['monthly_rate'] ?? $summary['monthly_rate'] ?? '—' }}%</strong></span>
@@ -200,7 +201,7 @@
                 <span>Total Principal Outstanding <strong>{{ $inr($currentTotals['outstanding_company_principal'] ?? '0.00') }}</strong></span>
                 <span>Total Monthly Interest <strong>{{ $inr($currentTotals['current_monthly_interest'] ?? '0.00') }}</strong></span>
                 <span>Total Interest Outstanding <strong>{{ $inr($currentTotals['outstanding_accrued_interest'] ?? '0.00') }}</strong></span>
-                <span>Total Debt <strong>{{ $inr($ledgerBalance) }}</strong></span>
+                <span>Total Debt (Including Interest) <strong>{{ $inr($ledgerBalance) }}</strong></span>
             </div>
             <p class="ft-budget-muted">Current outstanding totals use only the latest active period of each fund and are independent of the date filters.</p>
         @endif
