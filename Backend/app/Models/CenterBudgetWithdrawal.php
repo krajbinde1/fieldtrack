@@ -16,6 +16,7 @@ class CenterBudgetWithdrawal extends Model
         'principal_repaid',
         'surplus_returned',
         'withdrawn_on',
+        'payment_mode',
         'utr',
         'remarks',
         'idempotency_key',

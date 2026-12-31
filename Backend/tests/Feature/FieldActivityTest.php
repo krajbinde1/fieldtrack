@@ -153,7 +153,7 @@ it('filters supervisor field activities by today week month and custom date', fu
         'scheme_id' => $org['projectA']->id,
         'activity_type' => FieldActivityType::FollowUp,
         'activity_name' => 'Last month follow-up',
-        'activity_at' => $today->copy()->subMonth()->startOfMonth()->addDays(2)->setTime(11, 0),
+        'activity_at' => $today->copy()->subMonthNoOverflow()->startOfMonth()->addDays(2)->setTime(11, 0),
         'photo_path' => 'field-activities/old.jpg',
         'latitude' => 18.52,
         'longitude' => 73.85,
@@ -173,8 +173,8 @@ it('filters supervisor field activities by today week month and custom date', fu
         ->assertOk()
         ->assertJsonCount(1, 'data');
 
-    $from = $today->copy()->subMonth()->startOfMonth()->toDateString();
-    $to = $today->copy()->subMonth()->endOfMonth()->toDateString();
+    $from = $today->copy()->subMonthNoOverflow()->startOfMonth()->toDateString();
+    $to = $today->copy()->subMonthNoOverflow()->endOfMonth()->toDateString();
     $this->getJson('/api/manager/field-activities?period=custom&date_from='.$from.'&date_to='.$to)
         ->assertOk()
         ->assertJsonCount(1, 'data')

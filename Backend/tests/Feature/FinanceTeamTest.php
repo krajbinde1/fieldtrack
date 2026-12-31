@@ -166,7 +166,7 @@ it('lets admin and director manage finance users and keeps them on assigned cent
         'Expenses',
         'Center Budget & Fund Management',
         'Payment Reports',
-        'Expense Financial Reports',
+        'Financial Reports',
         'Vendors',
         'Payroll',
         'Payroll Reports',

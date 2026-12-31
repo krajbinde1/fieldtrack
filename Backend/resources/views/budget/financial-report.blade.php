@@ -49,5 +49,30 @@
             @endforeach
         </tbody>
     </table>
+    <h1 style="margin-top: 16px;">Fund Credits</h1>
+    <table>
+        <thead>
+            <tr>
+                <th>Reference</th>
+                <th>Date</th>
+                <th>UTR</th>
+                <th>Mode</th>
+                <th class="num">Amount</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse (($credits ?? []) as $credit)
+                <tr>
+                    <td>{{ $credit['reference'] }}</td>
+                    <td>{{ $credit['credited_on'] }}</td>
+                    <td>{{ $credit['utr_display'] ?? '-' }}</td>
+                    <td>{{ $credit['payment_mode'] ?? '—' }}</td>
+                    <td class="num">{{ $credit['amount'] }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="5">No fund credits.</td></tr>
+            @endforelse
+        </tbody>
+    </table>
 </body>
 </html>

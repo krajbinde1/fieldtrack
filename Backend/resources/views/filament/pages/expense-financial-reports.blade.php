@@ -18,6 +18,124 @@
     @endphp
 
     <div class="sn-fin-report">
+        @if ($this->paidBreakdown && ! in_array($this->report, ['asset_expenses', 'operating_expenses'], true))
+            @php($paid = $this->paidBreakdownData())
+            <h2>Total Paid Expenses</h2>
+            <p>{{ app(\App\Services\Finance\CenterFinancialReportService::class)->inr($paid['total_paid_expenses'] ?? '0.00') }}</p>
+            <div class="sn-fin-cards">
+                <a class="sn-fin-card is-paid" href="{{ \App\Filament\Pages\ExpenseFinancialReports::getUrl(['paid' => 1, 'report' => 'asset_expenses', 'center_id' => $this->centerId, 'period' => $this->period, 'from' => $this->from, 'to' => $this->to]) }}">
+                    <span>Asset Expenses</span>
+                    <strong>{{ app(\App\Services\Finance\CenterFinancialReportService::class)->inr($paid['asset']['amount'] ?? '0.00') }}</strong>
+                    <small>{{ $paid['asset']['count'] ?? 0 }} paid transactions ›</small>
+                </a>
+                <a class="sn-fin-card" href="{{ \App\Filament\Pages\ExpenseFinancialReports::getUrl(['paid' => 1, 'report' => 'operating_expenses', 'center_id' => $this->centerId, 'period' => $this->period, 'from' => $this->from, 'to' => $this->to]) }}">
+                    <span>Operating Expenses</span>
+                    <strong>{{ app(\App\Services\Finance\CenterFinancialReportService::class)->inr($paid['operating']['amount'] ?? '0.00') }}</strong>
+                    <small>{{ $paid['operating']['count'] ?? 0 }} paid transactions ›</small>
+                </a>
+            </div>
+            <div class="sn-fin-exports">
+                <a class="sn-fin-export is-pdf" href="{{ $this->exportUrl('pdf') }}">PDF</a>
+            </div>
+        @elseif ($this->paidBreakdown)
+            <h2>{{ $data['title'] }}</h2>
+            <p>{{ app(\App\Services\Finance\CenterFinancialReportService::class)->inr($data['summary']['paid_amount'] ?? '0.00') }}</p>
+            <div class="sn-fin-exports">
+                <a class="sn-fin-export is-pdf" href="{{ $this->exportUrl('pdf') }}">PDF</a>
+            </div>
+            @include('filament.pages.partials.expense-financial-table', ['data' => $data, 'moneyColumns' => $moneyColumns, 'statusIndex' => $statusIndex, 'viewIndex' => $viewIndex, 'wrapColumns' => $wrapColumns])
+        @elseif ($this->ledgerBreakdown)
+            @php($ledger = $this->ledgerBreakdownData())
+            <div class="sn-fin-cards">
+                <a class="sn-fin-card" href="{{ \App\Filament\Pages\ExpenseFinancialReports::getUrl(['ledger' => 1, 'report' => 'asset_expenses', 'center_id' => $this->centerId, 'period' => $this->period, 'from' => $this->from, 'to' => $this->to]) }}"><span>Asset Expenses</span><strong>{{ app(\App\Services\Finance\CenterFinancialReportService::class)->inr($ledger['breakdown']['asset_expenses'] ?? '0.00') }}</strong></a>
+                <a class="sn-fin-card" href="{{ \App\Filament\Pages\ExpenseFinancialReports::getUrl(['ledger' => 1, 'report' => 'operating_expenses', 'center_id' => $this->centerId, 'period' => $this->period, 'from' => $this->from, 'to' => $this->to]) }}"><span>Operating Expenses</span><strong>{{ app(\App\Services\Finance\CenterFinancialReportService::class)->inr($ledger['breakdown']['operating_expenses'] ?? '0.00') }}</strong></a>
+                <article class="sn-fin-card"><span>Accrued Interest</span><strong>{{ app(\App\Services\Finance\CenterFinancialReportService::class)->inr($ledger['breakdown']['accrued_interest'] ?? '0.00') }}</strong></article>
+                <article class="sn-fin-card"><span>Total Expenses</span><strong>{{ app(\App\Services\Finance\CenterFinancialReportService::class)->inr($ledger['breakdown']['total_expenses'] ?? '0.00') }}</strong></article>
+            </div>
+            <form class="sn-fin-filters" wire:submit="applyFilters">
+                <label>From Date<input type="date" wire:model="from" class="sn-fin-control" /></label>
+                <label>To Date<input type="date" wire:model="to" class="sn-fin-control" /></label>
+                <label>Expense Type
+                    <select wire:model="expenseType" class="sn-fin-control">
+                        <option value="">All</option>
+                        <option value="asset">Asset</option>
+                        <option value="operating">Operating</option>
+                        <option value="interest">Interest</option>
+                    </select>
+                </label>
+                <label>Payment Status
+                    <select wire:model="paymentStatus" class="sn-fin-control">
+                        <option value="">All</option>
+                        <option value="paid">Paid</option>
+                        <option value="unpaid">Unpaid</option>
+                        <option value="partially_paid">Partially Paid</option>
+                    </select>
+                </label>
+                <label>Expense Category
+                    <select wire:model="category" class="sn-fin-control">
+                        <option value="">All categories</option>
+                        @foreach ($this->categoryOptions() as $code => $label)
+                            <option value="{{ $code }}">{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <label>Date Basis
+                    <select wire:model="dateBasis" class="sn-fin-control">
+                        <option value="expense_date">Expense Date</option>
+                        <option value="payment_date">Payment Date</option>
+                    </select>
+                </label>
+                <label>Sort
+                    <select wire:model="sort" class="sn-fin-control">
+                        <option value="latest">Latest Date</option>
+                        <option value="oldest">Oldest Date</option>
+                        <option value="highest">Highest Amount</option>
+                        <option value="lowest">Lowest Amount</option>
+                    </select>
+                </label>
+                <details>
+                    <summary>Advanced Filters</summary>
+                    <label>Vendor / Employee<input type="text" wire:model="party" class="sn-fin-control"></label>
+                    <label>Payment Mode
+                        <select wire:model="paymentMode" class="sn-fin-control">
+                            <option value="">All</option>
+                            <option value="cash">Cash</option>
+                            <option value="neft">NEFT</option>
+                            <option value="rtgs">RTGS</option>
+                            <option value="imps">IMPS</option>
+                            <option value="upi">UPI</option>
+                            <option value="cheque">Cheque</option>
+                            <option value="bank_transfer">Bank Transfer</option>
+                            <option value="wallet">Wallet</option>
+                        </select>
+                    </label>
+                    <label>Search by Expense Title<input type="search" wire:model="search" class="sn-fin-control"></label>
+                    <label>Expense ID<input type="text" wire:model="expenseId" class="sn-fin-control"></label>
+                    <label>Transaction Reference<input type="text" wire:model="reference" class="sn-fin-control"></label>
+                </details>
+                <div class="sn-fin-filter-actions">
+                    <button type="submit" class="sn-fin-btn is-apply">Apply Filters</button>
+                    <button type="button" class="sn-fin-btn is-reset" wire:click="resetFilters">Reset Filters</button>
+                </div>
+            </form>
+            <div class="sn-fin-toolbar">
+                <div>
+                    <h2>Expense Ledger</h2>
+                    <p>{{ $data['total_rows'] }} filtered {{ $data['total_rows'] === 1 ? 'row' : 'rows' }}</p>
+                </div>
+                <div class="sn-fin-exports">
+                    <a class="sn-fin-export is-pdf" href="{{ $this->exportUrl('pdf') }}">PDF</a>
+                </div>
+            </div>
+            @include('filament.pages.partials.expense-financial-table', ['data' => $data, 'moneyColumns' => $moneyColumns, 'statusIndex' => $statusIndex, 'viewIndex' => $viewIndex, 'wrapColumns' => $wrapColumns])
+            <div class="sn-fin-pager">
+                <span>Page {{ $data['page'] }} of {{ $data['pages'] }}</span>
+                <div>
+                    <button type="button" wire:click="goToPage({{ $data['page'] - 1 }})" @disabled($data['page'] <= 1)>Previous</button>
+                    <button type="button" wire:click="goToPage({{ $data['page'] + 1 }})" @disabled($data['page'] >= $data['pages'])>Next</button>
+                </div>
+            </div>
+        @else
         <div class="sn-fin-cards">
             <article class="sn-fin-card">
                 <span>Total Original Expenses</span>
@@ -117,14 +235,43 @@
                     @endforeach
                 </select>
             </label>
+            <label>Expense Type
+                <select wire:model="expenseType" class="sn-fin-control">
+                    <option value="">All</option>
+                    <option value="asset">Asset</option>
+                    <option value="operating">Operating</option>
+                    <option value="interest">Interest</option>
+                </select>
+            </label>
             <label>Payment Status
                 <select wire:model="paymentStatus" class="sn-fin-control">
                     <option value="">All</option>
-                    <option value="unpaid">Pending Payment</option>
+                    <option value="unpaid">Unpaid</option>
                     <option value="paid">Paid</option>
+                    <option value="partially_paid">Partially Paid</option>
                     <option value="settled_via_wallet">Settled via Wallet</option>
                 </select>
             </label>
+            <label>Date Basis
+                <select wire:model="dateBasis" class="sn-fin-control">
+                    <option value="expense_date">Expense Date</option>
+                    <option value="payment_date">Payment Date</option>
+                </select>
+            </label>
+            <label>Sort
+                <select wire:model="sort" class="sn-fin-control">
+                    <option value="latest">Latest Date</option>
+                    <option value="oldest">Oldest Date</option>
+                    <option value="highest">Highest Amount</option>
+                    <option value="lowest">Lowest Amount</option>
+                </select>
+            </label>
+            <details>
+                <summary>Advanced Filters</summary>
+                <label>Search by Expense Title<input type="search" wire:model="search" class="sn-fin-control"></label>
+                <label>Expense ID<input type="text" wire:model="expenseId" class="sn-fin-control"></label>
+                <label>Transaction Reference<input type="text" wire:model="reference" class="sn-fin-control"></label>
+            </details>
             <label>From Date
                 <input type="date" wire:model="from" class="sn-fin-control" />
             </label>
@@ -230,5 +377,6 @@
                 <button type="button" wire:click="goToPage({{ $data['page'] + 1 }})" @disabled($data['page'] >= $data['pages'])>Next</button>
             </div>
         </div>
+        @endif
     </div>
 </x-filament-panels::page>

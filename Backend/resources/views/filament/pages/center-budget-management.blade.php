@@ -35,7 +35,7 @@
             <div class="ft-budget-card"><span>Paid Expenses</span><strong>₹{{ $summary['total_paid_expenses'] ?? '0.00' }}</strong></div>
             <div class="ft-budget-card"><span>Reserved Budget</span><strong>₹{{ $summary['reserved_budget'] ?? '0.00' }}</strong></div>
             <div class="ft-budget-card"><span>Withdrawal to Company</span><strong>₹{{ $summary['total_withdrawal_to_company'] ?? '0.00' }}</strong></div>
-            <div class="ft-budget-card"><span>Outstanding Principal</span><strong>₹{{ $summary['outstanding_company_principal'] ?? '0.00' }}</strong></div>
+            <div class="ft-budget-card"><span>Outstanding Company Fund</span><strong>₹{{ $summary['outstanding_company_principal'] ?? '0.00' }}</strong></div>
             <div class="ft-budget-card"><span>Current Monthly Interest</span><strong>₹{{ $summary['current_monthly_interest'] ?? '0.00' }}</strong></div>
             <div class="ft-budget-card"><span>Total Accrued Interest</span><strong>₹{{ $summary['total_accrued_interest'] ?? '0.00' }}</strong></div>
             <div class="ft-budget-card"><span>Pending Fund Requests</span><strong>{{ $summary['pending_fund_raise_requests'] ?? 0 }}</strong></div>
@@ -105,7 +105,7 @@
     @if ($section === 'credits')
         <div class="ft-budget-actions">
             @if (! empty($actions['credit_approved_fund']))
-                <button type="button" class="ft-budget-button" wire:click="$toggle('showCreditForm')">+ Add Fund</button>
+                <button type="button" class="ft-budget-button" wire:click="openCreditForm">+ Add Fund</button>
             @endif
             @if (! empty($actions['authorize_direct_fund']))
                 <button type="button" class="ft-budget-button is-secondary" wire:click="$toggle('showAuthorizationForm')">Authorize Direct Fund Credit</button>
@@ -151,20 +151,23 @@
                 <label>Amount<input wire:model="amount" inputmode="decimal" /></label>
                 <label>Credit Date<input type="date" wire:model="creditDate" /></label>
                 <label>Payment Mode
-                    <select wire:model="paymentMode">
+                    <select wire:model.live="paymentMode">
                         <option value="bank_transfer">Bank Transfer</option>
-                        <option value="upi">UPI</option>
                         <option value="neft">NEFT</option>
                         <option value="rtgs">RTGS</option>
+                        <option value="imps">IMPS</option>
+                        <option value="upi">UPI</option>
                         <option value="cheque">Cheque</option>
                         <option value="cash">Cash</option>
                     </select>
                 </label>
-                <label>UTR / Transaction Reference<input wire:model="utr" /></label>
+                @if ($paymentMode !== 'cash')
+                    <label>{{ $this->referenceLabel() }}<input wire:model="utr" /></label>
+                @endif
                 <label class="is-wide">Remarks<input wire:model="remarks" /></label>
                 <label class="is-wide">Supporting Document (optional)<input type="file" wire:model="supportingDocument" /></label>
                 <div class="ft-budget-form-actions">
-                    <button type="submit" class="ft-budget-button">Credit Fund</button>
+                    <button type="submit" class="ft-budget-button" wire:loading.attr="disabled" wire:target="creditFund">Credit Fund</button>
                 </div>
             </form>
         @endif
@@ -186,7 +189,7 @@
                     <tr>
                         <td>{{ $row['reference'] }}</td>
                         <td>{{ $row['credited_on'] }}</td>
-                        <td>{{ $row['utr'] }}</td>
+                        <td>{{ $row['utr_display'] ?? ($row['utr'] ?: '-') }}</td>
                         <td>{{ $row['payment_mode'] ?? '—' }}</td>
                         <td class="num">₹{{ $row['amount'] }}</td>
                     </tr>
@@ -201,7 +204,7 @@
     @if ($section === 'income')
         @if (! empty($actions['add_income']))
             <div class="ft-budget-actions">
-                <button type="button" class="ft-budget-button" wire:click="$toggle('showIncomeForm')">+ Add Income</button>
+                <button type="button" class="ft-budget-button" wire:click="openIncomeForm">+ Add Income</button>
             </div>
         @endif
         @if ($showIncomeForm && ! empty($actions['add_income']))
@@ -217,7 +220,20 @@
                 <label>Amount<input wire:model="amount" inputmode="decimal" /></label>
                 <label>Income Date<input type="date" wire:model="incomeDate" /></label>
                 <label>Income Source<input wire:model="incomeSource" /></label>
-                <label>Receipt / Transaction Reference<input wire:model="utr" /></label>
+                <label>Payment Mode
+                    <select wire:model.live="paymentMode">
+                        <option value="bank_transfer">Bank Transfer</option>
+                        <option value="neft">NEFT</option>
+                        <option value="rtgs">RTGS</option>
+                        <option value="imps">IMPS</option>
+                        <option value="upi">UPI</option>
+                        <option value="cheque">Cheque</option>
+                        <option value="cash">Cash</option>
+                    </select>
+                </label>
+                @if ($paymentMode !== 'cash')
+                    <label>{{ $this->referenceLabel() }}<input wire:model="utr" /></label>
+                @endif
                 <label class="is-wide">Remarks<input wire:model="remarks" /></label>
                 <label class="is-wide">Supporting Document (optional)<input type="file" wire:model="supportingDocument" /></label>
                 <div class="ft-budget-form-actions">
@@ -233,7 +249,7 @@
                     <tr>
                         <td>{{ $row['income_date'] ?? $row['received_on'] ?? '' }}</td>
                         <td>{{ $row['category'] ?? $row['source'] ?? '' }}</td>
-                        <td>{{ $row['reference'] ?? '' }}</td>
+                        <td>{{ $row['reference_display'] ?? (($row['reference'] ?? '') !== '' ? $row['reference'] : '-') }}</td>
                         <td class="num">₹{{ $row['amount'] ?? '0.00' }}</td>
                         <td>{{ $row['status'] ?? '' }}</td>
                     </tr>
@@ -309,7 +325,20 @@
                 </label>
                 <label>Withdrawal Amount<input wire:model="amount" /></label>
                 <label>Payment Date<input type="date" wire:model="creditDate" /></label>
-                <label>UTR / Transaction Reference<input wire:model="utr" /></label>
+                <label>Payment Mode
+                    <select wire:model.live="paymentMode">
+                        <option value="bank_transfer">Bank Transfer</option>
+                        <option value="neft">NEFT</option>
+                        <option value="rtgs">RTGS</option>
+                        <option value="imps">IMPS</option>
+                        <option value="upi">UPI</option>
+                        <option value="cheque">Cheque</option>
+                        <option value="cash">Cash</option>
+                    </select>
+                </label>
+                @if ($paymentMode !== 'cash')
+                    <label>{{ $this->referenceLabel() }}<input wire:model="utr" /></label>
+                @endif
                 <label class="is-wide">Remarks<input wire:model="remarks" /></label>
                 <div class="ft-budget-form-actions">
                     <button type="submit" class="ft-budget-button">Execute Withdrawal</button>
@@ -389,7 +418,7 @@
         </div>
         <div class="ft-budget-table-wrap">
             <table class="ft-budget-table">
-                <thead><tr><th>Date</th><th>Type</th><th class="num">Credit</th><th class="num">Repayment</th><th class="num">Outstanding Principal</th><th>Rate</th><th class="num">Accrued Interest</th></tr></thead>
+                <thead><tr><th>Date</th><th>Type</th><th class="num">Credit</th><th class="num">Repayment</th><th class="num">Outstanding Company Fund</th><th>Rate</th><th class="num">Accrued Interest</th></tr></thead>
                 <tbody>
                 @forelse (($board['interest']['principal_ledger'] ?? []) as $row)
                     <tr>
@@ -437,6 +466,24 @@
                         <td class="num">{{ $row['outstanding_accrued_interest'] }}</td>
                     </tr>
                 @endforeach
+                </tbody>
+            </table>
+        </div>
+        <div class="ft-budget-table-wrap">
+            <table class="ft-budget-table">
+                <thead><tr><th>Reference</th><th>Date</th><th>UTR</th><th>Mode</th><th class="num">Amount</th></tr></thead>
+                <tbody>
+                @forelse (($board['report']['credits'] ?? []) as $row)
+                    <tr>
+                        <td>{{ $row['reference'] }}</td>
+                        <td>{{ $row['credited_on'] }}</td>
+                        <td>{{ $row['utr_display'] ?? '-' }}</td>
+                        <td>{{ $row['payment_mode'] ?? '—' }}</td>
+                        <td class="num">₹{{ $row['amount'] }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="5" class="ft-budget-muted">No fund credits in this report.</td></tr>
+                @endforelse
                 </tbody>
             </table>
         </div>

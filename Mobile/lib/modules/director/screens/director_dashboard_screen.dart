@@ -15,7 +15,7 @@ import '../../auth/providers/auth_controller.dart';
 import '../../dashboard/screens/dashboard_module_group_screen.dart';
 import '../../../core/widgets/dashboard/dashboard_layout.dart';
 import '../../../core/widgets/dashboard/dashboard_module_card.dart';
-import '../widgets/center_financial_overview_panel.dart';
+
 class DirectorDashboardScreen extends StatefulWidget {
   const DirectorDashboardScreen({super.key, required this.auth});
 
@@ -351,34 +351,22 @@ class DirectorDashboardView extends StatelessWidget {
               avatarRadius: 36,
             ),
           const SizedBox(height: 12),
-          if (data['center_budget'] is Map) ...[
-            InkWell(
-              onTap: () => onOpen('/center-budget${centerId != null ? '?center_id=$centerId' : ''}'),
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  'Available Budget ₹${((data['center_budget'] as Map)['summary'] as Map?)?['available_budget'] ?? '0.00'}',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+          if (role.isDirector || role.isAdmin || role.isCenterCoordinator)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: InkWell(
+                onTap: () => onOpen('/financial-reports${centerId != null ? '?center_id=$centerId' : ''}'),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    gradient: const LinearGradient(colors: [Color(0xFF0B2D6B), Color(0xFF0D6EFD), Color(0xFF00C2A8)]),
+                  ),
+                  child: const Text('Financial Reports', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
                 ),
               ),
             ),
-          ],
-          if (_centerScoped &&
-              auth != null &&
-              (role.isDirector || role.isCenterCoordinator)) ...[
-            CenterFinancialOverviewPanel(
-              auth: auth!,
-              centerId: centerId!,
-              refreshSignal: financialRefreshSignal,
-              apiPrefix: financialApiPrefix,
-            ),
-            const SizedBox(height: 12),
-          ],
-          if (!_centerScoped &&
-              (role.isDirector || role.isAdmin || role.isCenterCoordinator))
-            _TotalExpensesCard(data: data, onOpen: onOpen),
-          if (role.isDirector || role.isAdmin || role.isCenterCoordinator)
-            _InterestSummary(data: data, onOpen: onOpen),
           _DirectorSummaryGrid(
             tiles: _tiles,
             onOpen: _openTile,

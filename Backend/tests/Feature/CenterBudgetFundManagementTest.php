@@ -505,7 +505,7 @@ it('reconciles ledgers, reports, notifications, reversals, and the web dashboard
         ->get('/admin/center-budget')
         ->assertOk()
         ->assertSee('Available Budget')
-        ->assertSee('Outstanding Principal');
+        ->assertSee('Outstanding Company Fund');
 });
 
 it('does not enforce budget until a center is activated', function () {

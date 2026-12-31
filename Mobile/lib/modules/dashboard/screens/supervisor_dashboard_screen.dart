@@ -588,11 +588,15 @@ class SupervisorDashboardView extends StatelessWidget {
             onSelected: onSelectCenter ?? (_) {},
           ),
         ],
-        if (data['center_budget'] is Map) ...[
+        if (role.isCenterManager) ...[
           const SizedBox(height: 12),
-          _CenterBudgetCard(
-            data: Map<String, dynamic>.from(data['center_budget'] as Map),
-            onOpen: () => onOpen(_path('/center-budget')),
+          Card(
+            child: ListTile(
+              title: const Text('Financial Reports', style: TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: const Text('Overview, budget and interest'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => onOpen(_path('/financial-reports')),
+            ),
           ),
         ],
         const SizedBox(height: 12),

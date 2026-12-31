@@ -122,7 +122,7 @@ it('keeps merged admin routes reachable and redirects hub pages to existing scre
     $this->actingAs($org['admin'])->get(HolidayMaster::getUrl())->assertOk();
     $this->actingAs($org['admin'])->get(AccountDeletionRequests::getUrl())->assertOk();
     $this->actingAs($org['admin'])->get(\App\Filament\Pages\CenterBudgetManagement::getUrl(['section' => 'dashboard']))->assertOk()->assertSee('Available Budget');
-    $this->actingAs($org['admin'])->get(FinancialReports::getUrl())->assertRedirect(ExpenseFinancialReports::getUrl());
+    $this->actingAs($org['admin'])->get(FinancialReports::getUrl())->assertOk()->assertSee('Overview');
     $this->actingAs($org['admin'])->get(ExpenseFinancialReports::getUrl().'?report=interest')->assertOk();
     $this->actingAs($org['admin'])->get(FinancePaymentReports::getUrl())->assertOk();
     $this->actingAs($org['admin'])->get(ExpenseMasters::getUrl())->assertRedirect(VendorResource::getUrl());

@@ -54,6 +54,28 @@ class ExpenseFinancialReports extends Page
 
     public int $perPage = 25;
 
+    public bool $paidBreakdown = false;
+
+    public bool $ledgerBreakdown = false;
+
+    public string $expenseType = '';
+
+    public string $sort = 'latest';
+
+    public string $search = '';
+
+    public string $expenseId = '';
+
+    public string $reference = '';
+
+    public string $dateBasis = 'expense_date';
+
+    public string $period = '';
+
+    public string $paymentMode = '';
+
+    public string $party = '';
+
     public function mount(): void
     {
         $report = (string) request()->query('report', '');
@@ -64,7 +86,15 @@ class ExpenseFinancialReports extends Page
         $this->centerId = request()->integer('center_id') ?: $this->centerId;
         $this->from = (string) request()->query('from', $this->from);
         $this->to = (string) request()->query('to', $this->to);
+        $this->period = (string) request()->query('period', $this->period);
         $this->asOf = (string) request()->query('as_of', $this->asOf);
+        $this->paidBreakdown = request()->boolean('paid');
+        $this->ledgerBreakdown = request()->boolean('ledger');
+        if (request()->query('report') === 'asset_expenses') {
+            $this->expenseType = 'asset';
+        } elseif (request()->query('report') === 'operating_expenses') {
+            $this->expenseType = 'operating';
+        }
         $user = auth()->user();
         if ($user instanceof User && $this->centerId !== null) {
             abort_unless(
@@ -99,6 +129,14 @@ class ExpenseFinancialReports extends Page
         $this->interestStatus = '';
         $this->incomeFrom = '';
         $this->incomeTo = '';
+        $this->expenseType = '';
+        $this->sort = 'latest';
+        $this->search = '';
+        $this->expenseId = '';
+        $this->reference = '';
+        $this->dateBasis = 'expense_date';
+        $this->paymentMode = '';
+        $this->party = '';
         $this->page = 1;
     }
 
@@ -109,6 +147,25 @@ class ExpenseFinancialReports extends Page
 
     public function exportUrl(string $format): string
     {
+        if ($format === 'pdf' && ($this->paidBreakdown || $this->ledgerBreakdown)) {
+            $report = $this->paidBreakdown
+                ? ($this->report === 'asset_expenses' ? 'paid_asset' : ($this->report === 'operating_expenses' ? 'paid_operating' : 'paid'))
+                : ($this->expenseType === 'asset' ? 'asset' : ($this->expenseType === 'operating' ? 'operating' : ($this->expenseType === 'interest' ? 'interest_ledger' : 'ledger')));
+
+            return route('admin.financial-reports.pdf', array_filter([
+                'report' => $report,
+                'center_id' => $this->centerId,
+                'period' => $this->period !== '' ? $this->period : null,
+                'from' => $this->from !== '' ? $this->from : null,
+                'to' => $this->to !== '' ? $this->to : null,
+                'payment_status' => $this->paymentStatus !== '' ? $this->paymentStatus : null,
+                'category' => $this->category !== '' ? $this->category : null,
+                'search' => $this->search !== '' ? $this->search : null,
+                'sort' => $this->sort,
+                'date_basis' => $this->dateBasis,
+            ], fn ($value) => $value !== null && $value !== ''));
+        }
+
         return route('admin.expense-financial.report.'.$format, array_filter([
             'report' => $this->report,
             'scheme_id' => $this->schemeId,
@@ -190,6 +247,76 @@ class ExpenseFinancialReports extends Page
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    public function paidBreakdownData(): array
+    {
+        $user = auth()->user();
+        if (! $user instanceof User) {
+            return [];
+        }
+
+        return app(\App\Services\Finance\CenterFinancialReportService::class)->paidBreakdown(
+            $user,
+            $this->centerId,
+            $this->period !== '' ? $this->period : null,
+            $this->from !== '' ? $this->from : null,
+            $this->to !== '' ? $this->to : null,
+        );
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function paidTransactionsData(): array
+    {
+        $user = auth()->user();
+        if (! $user instanceof User) {
+            return [];
+        }
+        $classification = $this->report === 'asset_expenses' ? 'asset' : 'operating';
+
+        return app(\App\Services\Finance\CenterFinancialReportService::class)->paidTransactions(
+            $user,
+            $this->centerId,
+            $classification,
+            $this->period !== '' ? $this->period : null,
+            $this->from !== '' ? $this->from : null,
+            $this->to !== '' ? $this->to : null,
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function ledgerBreakdownData(): array
+    {
+        $user = auth()->user();
+        if (! $user instanceof User) {
+            return [];
+        }
+
+        return app(\App\Services\Finance\CenterFinancialReportService::class)->ledger($user, [
+            'center_id' => $this->centerId,
+            'period' => $this->period !== '' ? $this->period : null,
+            'from' => $this->from !== '' ? $this->from : null,
+            'to' => $this->to !== '' ? $this->to : null,
+            'expense_type' => $this->expenseType !== '' ? $this->expenseType : 'all',
+            'payment_status' => $this->paymentStatus,
+            'category' => $this->category,
+            'search' => $this->search,
+            'expense_id' => $this->expenseId,
+            'reference' => $this->reference,
+            'party' => $this->party,
+            'payment_mode' => $this->paymentMode,
+            'sort' => $this->sort,
+            'date_basis' => $this->dateBasis,
+            'page' => $this->page,
+            'per_page' => $this->perPage,
+        ]);
+    }
+
+    /**
      * @return array{title: string, columns: list<string>, rows: list<list<string>>, totals: list<string>, summary: array{total_expenses: string, paid_amount: string, pending_payment: string, item_count: int}, page: int, pages: int, total_rows: int}
      */
     public function reportData(): array
@@ -203,6 +330,13 @@ class ExpenseFinancialReports extends Page
         ];
         if (! $user instanceof User) {
             return ['title' => '', 'columns' => [], 'rows' => [], 'totals' => [], 'summary' => $emptySummary, 'page' => 1, 'pages' => 1, 'total_rows' => 0];
+        }
+
+        if ($this->paidBreakdown && in_array($this->report, ['asset_expenses', 'operating_expenses'], true)) {
+            return $this->paidTableData();
+        }
+        if ($this->ledgerBreakdown) {
+            return $this->ledgerTableData();
         }
 
         $filters = $this->filters();
@@ -231,6 +365,82 @@ class ExpenseFinancialReports extends Page
     /**
      * @return array<string, mixed>
      */
+    private function paidTableData(): array
+    {
+        $rows = [];
+        $total = '0.00';
+        foreach ($this->paidTransactionsData() as $row) {
+            $total = \App\Support\Money::add($total, $row['paid_amount']);
+            $rows[] = [
+                $row['title'],
+                $row['claim_number'],
+                $row['classification'],
+                $row['party'],
+                $row['paid_on'] ?? '—',
+                app(\App\Services\Finance\CenterFinancialReportService::class)->inr($row['paid_amount']),
+                $row['payment_mode'],
+                $row['reference'],
+                (string) $row['claim_id'],
+            ];
+        }
+
+        return [
+            'title' => $this->report === 'asset_expenses' ? 'Paid Asset Expenses' : 'Paid Operating Expenses',
+            'columns' => ['Expense Title', 'Expense ID', 'Expense Category', 'Vendor / Employee', 'Payment Date', 'Actual Paid Amount', 'Payment Mode', 'Transaction Reference', 'View Expense'],
+            'rows' => $rows,
+            'totals' => ['', '', '', '', 'Total', app(\App\Services\Finance\CenterFinancialReportService::class)->inr($total), '', '', ''],
+            'summary' => ['total_expenses' => $total, 'paid_amount' => $total, 'pending_payment' => '0.00', 'item_count' => count($rows)],
+            'page' => 1,
+            'pages' => 1,
+            'total_rows' => count($rows),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function ledgerTableData(): array
+    {
+        $ledger = $this->ledgerBreakdownData();
+        $inr = app(\App\Services\Finance\CenterFinancialReportService::class);
+        $rows = [];
+        foreach ($ledger['rows'] as $row) {
+            $rows[] = [
+                $row['expense_id'],
+                $row['expense_date'] ?? '—',
+                $row['title'],
+                $row['expense_type'],
+                $row['category'],
+                $row['party'],
+                $inr->inr($row['original_amount']),
+                $inr->inr($row['paid_amount']),
+                $inr->inr($row['outstanding_amount']),
+                $row['payment_date'] ?? '—',
+                $row['payment_mode'] ?? '—',
+                $row['reference'] ?? '—',
+                $row['payment_status'],
+                $row['claim_id'] ? (string) $row['claim_id'] : '',
+            ];
+        }
+
+        return [
+            'title' => 'Expense Ledger',
+            'columns' => ['Expense ID', 'Expense Date', 'Expense Title', 'Expense Type', 'Expense Category', 'Vendor / Employee', 'Original Expense Amount', 'Paid Amount', 'Outstanding Amount', 'Payment Date', 'Payment Mode', 'Transaction Reference', 'Payment Status', 'View Expense'],
+            'rows' => $rows,
+            'totals' => ['', '', '', '', '', 'Total', $inr->inr($ledger['breakdown']['recognized_expenses']), $inr->inr($ledger['breakdown']['paid_amount']), '', '', '', '', '', ''],
+            'summary' => ['total_expenses' => $ledger['breakdown']['total_expenses'], 'paid_amount' => $ledger['breakdown']['paid_amount'], 'pending_payment' => '0.00', 'item_count' => $ledger['total_rows']],
+            'page' => $ledger['page'],
+            'pages' => $ledger['pages'],
+            'total_rows' => $ledger['total_rows'],
+            'from' => $ledger['from'] ?? $this->from,
+            'to' => $ledger['to'] ?? $this->to,
+            'as_of' => $ledger['as_of'] ?? now('Asia/Kolkata')->toDateString(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     private function filters(): array
     {
         return [
@@ -253,16 +463,12 @@ class ExpenseFinancialReports extends Page
         $user = auth()->user();
 
         return $user instanceof User
-            && ($user->isAdmin() || $user->isDirector() || $user->isFinanceTeam() || $user->isCenterCoordinator());
+            && ($user->isAdmin() || $user->isDirector() || $user->isFinanceTeam() || $user->isCenterCoordinator() || $user->isCenterManager());
     }
 
     public static function shouldRegisterNavigation(): bool
     {
-        $user = auth()->user();
-
-        return $user instanceof User
-            && ! $user->isCenterCoordinator()
-            && \App\Filament\Support\AdminNavigation::registerMergedItem(static::canAccess());
+        return false;
     }
 
     public static function getNavigationGroup(): ?string

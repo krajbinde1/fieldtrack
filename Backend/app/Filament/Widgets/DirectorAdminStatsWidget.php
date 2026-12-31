@@ -257,10 +257,10 @@ class DirectorAdminStatsWidget extends Widget
 
         return [
             [
-                'label' => 'Total Expenses',
-                'value' => (string) ($financial['total_original_expenses'] ?? $financial['total_expenses'] ?? '₹0.00'),
-                'hint' => 'Original Expenses: '.($financial['total_original_expenses'] ?? '₹0.00').' · as of '.($financial['as_of'] ?? now('Asia/Kolkata')->toDateString()),
-                'url' => ExpenseFinancialReports::getUrl(),
+                'label' => 'Financial Reports',
+                'value' => 'Open',
+                'hint' => 'Overview, budget and interest',
+                'url' => \App\Filament\Pages\FinancialReports::getUrl(),
                 'tone' => 'peach',
                 'icon' => 'expenses',
             ],

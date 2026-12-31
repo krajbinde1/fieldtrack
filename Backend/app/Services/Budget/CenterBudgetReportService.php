@@ -3,7 +3,9 @@
 namespace App\Services\Budget;
 
 use App\Models\Center;
+use App\Models\CenterFundCredit;
 use App\Models\User;
+use App\Support\BudgetPaymentReference;
 use App\Support\Money;
 
 final class CenterBudgetReportService
@@ -72,12 +74,32 @@ final class CenterBudgetReportService
             }
         }
 
+        $credits = CenterFundCredit::query()
+            ->whereIn('center_id', $ids === [] ? [-1] : $ids)
+            ->when($from, fn ($query) => $query->whereDate('credited_on', '>=', $from))
+            ->whereDate('credited_on', '<=', $to)
+            ->whereNull('reversed_at')
+            ->orderBy('credited_on')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (CenterFundCredit $credit): array => [
+                'reference' => $credit->reference,
+                'credited_on' => $credit->credited_on?->toDateString(),
+                'payment_mode' => $credit->payment_mode,
+                'utr' => $credit->utr,
+                'utr_display' => BudgetPaymentReference::display($credit->utr, $credit->payment_mode),
+                'amount' => $credit->amount,
+                'center_id' => $credit->center_id,
+            ])
+            ->all();
+
         return [
             'from' => $from,
             'to' => $to,
             'as_of' => $to,
             'rows' => $rows,
             'totals' => $totals,
+            'credits' => $credits,
         ];
     }
 
@@ -101,6 +123,18 @@ final class CenterBudgetReportService
                 $row['outstanding_principal'],
                 $row['interest_accrued_period'],
                 $row['outstanding_accrued_interest'],
+            ]);
+        }
+
+        $lines[] = '';
+        $lines[] = 'Fund Credit Reference,Date,UTR,Mode,Amount';
+        foreach ($report['credits'] ?? [] as $credit) {
+            $lines[] = implode(',', [
+                '"'.str_replace('"', '""', (string) $credit['reference']).'"',
+                $credit['credited_on'],
+                '"'.str_replace('"', '""', (string) ($credit['utr_display'] ?? '-')).'"',
+                '"'.str_replace('"', '""', (string) ($credit['payment_mode'] ?? '')).'"',
+                $credit['amount'],
             ]);
         }
 

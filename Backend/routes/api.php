@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\AppNotificationController;
 use App\Http\Controllers\Api\AppVersionController;
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\CenterBudgetController;
+use App\Http\Controllers\Api\CenterFinancialReportController;
 use App\Http\Controllers\Api\CenterWalletController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DeviceTokenController;
@@ -85,6 +86,13 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
         Route::post('reversals/{centerBudgetReversal}/execute', [CenterBudgetController::class, 'executeReversal'])->whereNumber('centerBudgetReversal');
     });
     Route::get('expense-financial-summary', ExpenseFinancialSummaryController::class);
+    Route::middleware('role:center_manager,center_coordinator,director,finance_team,admin')->prefix('financial-reports')->group(function () {
+        Route::get('/', [CenterFinancialReportController::class, 'show']);
+        Route::get('paid', [CenterFinancialReportController::class, 'paid']);
+        Route::get('ledger', [CenterFinancialReportController::class, 'ledger']);
+        Route::get('principal', [CenterFinancialReportController::class, 'principal']);
+        Route::get('pdf', [CenterFinancialReportController::class, 'pdf']);
+    });
     Route::get('notifications', [AppNotificationController::class, 'index']);
     Route::post('notifications/read-all', [AppNotificationController::class, 'markAllRead']);
     Route::post('notifications/dismiss-all', [AppNotificationController::class, 'dismissAll']);

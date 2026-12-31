@@ -13,6 +13,7 @@ use App\Models\CenterIncome;
 use App\Models\CenterInterestSettlement;
 use App\Models\CenterPrincipalRepayment;
 use App\Models\ExpenseClaim;
+use App\Models\ExpensePayment;
 use App\Models\FundRaiseRequest;
 use App\Support\AttendanceCalendar;
 use App\Support\Money;
@@ -240,13 +241,34 @@ final class CenterBudgetCalculator
 
     private function paidExpenses(int $centerId, string $asOf, ?string $openingDate): string
     {
+        $total = '0.00';
+        $paidClaimIds = [];
+        foreach (ExpensePayment::query()
+            ->with('claim')
+            ->where('center_id', $centerId)
+            ->whereDate('paid_on', '<=', $asOf)
+            ->get() as $payment) {
+            $claim = $payment->claim;
+            if (! $claim instanceof ExpenseClaim || $claim->status !== \App\Enums\ExpenseClaimStatus::Approved) {
+                continue;
+            }
+            $paidOn = $payment->paid_on?->toDateString();
+            if ($paidOn === null || ($openingDate !== null && $paidOn <= $openingDate)) {
+                continue;
+            }
+            $paidClaimIds[$claim->id] = true;
+            $total = Money::add($total, $payment->amount);
+        }
+
         $claims = ExpenseClaim::query()
             ->with(['payment'])
             ->where('center_id', $centerId)
             ->whereIn('payment_status', [ExpensePaymentStatus::Paid, ExpensePaymentStatus::SettledViaWallet])
             ->get();
-        $total = '0.00';
         foreach ($claims as $claim) {
+            if (isset($paidClaimIds[$claim->id]) || $claim->payment !== null) {
+                continue;
+            }
             $paidOn = $this->paidDate($claim);
             if ($paidOn === null || $paidOn > $asOf) {
                 continue;

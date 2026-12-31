@@ -10,4 +10,10 @@ void main() {
     expect(RoutePermissions.canAccessPath('/center-budget', UserRole.financeTeam), isTrue);
     expect(RoutePermissions.canAccessPath('/center-budget', UserRole.employee), isFalse);
   });
+
+  test('Financial Reports routes are available to director and center manager', () {
+    expect(RoutePermissions.canAccessPath('/financial-reports', UserRole.director), isTrue);
+    expect(RoutePermissions.canAccessPath('/financial-reports', UserRole.centerManager), isTrue);
+    expect(RoutePermissions.canAccessPath('/financial-reports', UserRole.employee), isFalse);
+  });
 }

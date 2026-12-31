@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Services\Expenses\ExpenseApproverResolver;
 use App\Services\Finance\CenterIncomeAttachmentService;
 use App\Support\AttendanceCalendar;
+use App\Support\BudgetPaymentReference;
 use App\Support\Money;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
@@ -264,11 +265,8 @@ final class CenterBudgetService
         $requestId = (int) ($payload['fund_raise_request_id'] ?? $payload['request_id'] ?? 0);
         $amount = $this->money($payload['amount'] ?? $payload['credit_amount'] ?? null, 'amount');
         $date = $this->date($payload['credited_on'] ?? $payload['credit_date'] ?? null, 'credited_on');
-        $utr = trim((string) ($payload['utr'] ?? $payload['reference'] ?? ''));
-        if ($utr === '') {
-            throw ValidationException::withMessages(['utr' => 'Enter the bank transaction reference / UTR.']);
-        }
         $paymentMode = $this->paymentMode($payload['payment_mode'] ?? null);
+        $utr = BudgetPaymentReference::resolve($payload + ['payment_mode' => $paymentMode]);
         $remarks = $this->nullable($payload['remarks'] ?? null);
         $key = $this->nullable($payload['idempotency_key'] ?? null);
 
@@ -359,11 +357,8 @@ final class CenterBudgetService
         $authorizationId = (int) ($payload['direct_fund_authorization_id'] ?? 0);
         $amount = $this->money($payload['amount'] ?? $payload['credit_amount'] ?? null, 'amount');
         $date = $this->date($payload['credited_on'] ?? $payload['credit_date'] ?? null, 'credited_on');
-        $utr = trim((string) ($payload['utr'] ?? $payload['reference'] ?? ''));
-        if ($utr === '') {
-            throw ValidationException::withMessages(['utr' => 'Enter the bank transaction reference / UTR.']);
-        }
         $paymentMode = $this->paymentMode($payload['payment_mode'] ?? null);
+        $utr = BudgetPaymentReference::resolve($payload + ['payment_mode' => $paymentMode]);
         $remarks = $this->nullable($payload['remarks'] ?? null);
         $key = $this->nullable($payload['idempotency_key'] ?? null);
 
@@ -415,14 +410,12 @@ final class CenterBudgetService
         if ($source === '') {
             throw ValidationException::withMessages(['source' => 'Enter the income source.']);
         }
-        $reference = $this->nullable($payload['reference'] ?? $payload['utr'] ?? null);
-        if ($reference === null) {
-            throw ValidationException::withMessages(['reference' => 'Enter the bank transaction reference / UTR.']);
-        }
+        $paymentMode = $this->paymentMode($payload['payment_mode'] ?? null);
+        $reference = BudgetPaymentReference::resolve($payload + ['payment_mode' => $paymentMode], 'reference');
         $remarks = $this->nullable($payload['remarks'] ?? $payload['description'] ?? null);
         $key = $this->nullable($payload['idempotency_key'] ?? null);
 
-        return DB::transaction(function () use ($user, $centerId, $amount, $date, $source, $reference, $remarks, $key, $documents): array {
+        return DB::transaction(function () use ($user, $centerId, $amount, $date, $source, $reference, $paymentMode, $remarks, $key, $documents): array {
             if ($key !== null) {
                 $existing = CenterIncome::query()->where('idempotency_key', $key)->first();
                 if ($existing instanceof CenterIncome) {
@@ -434,6 +427,7 @@ final class CenterBudgetService
                 'amount' => $amount,
                 'income_date' => $date,
                 'category' => $source,
+                'payment_mode' => $paymentMode,
                 'reference' => $reference,
                 'description' => $remarks,
                 'status' => CenterIncomeStatus::Verified->value,
@@ -564,14 +558,12 @@ final class CenterBudgetService
         $requestId = (int) ($payload['budget_withdrawal_request_id'] ?? $payload['request_id'] ?? 0);
         $amount = $this->money($payload['amount'] ?? null, 'amount');
         $date = $this->date($payload['withdrawn_on'] ?? $payload['withdrawal_date'] ?? null, 'withdrawn_on');
-        $utr = trim((string) ($payload['utr'] ?? $payload['reference'] ?? ''));
-        if ($utr === '') {
-            throw ValidationException::withMessages(['utr' => 'Enter the bank transaction reference / UTR.']);
-        }
+        $paymentMode = $this->paymentMode($payload['payment_mode'] ?? null);
+        $utr = BudgetPaymentReference::resolve($payload + ['payment_mode' => $paymentMode]);
         $remarks = $this->nullable($payload['remarks'] ?? $payload['reason'] ?? null);
         $key = $this->nullable($payload['idempotency_key'] ?? null);
 
-        return DB::transaction(function () use ($user, $requestId, $amount, $date, $utr, $remarks, $key): array {
+        return DB::transaction(function () use ($user, $requestId, $amount, $date, $utr, $paymentMode, $remarks, $key): array {
             if ($key !== null) {
                 $existing = CenterBudgetWithdrawal::query()->where('idempotency_key', $key)->first();
                 if ($existing instanceof CenterBudgetWithdrawal) {
@@ -603,6 +595,7 @@ final class CenterBudgetService
                 'principal_repaid' => $repaid,
                 'surplus_returned' => $surplus,
                 'withdrawn_on' => $date,
+                'payment_mode' => $paymentMode,
                 'utr' => $utr,
                 'remarks' => $remarks,
                 'idempotency_key' => $key,
@@ -812,7 +805,13 @@ final class CenterBudgetService
             ->orderByDesc('income_date')
             ->orderByDesc('id')
             ->get()
-            ->map(fn (CenterIncome $income): array => $income->toApiArray())
+            ->map(function (CenterIncome $income): array {
+                $row = $income->toApiArray();
+                $row['payment_mode'] = $income->payment_mode;
+                $row['reference_display'] = BudgetPaymentReference::display($income->reference, $income->payment_mode);
+
+                return $row;
+            })
             ->all();
     }
 
@@ -1310,6 +1309,7 @@ final class CenterBudgetService
             'credited_on' => $credit->credited_on?->toDateString(),
             'direct_fund_authorization_id' => $credit->direct_fund_authorization_id,
             'utr' => $credit->utr,
+            'utr_display' => BudgetPaymentReference::display($credit->utr, $credit->payment_mode),
             'payment_mode' => $credit->payment_mode,
             'remarks' => $credit->remarks,
             'reversed_at' => $credit->reversed_at?->toDateTimeString(),
@@ -1368,7 +1368,9 @@ final class CenterBudgetService
             'principal_repaid' => $withdrawal->principal_repaid,
             'surplus_returned' => $withdrawal->surplus_returned,
             'withdrawn_on' => $withdrawal->withdrawn_on?->toDateString(),
+            'payment_mode' => $withdrawal->payment_mode,
             'utr' => $withdrawal->utr,
+            'utr_display' => BudgetPaymentReference::display($withdrawal->utr, $withdrawal->payment_mode),
         ];
     }
 
@@ -1470,12 +1472,7 @@ final class CenterBudgetService
         if ($mode === '') {
             return 'bank_transfer';
         }
-        $allowed = ['bank_transfer', 'upi', 'neft', 'rtgs', 'cheque', 'cash'];
-        if (! in_array($mode, $allowed, true)) {
-            throw ValidationException::withMessages(['payment_mode' => 'Select a valid payment mode.']);
-        }
-
-        return $mode;
+        return BudgetPaymentReference::normalizeMode($mode);
     }
 
     /**
@@ -1486,7 +1483,7 @@ final class CenterBudgetService
         int $centerId,
         string $amount,
         string $date,
-        string $utr,
+        ?string $utr,
         string $paymentMode,
         ?string $remarks,
         ?string $key,
@@ -1494,8 +1491,8 @@ final class CenterBudgetService
         ?int $requestId,
         ?int $authorizationId,
     ): CenterFundCredit {
-        if (CenterFundCredit::query()->where('center_id', $centerId)->where('utr', $utr)->whereNull('reversed_at')->exists()) {
-            throw ValidationException::withMessages(['utr' => 'This UTR has already been posted for the center.']);
+        if ($utr !== null && CenterFundCredit::query()->where('center_id', $centerId)->where('utr', $utr)->whereNull('reversed_at')->exists()) {
+            throw ValidationException::withMessages(['utr' => BudgetPaymentReference::duplicateMessage($paymentMode)]);
         }
         $this->ensureBudgetRow($centerId);
         CenterBudget::query()->where('center_id', $centerId)->lockForUpdate()->first();

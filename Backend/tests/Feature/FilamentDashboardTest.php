@@ -80,7 +80,7 @@ it('shows director admin management summary without scheme count or admission ta
         ->test(DirectorAdminStatsWidget::class)
         ->html();
     expect(substr_count($statsHtml, 'ft-dash-card '))->toBe(9)
-        ->and($statsHtml)->toContain('Total Expenses')
+        ->and($statsHtml)->toContain('Financial Reports')
         ->and($statsHtml)->toContain('ft-dash-stats')
         ->and($statsHtml)->toContain('fi-grid-col');
 

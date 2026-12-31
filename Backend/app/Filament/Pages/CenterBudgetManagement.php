@@ -36,7 +36,7 @@ class CenterBudgetManagement extends Page
 
     public string $section = 'dashboard';
 
-    public ?int $centerId = null;
+    public mixed $centerId = null;
 
     public string $amount = '';
 
@@ -60,11 +60,17 @@ class CenterBudgetManagement extends Page
 
     public string $creditSource = 'request';
 
-    public ?int $requestId = null;
+    public mixed $requestId = null;
 
-    public ?int $authorizationId = null;
+    public mixed $authorizationId = null;
 
-    public ?int $withdrawalId = null;
+    public mixed $withdrawalId = null;
+
+    public string $creditIdempotencyKey = '';
+
+    public string $incomeIdempotencyKey = '';
+
+    public string $withdrawalIdempotencyKey = '';
 
     public string $from = '';
 
@@ -128,8 +134,9 @@ class CenterBudgetManagement extends Page
     {
         $user = $this->actor();
         $service = app(CenterBudgetService::class);
-        $dashboard = $service->dashboard($user, $this->centerId);
-        $centerId = $this->centerId ?? ($dashboard['selected_center_id'] ?? null);
+        $selectedCenterId = $this->intOrNull($this->centerId);
+        $dashboard = $service->dashboard($user, $selectedCenterId);
+        $centerId = $selectedCenterId ?? ($dashboard['selected_center_id'] ?? null);
         $requests = $service->requests($user, $centerId);
 
         return [
@@ -158,7 +165,7 @@ class CenterBudgetManagement extends Page
     public function requestFund(): void
     {
         $this->run(fn () => app(CenterBudgetService::class)->requestFunds($this->actor(), [
-            'center_id' => $this->centerId,
+            'center_id' => $this->intOrNull($this->centerId),
             'amount' => $this->amount,
             'reason' => $this->reason,
         ]), 'Fund requirement submitted.');
@@ -209,7 +216,7 @@ class CenterBudgetManagement extends Page
     public function authorizeDirectFund(): void
     {
         $this->run(fn () => app(CenterBudgetService::class)->authorizeDirectFund($this->actor(), [
-            'center_id' => $this->centerId,
+            'center_id' => $this->intOrNull($this->centerId),
             'amount' => $this->amount,
             'reason' => $this->reason,
             'remarks' => $this->remarks,
@@ -217,44 +224,107 @@ class CenterBudgetManagement extends Page
         $this->showAuthorizationForm = false;
     }
 
+    public function openCreditForm(): void
+    {
+        $this->showCreditForm = ! $this->showCreditForm;
+        $this->resetPaymentFields();
+        if ($this->showCreditForm && $this->creditIdempotencyKey === '') {
+            $this->creditIdempotencyKey = (string) str()->uuid();
+        }
+    }
+
+    public function openIncomeForm(): void
+    {
+        $this->showIncomeForm = ! $this->showIncomeForm;
+        $this->resetPaymentFields();
+        if ($this->showIncomeForm && $this->incomeIdempotencyKey === '') {
+            $this->incomeIdempotencyKey = (string) str()->uuid();
+        }
+    }
+
+    public function updatedPaymentMode(): void
+    {
+        $this->utr = '';
+    }
+
+    public function updatedCenterId(mixed $value): void
+    {
+        $this->centerId = $this->intOrNull($value);
+    }
+
+    public function updatedRequestId(mixed $value): void
+    {
+        $this->requestId = $this->intOrNull($value);
+    }
+
+    public function updatedAuthorizationId(mixed $value): void
+    {
+        $this->authorizationId = $this->intOrNull($value);
+    }
+
+    public function updatedWithdrawalId(mixed $value): void
+    {
+        $this->withdrawalId = $this->intOrNull($value);
+    }
+
+    public function referenceLabel(): string
+    {
+        return \App\Support\BudgetPaymentReference::fieldLabel($this->paymentMode);
+    }
+
     public function creditFund(): void
     {
-        $this->run(function (): void {
+        if ($this->creditIdempotencyKey === '') {
+            $this->creditIdempotencyKey = (string) str()->uuid();
+        }
+        $saved = $this->run(function (): void {
             $payload = [
-                'center_id' => $this->centerId,
+                'center_id' => $this->intOrNull($this->centerId),
                 'amount' => $this->amount,
                 'credited_on' => $this->creditDate,
                 'payment_mode' => $this->paymentMode,
-                'utr' => $this->utr,
+                'utr' => $this->paymentMode === 'cash' ? null : $this->utr,
                 'remarks' => $this->remarks,
+                'idempotency_key' => $this->creditIdempotencyKey,
             ];
             if ($this->creditSource === 'direct') {
-                $payload['direct_fund_authorization_id'] = $this->authorizationId;
+                $payload['direct_fund_authorization_id'] = $this->intOrNull($this->authorizationId);
             } else {
-                $payload['fund_raise_request_id'] = $this->requestId;
+                $payload['fund_raise_request_id'] = $this->intOrNull($this->requestId);
             }
             app(CenterBudgetService::class)->creditFund($this->actor(), $payload, $this->uploadedDocuments());
         }, 'Company fund credited.');
-        $this->showCreditForm = false;
+        if ($saved) {
+            $this->showCreditForm = false;
+            $this->creditIdempotencyKey = '';
+        }
     }
 
     public function addIncome(): void
     {
-        $this->run(fn () => app(CenterBudgetService::class)->recordIncome($this->actor(), [
-            'center_id' => $this->centerId,
+        if ($this->incomeIdempotencyKey === '') {
+            $this->incomeIdempotencyKey = (string) str()->uuid();
+        }
+        $saved = $this->run(fn () => app(CenterBudgetService::class)->recordIncome($this->actor(), [
+            'center_id' => $this->intOrNull($this->centerId),
             'amount' => $this->amount,
             'income_date' => $this->incomeDate,
             'source' => $this->incomeSource,
-            'reference' => $this->utr,
+            'payment_mode' => $this->paymentMode,
+            'reference' => $this->paymentMode === 'cash' ? null : $this->utr,
             'remarks' => $this->remarks,
+            'idempotency_key' => $this->incomeIdempotencyKey,
         ], $this->uploadedDocuments()), 'Income recorded.');
-        $this->showIncomeForm = false;
+        if ($saved) {
+            $this->showIncomeForm = false;
+            $this->incomeIdempotencyKey = '';
+        }
     }
 
     public function requestWithdrawal(): void
     {
         $this->run(fn () => app(CenterBudgetService::class)->requestWithdrawal($this->actor(), [
-            'center_id' => $this->centerId,
+            'center_id' => $this->intOrNull($this->centerId),
             'amount' => $this->amount,
             'reason' => $this->reason,
         ]), 'Withdrawal requested.');
@@ -263,20 +333,28 @@ class CenterBudgetManagement extends Page
 
     public function executeWithdrawal(): void
     {
-        $this->run(fn () => app(CenterBudgetService::class)->executeWithdrawal($this->actor(), [
-            'budget_withdrawal_request_id' => $this->withdrawalId,
+        if ($this->withdrawalIdempotencyKey === '') {
+            $this->withdrawalIdempotencyKey = (string) str()->uuid();
+        }
+        $saved = $this->run(fn () => app(CenterBudgetService::class)->executeWithdrawal($this->actor(), [
+            'budget_withdrawal_request_id' => $this->intOrNull($this->withdrawalId),
             'amount' => $this->amount,
             'withdrawn_on' => $this->creditDate,
-            'utr' => $this->utr,
+            'payment_mode' => $this->paymentMode,
+            'utr' => $this->paymentMode === 'cash' ? null : $this->utr,
             'remarks' => $this->remarks,
+            'idempotency_key' => $this->withdrawalIdempotencyKey,
         ]), 'Withdrawal completed.');
+        if ($saved) {
+            $this->withdrawalIdempotencyKey = '';
+        }
     }
 
     public function approveWithdrawal(): void
     {
         $this->run(fn () => app(CenterBudgetService::class)->approveWithdrawal(
             $this->actor(),
-            BudgetWithdrawalRequest::query()->findOrFail((int) $this->withdrawalId),
+            BudgetWithdrawalRequest::query()->findOrFail((int) $this->intOrNull($this->withdrawalId)),
             ['action' => 'approve', 'approved_amount' => $this->amount !== '' ? $this->amount : null, 'remarks' => $this->remarks],
         ), 'Withdrawal approved.');
     }
@@ -285,14 +363,14 @@ class CenterBudgetManagement extends Page
     {
         $this->run(fn () => app(CenterBudgetService::class)->approveWithdrawal(
             $this->actor(),
-            BudgetWithdrawalRequest::query()->findOrFail((int) $this->withdrawalId),
+            BudgetWithdrawalRequest::query()->findOrFail((int) $this->intOrNull($this->withdrawalId)),
             ['action' => 'reject', 'remarks' => $this->remarks],
         ), 'Withdrawal rejected.');
     }
 
     private function fundRequest(): FundRaiseRequest
     {
-        return FundRaiseRequest::query()->findOrFail((int) $this->requestId);
+        return FundRaiseRequest::query()->findOrFail((int) $this->intOrNull($this->requestId));
     }
 
     /**
@@ -307,7 +385,7 @@ class CenterBudgetManagement extends Page
         return [];
     }
 
-    private function run(callable $callback, string $success): void
+    private function run(callable $callback, string $success): bool
     {
         try {
             $callback();
@@ -317,9 +395,29 @@ class CenterBudgetManagement extends Page
             $this->utr = '';
             $this->supportingDocument = null;
             Notification::make()->title($success)->success()->send();
+
+            return true;
         } catch (ValidationException $exception) {
             Notification::make()->title(collect($exception->errors())->flatten()->first() ?: 'Could not complete the action.')->danger()->send();
+
+            return false;
         }
+    }
+
+    private function resetPaymentFields(): void
+    {
+        $this->paymentMode = 'bank_transfer';
+        $this->utr = '';
+    }
+
+    private function intOrNull(mixed $value): ?int
+    {
+        if ($value === null || $value === '' || $value === false) {
+            return null;
+        }
+        $id = (int) $value;
+
+        return $id > 0 ? $id : null;
     }
 
     private function actor(): User

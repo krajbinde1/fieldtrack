@@ -61,7 +61,7 @@ class ExpenseFinancialReportController extends Controller
     private function build(Request $request): array
     {
         $user = $request->user();
-        abort_unless($user instanceof User && ($user->isAdmin() || $user->isDirector() || $user->isFinanceTeam() || $user->isCenterCoordinator()), 403);
+        abort_unless($user instanceof User && ($user->isAdmin() || $user->isDirector() || $user->isFinanceTeam() || $user->isCenterCoordinator() || $user->isCenterManager()), 403);
 
         return $this->withoutViewColumn(
             $this->reports->build($user, (string) $request->query('report', 'item_wise'), $this->filters($request)),

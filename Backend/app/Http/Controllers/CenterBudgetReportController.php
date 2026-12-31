@@ -69,6 +69,17 @@ class CenterBudgetReportController extends Controller
             $totals['interest_accrued_period'],
             $totals['outstanding_accrued_interest'],
         ];
+        $rows[] = [];
+        $rows[] = ['Fund Credit Reference', 'Date', 'UTR', 'Mode', 'Amount'];
+        foreach ($report['credits'] ?? [] as $credit) {
+            $rows[] = [
+                $credit['reference'],
+                $credit['credited_on'],
+                $credit['utr_display'] ?? '-',
+                $credit['payment_mode'] ?? '',
+                $credit['amount'],
+            ];
+        }
 
         return Excel::download(new PayrollArrayExport($rows, 'Center Budget'), 'center-budget-report.xlsx');
     }

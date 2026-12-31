@@ -145,7 +145,7 @@ it('opens the main admin dashboard across all authorized centers', function () {
         ->instance()
         ->getCards();
 
-    expect($cards[0]['label'])->toBe('Total Expenses')
+    expect($cards[0]['label'])->toBe('Financial Reports')
         ->and($cards[1]['label'])->toBe('Total Centers')
         ->and($cards[1]['value'])->toBe('2')
         ->and($cards[1]['url'])->toContain('/admin/centers');
@@ -448,7 +448,7 @@ it('selects a center from the centers list and can return to every center', func
         ->instance()
         ->getCards();
 
-    expect($mainCards[0]['label'])->toBe('Total Expenses')
+    expect($mainCards[0]['label'])->toBe('Financial Reports')
         ->and($mainCards[1]['label'])->toBe('Total Centers')
         ->and((int) $mainCards[2]['value'])->toBe($allEmployees);
 
@@ -591,7 +591,7 @@ it('does not force center selection on a center manager', function () {
         ->assertSee('/admin/expense-claims', false);
 
     $this->actingAs($org['centerManager'])->get('/admin/center-dashboard')->assertRedirect('/admin/centers');
-    expect(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Users', 'Expenses', 'Center Budget & Fund Management', 'Payroll', 'Payroll Reports', 'Center Wallet', 'Task Dashboard', 'Assign Task', 'My Tasks', 'All Team Tasks', 'Center-wise Tasks', 'Team-wise Tasks',
+    expect(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Users', 'Expenses', 'Financial Reports', 'Center Budget & Fund Management', 'Payroll', 'Payroll Reports', 'Center Wallet', 'Task Dashboard', 'Assign Task', 'My Tasks', 'All Team Tasks', 'Center-wise Tasks', 'Team-wise Tasks',
             'Pre-Training Readiness',
             'Regular Centre Inspection',
             'Inspection History',
@@ -659,7 +659,7 @@ it('does not force center selection on a director', function () {
 
     $this->actingAs($org['director'])->get('/admin/center-dashboard')->assertRedirect('/admin/centers');
     expect(CenterDashboard::canAccess())->toBeTrue()
-        ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Team Management', 'Expenses', 'Center Budget & Fund Management', 'Payment Reports', 'Expense Financial Reports', 'Vendors', 'Expense Categories', 'Payroll', 'Payroll Reports', 'Center Wallet', 'Task Dashboard', 'Assign Task', 'My Tasks', 'All Team Tasks', 'Center-wise Tasks', 'Team-wise Tasks',
+        ->and(centerContextNavLabels())->toEqualCanonicalizing(['Main Dashboard', 'Team Management', 'Expenses', 'Financial Reports', 'Center Budget & Fund Management', 'Payment Reports', 'Vendors', 'Expense Categories', 'Payroll', 'Payroll Reports', 'Center Wallet', 'Task Dashboard', 'Assign Task', 'My Tasks', 'All Team Tasks', 'Center-wise Tasks', 'Team-wise Tasks',
             'Pre-Training Readiness',
             'Regular Centre Inspection',
             'Inspection History',

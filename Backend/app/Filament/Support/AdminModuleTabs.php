@@ -251,7 +251,8 @@ final class AdminModuleTabs
                     'admin/center-incomes',
                 ],
                 'tabs' => [
-                    self::tab('Expense Reports', ExpenseFinancialReports::getUrl(), ['admin/expense-financial-reports', 'admin/financial-reports'], ExpenseFinancialReports::canAccess()),
+                    self::tab('Financial Reports', \App\Filament\Pages\FinancialReports::getUrl(), ['admin/financial-reports'], \App\Filament\Pages\FinancialReports::canAccess()),
+                    self::tab('Expense Reports', ExpenseFinancialReports::getUrl(), ['admin/expense-financial-reports'], ExpenseFinancialReports::canAccess()),
                     self::tab('Payment Reports', FinancePaymentReports::getUrl(), ['admin/payment-reports'], FinancePaymentReports::canAccess()),
                     self::tab('Interest Reports', ExpenseFinancialReports::getUrl(['report' => 'interest']), ['admin/expense-financial-reports'], ExpenseFinancialReports::canAccess(), ['report' => 'interest']),
                     self::tab('Income Reports', ManageCenterIncomes::getUrl(), ['admin/center-incomes'], ManageCenterIncomes::canAccess()),

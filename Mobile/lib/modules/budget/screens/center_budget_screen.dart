@@ -33,6 +33,7 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
   final _source = TextEditingController();
   int? _requestId;
   int? _withdrawalId;
+  String _paymentMode = 'bank_transfer';
 
   @override
   void initState() {
@@ -184,7 +185,7 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                         _card('Paid Expenses', summary['total_paid_expenses']),
                         _card('Reserved Budget', summary['reserved_budget']),
                         _card('Withdrawal to Company', summary['total_withdrawal_to_company']),
-                        _card('Outstanding Principal', summary['outstanding_company_principal']),
+                        _card('Outstanding Company Fund', summary['outstanding_company_principal']),
                         _card('Current Monthly Interest', summary['current_monthly_interest']),
                         _card('Accrued Interest', summary['total_accrued_interest']),
                         _card('Pending Fund Requests', summary['pending_fund_raise_requests']),
@@ -254,19 +255,43 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                       if (_section == 'credits')
                         ..._credits.map((row) => ListTile(
                               title: Text('${row['reference']} · ₹${row['amount']}'),
-                              subtitle: Text('${row['credited_on']} · ${row['utr']}'),
+                              subtitle: Text('${row['credited_on']} · ${row['utr_display'] ?? row['utr'] ?? '-'}'),
                             )),
                       if (_section == 'credits' && actions['credit_approved_fund'] == true) ...[
                         const Text('Add Fund', style: TextStyle(fontWeight: FontWeight.w700)),
                         TextField(controller: _amount, decoration: const InputDecoration(labelText: 'Credit amount')),
-                        TextField(controller: _utr, decoration: const InputDecoration(labelText: 'UTR')),
+                        DropdownButtonFormField<String>(
+                          value: _paymentMode,
+                          decoration: const InputDecoration(labelText: 'Payment Mode'),
+                          items: const [
+                            DropdownMenuItem(value: 'bank_transfer', child: Text('Bank Transfer')),
+                            DropdownMenuItem(value: 'neft', child: Text('NEFT')),
+                            DropdownMenuItem(value: 'rtgs', child: Text('RTGS')),
+                            DropdownMenuItem(value: 'imps', child: Text('IMPS')),
+                            DropdownMenuItem(value: 'upi', child: Text('UPI')),
+                            DropdownMenuItem(value: 'cheque', child: Text('Cheque')),
+                            DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                          ],
+                          onChanged: (value) {
+                            setState(() {
+                              _paymentMode = value ?? 'bank_transfer';
+                              _utr.clear();
+                            });
+                          },
+                        ),
+                        if (_paymentMode != 'cash')
+                          TextField(
+                            controller: _utr,
+                            decoration: InputDecoration(labelText: _referenceLabel(_paymentMode)),
+                          ),
                         FilledButton(
                           onPressed: () => _post('/center-budget/credits', {
                             'fund_raise_request_id': _requestId,
                             'amount': _amount.text,
                             'credited_on': DateTime.now().toIso8601String().substring(0, 10),
-                            'payment_mode': 'bank_transfer',
-                            'utr': _utr.text,
+                            'payment_mode': _paymentMode,
+                            if (_paymentMode != 'cash') 'utr': _utr.text,
+                            'idempotency_key': DateTime.now().microsecondsSinceEpoch.toString(),
                           }),
                           child: const Text('+ Add Fund'),
                         ),
@@ -274,14 +299,38 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                       if (_section == 'income' && actions['add_income'] == true) ...[
                         TextField(controller: _amount, decoration: const InputDecoration(labelText: 'Income amount')),
                         TextField(controller: _source, decoration: const InputDecoration(labelText: 'Income source')),
-                        TextField(controller: _utr, decoration: const InputDecoration(labelText: 'UTR')),
+                        DropdownButtonFormField<String>(
+                          value: _paymentMode,
+                          decoration: const InputDecoration(labelText: 'Payment Mode'),
+                          items: const [
+                            DropdownMenuItem(value: 'bank_transfer', child: Text('Bank Transfer')),
+                            DropdownMenuItem(value: 'neft', child: Text('NEFT')),
+                            DropdownMenuItem(value: 'rtgs', child: Text('RTGS')),
+                            DropdownMenuItem(value: 'imps', child: Text('IMPS')),
+                            DropdownMenuItem(value: 'upi', child: Text('UPI')),
+                            DropdownMenuItem(value: 'cheque', child: Text('Cheque')),
+                            DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                          ],
+                          onChanged: (value) {
+                            setState(() {
+                              _paymentMode = value ?? 'bank_transfer';
+                              _utr.clear();
+                            });
+                          },
+                        ),
+                        if (_paymentMode != 'cash')
+                          TextField(
+                            controller: _utr,
+                            decoration: InputDecoration(labelText: _referenceLabel(_paymentMode)),
+                          ),
                         FilledButton(
                           onPressed: () => _post('/center-budget/incomes', {
                             'center_id': _centerId,
                             'amount': _amount.text,
                             'income_date': DateTime.now().toIso8601String().substring(0, 10),
                             'source': _source.text,
-                            'reference': _utr.text,
+                            'payment_mode': _paymentMode,
+                            if (_paymentMode != 'cash') 'reference': _utr.text,
                           }),
                           child: const Text('Add Income'),
                         ),
@@ -313,13 +362,37 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                             child: const Text('Approve Withdrawal'),
                           ),
                         if (actions['execute_withdrawal'] == true) ...[
-                          TextField(controller: _utr, decoration: const InputDecoration(labelText: 'UTR')),
+                          DropdownButtonFormField<String>(
+                            value: _paymentMode,
+                            decoration: const InputDecoration(labelText: 'Payment Mode'),
+                            items: const [
+                              DropdownMenuItem(value: 'bank_transfer', child: Text('Bank Transfer')),
+                              DropdownMenuItem(value: 'neft', child: Text('NEFT')),
+                              DropdownMenuItem(value: 'rtgs', child: Text('RTGS')),
+                              DropdownMenuItem(value: 'imps', child: Text('IMPS')),
+                              DropdownMenuItem(value: 'upi', child: Text('UPI')),
+                              DropdownMenuItem(value: 'cheque', child: Text('Cheque')),
+                              DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                            ],
+                            onChanged: (value) {
+                              setState(() {
+                                _paymentMode = value ?? 'bank_transfer';
+                                _utr.clear();
+                              });
+                            },
+                          ),
+                          if (_paymentMode != 'cash')
+                            TextField(
+                              controller: _utr,
+                              decoration: InputDecoration(labelText: _referenceLabel(_paymentMode)),
+                            ),
                           FilledButton(
                             onPressed: () => _post('/center-budget/withdrawals/execute', {
                               'budget_withdrawal_request_id': _withdrawalId,
                               'amount': _amount.text,
                               'withdrawn_on': DateTime.now().toIso8601String().substring(0, 10),
-                              'utr': _utr.text,
+                              'payment_mode': _paymentMode,
+                              if (_paymentMode != 'cash') 'utr': _utr.text,
                             }),
                             child: const Text('Execute Withdrawal'),
                           ),
@@ -332,7 +405,7 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                               trailing: Text('${row['running_balance']}'),
                             )),
                       if (_section == 'interest') ...[
-                        _card('Outstanding Principal', summary['outstanding_company_principal']),
+                        _card('Outstanding Company Fund', summary['outstanding_company_principal']),
                         _card('Current Monthly Interest', summary['current_monthly_interest']),
                         _card('Accrued Interest', summary['total_accrued_interest']),
                         ..._interestRows.map((row) => ListTile(
@@ -351,6 +424,14 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                   ),
                 ),
     );
+  }
+
+  String _referenceLabel(String mode) {
+    return switch (mode) {
+      'upi' => 'Transaction ID',
+      'cheque' => 'Cheque Number',
+      _ => 'UTR Number',
+    };
   }
 
   Widget _card(String label, Object? value, {bool highlight = false}) {

@@ -2,8 +2,7 @@
 
 namespace App\Filament\Pages;
 
-use App\Filament\Widgets\CenterBudgetOverviewWidget;
-use App\Filament\Widgets\CenterFinancialOverviewWidget;
+use App\Filament\Widgets\FinancialReportsNavWidget;
 use App\Models\User;
 use App\Services\AdminCenterContext;
 use Filament\Widgets\Widget;
@@ -84,15 +83,12 @@ class CenterDashboard extends Dashboard
     {
         $widgets = parent::getWidgets();
         $user = auth()->user();
-        if ($user instanceof User && CenterFinancialOverviewWidget::canView()) {
-            array_unshift($widgets, CenterFinancialOverviewWidget::class);
-        }
-        if ($user instanceof User && CenterBudgetOverviewWidget::canView()) {
+        if ($user instanceof User && FinancialReportsNavWidget::canView()) {
             $widgets = array_values(array_filter(
                 $widgets,
-                fn ($widget): bool => $widget !== CenterBudgetOverviewWidget::class,
+                fn ($widget): bool => $widget !== FinancialReportsNavWidget::class,
             ));
-            array_unshift($widgets, CenterBudgetOverviewWidget::class);
+            array_unshift($widgets, FinancialReportsNavWidget::class);
         }
 
         return $widgets;

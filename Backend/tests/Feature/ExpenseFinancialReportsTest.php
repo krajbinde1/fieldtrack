@@ -215,11 +215,18 @@ it('excludes rejected expenses from reports, totals, and exports', function () {
     expect(ExpenseClaim::query()->where('claim_number', 'FR-REJECTED')->value('status'))->toBe(ExpenseClaimStatus::Rejected);
 });
 
-it('blocks a center manager from expense financial reports', function () {
+it('lets a center manager view assigned center expense financial reports', function () {
     $org = seedOrg();
+    $org['centerA']->update(['primary_center_manager_id' => $org['centerManager']->id]);
+    financialReportClaim($org, 'FR-CM-A', ExpensePaymentStatus::Unpaid->value, 300, 'food', '2026-06-10');
 
     $this->actingAs($org['centerManager'])
-        ->get('/admin/expense-financial-reports')
+        ->get('/admin/expense-financial-reports?center_id='.$org['centerA']->id)
+        ->assertOk()
+        ->assertSee('FR-CM-A');
+
+    $this->actingAs($org['centerManager'])
+        ->get('/admin/expense-financial-reports?center_id='.$org['centerB']->id)
         ->assertForbidden();
 });
 

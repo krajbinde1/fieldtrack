@@ -82,35 +82,13 @@
             </section>
 
             <section>
-                <h3 class="sn-admin-section-title">Financial Overview</h3>
-                <div class="sn-admin-finance-grid">
-                    @foreach ($overview['finance'] as $card)
-                        <a href="{{ $card['url'] }}" class="sn-admin-kpi sn-admin-kpi--{{ $card['tone'] }}">
-                            @include('filament.widgets.partials.admin-kpi-card', ['card' => $card])
-                        </a>
-                    @endforeach
-                </div>
-            </section>
-
-            <section class="sn-admin-panel">
-                <div class="sn-admin-table-head">
-                    <h3 class="sn-admin-section-title">Center Budget & Fund Management</h3>
-                    <a href="{{ $overview['interest']['report_url'] ?? '#' }}" class="sn-admin-link">View Budget Report</a>
-                </div>
-                <p class="sn-admin-welcome-meta">Available budget and company principal as of {{ $overview['interest']['as_of'] ?? 'today' }}. Interest is charged only on outstanding company principal.</p>
-                <div class="sn-admin-finance-grid">
-                    @foreach (($overview['interest']['cards'] ?? []) as $card)
-                        <div class="sn-admin-kpi sn-admin-kpi--slate">
-                            <span class="sn-admin-kpi-value has-exact" tabindex="0" title="Exact amount: {{ $card['exact'] }}" data-exact="Exact amount: {{ $card['exact'] }}">{{ $card['value'] }}</span>
-                            <span class="sn-admin-kpi-label">{{ $card['label'] }}</span>
-                        </div>
-                    @endforeach
-                </div>
-                <div class="sn-admin-hub-kpis" style="margin-top:8px;">
-                    @foreach (($overview['interest']['links'] ?? []) as $link)
-                        <div><span>{{ $link['label'] }}</span><strong>{{ $link['value'] }}</strong></div>
-                    @endforeach
-                </div>
+                <a href="{{ \App\Filament\Pages\FinancialReports::getUrl() }}" class="sn-admin-panel" style="display:flex;justify-content:space-between;align-items:center;text-decoration:none;color:inherit;">
+                    <div>
+                        <h3 class="sn-admin-section-title">Financial Reports</h3>
+                        <p class="sn-admin-welcome-meta">Overview, budget and interest</p>
+                    </div>
+                    <span aria-hidden="true">›</span>
+                </a>
             </section>
 
             <div class="sn-admin-split">
@@ -139,33 +117,6 @@
                     @include('filament.widgets.partials.admin-attendance-donut', ['overview' => $overview])
                 </section>
             </div>
-
-            <section class="sn-admin-panel">
-                <h3 class="sn-admin-section-title">Monthly Income vs Expenses Trend</h3>
-                <p class="sn-admin-welcome-meta">Income: {{ $overview['trend']['income_basis'] ?? 'Recorded center income' }}. Expenses: {{ $overview['trend']['expense_basis'] ?? 'Approved expense items' }}. Approved expenses are reporting values, not cash payments.</p>
-                @if (array_sum($overview['trend']['expense_values'] ?? $overview['trend']['values']) <= 0 && array_sum($overview['trend']['income_values'] ?? []) <= 0)
-                    <p class="sn-admin-empty">No recorded income or approved expenses in the last six months for the selected filters.</p>
-                @else
-                    <div class="sn-admin-trend" role="img" aria-label="Last six months of income versus expenses">
-                        @foreach ($overview['trend']['labels'] as $index => $label)
-                            @php
-                                $expense = $overview['trend']['expense_values'][$index] ?? $overview['trend']['values'][$index];
-                                $income = $overview['trend']['income_values'][$index] ?? 0;
-                                $expenseHeight = $expense > 0 ? (int) max(6, round(($expense / $overview['trend']['max']) * 88)) : 0;
-                                $incomeHeight = $income > 0 ? (int) max(6, round(($income / $overview['trend']['max']) * 88)) : 0;
-                            @endphp
-                            <div class="sn-admin-trend-col" title="{{ $label }} · Income {{ $overview['trend']['income_formatted'][$index] ?? '' }} · Expenses {{ $overview['trend']['expense_formatted'][$index] ?? $overview['trend']['formatted'][$index] }}">
-                                <strong class="sn-admin-trend-value">{{ $overview['trend']['income_formatted'][$index] ?? '' }} / {{ $overview['trend']['expense_formatted'][$index] ?? $overview['trend']['formatted'][$index] }}</strong>
-                                <div class="sn-admin-trend-bar-wrap sn-admin-trend-bar-wrap--dual">
-                                    <div class="sn-admin-trend-bar sn-admin-trend-bar--income" style="height: {{ $incomeHeight }}px"></div>
-                                    <div class="sn-admin-trend-bar" style="height: {{ $expenseHeight }}px"></div>
-                                </div>
-                                <span>{{ $label }}</span>
-                            </div>
-                        @endforeach
-                    </div>
-                @endif
-            </section>
 
             <section class="sn-admin-panel">
                 <div class="sn-admin-table-head">

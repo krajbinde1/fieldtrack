@@ -14,7 +14,7 @@
         <div class="ft-budget-card"><span>Paid Expenses</span><strong>₹{{ $data['total_paid_expenses'] ?? '0.00' }}</strong></div>
         <div class="ft-budget-card"><span>Reserved Budget</span><strong>₹{{ $data['reserved_budget'] ?? '0.00' }}</strong></div>
         <div class="ft-budget-card"><span>Withdrawal to Company</span><strong>₹{{ $data['total_withdrawal_to_company'] ?? '0.00' }}</strong></div>
-        <div class="ft-budget-card"><span>Outstanding Principal</span><strong>₹{{ $data['outstanding_company_principal'] ?? '0.00' }}</strong></div>
+        <div class="ft-budget-card"><span>Outstanding Company Fund</span><strong>₹{{ $data['outstanding_company_principal'] ?? '0.00' }}</strong></div>
         <div class="ft-budget-card"><span>Current Monthly Interest</span><strong>₹{{ $data['current_monthly_interest'] ?? '0.00' }}</strong></div>
         <div class="ft-budget-card"><span>Total Accrued Interest</span><strong>₹{{ $data['total_accrued_interest'] ?? '0.00' }}</strong></div>
         <div class="ft-budget-card"><span>Pending Fund Requests</span><strong>{{ $data['pending_fund_raise_requests'] ?? 0 }}</strong></div>

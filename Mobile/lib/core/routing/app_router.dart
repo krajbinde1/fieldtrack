@@ -33,6 +33,7 @@ import '../../modules/director/screens/director_today_attendance_screen.dart';
 import '../../modules/expenses/screens/expense_dashboard_screen.dart';
 import '../../modules/expenses/screens/expense_detail_screen.dart';
 import '../../modules/expenses/screens/expense_financial_summary_screen.dart';
+import '../../modules/finance/screens/financial_reports_screen.dart';
 import '../../modules/expenses/screens/expense_form_screen.dart';
 import '../../modules/expenses/screens/expense_queue_screen.dart';
 import '../../modules/notifications/screens/notification_list_screen.dart';
@@ -215,6 +216,19 @@ GoRouter createRouter(
         GoRoute(
           path: '/director/interest',
           builder: (_, _) => CenterBudgetScreen(auth: auth),
+        ),
+        GoRoute(
+          path: '/financial-reports',
+          builder: (_, state) {
+            final qp = state.uri.queryParameters;
+            return FinancialReportsScreen(
+              auth: auth,
+              centerId: int.tryParse(qp['center_id'] ?? ''),
+              period: qp['period'],
+              from: qp['from'],
+              to: qp['to'],
+            );
+          },
         ),
         GoRoute(
           path: '/expense-financial-summary',
