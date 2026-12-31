@@ -10,6 +10,7 @@ import 'core/api/api_config.dart';
 import 'core/brand/brand.dart';
 import 'core/design/app_theme.dart';
 import 'core/design/material_icon_retention.dart';
+import 'core/navigation/navigation_guard.dart';
 import 'core/routing/app_router.dart';
 import 'core/updates/app_update_controller.dart';
 import 'modules/attendance/route_tracking/route_tracking_config.dart';
@@ -131,6 +132,16 @@ class _SkillNexusAppState extends State<SkillNexusApp>
       unawaited(appUpdateController.checkAfterLogin());
     }
     _wasAuthenticated = isAuth;
+  }
+
+  @override
+  Future<bool> didPopRoute() {
+    return handleRootSystemBack(
+      router: appRouter,
+      navigatorKey: rootNavigatorKey,
+      authenticated: authController.authenticated,
+      mustChangePassword: authController.mustChangePassword,
+    );
   }
 
   @override

@@ -3,17 +3,24 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_errors.dart';
 import '../../../core/design/app_colors.dart';
+import '../../../core/maps/google_maps_availability.dart';
 import '../../../core/storage/session_store.dart';
 import '../../../core/widgets/design/pg_empty_state.dart';
 import '../../../core/widgets/role_shell_widgets.dart';
 import '../../auth/providers/auth_controller.dart';
 import '../api/manager_api.dart';
+import '../route_place_lookup.dart';
+
+enum _RouteViewMode { preview, playback }
+
+enum _RouteMapType { normal, satellite, hybrid }
 
 class ManagerTeamRouteMapScreen extends StatefulWidget {
   const ManagerTeamRouteMapScreen({
@@ -49,36 +56,52 @@ class _RoutePoint {
 
 class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
   static const _speeds = [1, 2, 5, 10, 20, 50, 100];
+  static const _followZoom = 16.5;
 
   late Future<Map<String, dynamic>> _future;
-  WebViewController? _controller;
+  WebViewController? _osmController;
+  GoogleMapController? _googleController;
   Timer? _refreshTimer;
   Timer? _playTimer;
   Timer? _clockTimer;
   Map<String, dynamic>? _latestData;
   List<_RoutePoint> _points = const [];
   List<Map<String, dynamic>> _stops = const [];
+  final RoutePlaceLookup _places = RoutePlaceLookup();
+  final Map<int, RoutePlace?> _stopPlaces = {};
+  RoutePlace? _currentPlace;
+  int? _geocodedIndex;
+  bool _geocodeBusy = false;
   int _rawPointCount = 0;
   bool _mapReady = false;
+  bool _googleConfigured = false;
+  bool _mapsResolved = false;
   bool _playing = false;
   bool _follow = true;
   bool _showRemaining = false;
   bool _fullscreen = false;
+  _RouteViewMode _mode = _RouteViewMode.preview;
+  _RouteMapType _mapType = _RouteMapType.normal;
   int _speed = 10;
   int _playheadMs = 0;
   int? _selectedStop;
   DateTime _wallNow = DateTime.now();
   DateTime? _lastTick;
+  CameraPosition? _savedCamera;
+  double _currentZoom = _followZoom;
+  bool _programmaticCamera = false;
 
   ManagerApi get _api => ManagerApi(
         ApiClient(SessionStore(), onUnauthorized: widget.auth.sessionExpired).dio,
       );
 
+  bool get _useGoogleMaps => _googleConfigured;
+
   @override
   void initState() {
     super.initState();
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
-    _future = _load();
+    _future = _bootstrap();
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       setState(() => _wallNow = DateTime.now());
@@ -90,8 +113,15 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
     _refreshTimer?.cancel();
     _playTimer?.cancel();
     _clockTimer?.cancel();
+    _googleController?.dispose();
     SystemChrome.setPreferredOrientations(const []);
     super.dispose();
+  }
+
+  Future<Map<String, dynamic>> _bootstrap() async {
+    _googleConfigured = await GoogleMapsAvailability.isConfigured();
+    _mapsResolved = true;
+    return _load();
   }
 
   Future<Map<String, dynamic>> _load({bool silent = false}) async {
@@ -106,17 +136,24 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
-    final rebuild = _controller == null || rawCount != _rawPointCount || points.length != _points.length;
+    final rebuild = (!_useGoogleMaps && _osmController == null) ||
+        rawCount != _rawPointCount ||
+        points.length != _points.length;
     _points = points;
     _stops = stops;
     _rawPointCount = rawCount;
-    if (rebuild) {
-      _setupController(data);
-    } else if (silent) {
+    if (rebuild && !_useGoogleMaps) {
+      _setupOsmController(data);
+    } else if (silent && !_useGoogleMaps) {
       await _pushLive(data);
       if (mounted) setState(() {});
+    } else if (mounted) {
+      setState(() {});
+      if (_mapReady) await _syncMap(fitPreview: _mode == _RouteViewMode.preview);
     }
     _syncRefresh(data);
+    unawaited(_resolveStopPlaces());
+    unawaited(_resolveCurrentPlace());
     return data;
   }
 
@@ -157,7 +194,7 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
     }
   }
 
-  void _setupController(Map<String, dynamic> data) {
+  void _setupOsmController(Map<String, dynamic> data) {
     final attendance = _asMap(data['attendance']);
     final live = _asMap(data['live']);
     final html = _buildLeafletHtml(
@@ -177,31 +214,35 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
           }
           if (message.message == 'ready') {
             _mapReady = true;
-            _syncMap();
+            _syncMap(fitPreview: true);
           }
         },
       )
       ..setNavigationDelegate(NavigationDelegate(onPageFinished: (_) {
         _mapReady = true;
-        _syncMap();
+        _syncMap(fitPreview: true);
       }))
       ..loadHtmlString(html);
     setState(() {
-      _controller = controller;
+      _osmController = controller;
       _mapReady = false;
-      _playheadMs = 0;
-      _playing = false;
     });
-    _playTimer?.cancel();
   }
 
   Future<void> _pushLive(Map<String, dynamic> data) async {
     final live = _asMap(data['live']);
     final lat = double.tryParse('${live['latitude'] ?? ''}');
     final lng = double.tryParse('${live['longitude'] ?? ''}');
-    if (lat == null || lng == null || _controller == null) return;
+    if (lat == null || lng == null) return;
     final isLive = live['is_live'] == true;
-    await _controller!.runJavaScript('window.setLive && window.setLive($lat, $lng, ${isLive ? 'true' : 'false'});');
+    if (_useGoogleMaps) {
+      if (mounted) setState(() {});
+      return;
+    }
+    if (_osmController == null) return;
+    await _osmController!.runJavaScript(
+      'window.setLive && window.setLive($lat, $lng, ${isLive ? 'true' : 'false'});',
+    );
   }
 
   Map<String, dynamic> _asMap(Object? value) {
@@ -218,6 +259,8 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
         attendance['display_status']?.toString() == 'Active';
     return !active;
   }
+
+  bool get _inPlayback => _playbackEnabled && _mode == _RouteViewMode.playback;
 
   int get _durationMs {
     if (_points.length < 2) return 1;
@@ -244,6 +287,10 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
   ({double lat, double lng, double distanceKm, int index}) _sample() {
     if (_points.isEmpty) {
       return (lat: 0, lng: 0, distanceKm: 0, index: 0);
+    }
+    if (!_inPlayback) {
+      final last = _points.last;
+      return (lat: last.lat, lng: last.lng, distanceKm: last.distanceKm, index: _points.length - 1);
     }
     final at = _playbackAt;
     final index = _indexAt(at);
@@ -288,31 +335,107 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
     return segments;
   }
 
-  Future<void> _syncMap() async {
-    final controller = _controller;
-    if (controller == null || !_mapReady || _points.isEmpty) return;
+  List<List<List<double>>> _previewSegments() =>
+      _segmentsThrough(_points.isEmpty ? 0 : _points.length - 1, travelled: true);
+
+  Future<void> _syncMap({bool fitPreview = false}) async {
+    if (_points.isEmpty) return;
     final sample = _sample();
-    final travelled = _playbackEnabled
-        ? _segmentsThrough(sample.index, travelled: true, lat: sample.lat, lng: sample.lng)
-        : <List<List<double>>>[];
-    final remaining = _playbackEnabled && _showRemaining
+    unawaited(_resolveCurrentPlace());
+    if (_useGoogleMaps) {
+      if (mounted) setState(() {});
+      await _syncGoogleCamera(sample, fitPreview: fitPreview);
+      return;
+    }
+    final controller = _osmController;
+    if (controller == null || !_mapReady) return;
+    final preview = !_inPlayback;
+    final travelled = preview
+        ? _previewSegments()
+        : _segmentsThrough(sample.index, travelled: true, lat: sample.lat, lng: sample.lng);
+    final remaining = _inPlayback && _showRemaining
         ? _segmentsThrough(sample.index, travelled: false)
         : <List<List<double>>>[];
     final payload = jsonEncode({
       'lat': sample.lat,
       'lng': sample.lng,
-      'follow': _follow,
+      'follow': _inPlayback && _follow,
       'travelled': travelled,
       'remaining': remaining,
-      'showMarker': _playbackEnabled,
+      'showMarker': _inPlayback,
       'stopIndex': _selectedStop,
+      'fitPreview': fitPreview && preview,
+      'preview': preview,
     });
     await controller.runJavaScript('window.applyPlayback && window.applyPlayback($payload);');
   }
 
+  Future<void> _syncGoogleCamera(
+    ({double lat, double lng, double distanceKm, int index}) sample, {
+    required bool fitPreview,
+  }) async {
+    final controller = _googleController;
+    if (controller == null) return;
+    if (fitPreview && !_inPlayback) {
+      await _fitGoogleBounds();
+      return;
+    }
+    if (_inPlayback && _follow) {
+      final zoom = _currentZoom < 15 ? _followZoom : _currentZoom;
+      _programmaticCamera = true;
+      await controller.moveCamera(
+        CameraUpdate.newLatLngZoom(LatLng(sample.lat, sample.lng), zoom),
+      );
+    }
+  }
+
+  Future<void> _fitGoogleBounds() async {
+    final controller = _googleController;
+    if (controller == null || _points.isEmpty) return;
+    _programmaticCamera = true;
+    if (_points.length == 1) {
+      await controller.moveCamera(
+        CameraUpdate.newLatLngZoom(LatLng(_points.first.lat, _points.first.lng), _followZoom),
+      );
+      return;
+    }
+    var minLat = _points.first.lat;
+    var maxLat = _points.first.lat;
+    var minLng = _points.first.lng;
+    var maxLng = _points.first.lng;
+    for (final point in _points) {
+      if (point.lat < minLat) minLat = point.lat;
+      if (point.lat > maxLat) maxLat = point.lat;
+      if (point.lng < minLng) minLng = point.lng;
+      if (point.lng > maxLng) maxLng = point.lng;
+    }
+    if ((maxLat - minLat).abs() < 0.0002 && (maxLng - minLng).abs() < 0.0002) {
+      await controller.moveCamera(
+        CameraUpdate.newLatLngZoom(LatLng(_points.first.lat, _points.first.lng), _followZoom),
+      );
+      return;
+    }
+    await controller.moveCamera(
+      CameraUpdate.newLatLngBounds(
+        LatLngBounds(
+          southwest: LatLng(minLat, minLng),
+          northeast: LatLng(maxLat, maxLng),
+        ),
+        56,
+      ),
+    );
+  }
+
   void _play() {
     if (!_playbackEnabled) return;
-    if (_playheadMs >= _durationMs) _playheadMs = 0;
+    if (_mode == _RouteViewMode.preview) {
+      _mode = _RouteViewMode.playback;
+      _playheadMs = 0;
+      _follow = true;
+      _selectedStop = null;
+    } else if (_playheadMs >= _durationMs) {
+      _playheadMs = 0;
+    }
     _playing = true;
     _lastTick = DateTime.now();
     _playTimer?.cancel();
@@ -343,15 +466,29 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
   void _restart() {
     _pause();
     setState(() {
+      _mode = _RouteViewMode.playback;
       _playheadMs = 0;
       _selectedStop = null;
+      _follow = true;
     });
     _syncMap();
   }
 
+  void _showFullRoute() {
+    _pause();
+    setState(() {
+      _mode = _RouteViewMode.preview;
+      _selectedStop = null;
+    });
+    _syncMap(fitPreview: true);
+  }
+
   void _seek(double value) {
     _pause();
-    setState(() => _playheadMs = ((value / 1000) * _durationMs).round());
+    setState(() {
+      _mode = _RouteViewMode.playback;
+      _playheadMs = ((value / 1000) * _durationMs).round();
+    });
     _syncMap();
   }
 
@@ -361,7 +498,10 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
     final start = DateTime.tryParse('${stop['start_time'] ?? ''}');
     setState(() {
       _selectedStop = index;
-      _follow = true;
+      _follow = false;
+      if (_playbackEnabled) {
+        _mode = _RouteViewMode.playback;
+      }
       if (start != null && _points.isNotEmpty) {
         _playheadMs = start.toUtc().difference(_points.first.at).inMilliseconds.clamp(0, _durationMs);
       }
@@ -370,22 +510,97 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
     await _syncMap();
     final lat = double.tryParse('${stop['latitude'] ?? ''}');
     final lng = double.tryParse('${stop['longitude'] ?? ''}');
-    if (lat != null && lng != null) {
-      await _controller?.runJavaScript('window.focusStoppage && window.focusStoppage($index, $lat, $lng);');
+    if (lat == null || lng == null) return;
+    if (_useGoogleMaps) {
+      _programmaticCamera = true;
+      await _googleController?.animateCamera(
+        CameraUpdate.newLatLngZoom(LatLng(lat, lng), 17),
+      );
+      return;
     }
+    await _osmController?.runJavaScript('window.focusStoppage && window.focusStoppage($index, $lat, $lng);');
   }
 
   Future<void> _recenter() async {
     setState(() => _follow = true);
-    await _controller?.runJavaScript('window.recenter && window.recenter();');
-    await _syncMap();
+    if (_useGoogleMaps) {
+      final sample = _sample();
+      final target = _inPlayback
+          ? LatLng(sample.lat, sample.lng)
+          : (_points.isEmpty ? null : LatLng(_points.last.lat, _points.last.lng));
+      if (!_inPlayback) {
+        await _fitGoogleBounds();
+        return;
+      }
+      if (target != null) {
+        _programmaticCamera = true;
+        await _googleController?.animateCamera(
+          CameraUpdate.newLatLngZoom(target, _currentZoom < 15 ? _followZoom : _currentZoom),
+        );
+      }
+      return;
+    }
+    await _osmController?.runJavaScript('window.recenter && window.recenter();');
+    await _syncMap(fitPreview: !_inPlayback);
   }
 
   Future<void> _toggleFullscreen() async {
     setState(() => _fullscreen = !_fullscreen);
     await Future<void>.delayed(const Duration(milliseconds: 50));
-    await _controller?.runJavaScript('window.invalidateMap && window.invalidateMap();');
+    if (!_useGoogleMaps) {
+      await _osmController?.runJavaScript('window.invalidateMap && window.invalidateMap();');
+    }
+    await _syncMap(fitPreview: !_inPlayback);
+  }
+
+  Future<void> _zoomBy(double delta) async {
+    if (_useGoogleMaps) {
+      final next = (_currentZoom + delta).clamp(3.0, 20.0);
+      _currentZoom = next;
+      _programmaticCamera = true;
+      await _googleController?.animateCamera(CameraUpdate.zoomTo(next));
+      return;
+    }
+    await _osmController?.runJavaScript(
+      delta > 0 ? 'window.zoomIn && window.zoomIn();' : 'window.zoomOut && window.zoomOut();',
+    );
+  }
+
+  Future<void> _setMapType(_RouteMapType type) async {
+    if (!_useGoogleMaps && type != _RouteMapType.normal) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Satellite and Hybrid maps need Google Maps configuration.')),
+      );
+      return;
+    }
+    setState(() => _mapType = type);
     await _syncMap();
+  }
+
+  Future<void> _resolveStopPlaces() async {
+    for (var i = 0; i < _stops.length; i++) {
+      final lat = double.tryParse('${_stops[i]['latitude'] ?? ''}');
+      final lng = double.tryParse('${_stops[i]['longitude'] ?? ''}');
+      if (lat == null || lng == null) continue;
+      final place = await _places.resolve(lat, lng);
+      if (!mounted) return;
+      setState(() => _stopPlaces[i] = place);
+    }
+  }
+
+  Future<void> _resolveCurrentPlace() async {
+    if (_points.isEmpty || _geocodeBusy) return;
+    final sample = _sample();
+    if (_geocodedIndex == sample.index) return;
+    _geocodeBusy = true;
+    _geocodedIndex = sample.index;
+    final place = await _places.resolve(sample.lat, sample.lng);
+    if (!mounted) return;
+    setState(() {
+      _currentPlace = place;
+      _geocodeBusy = false;
+    });
   }
 
   String _istTime(Object? value) {
@@ -419,13 +634,129 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
     return stop['duration_label']?.toString() ?? '${stop['duration_minutes'] ?? 0}m';
   }
 
-  String _stopLocation(Map<String, dynamic> stop) {
+  String _stopLocation(int index, Map<String, dynamic> stop) {
+    final place = _stopPlaces[index];
+    if (place?.hasAddress == true) return place!.address!;
     final location = stop['location']?.toString().trim() ?? '';
-    if (location.isNotEmpty && location != 'Unknown location') return location;
     final lat = double.tryParse('${stop['latitude'] ?? ''}');
     final lng = double.tryParse('${stop['longitude'] ?? ''}');
-    if (lat == null || lng == null) return 'Location unavailable';
-    return '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}';
+    if (location.isNotEmpty && location != 'Unknown location' && !_looksLikeCoordinates(location)) {
+      return location;
+    }
+    return coordinateLabel(lat, lng);
+  }
+
+  bool _looksLikeCoordinates(String value) {
+    return RegExp(r'^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$').hasMatch(value);
+  }
+
+  String _currentLocationLabel() {
+    if (_currentPlace?.hasAddress == true) return _currentPlace!.address!;
+    final sample = _sample();
+    if (_points.isEmpty) return 'Location unavailable';
+    return coordinateLabel(sample.lat, sample.lng);
+  }
+
+  MapType get _googleMapType => switch (_mapType) {
+        _RouteMapType.satellite => MapType.satellite,
+        _RouteMapType.hybrid => MapType.hybrid,
+        _RouteMapType.normal => MapType.normal,
+      };
+
+  Set<Polyline> _googlePolylines() {
+    final sample = _sample();
+    final preview = !_inPlayback;
+    final travelled = preview
+        ? _previewSegments()
+        : _segmentsThrough(sample.index, travelled: true, lat: sample.lat, lng: sample.lng);
+    final remaining = _inPlayback && _showRemaining
+        ? _segmentsThrough(sample.index, travelled: false)
+        : <List<List<double>>>[];
+    final lines = <Polyline>{};
+    for (var i = 0; i < travelled.length; i++) {
+      lines.add(Polyline(
+        polylineId: PolylineId('travelled-$i'),
+        points: [for (final point in travelled[i]) LatLng(point[0], point[1])],
+        color: const Color(0xFF15803D),
+        width: 5,
+      ));
+    }
+    for (var i = 0; i < remaining.length; i++) {
+      lines.add(Polyline(
+        polylineId: PolylineId('remaining-$i'),
+        points: [for (final point in remaining[i]) LatLng(point[0], point[1])],
+        color: const Color(0xFF94A3B8),
+        width: 3,
+        patterns: [PatternItem.dash(18), PatternItem.gap(12)],
+      ));
+    }
+    return lines;
+  }
+
+  Set<Marker> _googleMarkers(Map<String, dynamic> data) {
+    final attendance = _asMap(data['attendance']);
+    final punchIn = _asMap(attendance['punch_in']);
+    final punchOut = _asMap(attendance['punch_out']);
+    final live = _asMap(data['live']);
+    final markers = <Marker>{};
+    final startLat = double.tryParse('${punchIn['latitude'] ?? ''}') ?? (_points.isEmpty ? null : _points.first.lat);
+    final startLng = double.tryParse('${punchIn['longitude'] ?? ''}') ?? (_points.isEmpty ? null : _points.first.lng);
+    final endLat = double.tryParse('${punchOut['latitude'] ?? ''}') ?? (_points.isEmpty ? null : _points.last.lat);
+    final endLng = double.tryParse('${punchOut['longitude'] ?? ''}') ?? (_points.isEmpty ? null : _points.last.lng);
+    if (startLat != null && startLng != null) {
+      markers.add(Marker(
+        markerId: const MarkerId('start'),
+        position: LatLng(startLat, startLng),
+        infoWindow: const InfoWindow(title: 'Start'),
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+      ));
+    }
+    if (endLat != null && endLng != null && _points.length > 1) {
+      markers.add(Marker(
+        markerId: const MarkerId('end'),
+        position: LatLng(endLat, endLng),
+        infoWindow: const InfoWindow(title: 'End'),
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed),
+      ));
+    }
+    for (var i = 0; i < _stops.length; i++) {
+      final lat = double.tryParse('${_stops[i]['latitude'] ?? ''}');
+      final lng = double.tryParse('${_stops[i]['longitude'] ?? ''}');
+      if (lat == null || lng == null) continue;
+      markers.add(Marker(
+        markerId: MarkerId('stop-$i'),
+        position: LatLng(lat, lng),
+        infoWindow: InfoWindow(title: 'Stoppage S${i + 1}', snippet: _stopLocation(i, _stops[i])),
+        icon: BitmapDescriptor.defaultMarkerWithHue(
+          _selectedStop == i ? BitmapDescriptor.hueOrange : BitmapDescriptor.hueYellow,
+        ),
+        zIndexInt: _selectedStop == i ? 3 : 2,
+      ));
+    }
+    if (_inPlayback) {
+      final sample = _sample();
+      markers.add(Marker(
+        markerId: const MarkerId('playback'),
+        position: LatLng(sample.lat, sample.lng),
+        infoWindow: InfoWindow(title: 'Playback', snippet: _istTime(_playbackAt)),
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+        zIndexInt: 4,
+      ));
+    } else {
+      final liveLat = double.tryParse('${live['latitude'] ?? ''}');
+      final liveLng = double.tryParse('${live['longitude'] ?? ''}');
+      if (liveLat != null && liveLng != null) {
+        markers.add(Marker(
+          markerId: const MarkerId('live'),
+          position: LatLng(liveLat, liveLng),
+          infoWindow: InfoWindow(title: live['is_live'] == true ? 'Live' : 'Last GPS'),
+          icon: BitmapDescriptor.defaultMarkerWithHue(
+            live['is_live'] == true ? BitmapDescriptor.hueAzure : BitmapDescriptor.hueOrange,
+          ),
+        ));
+      }
+    }
+    return markers;
   }
 
   String _buildLeafletHtml({
@@ -446,10 +777,10 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
       if (lat == null || lng == null) continue;
       stopPayload.add({'index': i, 'label': 'S${i + 1}', 'lat': lat, 'lng': lng});
     }
-    final punchInLat = punchIn['latitude'];
-    final punchInLng = punchIn['longitude'];
-    final punchOutLat = punchOut['latitude'];
-    final punchOutLng = punchOut['longitude'];
+    final punchInLat = punchIn['latitude'] ?? (points.isEmpty ? null : points.first.lat);
+    final punchInLng = punchIn['longitude'] ?? (points.isEmpty ? null : points.first.lng);
+    final punchOutLat = punchOut['latitude'] ?? (points.length < 2 ? null : points.last.lat);
+    final punchOutLng = punchOut['longitude'] ?? (points.length < 2 ? null : points.last.lng);
     final latestLat = double.tryParse('${live['latitude'] ?? ''}');
     final latestLng = double.tryParse('${live['longitude'] ?? ''}');
     final isLive = live['is_live'] == true;
@@ -476,17 +807,20 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
 <body>
   <div id="map"></div>
   <script>
-    const map = L.map('map', { zoomControl: true }).setView([${center[0]}, ${center[1]}], 14);
+    const map = L.map('map', { zoomControl: true }).setView([${center[0]}, ${center[1]}], 16);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap'
     }).addTo(map);
     const fitPoints = $encodedPoints;
-    if (fitPoints.length > 1) {
-      map.fitBounds(L.latLngBounds(fitPoints), { padding: [28, 28] });
-    } else if (fitPoints.length === 1) {
-      map.setView(fitPoints[0], 15);
+    function fitRoute() {
+      if (fitPoints.length > 1) {
+        map.fitBounds(L.latLngBounds(fitPoints), { padding: [28, 28], maxZoom: 17 });
+      } else if (fitPoints.length === 1) {
+        map.setView(fitPoints[0], 16);
+      }
     }
+    fitRoute();
     function endpointIcon(kind, label) {
       return L.divIcon({ className: '', html: '<div class="ep-pin ' + kind + '">' + label + '</div>', iconSize: [22, 22], iconAnchor: [11, 11] });
     }
@@ -531,8 +865,15 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
         } else {
           playbackMarker.setLatLng([payload.lat, payload.lng]);
         }
-        if (follow) map.setView([payload.lat, payload.lng], map.getZoom(), { animate: false });
+        if (follow) {
+          const zoom = Math.max(map.getZoom(), 16);
+          map.setView([payload.lat, payload.lng], zoom, { animate: false });
+        }
+      } else if (playbackMarker) {
+        map.removeLayer(playbackMarker);
+        playbackMarker = null;
       }
+      if (payload.fitPreview) fitRoute();
       stops.forEach(function(stop) {
         const marker = window.__stopMarkers[stop.index];
         if (marker) marker.setIcon(stopIcon(stop.label, payload.stopIndex === stop.index));
@@ -540,11 +881,13 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
     };
     window.focusStoppage = function(index, lat, lng) {
       follow = false;
-      map.panTo([lat, lng], { animate: true });
+      map.setView([lat, lng], Math.max(map.getZoom(), 17), { animate: true });
       const marker = window.__stopMarkers[index];
       if (marker) marker.openPopup();
     };
     window.recenter = function() { follow = true; };
+    window.zoomIn = function() { map.zoomIn(); };
+    window.zoomOut = function() { map.zoomOut(); };
     window.invalidateMap = function() { map.invalidateSize(); };
     map.on('dragstart', function() {
       follow = false;
@@ -564,7 +907,7 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
       body: FutureBuilder<Map<String, dynamic>>(
         future: _future,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting && _latestData == null) {
+          if ((snapshot.connectionState == ConnectionState.waiting && _latestData == null) || !_mapsResolved) {
             return const PgLoadingState();
           }
           if (snapshot.hasError) {
@@ -577,7 +920,7 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
             );
           }
           final data = _latestData ?? snapshot.data!;
-          if (_controller == null) {
+          if (!_useGoogleMaps && _osmController == null) {
             return const PgEmptyState(
               message: 'No GPS points were recorded for this route session.',
               icon: Icon(Icons.map_outlined),
@@ -614,12 +957,67 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
     );
   }
 
+  Widget _mapView(Map<String, dynamic> data) {
+    if (_useGoogleMaps) {
+      final initial = _points.isNotEmpty
+          ? LatLng(_points.first.lat, _points.first.lng)
+          : const LatLng(19.8762, 75.3433);
+      return GoogleMap(
+        initialCameraPosition: _savedCamera ?? CameraPosition(target: initial, zoom: _followZoom),
+        mapType: _googleMapType,
+        polylines: _googlePolylines(),
+        markers: _googleMarkers(data),
+        zoomControlsEnabled: true,
+        myLocationButtonEnabled: false,
+        compassEnabled: true,
+        mapToolbarEnabled: false,
+        onMapCreated: (controller) async {
+          _googleController = controller;
+          _mapReady = true;
+          if (_savedCamera != null) {
+            await controller.moveCamera(CameraUpdate.newCameraPosition(_savedCamera!));
+          } else {
+            await _syncMap(fitPreview: !_inPlayback);
+          }
+        },
+        onCameraMove: (position) {
+          _savedCamera = position;
+          _currentZoom = position.zoom;
+        },
+        onCameraIdle: () {
+          _programmaticCamera = false;
+        },
+        onCameraMoveStarted: () {
+          if (_programmaticCamera) return;
+          if (_follow && _inPlayback) {
+            setState(() => _follow = false);
+          }
+        },
+      );
+    }
+    return WebViewWidget(controller: _osmController!);
+  }
+
   Widget _mapStack(Map<String, dynamic> data) {
     final employee = _asMap(data['employee']);
     final attendance = _asMap(data['attendance']);
     return Stack(
       children: [
-        Positioned.fill(child: WebViewWidget(controller: _controller!)),
+        Positioned.fill(child: _mapView(data)),
+        Positioned(
+          top: 8,
+          left: 8,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _mapTypeChip('Normal', _RouteMapType.normal),
+              const SizedBox(height: 6),
+              _mapTypeChip('Satellite', _RouteMapType.satellite),
+              const SizedBox(height: 6),
+              _mapTypeChip('Hybrid', _RouteMapType.hybrid),
+            ],
+          ),
+        ),
         Positioned(
           top: 8,
           right: 8,
@@ -632,13 +1030,17 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
               ),
               const SizedBox(height: 6),
               _mapButton(icon: Icons.my_location_rounded, label: 'Recenter', onTap: _recenter),
+              const SizedBox(height: 6),
+              _mapButton(icon: Icons.add_rounded, label: 'Zoom +', onTap: () => _zoomBy(1)),
+              const SizedBox(height: 6),
+              _mapButton(icon: Icons.remove_rounded, label: 'Zoom -', onTap: () => _zoomBy(-1)),
             ],
           ),
         ),
         if (_fullscreen)
           Positioned(
-            left: 8,
-            right: 72,
+            left: 88,
+            right: 88,
             top: 8,
             child: Material(
               color: Colors.white.withValues(alpha: 0.94),
@@ -647,7 +1049,7 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
                 padding: const EdgeInsets.all(8),
                 child: Text(
                   '${employee['full_name'] ?? 'Employee'} · ${attendance['attendance_date'] ?? ''}\nPlayback ${_istTime(_playbackAt)} · Now ${_istTime(_wallNow.toUtc())}',
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: AppColors.textPrimary),
                 ),
               ),
             ),
@@ -655,6 +1057,30 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
         if (_fullscreen)
           Positioned(left: 0, right: 0, bottom: 0, child: _controls()),
       ],
+    );
+  }
+
+  Widget _mapTypeChip(String label, _RouteMapType type) {
+    final selected = _mapType == type;
+    return Material(
+      color: selected ? AppColors.primary : Colors.white,
+      borderRadius: BorderRadius.circular(10),
+      elevation: 2,
+      child: InkWell(
+        onTap: () => _setMapType(type),
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: selected ? Colors.white : AppColors.textPrimary,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -671,9 +1097,9 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 18),
+              Icon(icon, size: 18, color: AppColors.textPrimary),
               const SizedBox(width: 4),
-              Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+              Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
             ],
           ),
         ),
@@ -702,6 +1128,8 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
             'Start ${_istTime(_asMap(attendance['punch_in'])['time'])} · End ${_istTime(_asMap(attendance['punch_out'])['time'])} · ${distance ?? '—'} km · ${_stops.length} stoppages',
             style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
+          if (!_useGoogleMaps)
+            const Text('OpenStreetMap fallback is active until Google Maps is configured.', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
           if (_points.isEmpty)
             const Text('GPS route unavailable. Recorded points did not pass the existing accuracy rules.', style: TextStyle(fontSize: 12, color: Color(0xFFB45309))),
           if (_points.isNotEmpty && (int.tryParse('$gaps') ?? 0) > 0)
@@ -713,6 +1141,32 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
     );
   }
 
+  Widget _choiceButton({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: selected ? AppColors.primary : const Color(0xFFF1F5F9),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: selected ? Colors.white : AppColors.textPrimary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _controls() {
     if (!_playbackEnabled) return const SizedBox.shrink();
     final sample = _sample();
@@ -720,6 +1174,7 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
         _asMap(_latestData?['summary'])['total_distance_km'] ??
         (_points.isEmpty ? 0 : _points.last.distanceKm);
     final elapsed = _points.isEmpty ? Duration.zero : _playbackAt.difference(_points.first.at);
+    final preview = !_inPlayback;
     return Material(
       color: Colors.white,
       child: Padding(
@@ -730,20 +1185,22 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 4,
+              runSpacing: 4,
               children: [
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   onPressed: _playing ? _pause : _play,
-                  icon: Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                  icon: Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: AppColors.textPrimary),
                 ),
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   onPressed: _restart,
-                  icon: const Icon(Icons.replay_rounded),
+                  icon: const Icon(Icons.replay_rounded, color: AppColors.textPrimary),
                 ),
                 DropdownButton<int>(
                   value: _speed,
                   underline: const SizedBox.shrink(),
+                  style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700),
                   items: [
                     for (final speed in _speeds) DropdownMenuItem(value: speed, child: Text('${speed}x')),
                   ],
@@ -752,28 +1209,31 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
                     setState(() => _speed = value);
                   },
                 ),
-                FilterChip(
-                  label: const Text('Follow'),
+                _choiceButton(
+                  label: 'Follow',
                   selected: _follow,
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (value) {
-                    setState(() => _follow = value);
-                    if (value) _recenter();
+                  onTap: () {
+                    setState(() => _follow = !_follow);
+                    if (_follow) _recenter();
                   },
                 ),
-                FilterChip(
-                  label: const Text('Remaining'),
+                _choiceButton(
+                  label: 'Remaining',
                   selected: _showRemaining,
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (value) {
-                    setState(() => _showRemaining = value);
+                  onTap: () {
+                    setState(() => _showRemaining = !_showRemaining);
                     _syncMap();
                   },
+                ),
+                _choiceButton(
+                  label: 'Show Full Route',
+                  selected: preview,
+                  onTap: _showFullRoute,
                 ),
               ],
             ),
             Slider(
-              value: _durationMs == 0 ? 0 : (_playheadMs / _durationMs) * 1000,
+              value: preview ? 0 : (_durationMs == 0 ? 0 : (_playheadMs / _durationMs) * 1000),
               min: 0,
               max: 1000,
               onChanged: _seek,
@@ -781,10 +1241,14 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'Playback ${_istTime(_playbackAt)} · Now ${_istTime(_wallNow.toUtc())}\n'
-                'Route ${_points.isEmpty ? '—' : _istTime(_points.first.at)} – ${_points.isEmpty ? '—' : _istTime(_points.last.at)} · '
-                '${sample.distanceKm.toStringAsFixed(2)} / $total km · Elapsed ${_durationLabel(elapsed)}',
-                style: const TextStyle(fontSize: 11, height: 1.3),
+                preview
+                    ? 'Complete recorded route · ${_points.isEmpty ? '—' : _istTime(_points.first.at)} – ${_points.isEmpty ? '—' : _istTime(_points.last.at)} · $total km'
+                    : 'Playback ${_istTime(_playbackAt)} · Now ${_istTime(_wallNow.toUtc())}\n'
+                        'Location ${_currentLocationLabel()}\n'
+                        'Locality ${_currentPlace?.locality ?? '—'} · Road ${_currentPlace?.road ?? '—'}\n'
+                        'Route ${_points.isEmpty ? '—' : _istTime(_points.first.at)} – ${_points.isEmpty ? '—' : _istTime(_points.last.at)} · '
+                        '${sample.distanceKm.toStringAsFixed(2)} / $total km · Elapsed ${_durationLabel(elapsed)}',
+                style: const TextStyle(fontSize: 11, height: 1.3, color: AppColors.textPrimary),
               ),
             ),
           ],
@@ -821,7 +1285,7 @@ class _ManagerTeamRouteMapScreenState extends State<ManagerTeamRouteMapScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Stoppage ${sequence.toString().padLeft(2, '0')}', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFEA580C))),
-                  Text(_stopLocation(stop), style: const TextStyle(fontSize: 12)),
+                  Text(_stopLocation(stopIndex, stop), style: const TextStyle(fontSize: 12)),
                   Text('Start: ${_istDateTime(stop['start_time'])}', style: const TextStyle(fontSize: 12)),
                   Text('End: ${_istDateTime(stop['end_time'])}', style: const TextStyle(fontSize: 12)),
                   Text('Duration: ${_stopDuration(stop)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),

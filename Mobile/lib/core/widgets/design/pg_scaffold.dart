@@ -25,19 +25,23 @@ class PgEmployeeShell extends StatelessWidget {
     final tab = EmployeeNavRoutes.tabForPath(location);
     final showNav = tab != null && auth.authenticated;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFFAFBFC),
-      body: child,
-      floatingActionButton: floatingActionButton,
-      bottomNavigationBar: showNav
-          ? PgFloatingBottomNav(
-              current: tab,
-              onTap: (selected) {
-                final target = EmployeeNavRoutes.pathForTab(selected);
-                if (location != target) context.go(target);
-              },
-            )
-          : null,
+    return ShellBackScope(
+      child: Scaffold(
+        backgroundColor: const Color(0xFFFAFBFC),
+        body: child,
+        floatingActionButton: floatingActionButton,
+        bottomNavigationBar: showNav
+            ? PgFloatingBottomNav(
+                current: tab,
+                onTap: (selected) {
+                  openBottomNavTab(
+                    context,
+                    EmployeeNavRoutes.pathForTab(selected),
+                  );
+                },
+              )
+            : null,
+      ),
     );
   }
 }

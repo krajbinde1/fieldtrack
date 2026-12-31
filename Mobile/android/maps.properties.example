@@ -1,0 +1,3 @@
+# Copy the line below into android/local.properties and paste a restricted
+# Google Maps SDK for Android key. Do not commit a real key.
+google.maps.api.key=

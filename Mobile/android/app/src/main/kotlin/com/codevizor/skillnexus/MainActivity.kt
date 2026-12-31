@@ -14,6 +14,7 @@ import java.io.File
 class MainActivity : FlutterFragmentActivity() {
     private val updateChannelName = "paramfieldtrack/app_update"
     private val deviceChannelName = "skillnexus/device_identity"
+    private val mapsChannelName = "skillnexus/maps"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -21,6 +22,14 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler { call, result ->
                 if (call.method == "androidId") {
                     result.success(stableAndroidId())
+                } else {
+                    result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, mapsChannelName)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "isGoogleMapsConfigured") {
+                    result.success(isGoogleMapsConfigured())
                 } else {
                     result.notImplemented()
                 }
@@ -64,6 +73,18 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun isGoogleMapsConfigured(): Boolean {
+        return try {
+            val info = packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
+            val key = info.metaData?.getString("com.google.android.geo.API_KEY")?.trim().orEmpty()
+            key.isNotEmpty() &&
+                !key.startsWith("YOUR_") &&
+                key != "\${GOOGLE_MAPS_API_KEY}"
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun stableAndroidId(): String? {
