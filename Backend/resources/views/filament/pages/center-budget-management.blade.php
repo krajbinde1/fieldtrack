@@ -40,7 +40,7 @@
             <div class="ft-budget-card"><span>Total Accrued Interest</span><strong>₹{{ $summary['total_accrued_interest'] ?? '0.00' }}</strong></div>
             <div class="ft-budget-card"><span>Pending Fund Requests</span><strong>{{ $summary['pending_fund_raise_requests'] ?? 0 }}</strong></div>
         </div>
-        @if (! empty($actions['request_fund']))
+        @if (! empty($actions['request_fund']) && empty($actions['initiate_fund_raise_request']))
             <form class="ft-budget-form" wire:submit.prevent="requestFund">
                 <label>Amount<input wire:model="amount" inputmode="decimal" /></label>
                 <label class="is-wide">Reason<input wire:model="reason" /></label>
@@ -49,9 +49,53 @@
                 </div>
             </form>
         @endif
+        @if (! empty($actions['initiate_fund_raise_request']))
+            <div class="ft-budget-actions">
+                <button type="button" class="ft-budget-button" wire:click="openFundRaiseForm">+ Fund Raise Request</button>
+            </div>
+            @if ($showFundRaiseForm)
+                <form class="ft-budget-form" wire:submit.prevent="requestFund">
+                    <label>Center
+                        <select wire:model="centerId">
+                            <option value="">Select center</option>
+                            @foreach (($board['dashboard']['centers'] ?? []) as $center)
+                                <option value="{{ $center->id }}">{{ $center->name }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label>Amount<input wire:model="amount" inputmode="decimal" /></label>
+                    <label class="is-wide">Remarks<input wire:model="remarks" /></label>
+                    <div class="ft-budget-form-actions">
+                        <button type="submit" class="ft-budget-button">Submit Fund Raise Request</button>
+                    </div>
+                </form>
+            @endif
+        @endif
     @endif
 
     @if ($section === 'requests')
+        @if (! empty($actions['initiate_fund_raise_request']))
+            <div class="ft-budget-actions">
+                <button type="button" class="ft-budget-button" wire:click="openFundRaiseForm">+ Fund Raise Request</button>
+            </div>
+            @if ($showFundRaiseForm)
+                <form class="ft-budget-form" wire:submit.prevent="requestFund">
+                    <label>Center
+                        <select wire:model="centerId">
+                            <option value="">Select center</option>
+                            @foreach (($board['dashboard']['centers'] ?? []) as $center)
+                                <option value="{{ $center->id }}">{{ $center->name }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label>Amount<input wire:model="amount" inputmode="decimal" /></label>
+                    <label class="is-wide">Remarks<input wire:model="remarks" /></label>
+                    <div class="ft-budget-form-actions">
+                        <button type="submit" class="ft-budget-button">Submit Fund Raise Request</button>
+                    </div>
+                </form>
+            @endif
+        @endif
         <div class="ft-budget-table-wrap">
             <table class="ft-budget-table">
                 <thead><tr><th>Reference</th><th>Center</th><th>Status</th><th class="num">Requested</th><th class="num">Approved</th><th class="num">Credited</th></tr></thead>
@@ -72,6 +116,7 @@
             </table>
         </div>
         @if ($requestId)
+            @php($selected = collect($board['requests'])->firstWhere('id', $requestId))
             <div class="ft-budget-form">
                 @if (! empty($actions['review_fund_request']) || ! empty($actions['approve_fund_request']))
                     <label>Recommended amount<input wire:model="recommendedAmount" /></label>
@@ -79,17 +124,16 @@
                     <label class="is-wide">Remarks<input wire:model="remarks" /></label>
                 @endif
                 <div class="ft-budget-form-actions">
-                    @if (! empty($actions['review_fund_request']))
-                        <button type="button" wire:click="coordinatorSubmit" class="ft-budget-button">Forward to Director</button>
+                    @if (! empty($actions['review_fund_request']) && in_array($selected['status'] ?? '', ['pending_center_coordinator', 'returned_for_correction'], true))
+                        <button type="button" wire:click="coordinatorSubmit" class="ft-budget-button">Approve</button>
                         <button type="button" wire:click="coordinatorReturn" class="ft-budget-button is-secondary">Return</button>
                         <button type="button" wire:click="coordinatorReject" class="ft-budget-button is-danger">Reject</button>
                     @endif
-                    @if (! empty($actions['approve_fund_request']))
+                    @if (! empty($actions['approve_fund_request']) && ($selected['status'] ?? '') === 'pending_director_approval')
                         <button type="button" wire:click="directorApprove" class="ft-budget-button">Approve</button>
                         <button type="button" wire:click="directorReject" class="ft-budget-button is-danger">Reject</button>
                     @endif
                 </div>
-                @php($selected = collect($board['requests'])->firstWhere('id', $requestId))
                 @if (! empty($selected['timeline']))
                     <div class="is-wide">
                         <p><strong>Approval history</strong></p>

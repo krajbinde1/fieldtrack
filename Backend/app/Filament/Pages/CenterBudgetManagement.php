@@ -82,6 +82,10 @@ class CenterBudgetManagement extends Page
 
     public bool $showCreditForm = false;
 
+    public bool $showFundRaiseForm = false;
+
+    public string $requestIdempotencyKey = '';
+
     public bool $showIncomeForm = false;
 
     public bool $showWithdrawalForm = false;
@@ -162,13 +166,30 @@ class CenterBudgetManagement extends Page
         ];
     }
 
+    public function openFundRaiseForm(): void
+    {
+        $this->showFundRaiseForm = ! $this->showFundRaiseForm;
+        if ($this->showFundRaiseForm && $this->requestIdempotencyKey === '') {
+            $this->requestIdempotencyKey = (string) str()->uuid();
+        }
+    }
+
     public function requestFund(): void
     {
-        $this->run(fn () => app(CenterBudgetService::class)->requestFunds($this->actor(), [
+        if ($this->requestIdempotencyKey === '') {
+            $this->requestIdempotencyKey = (string) str()->uuid();
+        }
+        $saved = $this->run(fn () => app(CenterBudgetService::class)->requestFunds($this->actor(), [
             'center_id' => $this->intOrNull($this->centerId),
             'amount' => $this->amount,
-            'reason' => $this->reason,
-        ]), 'Fund requirement submitted.');
+            'reason' => $this->reason !== '' ? $this->reason : $this->remarks,
+            'remarks' => $this->remarks !== '' ? $this->remarks : $this->reason,
+            'idempotency_key' => $this->requestIdempotencyKey,
+        ]), $this->actor()->isCenterManager() ? 'Fund requirement submitted.' : 'Fund raise request submitted.');
+        if ($saved) {
+            $this->showFundRaiseForm = false;
+            $this->requestIdempotencyKey = '';
+        }
     }
 
     public function coordinatorSubmit(): void

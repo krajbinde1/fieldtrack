@@ -87,31 +87,62 @@ final class CenterBudgetService
         $centerId = $this->resolveCenterId($user, $payload['center_id'] ?? null);
         $this->access->assertCenter($user, $centerId);
         $amount = $this->money($payload['amount'] ?? $payload['requested_amount'] ?? null, 'amount');
-        $reason = trim((string) ($payload['reason'] ?? ''));
+        $reason = trim((string) (($payload['remarks'] ?? '') !== '' && $payload['remarks'] !== null ? $payload['remarks'] : ($payload['reason'] ?? '')));
         if ($reason === '') {
-            throw ValidationException::withMessages(['reason' => 'Enter the reason for the fund request.']);
+            throw ValidationException::withMessages(['remarks' => 'Enter remarks for the fund raise request.']);
         }
         $key = $this->nullable($payload['idempotency_key'] ?? null);
+        $coordinatorInitiated = $user->isCenterCoordinator();
 
-        return DB::transaction(function () use ($user, $centerId, $amount, $reason, $key): array {
+        return DB::transaction(function () use ($user, $centerId, $amount, $reason, $key, $coordinatorInitiated): array {
             if ($key !== null) {
                 $existing = FundRaiseRequest::query()->where('idempotency_key', $key)->first();
                 if ($existing instanceof FundRaiseRequest) {
                     return $this->requestPayload($existing);
                 }
             }
+            $duplicate = FundRaiseRequest::query()
+                ->where('center_id', $centerId)
+                ->where('requested_by', $user->id)
+                ->where('requested_amount', $amount)
+                ->where('reason', $reason)
+                ->whereIn('status', [
+                    'pending_center_coordinator',
+                    'pending_director_approval',
+                    'approved_pending_budget_credit',
+                    'partially_credited',
+                    'returned_for_correction',
+                ])
+                ->lockForUpdate()
+                ->exists();
+            if ($duplicate) {
+                throw ValidationException::withMessages(['amount' => 'A matching fund raise request is already open for this center.']);
+            }
+            $center = Center::query()->findOrFail($centerId);
+            $directors = $coordinatorInitiated
+                ? $this->approvers->directors($center, (int) $user->id)->pluck('id')->map(fn ($id): int => (int) $id)->values()->all()
+                : null;
             $request = FundRaiseRequest::query()->create([
                 'center_id' => $centerId,
                 'reference' => $this->nextReference('FR'),
-                'status' => 'pending_center_coordinator',
+                'status' => $coordinatorInitiated ? 'pending_director_approval' : 'pending_center_coordinator',
                 'requested_amount' => $amount,
+                'recommended_amount' => $coordinatorInitiated ? $amount : null,
                 'reason' => $reason,
                 'requested_by' => $user->id,
+                'coordinator_user_id' => $coordinatorInitiated ? $user->id : null,
+                'coordinator_remarks' => $coordinatorInitiated ? $reason : null,
+                'required_director_user_ids' => $directors,
+                'submitted_to_director_at' => $coordinatorInitiated ? now() : null,
                 'idempotency_key' => $key,
             ]);
             $this->event($request, $user, 'requested', $reason);
-            $center = Center::query()->findOrFail($centerId);
-            $this->notifier->fundRequirement($center, (int) $request->id, $amount);
+            if ($coordinatorInitiated) {
+                $this->event($request->fresh(), $user, 'submitted_to_director', $reason);
+                $this->notifier->submittedToDirector($center, (int) $request->id, $amount);
+            } else {
+                $this->notifier->fundRequirement($center, (int) $request->id, $amount);
+            }
 
             return $this->requestPayload($request->fresh(['events', 'center']));
         });
@@ -132,6 +163,9 @@ final class CenterBudgetService
             $request = FundRaiseRequest::query()->whereKey($request->id)->lockForUpdate()->firstOrFail();
             if ($request->status !== 'pending_center_coordinator' && $request->status !== 'returned_for_correction') {
                 throw ValidationException::withMessages(['status' => 'This fund request is not awaiting coordinator review.']);
+            }
+            if ((int) $request->requested_by === (int) $user->id) {
+                throw ValidationException::withMessages(['status' => 'A coordinator-initiated fund raise request does not need a second coordinator approval.']);
             }
             if (in_array($action, ['reject', 'return'], true) && ($remarks === null || $remarks === '')) {
                 throw ValidationException::withMessages(['remarks' => 'Enter a reason.']);
@@ -1186,6 +1220,7 @@ final class CenterBudgetService
     {
         return [
             'request_fund' => $this->access->canRequestFunds($user),
+            'initiate_fund_raise_request' => $this->access->canInitiateFundRaiseRequest($user),
             'review_fund_request' => $this->access->canCoordinate($user),
             'approve_fund_request' => $this->access->canApprove($user),
             'credit_approved_fund' => $this->access->canCredit($user),

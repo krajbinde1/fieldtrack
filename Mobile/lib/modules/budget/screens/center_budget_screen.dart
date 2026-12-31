@@ -189,7 +189,7 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                         _card('Current Monthly Interest', summary['current_monthly_interest']),
                         _card('Accrued Interest', summary['total_accrued_interest']),
                         _card('Pending Fund Requests', summary['pending_fund_raise_requests']),
-                        if (actions['request_fund'] == true) ...[
+                        if (actions['request_fund'] == true && actions['initiate_fund_raise_request'] != true) ...[
                           TextField(controller: _amount, decoration: const InputDecoration(labelText: 'Required amount')),
                           TextField(controller: _reason, decoration: const InputDecoration(labelText: 'Reason')),
                           FilledButton(
@@ -201,6 +201,32 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                             child: const Text('Request Fund'),
                           ),
                         ],
+                        if (actions['initiate_fund_raise_request'] == true) ...[
+                          TextField(controller: _amount, decoration: const InputDecoration(labelText: 'Amount')),
+                          TextField(controller: _reason, decoration: const InputDecoration(labelText: 'Remarks')),
+                          FilledButton(
+                            onPressed: () => _post('/center-budget/requests', {
+                              'center_id': _centerId,
+                              'amount': _amount.text,
+                              'remarks': _reason.text,
+                              'reason': _reason.text,
+                            }),
+                            child: const Text('+ Fund Raise Request'),
+                          ),
+                        ],
+                      ],
+                      if (_section == 'requests' && actions['initiate_fund_raise_request'] == true) ...[
+                        TextField(controller: _amount, decoration: const InputDecoration(labelText: 'Amount')),
+                        TextField(controller: _reason, decoration: const InputDecoration(labelText: 'Remarks')),
+                        FilledButton(
+                          onPressed: () => _post('/center-budget/requests', {
+                            'center_id': _centerId,
+                            'amount': _amount.text,
+                            'remarks': _reason.text,
+                            'reason': _reason.text,
+                          }),
+                          child: const Text('+ Fund Raise Request'),
+                        ),
                       ],
                       if (_section == 'requests')
                         ..._requests.map((row) => ListTile(
@@ -211,14 +237,15 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                       if (_section == 'requests' && _requestId != null) ...[
                         TextField(controller: _amount, decoration: const InputDecoration(labelText: 'Recommended / approved amount')),
                         TextField(controller: _reason, decoration: const InputDecoration(labelText: 'Remarks')),
-                        if (actions['review_fund_request'] == true) ...[
+                        if (actions['review_fund_request'] == true &&
+                            (selected?['status'] == 'pending_center_coordinator' || selected?['status'] == 'returned_for_correction')) ...[
                           FilledButton(
                             onPressed: () => _post('/center-budget/requests/$_requestId/coordinator', {
                               'action': 'submit',
                               'recommended_amount': _amount.text.isEmpty ? null : _amount.text,
                               'remarks': _reason.text,
                             }),
-                            child: const Text('Submit to Director'),
+                            child: const Text('Approve'),
                           ),
                           TextButton(
                             onPressed: () => _post('/center-budget/requests/$_requestId/coordinator', {
@@ -227,8 +254,15 @@ class _CenterBudgetScreenState extends State<CenterBudgetScreen> {
                             }),
                             child: const Text('Return for Correction'),
                           ),
+                          TextButton(
+                            onPressed: () => _post('/center-budget/requests/$_requestId/coordinator', {
+                              'action': 'reject',
+                              'remarks': _reason.text,
+                            }),
+                            child: const Text('Reject'),
+                          ),
                         ],
-                        if (actions['approve_fund_request'] == true) ...[
+                        if (actions['approve_fund_request'] == true && selected?['status'] == 'pending_director_approval') ...[
                           FilledButton(
                             onPressed: () => _post('/center-budget/requests/$_requestId/director', {
                               'action': 'approve',

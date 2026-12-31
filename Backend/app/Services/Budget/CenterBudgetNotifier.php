@@ -82,8 +82,10 @@ final class CenterBudgetNotifier
     {
         $users = $this->notifier->managers($center)
             ->merge($center->coordinators()->where('is_active', true)->get());
+        $finance = User::query()->where('role', 'finance_team')->where('is_active', true)->get()
+            ->filter(fn (User $user): bool => $user->financeCenters()->whereKey($center->id)->exists() || $user->financeCenters()->count() === 0);
         $this->notifyCenterRole(
-            $users,
+            $users->merge($finance)->unique('id'),
             'fund_request_rejected',
             'fund-req:'.$requestId.':rejected',
             'Fund request rejected',

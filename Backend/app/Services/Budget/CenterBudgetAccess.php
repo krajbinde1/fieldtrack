@@ -20,7 +20,14 @@ final class CenterBudgetAccess
 
     public function canRequestFunds(User $user): bool
     {
-        return $user->isCenterManager();
+        return $user->isCenterManager()
+            || $user->isCenterCoordinator()
+            || $user->isFinanceTeam();
+    }
+
+    public function canInitiateFundRaiseRequest(User $user): bool
+    {
+        return $user->isCenterCoordinator() || $user->isFinanceTeam();
     }
 
     public function canCoordinate(User $user): bool
