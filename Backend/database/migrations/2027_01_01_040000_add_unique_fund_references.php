@@ -72,7 +72,9 @@ return new class extends Migration
             ]);
         }
 
-        DB::statement('ALTER TABLE center_fund_credits MODIFY fund_reference VARCHAR(20) NOT NULL');
+        if (Schema::getConnection()->getDriverName() !== 'sqlite') {
+            DB::statement('ALTER TABLE center_fund_credits MODIFY fund_reference VARCHAR(20) NOT NULL');
+        }
 
         $hasUnique = false;
         foreach (Schema::getIndexes('center_fund_credits') as $index) {

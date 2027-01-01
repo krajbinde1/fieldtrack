@@ -48,6 +48,10 @@ void main() {
     expect(find.textContaining('₹'), findsWidgets);
     expect(find.text('Review & Approve'), findsOneWidget);
     expect(find.text('EXP-2026-0012'), findsOneWidget);
+    expect(find.textContaining('Pending With'), findsNothing);
+    expect(find.textContaining('Pending Since'), findsNothing);
+    expect(find.textContaining('Last Reminder Sent'), findsNothing);
+    expect(find.byIcon(Icons.notifications_none_outlined), findsNothing);
     expect(tester.takeException(), isNull);
 
     await expectLater(
@@ -58,6 +62,91 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Nashik');
     await tester.pump();
     expect(find.text('No expenses in this list.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('pending expense cards show only a compact reminder icon', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(_boardApp(Brightness.light, pendingClaim: _pendingReminderClaim()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Review & Approve'), findsOneWidget);
+    expect(find.byIcon(Icons.notifications_none_outlined), findsOneWidget);
+    expect(find.text('Send Reminder'), findsNothing);
+    expect(find.textContaining('Pending With'), findsNothing);
+    expect(find.textContaining('Last Reminder Sent'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byIcon(Icons.notifications_none_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Send a reminder for this pending expense?'), findsOneWidget);
+    expect(find.text('Cancel'), findsOneWidget);
+  });
+
+  testWidgets('finance pending cards stay compact and open payment from Payment Done', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: ExpenseBoard(
+            title: 'Expenses',
+            welcomeName: 'Finance',
+            embedded: true,
+            detailPrefix: '/finance/expenses',
+            tabs: const [
+              ExpenseBoardTab('pending', 'Pending Payments'),
+              ExpenseBoardTab('paid', 'Paid Payments'),
+            ],
+            paymentTabs: const {'pending'},
+            reviewTabs: const {},
+            load: (tab) async => ExpenseBoardSnapshot(
+              claims: [
+                ExpenseRecord({
+                  ..._pendingReminderClaim().json,
+                  'status': 'approved',
+                  'status_label': 'Approved – Pending Payment',
+                  'can_pay': true,
+                  'vendor_name': 'Access Vendor',
+                }),
+              ],
+              counts: const {'pending': 1, 'paid': 0},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Payment Done'), findsOneWidget);
+    expect(find.byIcon(Icons.notifications_none_outlined), findsOneWidget);
+    expect(find.text('Send Reminder'), findsNothing);
+    expect(find.textContaining('Pending With'), findsNothing);
+    expect(find.textContaining('Pending Since'), findsNothing);
+    expect(find.textContaining('Last Reminder Sent'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('paid expense cards hide the reminder icon', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(_boardApp(Brightness.light));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.ensureVisible(find.text('Paid (1)'));
+    await tester.tap(find.text('Paid (1)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('EXP-2026-0008'), findsOneWidget);
+    expect(find.byIcon(Icons.notifications_none_outlined), findsNothing);
+    expect(find.textContaining('Last Reminder Sent'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -78,7 +167,7 @@ void main() {
     await tester.pumpWidget(_boardApp(Brightness.dark));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('Anita Deshmukh'), findsOneWidget);
+    expect(find.textContaining('Anita Deshmukh'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await expectLater(
@@ -136,7 +225,7 @@ void main() {
   });
 }
 
-Widget _boardApp(Brightness brightness) {
+Widget _boardApp(Brightness brightness, {ExpenseRecord? pendingClaim}) {
   return MaterialApp(
     theme: brightness == Brightness.dark ? AppTheme.dark() : AppTheme.light(),
     home: Scaffold(
@@ -162,10 +251,11 @@ Widget _boardApp(Brightness brightness) {
           ExpenseBoardTab('rejected', 'Rejected'),
         ],
         load: (tab) async {
+          final pending = pendingClaim ?? _claim();
           final visible = tab == 'paid'
               ? [_paidClaim()]
               : tab == 'pending'
-                  ? [_claim()]
+                  ? [pending]
                   : tab == 'approved' || tab == 'pending_payment'
                       ? [_claim()]
                       : const <ExpenseRecord>[];
@@ -229,6 +319,21 @@ ExpenseRecord _claim() {
           'time': '10:30 AM',
         },
       ],
+    },
+  });
+}
+
+ExpenseRecord _pendingReminderClaim() {
+  final claim = _claim();
+  return ExpenseRecord({
+    ...claim.json,
+    'reminder': {
+      'can_send': true,
+      'stage': 'pending_director',
+      'pending_with_role': 'Director',
+      'pending_with_user': 'Director',
+      'pending_since_label': '2 hours',
+      'last_reminder_label': null,
     },
   });
 }

@@ -40,7 +40,7 @@ trait ScopesRecordsByOrganization
         if ($model === ExpenseClaim::class) {
             $scoped = app(ExpenseClaimService::class)
                 ->applyVisibilityScope($query, $user)
-                ->with(['employee', 'center', 'createdBy', 'items', 'payment', 'vendor']);
+                ->with(['employee.bankDetails', 'center', 'createdBy', 'items', 'payment', 'vendor']);
         } elseif ($ids === null) {
             $scoped = $query;
         } elseif ($model === Attendance::class) {

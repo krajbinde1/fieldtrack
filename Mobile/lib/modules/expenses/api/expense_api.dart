@@ -132,6 +132,23 @@ class ExpenseRecord {
     final until = '${reminder['cooldown_until'] ?? ''}'.trim();
     return until.isNotEmpty && until.toLowerCase() != 'null';
   }
+
+  List<String> get reminderHistory {
+    final rows = reminder['history'];
+    if (rows is! List) return const [];
+    return [
+      for (final row in rows)
+        if (row is Map)
+          [
+            '${row['sent_label'] ?? ''}'.trim(),
+            [
+              '${row['sender'] ?? ''}'.trim(),
+              '${row['recipient'] ?? ''}'.trim(),
+            ].where((part) => part.isNotEmpty).join(' → '),
+            '${row['stage_label'] ?? ''}'.trim(),
+          ].where((part) => part.isNotEmpty).join(' · '),
+    ].where((line) => line.isNotEmpty).toList();
+  }
   bool get canDecide => json['can_decide'] == true;
   bool get canApprove => json.containsKey('can_approve') ? json['can_approve'] == true : canDecide;
   bool get canReject => json.containsKey('can_reject') ? json['can_reject'] == true : canDecide;

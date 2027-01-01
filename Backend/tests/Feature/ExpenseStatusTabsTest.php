@@ -128,8 +128,8 @@ it('keeps each approver tab aligned from submission through payment', function (
     Livewire::actingAs($manager)
         ->test(ListExpenseClaims::class)
         ->assertCanSeeTableRecords([$claim])
-        ->assertSee('Pending With')
-        ->assertSee('waiting on CM');
+        ->assertDontSee('Pending With')
+        ->assertDontSee('Last Reminder Sent');
     Livewire::actingAs($coordinator)
         ->test(ListExpenseClaims::class)
         ->assertCanNotSeeTableRecords([$claim]);
@@ -162,7 +162,9 @@ it('keeps each approver tab aligned from submission through payment', function (
         ->test(ListExpenseClaims::class)
         ->set('activeTab', 'approved')
         ->assertCanSeeTableRecords([$claim])
-        ->assertSee('waiting on Ravi Coordinator');
+        ->assertDontSee('Pending With')
+        ->assertDontSee('waiting on Ravi Coordinator')
+        ->assertDontSee('Last Reminder Sent');
 
     $this->actingAs($coordinator, 'sanctum')
         ->postJson('/api/director/expenses/'.$id.'/approve', ['remarks' => 'Center ok'])

@@ -94,6 +94,30 @@ class ExpenseClaimInfolist
                         auth()->user() instanceof User ? auth()->user() : null,
                         $record,
                     )['last_reminder_label'] ?? null),
+                TextEntry::make('reminder_history')
+                    ->label('Reminder History')
+                    ->placeholder('—')
+                    ->columnSpanFull()
+                    ->visible(fn (ExpenseClaim $record): bool => app(ExpenseReminderService::class)->payload(
+                        auth()->user() instanceof User ? auth()->user() : null,
+                        $record,
+                    )['history'] !== [])
+                    ->state(function (ExpenseClaim $record): string {
+                        $history = app(ExpenseReminderService::class)->payload(
+                            auth()->user() instanceof User ? auth()->user() : null,
+                            $record,
+                        )['history'] ?? [];
+
+                        return collect($history)->map(function (array $row): string {
+                            $when = trim((string) ($row['sent_label'] ?? ''));
+                            $sender = trim((string) ($row['sender'] ?? ''));
+                            $recipient = trim((string) ($row['recipient'] ?? ''));
+                            $stage = trim((string) ($row['stage_label'] ?? ''));
+                            $people = trim($sender.($sender !== '' && $recipient !== '' ? ' → ' : '').$recipient);
+
+                            return trim($when.($when !== '' && $people !== '' ? ' · ' : '').$people.($stage !== '' ? ' · '.$stage : ''));
+                        })->filter()->implode("\n");
+                    }),
                 TextEntry::make('payment_type')
                     ->label('Payment Type')
                     ->formatStateUsing(fn ($state, ExpenseClaim $record): string => $record->displayPaymentTypeLabel()),
@@ -103,6 +127,46 @@ class ExpenseClaimInfolist
                         : 'Vendor')
                     ->placeholder('—')
                     ->state(fn (ExpenseClaim $record): string => $record->cardPayeeName()),
+                TextEntry::make('vendor_bank_holder')
+                    ->label('Vendor account holder')
+                    ->placeholder('—')
+                    ->state(fn (ExpenseClaim $record): ?string => $record->vendor?->bank_account_holder)
+                    ->visible(fn (ExpenseClaim $record): bool => filled($record->vendor?->bank_account_holder) || filled($record->vendor?->bank_account_number)),
+                TextEntry::make('vendor_bank_name')
+                    ->label('Vendor bank')
+                    ->placeholder('—')
+                    ->state(fn (ExpenseClaim $record): ?string => $record->vendor?->bank_name)
+                    ->visible(fn (ExpenseClaim $record): bool => filled($record->vendor?->bank_name) || filled($record->vendor?->bank_account_number)),
+                TextEntry::make('vendor_bank_account')
+                    ->label('Vendor account number')
+                    ->placeholder('—')
+                    ->state(fn (ExpenseClaim $record): ?string => $record->vendor?->bank_account_number)
+                    ->visible(fn (ExpenseClaim $record): bool => filled($record->vendor?->bank_account_number)),
+                TextEntry::make('vendor_bank_ifsc')
+                    ->label('Vendor IFSC')
+                    ->placeholder('—')
+                    ->state(fn (ExpenseClaim $record): ?string => $record->vendor?->bank_ifsc)
+                    ->visible(fn (ExpenseClaim $record): bool => filled($record->vendor?->bank_ifsc)),
+                TextEntry::make('employee_bank_holder')
+                    ->label('Employee account holder')
+                    ->placeholder('—')
+                    ->state(fn (ExpenseClaim $record): ?string => self::employeeBank($record)?->account_holder_name)
+                    ->visible(fn (ExpenseClaim $record): bool => self::employeeBank($record) !== null),
+                TextEntry::make('employee_bank_name')
+                    ->label('Employee bank')
+                    ->placeholder('—')
+                    ->state(fn (ExpenseClaim $record): ?string => self::employeeBank($record)?->bank_name)
+                    ->visible(fn (ExpenseClaim $record): bool => self::employeeBank($record) !== null),
+                TextEntry::make('employee_bank_account')
+                    ->label('Employee account number')
+                    ->placeholder('—')
+                    ->state(fn (ExpenseClaim $record): ?string => self::employeeBank($record)?->account_number)
+                    ->visible(fn (ExpenseClaim $record): bool => self::employeeBank($record) !== null),
+                TextEntry::make('employee_bank_ifsc')
+                    ->label('Employee IFSC')
+                    ->placeholder('—')
+                    ->state(fn (ExpenseClaim $record): ?string => self::employeeBank($record)?->ifsc_code)
+                    ->visible(fn (ExpenseClaim $record): bool => self::employeeBank($record) !== null),
                 TextEntry::make('wallet_balance')
                     ->label('Center Wallet')
                     ->visible(fn (ExpenseClaim $record): bool => $record->usesCenterWallet())
@@ -236,6 +300,14 @@ class ExpenseClaimInfolist
                         ->state(fn (ExpenseClaim $record): array => app(ExpenseApprovalTimeline::class)->forClaim($record)),
                 ]),
         ]);
+    }
+
+    private static function employeeBank(ExpenseClaim $record): ?\App\Models\EmployeeBankDetail
+    {
+        $record->loadMissing('employee.bankDetails');
+
+        return $record->employee?->bankDetails?->firstWhere('is_current', true)
+            ?? $record->employee?->bankDetails?->first();
     }
 
     /**

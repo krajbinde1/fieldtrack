@@ -75,6 +75,7 @@ final class ExpenseClaimService
             'payment.paidBy',
             'walletTransaction.approvedBy',
             'vendor',
+            'employee.bankDetails',
         ];
     }
 
@@ -684,11 +685,7 @@ final class ExpenseClaimService
         }
 
         if ($user->isFinanceTeam()) {
-            if ($claim->payment_status === ExpensePaymentStatus::Paid
-                || $claim->payment_status === ExpensePaymentStatus::SettledViaWallet
-                || $claim->status === ExpenseClaimStatus::Rejected
-                || $this->canRecordPayment($user, $claim)
-                || ($claim->isPartiallyPaid() && ! $claim->isFullyPaid())) {
+            if ($this->financeCanView($user, $claim)) {
                 return;
             }
 
@@ -1109,6 +1106,8 @@ final class ExpenseClaimService
             'expense_classification_label' => $claim->expense_classification?->label(),
             'vendor_id' => $claim->vendor_id,
             'vendor_name' => $claim->vendor?->name,
+            'vendor_bank' => $this->vendorBankPayload($claim),
+            'employee_bank' => $this->employeeBankPayload($claim),
             'wallet_name' => $claim->walletDisplayName(),
             'payee_name' => $claim->cardPayeeName(),
             'wallet_settlement_status' => $claim->wallet_settlement_status,
@@ -2341,6 +2340,72 @@ final class ExpenseClaimService
     {
         return $this->centerIsVisible($user, (int) $claim->center_id)
             || $this->employeeAssignedToManager($user, $claim);
+    }
+
+    private function financeCanView(User $user, ExpenseClaim $claim): bool
+    {
+        if ($claim->status === ExpenseClaimStatus::Rejected
+            || $claim->payment_status === ExpensePaymentStatus::Paid
+            || $claim->payment_status === ExpensePaymentStatus::SettledViaWallet
+            || $claim->isFullyPaid()
+            || ($claim->isPartiallyPaid() && ! $claim->isFullyPaid())
+            || $this->canRecordPayment($user, $claim)) {
+            return true;
+        }
+
+        if ($claim->payment_status !== ExpensePaymentStatus::Unpaid
+            || $claim->isFullyPaid()
+            || ! in_array($claim->status, [ExpenseClaimStatus::Approved, ExpenseClaimStatus::PendingFinal], true)) {
+            return false;
+        }
+
+        $claim->loadMissing('approvals');
+
+        return $claim->approvals->contains(
+            fn ($approval): bool => (int) $approval->level === 3 && $approval->action === 'approved',
+        ) && ! $claim->approvals->contains(
+            fn ($approval): bool => $approval->action === 'rejected',
+        );
+    }
+
+    /**
+     * @return array{account_holder: ?string, bank_name: ?string, account_number: ?string, ifsc: ?string}|null
+     */
+    private function vendorBankPayload(ExpenseClaim $claim): ?array
+    {
+        $vendor = $claim->vendor;
+        if ($vendor === null) {
+            return null;
+        }
+
+        return [
+            'account_holder' => $vendor->bank_account_holder,
+            'bank_name' => $vendor->bank_name,
+            'account_number' => $vendor->bank_account_number,
+            'ifsc' => $vendor->bank_ifsc,
+        ];
+    }
+
+    /**
+     * @return array{account_holder: ?string, bank_name: ?string, account_number: ?string, ifsc: ?string, branch: ?string}|null
+     */
+    private function employeeBankPayload(ExpenseClaim $claim): ?array
+    {
+        $claim->loadMissing('employee.bankDetails');
+        $bank = $claim->employee?->bankDetails
+            ?->firstWhere('is_current', true)
+            ?? $claim->employee?->bankDetails?->first();
+        if ($bank === null) {
+            return null;
+        }
+
+        return [
+            'account_holder' => $bank->account_holder_name,
+            'bank_name' => $bank->bank_name,
+            'account_number' => $bank->account_number,
+            'ifsc' => $bank->ifsc_code,
+            'branch' => $bank->branch_name,
+        ];
     }
 
     private function employeeAssignedToManager(User $user, ExpenseClaim $claim): bool

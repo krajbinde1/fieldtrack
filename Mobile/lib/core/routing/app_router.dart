@@ -200,6 +200,7 @@ GoRouter createRouter(
             apiPrefix: '/finance/expenses',
             canDecide: false,
             canPay: auth.userRole.isFinanceTeam,
+            openPayment: state.uri.queryParameters['pay'] == '1',
           ),
         ),
         GoRoute(
@@ -693,6 +694,7 @@ GoRouter createRouter(
             apiPrefix: '/director/expenses',
             canDecide: true,
             canPay: auth.userRole.isAdmin,
+            openPayment: state.uri.queryParameters['pay'] == '1',
           ),
         ),
         GoRoute(

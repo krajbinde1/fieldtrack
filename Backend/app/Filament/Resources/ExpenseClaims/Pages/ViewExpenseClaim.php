@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ExpenseClaims\Pages;
 
+use App\Filament\Resources\ExpenseClaims\Actions\CompleteExpensePaymentAction;
 use App\Filament\Resources\ExpenseClaims\ExpenseClaimResource;
 use App\Models\ExpenseClaim;
 use App\Models\ExpenseItem;
@@ -10,18 +11,11 @@ use App\Services\Expenses\ExpenseClaimService;
 use App\Services\Expenses\ExpenseReminderService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
-use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
-use Filament\Forms\Components\Radio;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
-use Filament\Schemas\Components\Utilities\Get;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -50,6 +44,10 @@ class ViewExpenseClaim extends ViewRecord
                 ->label('Send Reminder')
                 ->icon('heroicon-o-bell')
                 ->color('info')
+                ->requiresConfirmation()
+                ->modalHeading('Send Reminder')
+                ->modalDescription('Send a reminder for this pending expense?')
+                ->modalSubmitActionLabel('Send Reminder')
                 ->disabled(fn (): bool => $this->expenseActionBusy)
                 ->action(function () use ($reminders, $user): void {
                     if ($this->expenseActionBusy) {
@@ -137,121 +135,13 @@ class ViewExpenseClaim extends ViewRecord
         }
 
         if ($user instanceof User) {
-            $suggested = $record->usesCenterWallet() ? 'wallet' : 'vendor_payment';
-            $actions[] = Action::make('pay')
-                ->label('Complete Payment')
-                ->color('info')
-                ->visible(fn (): bool => $this->paymentActionsVisible($user))
-                ->disabled(fn (): bool => $this->expenseActionBusy)
-                ->extraAttributes(['wire:loading.attr' => 'disabled'])
-                ->modalHeading('Complete Payment')
-                ->schema([
-                    Radio::make('completion_method')
-                        ->label('Payment type')
-                        ->options([
-                            'vendor_payment' => 'Direct Payment to Vendor',
-                            'wallet' => 'Settle with Center Wallet',
-                        ])
-                        ->default($suggested)
-                        ->required()
-                        ->live(),
-                    Placeholder::make('suggested_method')
-                        ->label('Suggested payment method')
-                        ->content(fn (): string => $record->payment_type?->label() ?? 'Reimbursement'),
-                    Placeholder::make('vendor_name')
-                        ->label('Vendor')
-                        ->content(fn (): string => (string) ($record->vendor?->name ?: ($record->employee?->full_name ?: $record->createdBy?->name ?: '—')))
-                        ->visible(fn (Get $get): bool => (string) $get('completion_method') === 'vendor_payment'),
-                    Placeholder::make('center_name')
-                        ->label('Center Name')
-                        ->content(fn (): string => (string) ($record->center?->name ?? '—')),
-                    Placeholder::make('claim_number')
-                        ->label('Expense Reference Number')
-                        ->content(fn (): string => $record->claimNumber()),
-                    Placeholder::make('expense_amount')
-                        ->label('Approved Amount')
-                        ->content(fn (): string => '₹'.number_format((float) $record->total_amount, 2)),
-                    Placeholder::make('wallet_balance')
-                        ->label('Available Wallet Balance')
-                        ->content(function (): string {
-                            $current = $this->getRecord();
-                            $preview = $current instanceof ExpenseClaim
-                                ? app(ExpenseClaimService::class)->settlementWalletPreview($current)
-                                : [];
-
-                            return '₹'.($preview['available_balance'] ?? $preview['current_balance'] ?? '0.00');
-                        })
-                        ->visible(fn (Get $get): bool => (string) $get('completion_method') === 'wallet'),
-                    Placeholder::make('balance_after')
-                        ->label('Remaining Balance After Settlement')
-                        ->content(function (): string {
-                            $current = $this->getRecord();
-                            $preview = $current instanceof ExpenseClaim
-                                ? app(ExpenseClaimService::class)->settlementWalletPreview($current)
-                                : [];
-
-                            return '₹'.($preview['balance_after_settlement'] ?? '0.00');
-                        })
-                        ->visible(fn (Get $get): bool => (string) $get('completion_method') === 'wallet'),
-                    TextInput::make('amount')
-                        ->label('Approved Amount')
-                        ->numeric()
-                        ->readOnly()
-                        ->dehydrated()
-                        ->required()
-                        ->default(fn (): string => (string) $this->record->total_amount),
-                    DatePicker::make('paid_on')
-                        ->label(fn (Get $get): string => (string) $get('completion_method') === 'wallet' ? 'Actual Settlement Date' : 'Actual Paid Date')
-                        ->required()
-                        ->default(now())
-                        ->maxDate(now()),
-                    Select::make('payment_mode')
-                        ->label('Payment Mode')
-                        ->required(fn (Get $get): bool => (string) $get('completion_method') === 'vendor_payment')
-                        ->visible(fn (Get $get): bool => (string) $get('completion_method') === 'vendor_payment')
-                        ->live()
-                        ->options([
-                            'bank_transfer' => 'Bank Transfer',
-                            'upi' => 'UPI',
-                            'cheque' => 'Cheque',
-                            'cash' => 'Cash',
-                        ]),
-                    TextInput::make('reference_number')
-                        ->label('UTR / Transaction Reference')
-                        ->maxLength(120)
-                        ->visible(fn (Get $get): bool => (string) $get('completion_method') === 'vendor_payment')
-                        ->required(fn (Get $get): bool => (string) $get('completion_method') === 'vendor_payment' && in_array((string) $get('payment_mode'), ['upi', 'bank_transfer', 'cheque'], true)),
-                    Textarea::make('remarks')
-                        ->label('Remarks')
-                        ->maxLength(1000),
-                    FileUpload::make('attachment')
-                        ->label('Payment Proof Attachment')
-                        ->visible(fn (Get $get): bool => (string) $get('completion_method') === 'vendor_payment')
-                        ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
-                        ->maxSize(5120)
-                        ->storeFiles(false),
-                    Checkbox::make('confirm_settlement')
-                        ->label(fn (Get $get): string => (string) $get('completion_method') === 'wallet'
-                            ? 'I confirm this center wallet settlement.'
-                            : 'I confirm this vendor payment.')
-                        ->accepted()
-                        ->required(),
-                ])
-                ->action(function (array $data) use ($service, $user): void {
-                    $proof = $data['attachment'] ?? null;
-                    unset($data['attachment']);
-                    if (is_array($proof)) {
-                        $proof = $proof[array_key_first($proof)] ?? null;
-                    }
-                    $wallet = (string) ($data['completion_method'] ?? '') === 'wallet';
-                    if ($wallet) {
-                        $data['confirm_settlement'] = true;
-                    }
-                    $this->decide(
-                        fn () => $service->markPaid($user, $this->record, $data, $proof instanceof UploadedFile ? $proof : null),
-                        $wallet ? 'Expense settled with center wallet' : 'Expense paid directly to vendor',
-                    );
-                });
+            $actions[] = CompleteExpensePaymentAction::make(
+                visible: fn (): bool => $this->paymentActionsVisible($user),
+                disabled: fn (): bool => $this->expenseActionBusy,
+                after: function (): void {
+                    $this->refreshExpenseDetails();
+                },
+            );
             $actions[] = Action::make('rejectPayment')
                 ->label('Reject')
                 ->color('danger')

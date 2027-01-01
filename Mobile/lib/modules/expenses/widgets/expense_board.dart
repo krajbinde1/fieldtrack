@@ -231,6 +231,11 @@ class _ExpenseBoardState extends State<ExpenseBoard> with SingleTickerProviderSt
     if (mounted) await _load();
   }
 
+  Future<void> _openPayment(ExpenseRecord claim) async {
+    await context.push('${widget.detailPrefix}/${claim.id}?pay=1');
+    if (mounted) await _load();
+  }
+
   Future<void> _add() async {
     final center = widget.centerId;
     await context.push(center == null ? '/expenses/new' : '/expenses/new?center_id=$center');
@@ -387,6 +392,9 @@ class _ExpenseBoardState extends State<ExpenseBoard> with SingleTickerProviderSt
                     surface: surface,
                     apiPrefix: widget.detailPrefix,
                     onOpen: () => _open(claim),
+                    onAction: widget.paymentTabs.contains(_tabKey)
+                        ? () => _openPayment(claim)
+                        : () => _open(claim),
                     onReminded: (_) => _load(),
                   );
                 },
@@ -573,6 +581,7 @@ class _ExpenseRequestCard extends StatelessWidget {
     required this.surface,
     required this.apiPrefix,
     required this.onOpen,
+    required this.onAction,
     required this.onReminded,
   });
 
@@ -581,6 +590,7 @@ class _ExpenseRequestCard extends StatelessWidget {
   final Color surface;
   final String apiPrefix;
   final VoidCallback onOpen;
+  final VoidCallback onAction;
   final ValueChanged<ExpenseRecord> onReminded;
 
   @override
@@ -593,7 +603,10 @@ class _ExpenseRequestCard extends StatelessWidget {
     return Material(
       color: surface,
       borderRadius: BorderRadius.circular(12),
-      child: Ink(
+      child: InkWell(
+        onTap: onOpen,
+        borderRadius: BorderRadius.circular(12),
+        child: Ink(
           decoration: BoxDecoration(
             color: surface,
             borderRadius: BorderRadius.circular(12),
@@ -607,12 +620,6 @@ class _ExpenseRequestCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                InkWell(
-                  onTap: onOpen,
-                  borderRadius: BorderRadius.circular(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -670,36 +677,41 @@ class _ExpenseRequestCard extends StatelessWidget {
                           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: title),
                         ),
                         const SizedBox(height: 8),
-                        FilledButton(
-                          onPressed: onOpen,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            minimumSize: const Size(0, 34),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                          ),
-                          child: Text(action),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (claim.canSendReminder) ...[
+                              ExpenseReminderIconButton(
+                                claim: claim,
+                                apiPrefix: apiPrefix,
+                                onUpdated: onReminded,
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            FilledButton(
+                              onPressed: onAction,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                minimumSize: const Size(0, 34),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                              ),
+                              child: Text(action),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ],
                 ),
-                    ],
-                  ),
-                ),
-                ExpenseReminderBar(
-                  claim: claim,
-                  apiPrefix: apiPrefix,
-                  compact: true,
-                  onUpdated: onReminded,
-                ),
               ],
             ),
           ),
         ),
+      ),
     );
   }
 }

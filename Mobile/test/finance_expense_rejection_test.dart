@@ -52,6 +52,7 @@ void main() {
     );
     await tester.pump();
 
+    expect(find.text('Payment Done'), findsOneWidget);
     expect(find.text('Complete Payment'), findsWidgets);
     expect(find.widgetWithText(OutlinedButton, 'Reject'), findsOneWidget);
     expect(find.text('Direct Payment to Vendor'), findsOneWidget);
@@ -81,6 +82,7 @@ void main() {
             claimId: int.parse(state.pathParameters['id']!),
             apiPrefix: '/finance/expenses',
             canPay: true,
+            openPayment: state.uri.queryParameters['pay'] == '1',
           ),
         ),
       ],

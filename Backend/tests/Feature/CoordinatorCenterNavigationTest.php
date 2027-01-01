@@ -116,7 +116,6 @@ function centerSidebarLabels(): array
         'Reports',
         'Expenses',
         'Financial Reports',
-        'Center Budget & Fund Management',
         'Payroll',
         'Payroll Reports',
         'Center Wallet',
@@ -150,7 +149,6 @@ function mainSidebarLabels(): array
         'Team Management',
         'Expenses',
         'Financial Reports',
-        'Center Budget & Fund Management',
         'Payroll',
         'Payroll Reports',
         'Center Wallet',
@@ -251,17 +249,17 @@ function assertExpensesSidebar(TestResponse $response): void
     $link = expenseSidebarLink();
 
     expect($link)->not->toBeNull()
-        ->and($link['group'])->toBe('Finance & Expenses')
-        ->and($link['collapsible'])->toBeFalse()
+        ->and($link['group'])->toBe('Finance Management')
+        ->and($link['collapsible'])->toBeTrue()
         ->and($link['url'])->toContain('/admin/expense-claims');
 
     $html = $response->getContent();
 
-    expect($html)->toMatch('/<nav class="fi-sidebar-nav">[\s\S]*data-group-label="Finance &amp; Expenses"[\s\S]*href="[^"]*\/admin\/expense-claims"[\s\S]*<\/nav>/');
+    expect($html)->toMatch('/<nav class="fi-sidebar-nav">[\s\S]*data-group-label="Finance Management"[\s\S]*href="[^"]*\/admin\/expense-claims"[\s\S]*<\/nav>/');
 
-    preg_match('/<li\b[^>]*data-group-label="Finance &amp; Expenses"[^>]*>/', $html, $group);
+    preg_match('/<li\b[^>]*data-group-label="Finance Management"[^>]*>/', $html, $group);
 
-    expect($group[0] ?? '')->not->toContain('fi-collapsible')
+    expect($group[0] ?? '')->toContain('fi-collapsible')
         ->and($group[0] ?? '')->toContain('fi-sidebar-group');
 }
 
@@ -332,7 +330,6 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
             'Main Dashboard',
             'Expenses',
             'Financial Reports',
-            'Center Budget & Fund Management',
             'Payroll',
             'Payroll Reports',
             'Center Wallet',
@@ -431,7 +428,6 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         'Users',
         'Expenses',
         'Financial Reports',
-        'Center Budget & Fund Management',
         'Payroll',
         'Payroll Reports',
         'Center Wallet',
@@ -475,7 +471,6 @@ it('switches the shared sidebar when a center is opened and restores it afterwar
         'Users',
         'Expenses',
         'Financial Reports',
-        'Center Budget & Fund Management',
         'Payroll',
         'Payroll Reports',
         'Center Wallet',

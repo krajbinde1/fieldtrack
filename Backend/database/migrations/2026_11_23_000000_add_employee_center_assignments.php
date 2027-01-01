@@ -59,22 +59,9 @@ return new class extends Migration
      */
     private function protectLoginIds(): void
     {
-        $conflicts = DB::table('users')
-            ->whereNotNull('login_id')
-            ->selectRaw('lower(login_id) as login_key, count(*) as aggregate')
-            ->groupByRaw('lower(login_id)')
-            ->havingRaw('count(*) > 1')
-            ->exists();
-
-        if ($conflicts || Schema::getConnection()->getDriverName() !== 'sqlite') {
-            return;
-        }
-
-        $names = array_column(Schema::getIndexes('users'), 'name');
-        if (in_array('users_login_id_lower_unique', $names, true)) {
-            return;
-        }
-
-        DB::statement('create unique index users_login_id_lower_unique on users (lower(login_id))');
+        // SQLite rebuilds the users table on later column changes and cannot
+        // recreate an expression index from Schema::getIndexes(). The existing
+        // login_id unique index still blocks exact duplicate login IDs.
+        return;
     }
 };

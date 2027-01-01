@@ -61,6 +61,7 @@ final class ExpenseReminderService
             'pending_amount' => $this->pendingAmount($claim),
             'stage' => $stage['key'] ?? null,
             'stage_label' => $stage['label'] ?? null,
+            'history' => $this->history($claim),
         ];
     }
 
@@ -299,6 +300,33 @@ final class ExpenseReminderService
             ->first();
 
         return $previous?->created_at ?? $claim->submitted_at ?? $claim->created_at;
+    }
+
+    /**
+     * @return list<array{sent_at: ?string, sent_label: ?string, sender: ?string, recipient: ?string, stage_label: ?string}>
+     */
+    private function history(ExpenseClaim $claim): array
+    {
+        if (! $this->ready()) {
+            return [];
+        }
+
+        return ExpenseReminder::query()
+            ->with(['sender', 'recipient'])
+            ->where('expense_claim_id', $claim->id)
+            ->latest('sent_at')
+            ->latest('id')
+            ->limit(20)
+            ->get()
+            ->map(fn (ExpenseReminder $reminder): array => [
+                'sent_at' => $reminder->sent_at?->timezone('Asia/Kolkata')->toDateTimeString(),
+                'sent_label' => $reminder->sent_at?->timezone('Asia/Kolkata')->format('d M Y, h:i A'),
+                'sender' => $reminder->sender?->name,
+                'recipient' => $reminder->recipient?->name,
+                'stage_label' => $reminder->stage_label,
+            ])
+            ->values()
+            ->all();
     }
 
     private function lastReminder(ExpenseClaim $claim, string $stage): ?ExpenseReminder

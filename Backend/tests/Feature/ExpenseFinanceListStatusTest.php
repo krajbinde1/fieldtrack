@@ -65,8 +65,6 @@ it('shows a single finance status column on every finance expense tab', function
         ->test(ListExpenseClaims::class)
         ->assertCanSeeTableRecords([$pending])
         ->assertTableColumnVisible('status')
-        ->assertTableColumnHidden('pending_with')
-        ->assertTableColumnHidden('payment_status')
         ->assertTableColumnVisible('expense_classification')
         ->assertTableColumnVisible('payment_type')
         ->assertTableColumnVisible('vendor.name')
@@ -75,19 +73,13 @@ it('shows a single finance status column on every finance expense tab', function
         ->assertDontSee('Approved – Pending Payment')
         ->set('activeTab', 'paid')
         ->assertCanSeeTableRecords([$vendor, $wallet])
-        ->assertTableColumnHidden('pending_with')
-        ->assertTableColumnHidden('payment_status')
         ->assertSee('Direct Paid to Vendor')
         ->assertSee('Settled with Center Wallet')
         ->set('activeTab', 'rejected')
         ->assertCanSeeTableRecords([$rejected])
-        ->assertTableColumnHidden('pending_with')
-        ->assertTableColumnHidden('payment_status')
         ->assertSee('Rejected by Finance')
         ->set('activeTab', 'history')
         ->assertCanSeeTableRecords([$vendor, $wallet])
-        ->assertTableColumnHidden('pending_with')
-        ->assertTableColumnHidden('payment_status')
         ->assertSee('Direct Paid to Vendor')
         ->assertSee('Settled with Center Wallet');
 });
@@ -144,7 +136,7 @@ it('derives the finance list status from the completed payment method', function
         ->assertSee('Settled with Center Wallet');
 });
 
-it('keeps pending with and payment columns on non-finance expense lists', function () {
+it('keeps the compact expense list free of reminder detail columns', function () {
     $org = seedOrg();
     $org['centerA']->update(['primary_center_manager_id' => $org['centerManager']->id]);
     $coordinator = financeRejectCoordinator($org);
@@ -156,9 +148,9 @@ it('keeps pending with and payment columns on non-finance expense lists', functi
         ->test(ListExpenseClaims::class)
         ->set('activeTab', 'pending')
         ->assertCanSeeTableRecords([$claim])
-        ->assertTableColumnVisible('pending_with')
-        ->assertTableColumnVisible('payment_status')
-        ->assertSee('Pending With')
+        ->assertDontSee('Pending With')
+        ->assertDontSee('Pending Since')
+        ->assertDontSee('Last Reminder Sent')
         ->assertSee('Approved – Pending Payment');
 
     $this->actingAs($org['centerManager'], 'web');
@@ -166,8 +158,7 @@ it('keeps pending with and payment columns on non-finance expense lists', functi
         ->test(ListExpenseClaims::class)
         ->set('activeTab', 'approved')
         ->assertCanSeeTableRecords([$claim])
-        ->assertTableColumnVisible('pending_with')
-        ->assertTableColumnVisible('payment_status')
-        ->assertSee('Pending With')
+        ->assertDontSee('Pending With')
+        ->assertDontSee('Last Reminder Sent')
         ->assertSee('Approved – Pending Payment');
 });

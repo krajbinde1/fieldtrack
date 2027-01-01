@@ -7,10 +7,10 @@ it('serves the navy-to-ocean sidebar theme on the admin panel without changing t
 
     $dashboard = $this->actingAs($org['admin'])->get('/admin')->assertOk()->getContent();
     expect($dashboard)
-        ->toContain('--ft-sidebar-top: #15336B')
-        ->toContain('--ft-sidebar-middle: #194AA3')
-        ->toContain('--ft-sidebar-bottom: #226DA0')
-        ->toContain('--ft-sidebar-indicator: #2DD4BF')
+        ->toContain('--ft-sidebar-top: #142D52')
+        ->toContain('--ft-sidebar-middle: #142D52')
+        ->toContain('--ft-sidebar-bottom: #142D52')
+        ->toContain('--ft-sidebar-indicator: #38DFCB')
         ->toContain('fi-sidebar-item-badge-ctn')
         ->toContain('sn-sidebar-brand')
         ->toContain('SkillNexus ERP')
@@ -63,5 +63,25 @@ it('keeps the same sidebar navigation for each web login role after the redesign
         ->toContain('--ft-sidebar-gradient')
         ->toContain('sn-sidebar-brand')
         ->toContain('SkillNexus ERP')
-        ->toContain('Everything in One Ecosystem');
+        ->toContain('Everything in One Ecosystem')
+        ->toContain('ftSidebarCollapsedGroups')
+        ->toContain('toggleCollapsedGroup')
+        ->not->toContain('syncSidebarAccordion');
 })->with(['admin', 'director', 'center_manager', 'center_coordinator']);
+
+it('serves independent multi-expand sidebar group behavior without the single-expand accordion', function () {
+    $org = seedOrg();
+
+    $html = $this->actingAs($org['admin'])->get('/admin')->assertOk()->getContent();
+
+    expect($html)
+        ->toContain('ftSidebarCollapsedGroups')
+        ->toContain('sessionStorage')
+        ->toContain('restoreSidebarGroups')
+        ->toContain('defaultCollapsedGroups')
+        ->toContain('isSidebarFullRefresh')
+        ->not->toContain('syncSidebarAccordion')
+        ->not->toContain('installSidebarAccordion')
+        ->toContain('Finance Management')
+        ->toContain('HR &amp; Payroll Management');
+});

@@ -239,7 +239,7 @@ it('lets admin reject a pending payment from the web panel and keeps the claim c
 
     $this->actingAs($finance, 'web');
     Livewire::test(ViewExpenseClaim::class, ['record' => $id])
-        ->assertSee('Complete Payment')
+        ->assertSee('Payment Done')
         ->assertSee('Reject')
         ->callAction('rejectPayment', ['remarks' => 'Web finance rejection'])
         ->assertHasNoActionErrors();
@@ -253,7 +253,7 @@ it('lets admin reject a pending payment from the web panel and keeps the claim c
         ->test(ListExpenseClaims::class)
         ->assertSee('Rejected')
         ->set('activeTab', 'rejected')
-        ->assertSee($claim->claimNumber())
+        ->assertCanSeeTableRecords([$claim])
         ->assertSee('Rejected by Finance');
 
     $this->actingAs($org['userA'], 'sanctum')

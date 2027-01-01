@@ -25,6 +25,7 @@ class ExpenseDetailScreen extends StatefulWidget {
     this.canDecide = false,
     this.canPay = false,
     this.readOnly = false,
+    this.openPayment = false,
     this.auth,
   });
 
@@ -33,6 +34,7 @@ class ExpenseDetailScreen extends StatefulWidget {
   final bool canDecide;
   final bool canPay;
   final bool readOnly;
+  final bool openPayment;
   final AuthController? auth;
 
   @override
@@ -49,6 +51,8 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
   String _paidOn = DateFormat('yyyy-MM-dd').format(DateTime.now());
   bool _confirmWallet = false;
   bool _acting = false;
+  final _paymentFormKey = GlobalKey();
+  bool _paymentFocusRequested = false;
 
   @override
   void initState() {
@@ -194,6 +198,19 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
             );
           }
           final claim = _claim ?? snapshot.data!;
+          if (widget.openPayment && claim.canPay && !_paymentFocusRequested) {
+            _paymentFocusRequested = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              final target = _paymentFormKey.currentContext;
+              if (target != null) {
+                Scrollable.ensureVisible(
+                  target,
+                  duration: const Duration(milliseconds: 250),
+                  alignment: 0.05,
+                );
+              }
+            });
+          }
           return ExpenseDetailView(
             claim: claim,
             apiPrefix: widget.apiPrefix,
@@ -205,6 +222,7 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
             },
             canPay: widget.readOnly ? false : claim.canPay,
             readOnly: widget.readOnly,
+            paymentFormKey: _paymentFormKey,
             acting: _acting,
             remarks: _remarks,
             reference: _reference,
@@ -428,6 +446,7 @@ class ExpenseDetailView extends StatelessWidget {
     required this.onReject,
     required this.onPay,
     this.onFinanceReject,
+    this.paymentFormKey,
   });
 
   final ExpenseRecord claim;
@@ -454,6 +473,7 @@ class ExpenseDetailView extends StatelessWidget {
   final VoidCallback onReject;
   final VoidCallback onPay;
   final VoidCallback? onFinanceReject;
+  final Key? paymentFormKey;
 
   bool get _canApprove => !readOnly && claim.canApprove;
   bool get _canReject => !readOnly && claim.canReject;
@@ -517,6 +537,8 @@ class ExpenseDetailView extends StatelessWidget {
                       ),
                     if (claim.isWalletExpense || (claim.json['vendor_name'] != null && '${claim.json['vendor_name']}'.trim().isNotEmpty))
                       _line(claim.isWalletExpense ? 'Center Wallet' : 'Vendor', claim.vendorDisplayName, title, muted),
+                    ..._bankLines(claim.json['vendor_bank'], 'Vendor', title, muted),
+                    ..._bankLines(claim.json['employee_bank'], 'Employee', title, muted),
                     if (claim.wallet != null && claim.paymentStatus != 'unpaid') ...[
                       _line('Wallet balance', formatInr(claim.wallet!['current_balance']), title, muted),
                       _line('After settlement', formatInr(claim.wallet!['balance_after_settlement'] ?? claim.wallet!['expected_balance_after_approval']), title, muted),
@@ -704,12 +726,14 @@ class ExpenseDetailView extends StatelessWidget {
               ],
               if (payable) ...[
                 const SizedBox(height: 12),
-                _panel(
+                KeyedSubtree(
+                  key: paymentFormKey,
+                  child: _panel(
                   surface,
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Complete Payment', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
+                      Text('Payment Done', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
                       const SizedBox(height: 8),
                       Material(
                         type: MaterialType.transparency,
@@ -747,7 +771,13 @@ class ExpenseDetailView extends StatelessWidget {
                           onChanged: (value) => onPaymentMode(value ?? 'upi'),
                         ),
                         const SizedBox(height: 8),
-                        TextField(controller: reference, decoration: const InputDecoration(labelText: 'UTR / reference number', isDense: true)),
+                        TextField(
+                          controller: reference,
+                          decoration: InputDecoration(
+                            labelText: paymentMode == 'cash' ? 'UTR / reference number (optional)' : 'UTR / reference number',
+                            isDense: true,
+                          ),
+                        ),
                       ] else ...[
                         _line('Center', claim.centerName.isEmpty ? '—' : claim.centerName, title, muted),
                         if (claim.wallet != null) ...[
@@ -790,6 +820,7 @@ class ExpenseDetailView extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
                 ),
               ],
             ],
@@ -905,6 +936,26 @@ class ExpenseDetailView extends StatelessWidget {
             ),
           ),
         ),
+    ];
+  }
+
+  List<Widget> _bankLines(Object? raw, String prefix, Color title, Color muted) {
+    if (raw is! Map) return const [];
+    final bank = Map<String, dynamic>.from(raw);
+    final holder = '${bank['account_holder'] ?? ''}'.trim();
+    final name = '${bank['bank_name'] ?? ''}'.trim();
+    final account = '${bank['account_number'] ?? ''}'.trim();
+    final ifsc = '${bank['ifsc'] ?? ''}'.trim();
+    final branch = '${bank['branch'] ?? ''}'.trim();
+    if (holder.isEmpty && name.isEmpty && account.isEmpty && ifsc.isEmpty) {
+      return const [];
+    }
+    return [
+      if (holder.isNotEmpty) _line('$prefix account holder', holder, title, muted),
+      if (name.isNotEmpty) _line('$prefix bank', name, title, muted),
+      if (account.isNotEmpty) _line('$prefix account number', account, title, muted),
+      if (ifsc.isNotEmpty) _line('$prefix IFSC', ifsc, title, muted),
+      if (branch.isNotEmpty) _line('$prefix branch', branch, title, muted),
     ];
   }
 

@@ -55,7 +55,7 @@ it('hides edit draft on the finance expense list and keeps view plus pending pay
 
     Livewire::actingAs($finance)
         ->test(ViewExpenseClaim::class, ['record' => $pendingId])
-        ->assertSee('Complete Payment')
+        ->assertSee('Payment Done')
         ->assertSee('Reject');
 
     $this->actingAs($finance)

@@ -19,6 +19,27 @@
                 }
             });
         }
+        var SIDEBAR_GROUPS_KEY = 'ftSidebarCollapsedGroups';
+
+        function sidebarNavigationType() {
+            try {
+                var entries = window.performance && performance.getEntriesByType
+                    ? performance.getEntriesByType('navigation')
+                    : [];
+                if (entries && entries[0] && entries[0].type) {
+                    return entries[0].type;
+                }
+            } catch (e) {}
+            if (window.performance && performance.navigation) {
+                return performance.navigation.type === 1 ? 'reload' : 'navigate';
+            }
+            return 'navigate';
+        }
+
+        function isSidebarFullRefresh() {
+            return sidebarNavigationType() === 'reload';
+        }
+
         function sidebarGroupLabels() {
             return Array.prototype.map.call(
                 document.querySelectorAll('.fi-main-sidebar .fi-sidebar-group[data-group-label]'),
@@ -41,11 +62,48 @@
             return active;
         }
 
-        function applyCollapsedGroups(collapsed) {
+        function defaultCollapsedGroups() {
+            var labels = sidebarGroupLabels();
+            var active = activeSidebarGroupLabel();
+            return labels.filter(function (label) {
+                return label !== active;
+            });
+        }
+
+        function readSessionCollapsedGroups() {
+            try {
+                var raw = sessionStorage.getItem(SIDEBAR_GROUPS_KEY);
+                if (raw === null) {
+                    return null;
+                }
+                var parsed = JSON.parse(raw);
+                return Array.isArray(parsed) ? parsed : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function persistCollapsedGroups(collapsed) {
             var next = Array.isArray(collapsed) ? collapsed : [];
+            try {
+                sessionStorage.setItem(SIDEBAR_GROUPS_KEY, JSON.stringify(next));
+            } catch (e) {}
             try {
                 localStorage.setItem('collapsedGroups', JSON.stringify(next));
             } catch (e) {}
+        }
+
+        function normalizeCollapsedGroups(collapsed) {
+            var labels = sidebarGroupLabels();
+            var source = Array.isArray(collapsed) ? collapsed : defaultCollapsedGroups();
+            return labels.filter(function (label) {
+                return source.indexOf(label) !== -1;
+            });
+        }
+
+        function applyCollapsedGroups(collapsed) {
+            var next = normalizeCollapsedGroups(collapsed);
+            persistCollapsedGroups(next);
             if (window.Alpine && typeof window.Alpine.store === 'function') {
                 var store = window.Alpine.store('sidebar');
                 if (store) {
@@ -66,38 +124,45 @@
             });
         }
 
-        function syncSidebarAccordion() {
+        function restoreSidebarGroups() {
             var labels = sidebarGroupLabels();
             if (!labels.length) {
                 return;
             }
-            var active = activeSidebarGroupLabel();
-            applyCollapsedGroups(labels.filter(function (label) {
-                return label !== active;
-            }));
+            var persisted = readSessionCollapsedGroups();
+            if (!window.__ftSidebarGroupsReady && (isSidebarFullRefresh() || persisted === null)) {
+                applyCollapsedGroups(defaultCollapsedGroups());
+            } else {
+                applyCollapsedGroups(persisted === null ? defaultCollapsedGroups() : persisted);
+            }
+            window.__ftSidebarGroupsReady = true;
         }
 
-        function installSidebarAccordion() {
+        function installSidebarGroups() {
             if (!window.Alpine || typeof window.Alpine.store !== 'function') {
                 return;
             }
             var store = window.Alpine.store('sidebar');
-            if (!store || store.__ftAccordion) {
+            if (!store) {
                 return;
             }
-            store.__ftAccordion = true;
-            store.toggleCollapsedGroup = function (group) {
-                var labels = sidebarGroupLabels();
-                var collapsed = Array.isArray(this.collapsedGroups) ? this.collapsedGroups : labels.slice();
-                var isCollapsed = collapsed.indexOf(group) !== -1;
-                var next = isCollapsed
-                    ? labels.filter(function (label) {
-                        return label !== group;
-                    })
-                    : labels.slice();
-                this.collapsedGroups = next;
-                applyCollapsedGroups(next);
+            store.groupIsCollapsed = function (group) {
+                return Array.isArray(this.collapsedGroups) && this.collapsedGroups.indexOf(group) !== -1;
             };
+            store.toggleCollapsedGroup = function (group) {
+                var collapsed = Array.isArray(this.collapsedGroups)
+                    ? this.collapsedGroups.slice()
+                    : defaultCollapsedGroups();
+                var index = collapsed.indexOf(group);
+                if (index === -1) {
+                    collapsed.push(group);
+                } else {
+                    collapsed.splice(index, 1);
+                }
+                this.collapsedGroups = collapsed;
+                applyCollapsedGroups(collapsed);
+            };
+            store.__ftSidebarGroups = true;
         }
 
         function bindSidebarProfile() {
@@ -115,9 +180,25 @@
         }
 
         function bootSidebar() {
-            installSidebarAccordion();
-            syncSidebarAccordion();
+            installSidebarGroups();
+            restoreSidebarGroups();
             bindSidebarProfile();
+        }
+
+        if (isSidebarFullRefresh()) {
+            try {
+                sessionStorage.removeItem(SIDEBAR_GROUPS_KEY);
+            } catch (e) {}
+            try {
+                localStorage.removeItem('collapsedGroups');
+            } catch (e) {}
+        } else {
+            var primedGroups = readSessionCollapsedGroups();
+            if (primedGroups) {
+                try {
+                    localStorage.setItem('collapsedGroups', JSON.stringify(primedGroups));
+                } catch (e) {}
+            }
         }
 
         if (document.readyState === 'loading') {
@@ -129,6 +210,17 @@
             window.requestAnimationFrame(bootSidebar);
         });
         document.addEventListener('alpine:initialized', bootSidebar);
+        document.addEventListener('livewire:init', function () {
+            if (!window.Livewire || typeof Livewire.hook !== 'function') {
+                return;
+            }
+            Livewire.hook('morph.updated', function () {
+                window.requestAnimationFrame(function () {
+                    installSidebarGroups();
+                    restoreSidebarGroups();
+                });
+            });
+        });
     })();
 </script>
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0" />

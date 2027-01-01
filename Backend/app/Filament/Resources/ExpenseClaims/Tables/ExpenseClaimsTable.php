@@ -7,6 +7,7 @@ use App\Enums\ExpenseClassification;
 use App\Enums\ExpensePaymentStatus;
 use App\Enums\ExpensePaymentType;
 use App\Enums\ExpenseType;
+use App\Filament\Resources\ExpenseClaims\Actions\CompleteExpensePaymentAction;
 use App\Filament\Resources\ExpenseClaims\ExpenseClaimResource;
 use App\Filament\Support\EmployeeSelect;
 use App\Models\ExpenseClaim;
@@ -150,10 +151,19 @@ class ExpenseClaimsTable
                 EditAction::make()
                     ->label('Edit Draft')
                     ->visible(fn (ExpenseClaim $record): bool => ExpenseClaimResource::canEditDraft($record)),
+                ViewAction::make(),
+                CompleteExpensePaymentAction::make(),
                 Action::make('sendReminder')
                     ->label('Send Reminder')
                     ->icon('heroicon-o-bell')
-                    ->color('info')
+                    ->iconButton()
+                    ->outlined()
+                    ->color('gray')
+                    ->tooltip('Send Reminder')
+                    ->requiresConfirmation()
+                    ->modalHeading('Send Reminder')
+                    ->modalDescription('Send a reminder for this pending expense?')
+                    ->modalSubmitActionLabel('Send Reminder')
                     ->visible(function (ExpenseClaim $record): bool {
                         $user = auth()->user();
 
@@ -173,7 +183,6 @@ class ExpenseClaimsTable
                             Notification::make()->title($message)->danger()->send();
                         }
                     }),
-                ViewAction::make(),
             ]);
     }
 

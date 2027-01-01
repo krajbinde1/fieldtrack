@@ -58,9 +58,9 @@ it('hides payment actions and refreshes the details after a vendor payment', fun
     Livewire::actingAs($finance)
         ->test(ListExpenseClaims::class)
         ->set('activeTab', 'pending_payment')
-        ->assertDontSee($claim->claim_number)
+        ->assertCanNotSeeTableRecords([$claim->fresh()])
         ->set('activeTab', 'paid')
-        ->assertSee($claim->claim_number)
+        ->assertCanSeeTableRecords([$claim->fresh()])
         ->assertSee('Direct Paid to Vendor')
         ->assertDontSee('Pending With');
 });
@@ -88,7 +88,7 @@ it('hides payment actions and refreshes the wallet after settlement', function (
 
     $this->actingAs($finance, 'web');
     Livewire::test(ViewExpenseClaim::class, ['record' => $id])
-        ->assertSee('Complete Payment')
+        ->assertSee('Payment Done')
         ->assertSee('Reject')
         ->callAction('pay', [
             'completion_method' => 'wallet',
@@ -110,9 +110,9 @@ it('hides payment actions and refreshes the wallet after settlement', function (
     Livewire::actingAs($finance)
         ->test(ListExpenseClaims::class)
         ->set('activeTab', 'pending_payment')
-        ->assertDontSee(ExpenseClaim::query()->findOrFail($id)->claim_number)
+        ->assertCanNotSeeTableRecords([ExpenseClaim::query()->findOrFail($id)])
         ->set('activeTab', 'paid')
-        ->assertSee(ExpenseClaim::query()->findOrFail($id)->claim_number)
+        ->assertCanSeeTableRecords([ExpenseClaim::query()->findOrFail($id)])
         ->assertSee('Settled with Center Wallet')
         ->assertDontSee('Pending With');
 });
@@ -149,9 +149,9 @@ it('hides payment actions and refreshes the rejected details after finance rejec
     Livewire::actingAs($finance)
         ->test(ListExpenseClaims::class)
         ->set('activeTab', 'pending_payment')
-        ->assertDontSee($claim->claim_number)
+        ->assertCanNotSeeTableRecords([$claim->fresh()])
         ->set('activeTab', 'rejected')
-        ->assertSee($claim->claim_number)
+        ->assertCanSeeTableRecords([$claim->fresh()])
         ->assertSee('Rejected by Finance')
         ->assertDontSee('Pending With');
 });
