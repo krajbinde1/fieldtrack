@@ -45,7 +45,7 @@ class AdminPanelProvider extends PanelProvider
             ->brandName(config('brand.product_name'))
             ->brandLogo(fn () => view('filament.partials.skillnexus-sidebar-logo'))
             ->brandLogoHeight('auto')
-            ->favicon(asset('brand/favicon.ico'))
+            ->favicon(asset('brand/favicon.ico').'?v='.(is_file(public_path('brand/favicon.ico')) ? filemtime(public_path('brand/favicon.ico')) : '1'))
             ->maxContentWidth(Width::Full)
             ->colors([
                 'primary' => Color::hex('#0B2D6B'),

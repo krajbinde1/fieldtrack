@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title', 'SkillNexus ERP') — {{ $brand['product_name'] ?? 'SkillNexus ERP' }}</title>
-    <link rel="icon" href="{{ asset('brand/favicon.ico') }}">
+    <link rel="icon" href="{{ asset('brand/favicon.ico') }}?v={{ is_file(public_path('brand/favicon.ico')) ? filemtime(public_path('brand/favicon.ico')) : '1' }}">
     <style>
         :root {
             --navy: {{ $brand['colors']['primary'] ?? '#0B2D6B' }};
