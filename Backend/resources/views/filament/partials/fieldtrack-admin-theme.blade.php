@@ -410,9 +410,16 @@
     html.fieldtrack-admin .fi-sidebar-group-button {
         display: flex;
         align-items: center;
-        gap: 0.4rem;
-        padding: 0.18rem 0.3rem 0.18rem 0;
-        border-radius: 0.4rem;
+        gap: 0.7rem;
+        min-height: 2.3rem;
+        padding: 0.45rem 0.7rem 0.45rem 0.75rem;
+        border-radius: 0.55rem;
+        color: var(--ft-sidebar-text-soft);
+        font-family: Poppins, "Segoe UI", sans-serif;
+        font-size: 0.875rem;
+        font-weight: 500;
+        line-height: 1.3;
+        letter-spacing: 0;
     }
 
     html.fieldtrack-admin .fi-sidebar-group.fi-collapsible > .fi-sidebar-group-btn {
@@ -420,7 +427,8 @@
     }
 
     html.fieldtrack-admin .fi-sidebar-group.fi-collapsible > .fi-sidebar-group-btn:hover {
-        background: rgba(255, 255, 255, 0.05);
+        background: var(--ft-sidebar-hover);
+        color: #fff;
     }
 
     html.fieldtrack-admin .fi-sidebar-nav-groups,
@@ -440,24 +448,27 @@
     html.fieldtrack-admin .fi-sidebar-group .fi-sidebar-group-label {
         flex: 1 1 auto;
         min-width: 0;
-        color: var(--ft-sidebar-heading) !important;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        font-size: 0.68rem !important;
-        font-weight: 600 !important;
-        line-height: 1.3;
-        padding-inline: 0.15rem 0;
-        margin-top: 0.1rem;
-        margin-bottom: 0.1rem;
+        color: inherit !important;
+        font-family: Poppins, "Segoe UI", sans-serif;
+        text-transform: none;
+        letter-spacing: 0;
+        font-size: 0.875rem !important;
+        font-weight: 500 !important;
+        line-height: 1.25;
+        padding: 0;
+        margin: 0;
         white-space: normal;
+        overflow: visible;
         overflow-wrap: break-word;
     }
 
     html.fieldtrack-admin .fi-sidebar-group-btn > .fi-icon,
     html.fieldtrack-admin .fi-sidebar-group-dropdown-trigger-btn .fi-icon {
-        width: 1.15rem;
-        height: 1.15rem;
-        color: var(--ft-sidebar-heading) !important;
+        width: 1.2rem;
+        height: 1.2rem;
+        flex: 0 0 auto;
+        color: #fff !important;
+        opacity: 0.92;
     }
 
     html.fieldtrack-admin .fi-sidebar-group-dropdown-trigger-btn {
@@ -471,20 +482,23 @@
 
     html.fieldtrack-admin .fi-sidebar-group-collapse-btn {
         flex: 0 0 auto;
-        width: 1.6rem !important;
-        height: 1.6rem !important;
-        margin: 0 !important;
-        color: var(--ft-sidebar-heading) !important;
+        width: 1.2rem !important;
+        height: 1.2rem !important;
+        margin: 0 0 0 auto !important;
+        color: rgba(255, 255, 255, 0.7) !important;
         background: transparent !important;
     }
 
     html.fieldtrack-admin .fi-sidebar-group-collapse-btn:hover {
-        background: rgba(255, 255, 255, 0.1) !important;
+        background: transparent !important;
+        color: #fff !important;
     }
 
     html.fieldtrack-admin .fi-sidebar-group-collapse-btn svg,
     html.fieldtrack-admin .fi-sidebar-group-btn > svg {
-        color: var(--ft-sidebar-heading) !important;
+        width: 1.05rem;
+        height: 1.05rem;
+        color: inherit !important;
     }
 
     html.fieldtrack-admin .fi-sidebar-item,
@@ -507,10 +521,12 @@
         padding: 0.45rem 0.7rem 0.45rem 0.75rem !important;
         background: transparent !important;
         box-shadow: none !important;
+        font-family: Poppins, "Segoe UI", sans-serif;
         font-weight: 500;
         font-size: 0.875rem;
         line-height: 1.3;
         letter-spacing: 0;
+        text-transform: none;
         transition: background 0.15s ease, color 0.15s ease;
     }
 
@@ -550,6 +566,10 @@
         flex: 1 1 auto;
         min-width: 0;
         color: inherit !important;
+        font-family: Poppins, "Segoe UI", sans-serif;
+        font-size: 0.875rem;
+        font-weight: inherit;
+        text-transform: none;
         white-space: normal;
         overflow: visible;
         text-overflow: unset;
@@ -610,6 +630,12 @@
     html.fieldtrack-admin .fi-sidebar-item.fi-active svg {
         color: #fff !important;
         opacity: 1;
+    }
+
+    html.fieldtrack-admin .fi-sidebar-item-grouped-border {
+        width: 1.2rem;
+        height: 1.2rem;
+        flex: 0 0 1.2rem;
     }
 
     html.fieldtrack-admin .fi-sidebar-item-grouped-border-part,
@@ -686,9 +712,11 @@
         border-radius: 0.55rem;
         text-decoration: none;
         color: var(--ft-sidebar-text-soft) !important;
+        font-family: Poppins, "Segoe UI", sans-serif;
         font-weight: 500;
         font-size: 0.875rem;
         letter-spacing: 0;
+        text-transform: none;
         line-height: 1.3;
         background: transparent;
         border: 0;
@@ -744,6 +772,9 @@
     html.fieldtrack-admin .fi-sidebar-nav .ft-main-dashboard-label {
         min-width: 0;
         color: inherit;
+        font-family: Poppins, "Segoe UI", sans-serif;
+        font-size: 0.875rem;
+        text-transform: none;
         white-space: normal;
         overflow-wrap: break-word;
     }
