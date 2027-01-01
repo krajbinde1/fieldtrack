@@ -15,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 class CenterManagerAccountService
 {
-    public const DUPLICATE_CENTER_MANAGER = 'This center already has a Center Manager. Replace the existing assignment instead of creating another account.';
+    public const DUPLICATE_CENTER_MANAGER = 'This Center Manager is already assigned to the selected center.';
 
     public static function credentialMessage(string $loginId, string $password): string
     {
@@ -32,8 +32,7 @@ class CenterManagerAccountService
 
     /**
      * Create or reuse a Center Manager and assign them to the coordinator's centers.
-     * Each selected center keeps a single manager. An existing manager on that center
-     * is replaced for that center only.
+     * Existing managers on those centers stay assigned.
      *
      * @param  array<string, mixed>  $data
      * @return array{user: User, created: bool, login_id: string, password: ?string}
@@ -69,7 +68,7 @@ class CenterManagerAccountService
 
     /**
      * Create a Center Manager for one of the coordinator's centers.
-     * A center that already has a manager is rejected. This does not replace that manager.
+     * Additional managers can be assigned without replacing the existing managers.
      *
      * @param  array<string, mixed>  $data
      * @return array{user: User, created: bool, login_id: string, password: ?string}
@@ -85,7 +84,6 @@ class CenterManagerAccountService
 
         try {
             $this->assertCentersInScope($actor, $centerIds, 'center_id');
-            $this->assertCentersAreOpen($centerIds);
 
             return $this->createAndInstall($actor, [
                 'name' => $data['name'] ?? $data['full_name'] ?? '',
@@ -271,7 +269,13 @@ class CenterManagerAccountService
 
                 $center->centerManagers()->detach($manager->id);
                 if ((int) $center->primary_center_manager_id === (int) $manager->id) {
-                    $center->forceFill(['primary_center_manager_id' => null])->save();
+                    $nextPrimary = $center->centerManagers()
+                        ->where('users.role', UserRole::CenterManager->value)
+                        ->where('users.is_active', true)
+                        ->where('users.is_center_login', false)
+                        ->orderBy('users.id')
+                        ->value('users.id');
+                    $center->forceFill(['primary_center_manager_id' => $nextPrimary])->save();
                 }
             }
 
@@ -283,37 +287,12 @@ class CenterManagerAccountService
                     ]);
                 }
 
-                $center->centerManagers()->sync([(int) $manager->id]);
-                $center->forceFill(['primary_center_manager_id' => $manager->id])->save();
+                $center->centerManagers()->syncWithoutDetaching([(int) $manager->id]);
+                if ((int) ($center->primary_center_manager_id ?? 0) < 1) {
+                    $center->forceFill(['primary_center_manager_id' => $manager->id])->save();
+                }
             }
         });
-    }
-
-    /**
-     * @param  list<int>  $centerIds
-     */
-    private function assertCentersAreOpen(array $centerIds): void
-    {
-        foreach ($centerIds as $centerId) {
-            $center = Center::query()->find($centerId);
-            if (! $center instanceof Center) {
-                throw ValidationException::withMessages([
-                    'center_id' => 'You can only assign a Center Manager to your centers.',
-                ]);
-            }
-
-            $hasManager = $center->centerManagers()
-                ->where('users.role', UserRole::CenterManager->value)
-                ->where('users.is_center_login', false)
-                ->exists();
-            $primaryId = (int) ($center->primary_center_manager_id ?? 0);
-
-            if ($hasManager || $primaryId > 0) {
-                throw ValidationException::withMessages([
-                    'center_id' => self::DUPLICATE_CENTER_MANAGER,
-                ]);
-            }
-        }
     }
 
     private function remapCenterManagerErrors(ValidationException $exception): ValidationException

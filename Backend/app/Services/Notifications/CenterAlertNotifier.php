@@ -20,7 +20,14 @@ final class CenterAlertNotifier
     public function managers(Center $center, string $type, string $dedupe, string $title, string $body, string $route): void
     {
         $this->safely(function () use ($center, $type, $dedupe, $title, $body, $route): void {
-            $users = $center->centerManagers()->where('users.is_active', true)->get();
+            $users = $center->centerManagers()
+                ->where('users.is_active', true)
+                ->where('users.role', \App\Enums\UserRole::CenterManager->value)
+                ->where(function ($query): void {
+                    $query->where('users.is_center_login', false)
+                        ->orWhereNull('users.is_center_login');
+                })
+                ->get();
             $this->notifier->notifyUsers($users, $type, $dedupe, $title, $body, $route);
         });
     }

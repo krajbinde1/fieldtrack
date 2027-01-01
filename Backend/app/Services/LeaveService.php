@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\LeaveStatus;
 use App\Enums\LeaveType;
+use App\Models\AppNotification;
 use App\Models\Attendance;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
@@ -125,6 +126,8 @@ final class LeaveService
             return $fresh;
         });
 
+        $this->dismissPendingManagerAlerts('leave_submitted', 'leave-submitted:'.$fresh->id);
+
         $employee = $fresh->employee;
         if ($employee instanceof Employee) {
             app(CenterAlertNotifier::class)->employee(
@@ -162,6 +165,8 @@ final class LeaveService
 
             return $locked->fresh($this->relations());
         });
+
+        $this->dismissPendingManagerAlerts('leave_submitted', 'leave-submitted:'.$fresh->id);
 
         $employee = $fresh->employee;
         if ($employee instanceof Employee) {
@@ -275,6 +280,17 @@ final class LeaveService
                 'from_date' => 'This leave overlaps an existing pending or approved request.',
             ]);
         }
+    }
+
+    private function dismissPendingManagerAlerts(string $type, string $dedupePrefix): void
+    {
+        AppNotification::query()
+            ->where('type', $type)
+            ->where('dedupe_key', 'like', $dedupePrefix.':%')
+            ->update([
+                'read_at' => now(),
+                'dismissed_at' => now(),
+            ]);
     }
 
     private function requireEmployee(User $user): Employee

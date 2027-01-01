@@ -70,10 +70,10 @@ final class WalletNotifier
     {
         $center->loadMissing(['centerManagers', 'primaryCenterManager']);
         $managers = $center->centerManagers
-            ->filter(fn (User $user): bool => $user->is_active && $user->isCenterManager());
+            ->filter(fn (User $user): bool => $user->is_active && $user->isCenterManager() && ! $user->isCenterLogin());
 
         $primary = $center->primaryCenterManager;
-        if ($primary instanceof User && $primary->is_active && $primary->isCenterManager()) {
+        if ($primary instanceof User && $primary->is_active && $primary->isCenterManager() && ! $primary->isCenterLogin()) {
             $managers->push($primary);
         }
 

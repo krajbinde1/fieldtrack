@@ -103,9 +103,11 @@ class ListEmployees extends ListRecords
         $tree = [];
         foreach (app(TeamCenterDirectory::class)->grouped($actor) as $group) {
             $centerId = (int) $group['center']->id;
-            $manager = $group['manager'] instanceof User
-                ? [$this->managerCard($actor, $access, $group['manager'], $centerId)]
-                : [];
+            $manager = collect($group['managers'] ?? [])
+                ->filter(fn ($user): bool => $user instanceof User)
+                ->map(fn (User $user): array => $this->managerCard($actor, $access, $user, $centerId))
+                ->values()
+                ->all();
             $employees = $group['employees']
                 ->map(fn (Employee $employee): array => $this->employeeCard($actor, $access, $employee, $centerId))
                 ->all();

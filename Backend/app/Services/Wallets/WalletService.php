@@ -617,7 +617,8 @@ final class WalletService
         $balance = Money::decimal($wallet->balance);
         $pending = $this->pendingAmount((int) $wallet->center_id);
         $center = $wallet->center;
-        $manager = $center instanceof Center ? $this->notifier->managers($center)->first() : null;
+        $managers = $center instanceof Center ? $this->notifier->managers($center) : collect();
+        $manager = $managers->first();
 
         return [
             'wallet_id' => $walletId,
@@ -627,7 +628,7 @@ final class WalletService
             'project_name' => $center?->scheme?->name,
             'scheme_id' => $center?->scheme_id,
             'center_manager_id' => $manager?->id,
-            'center_manager_name' => $manager?->name,
+            'center_manager_name' => $managers->pluck('name')->filter()->unique()->implode(', ') ?: null,
             'status' => $wallet->status,
             'opening_balance' => Money::decimal($wallet->opening_balance),
             'total_funds_received' => $received,
@@ -834,7 +835,7 @@ final class WalletService
         $perPage = min(100, max(10, (int) ($filters['per_page'] ?? 50)));
         $total = count($rows);
         $slice = array_slice($rows, ($page - 1) * $perPage, $perPage);
-        $manager = $this->notifier->managers($center)->first();
+        $managers = $this->notifier->managers($center);
 
         return [
             'company' => config('brand.product_name'),
@@ -842,7 +843,7 @@ final class WalletService
             'center_id' => $center->id,
             'center_name' => $center->name,
             'center_code' => $center->code,
-            'center_manager_name' => $manager?->name,
+            'center_manager_name' => $managers->pluck('name')->filter()->unique()->implode(', ') ?: null,
             'financial_year' => $year.'-'.substr((string) ($year + 1), -2),
             'from_date' => $from,
             'to_date' => $to,

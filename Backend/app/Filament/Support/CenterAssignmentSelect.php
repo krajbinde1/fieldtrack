@@ -5,7 +5,6 @@ namespace App\Filament\Support;
 use App\Models\Center;
 use App\Models\Scheme;
 use App\Models\User;
-use App\Services\CenterLoginService;
 use App\Services\CenterManagerAccountService;
 use App\Services\OrganizationAccessService;
 use Filament\Forms\Components\Select;
@@ -41,7 +40,7 @@ final class CenterAssignmentSelect
             ->required()
             ->helperText(
                 $name === 'managedCenters'
-                    ? 'A manager can cover several centers. Each center can have only one active manager.'
+                    ? 'A manager can cover several centers. A center can have more than one active manager.'
                     : 'Coordinators can view only the selected centers. A center can have more than one coordinator.',
             )
             ->saveRelationshipsUsing(function (User $record, $state) use ($access, $user, $name): void {
@@ -72,10 +71,6 @@ final class CenterAssignmentSelect
                         ->pluck('centers.id')
                         ->all();
                     $ids = array_values(array_unique(array_merge($keep, $selected)));
-                }
-
-                if ($name === 'managedCenters') {
-                    app(CenterLoginService::class)->assertSoleActiveManager($record, $ids);
                 }
 
                 $relation->sync($ids);

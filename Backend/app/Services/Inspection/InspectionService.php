@@ -856,7 +856,9 @@ final class InspectionService
                 continue;
             }
 
-            $assigneeId = (int) ($answer->responsible_user_id ?: $inspection->center?->primary_center_manager_id);
+            $assigneeId = (int) ($answer->responsible_user_id
+                ?: $inspection->center?->primary_center_manager_id
+                ?: $inspection->center?->centerManagers()->where('users.is_active', true)->where('users.is_center_login', false)->value('users.id'));
             $task = null;
             if ($assigneeId > 0 && $this->tasks->canAssign($user)) {
                 try {
@@ -992,6 +994,12 @@ final class InspectionService
     private function basicDetails(User $user, Center $center, $batches): array
     {
         $scheme = $center->scheme;
+        $managerNames = $center->centerManagers
+            ->reject(fn (User $user): bool => $user->isCenterLogin())
+            ->pluck('name')
+            ->filter()
+            ->unique()
+            ->join(', ');
         $manager = $center->primaryCenterManager ?: $center->centerManagers->first();
         $previous = Inspection::query()->where('center_id', $center->id)->whereIn('status', InspectionCatalog::finalizedStatuses())->latest('submitted_at')->first();
         $missing = [];
@@ -1003,7 +1011,7 @@ final class InspectionService
             'centre_address' => $center->address,
             'residential_type' => $center->residential_type,
             'approved_capacity' => $center->approved_capacity,
-            'centre_manager' => $manager?->name,
+            'centre_manager' => $managerNames !== '' ? $managerNames : $manager?->name,
         ] as $field => $value) {
             if (blank($value)) {
                 $missing[] = $field;
@@ -1022,7 +1030,7 @@ final class InspectionService
             'centre_stage' => InspectionCatalog::centreStageLabel($center->centre_stage),
             'residential_type' => $center->residential_type,
             'approved_capacity' => $center->approved_capacity,
-            'centre_manager' => $manager?->name,
+            'centre_manager' => $managerNames !== '' ? $managerNames : $manager?->name,
             'batches' => collect($batches)->map(fn (InspectionBatch $batch) => [
                 'name' => $batch->name,
                 'batch_number' => $batch->batch_number,

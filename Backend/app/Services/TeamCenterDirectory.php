@@ -18,7 +18,7 @@ use Illuminate\Support\Collection;
 final class TeamCenterDirectory
 {
     /**
-     * @return list<array{center: Center, manager: ?User, projectHeads: Collection<int, User>, employees: Collection<int, Employee>}>
+     * @return list<array{center: Center, manager: ?User, managers: Collection<int, User>, projectHeads: Collection<int, User>, employees: Collection<int, Employee>}>
      */
     public function grouped(User $actor): array
     {
@@ -66,18 +66,20 @@ final class TeamCenterDirectory
 
         $groups = [];
         foreach ($centers as $center) {
-            $manager = $this->assignedManager($center);
+            $managers = $this->assignedManagers($center);
+            $manager = $managers->first();
+            $managerIds = $managers->map(fn (User $user): int => (int) $user->id)->all();
             $members = collect($byCenter[(int) $center->id] ?? [])
-                ->reject(function (Employee $employee) use ($manager): bool {
-                    return $manager instanceof User
-                        && $employee->user instanceof User
-                        && (int) $employee->user->id === (int) $manager->id;
+                ->reject(function (Employee $employee) use ($managerIds): bool {
+                    return $employee->user instanceof User
+                        && in_array((int) $employee->user->id, $managerIds, true);
                 })
                 ->values();
 
             $groups[] = [
                 'center' => $center,
                 'manager' => $manager,
+                'managers' => $managers,
                 'projectHeads' => $center->projectHeads
                     ->filter(fn (User $user): bool => $user->isProjectHead())
                     ->values(),
@@ -90,8 +92,16 @@ final class TeamCenterDirectory
 
     public function assignedManager(Center $center): ?User
     {
-        $pivot = $center->relationLoaded('centerManagers')
-            ? $center->centerManagers->first(fn (User $user): bool => $this->isDisplayedManager($user))
+        return $this->assignedManagers($center)->first();
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    public function assignedManagers(Center $center): Collection
+    {
+        $managers = $center->relationLoaded('centerManagers')
+            ? $center->centerManagers->filter(fn (User $user): bool => $this->isDisplayedManager($user))->values()
             : $center->centerManagers()
                 ->where('users.role', UserRole::CenterManager->value)
                 ->where(function ($query): void {
@@ -99,17 +109,17 @@ final class TeamCenterDirectory
                         ->orWhereNull('users.is_center_login');
                 })
                 ->orderBy('users.name')
-                ->first();
+                ->get();
 
-        if ($this->isDisplayedManager($pivot)) {
-            return $pivot;
+        if ($managers->isNotEmpty()) {
+            return $managers->unique('id')->values();
         }
 
         $primary = $center->relationLoaded('primaryCenterManager')
             ? $center->primaryCenterManager
             : $center->primaryCenterManager()->first();
 
-        return $this->isDisplayedManager($primary) ? $primary : null;
+        return $this->isDisplayedManager($primary) ? collect([$primary]) : collect();
     }
 
     private function isDisplayedManager(?User $user): bool

@@ -257,7 +257,8 @@ class MobilizerPresenceService
                     return false;
                 }
 
-                return $this->managerForCenter($employee->center)?->id === $user->id;
+                return $this->managersForCenter($employee->center)
+                    ->contains(fn (User $manager): bool => (int) $manager->id === (int) $user->id);
             })
             ->map(fn (Attendance $attendance): array => $this->present($attendance, $now))
             ->values()
@@ -561,12 +562,10 @@ class MobilizerPresenceService
             return;
         }
 
-        $manager = $this->managerForCenter($center);
-        if ($manager === null) {
-            return;
-        }
-
-        if ($center->is_play_review && ! $manager->is_play_review) {
+        $managers = $this->managersForCenter($center)
+            ->filter(fn (User $manager): bool => ! $center->is_play_review || $manager->is_play_review)
+            ->values();
+        if ($managers->isEmpty()) {
             return;
         }
 
@@ -616,26 +615,44 @@ class MobilizerPresenceService
             ? 'presence:'.$attendance->id.':restored:'.$episode
             : 'presence:'.$attendance->id.':'.$kind.':'.$episode.':'.$sequence;
 
-        $notification = AppNotification::query()->firstOrCreate(
-            ['dedupe_key' => $key],
-            [
-                'user_id' => $manager->id,
-                'type' => 'mobilizer_presence',
-                'title' => $title,
-                'body' => $body,
-                'data' => $data,
-            ],
-        );
+        foreach ($managers as $manager) {
+            $notification = AppNotification::query()->firstOrCreate(
+                ['dedupe_key' => $key.':'.$manager->id],
+                [
+                    'user_id' => $manager->id,
+                    'type' => 'mobilizer_presence',
+                    'title' => $title,
+                    'body' => $body,
+                    'data' => $data,
+                ],
+            );
 
-        if (! $notification->wasRecentlyCreated) {
-            return;
+            if (! $notification->wasRecentlyCreated) {
+                continue;
+            }
+
+            $tokens = DeviceToken::query()->where('user_id', $manager->id)->pluck('token')->all();
+            $this->fcm->sendToTokens($tokens, [
+                'title' => $title,
+                'body' => $employee->full_name.' · '.$center->name,
+            ], $data);
+        }
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, User>
+     */
+    private function managersForCenter(Center $center): \Illuminate\Support\Collection
+    {
+        $center->loadMissing(['centerManagers', 'primaryCenterManager']);
+        $managers = $center->centerManagers
+            ->filter(fn (User $user): bool => $user->is_active && $user->isCenterManager() && ! $user->isCenterLogin());
+        $primary = $center->primaryCenterManager;
+        if ($primary instanceof User && $primary->is_active && $primary->isCenterManager() && ! $primary->isCenterLogin()) {
+            $managers->push($primary);
         }
 
-        $tokens = DeviceToken::query()->where('user_id', $manager->id)->pluck('token')->all();
-        $this->fcm->sendToTokens($tokens, [
-            'title' => $title,
-            'body' => $employee->full_name.' · '.$center->name,
-        ], $data);
+        return $managers->unique('id')->values();
     }
 
     private function titleFor(string $kind, ?string $previousKind): string

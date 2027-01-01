@@ -265,10 +265,15 @@ class CenterResource extends Resource
                 TextColumn::make('centerManagers.name')
                     ->label('Center Manager')
                     ->state(function (Center $record): ?string {
-                        $managers = $record->centerManagers
-                            ->reject(fn (User $user): bool => $user->isCenterLogin());
+                        $names = $record->centerManagers
+                            ->reject(fn (User $user): bool => $user->isCenterLogin())
+                            ->sortBy('name')
+                            ->pluck('name')
+                            ->filter()
+                            ->unique()
+                            ->values();
 
-                        return ($managers->firstWhere('is_active', true) ?? $managers->sortBy('name')->first())?->name;
+                        return $names->isEmpty() ? null : $names->join(', ');
                     })
                     ->placeholder('Not Assigned')
                     ->action(CenterManagerSelect::assignAction())

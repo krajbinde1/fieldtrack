@@ -223,6 +223,7 @@ final class ExpenseClaimService
                 ]);
             }
             $this->recordDecision($claim, $user, $level, 'approved', $remarks);
+            $this->dismissPendingLevelNotifications($claim, $level);
 
             if ($level === 1) {
                 $this->alignCenterToActingManager($user, $claim);
@@ -284,6 +285,7 @@ final class ExpenseClaimService
             $claim = ExpenseClaim::query()->whereKey($claim->id)->lockForUpdate()->firstOrFail();
             $level = $this->assertCanDecide($user, $claim);
             $this->recordDecision($claim, $user, $level, 'rejected', $remarks);
+            $this->dismissPendingLevelNotifications($claim, $level);
             if ($level === 3) {
                 $this->dismissAllDirectorPendingNotifications($claim);
             }
@@ -2469,6 +2471,21 @@ final class ExpenseClaimService
             ->where('type', 'expense_pending_level_3')
             ->where('dedupe_key', 'like', 'expense_pending_level_3:'.$claim->id.':%')
             ->update(['read_at' => now()]);
+    }
+
+    private function dismissPendingLevelNotifications(ExpenseClaim $claim, int $level): void
+    {
+        if ($level < 1 || $level > 3) {
+            return;
+        }
+
+        AppNotification::query()
+            ->where('type', 'expense_pending_level_'.$level)
+            ->where('dedupe_key', 'like', 'expense_pending_level_'.$level.':'.$claim->id.':%')
+            ->update([
+                'read_at' => now(),
+                'dismissed_at' => now(),
+            ]);
     }
 
     private function dismissPendingPaymentNotifications(ExpenseClaim $claim): void

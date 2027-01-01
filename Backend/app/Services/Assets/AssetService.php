@@ -502,7 +502,9 @@ final class AssetService
             $assignee = User::query()
                 ->where('role', 'employee')
                 ->whereHas('employee', fn ($query) => $query->where('center_id', $asset->center_id))
-                ->value('id') ?: $asset->center?->primary_center_manager_id;
+                ->value('id')
+                ?: $asset->center?->primary_center_manager_id
+                ?: $asset->center?->centerManagers()->where('users.is_active', true)->where('users.is_center_login', false)->value('users.id');
             $title = 'Asset stock discrepancy '.$asset->unique_asset_id;
             $alreadyOpen = Task::query()->where('center_id', $asset->center_id)->where('title', $title)->whereNotIn('status', ['completed', 'cancelled'])->exists();
             if ($assignee && ! $alreadyOpen) {

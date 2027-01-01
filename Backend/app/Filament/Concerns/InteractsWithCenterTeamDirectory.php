@@ -155,9 +155,11 @@ trait InteractsWithCenterTeamDirectory
                 continue;
             }
 
-            $manager = $group['manager'] instanceof User
-                ? $this->managerCard($actor, $access, $group['manager'], $centerId)
-                : null;
+            $managers = collect($group['managers'] ?? [])
+                ->filter(fn ($user): bool => $user instanceof User)
+                ->map(fn (User $user): array => $this->managerCard($actor, $access, $user, $centerId))
+                ->values()
+                ->all();
             $projectManagers = collect($group['projectHeads'] ?? [])
                 ->map(fn (User $projectHead): array => $this->projectManagerCard($actor, $access, $projectHead, $centerId))
                 ->values()
@@ -166,7 +168,7 @@ trait InteractsWithCenterTeamDirectory
                 ->map(fn (Employee $employee): array => $this->employeeCard($actor, $access, $employee, $centerId))
                 ->values()
                 ->all();
-            $people = array_values(array_filter([$manager, ...$projectManagers, ...$employees]));
+            $people = array_values(array_filter([...$managers, ...$projectManagers, ...$employees]));
             $activeCount = count(array_filter($people, fn (array $person): bool => $person['active'] === true));
             $centerText = Str::lower(trim($center->name.' '.($center->scheme?->name ?? '')));
             $centerTextHit = $needle !== '' && str_contains($centerText, $needle);
@@ -203,15 +205,20 @@ trait InteractsWithCenterTeamDirectory
                 'id' => $centerId,
                 'name' => $center->name,
                 'project' => filled($center->scheme?->name) ? $center->scheme->name : '—',
-                'managerName' => $manager['name'] ?? 'Not assigned',
-                'hasManager' => $manager !== null,
+                'managerName' => $managers === []
+                    ? 'Not assigned'
+                    : collect($managers)->pluck('name')->filter()->join(', '),
+                'hasManager' => $managers !== [],
                 'total' => count($people),
                 'active' => $activeCount,
                 'inactive' => count($people) - $activeCount,
                 'open' => $isOpen,
                 'canAdd' => $canAdd,
                 'addUrl' => $canAdd ? EmployeeResource::getUrl('create').'?center_id='.$centerId : null,
-                'manager' => $this->shownPerson($shown, 'manager'),
+                'managers' => array_values(array_filter(
+                    $shown,
+                    fn (array $person): bool => $person['kind'] === 'manager',
+                )),
                 'projectManagers' => array_values(array_filter(
                     $shown,
                     fn (array $person): bool => $person['kind'] === 'project_head',

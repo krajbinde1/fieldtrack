@@ -7,6 +7,7 @@ use App\Enums\AdmissionStatus;
 use App\Enums\CenterStaffRole;
 use App\Models\Admission;
 use App\Models\AdmissionDocument;
+use App\Models\AppNotification;
 use App\Models\Employee;
 use App\Models\MaharashtraTaluka;
 use App\Models\Scheme;
@@ -332,6 +333,14 @@ final class AdmissionService
 
             return $locked->fresh($this->relations());
         });
+
+        AppNotification::query()
+            ->where('type', 'admission_submitted')
+            ->where('dedupe_key', 'like', 'admission-submitted:'.$fresh->id.':%')
+            ->update([
+                'read_at' => now(),
+                'dismissed_at' => now(),
+            ]);
 
         $employee = $fresh->employee;
         if ($employee instanceof Employee) {

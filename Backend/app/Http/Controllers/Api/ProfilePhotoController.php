@@ -117,7 +117,7 @@ class ProfilePhotoController extends Controller
             'staff_role' => $employee->staffRoleEnum()->value,
             'staff_role_label' => $employee->staffRoleEnum()->label(),
             'center_manager_name' => $employee->createdByUser?->name
-                ?? $employee->center?->centerManagers->pluck('name')->first(),
+                ?? $employee->center?->centerManagers->pluck('name')->filter()->unique()->join(', '),
         ];
     }
 }

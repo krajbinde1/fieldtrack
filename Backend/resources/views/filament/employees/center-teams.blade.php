@@ -91,9 +91,9 @@
 
                     <div class="ft-centers-manager-panel">
                         <h3>Center Manager</h3>
-                        @if ($center['manager'])
+                        @if (($center['managers'] ?? []) !== [])
                             @include('filament.employees.center-team-table', [
-                                'people' => [$center['manager']],
+                                'people' => $center['managers'],
                                 'centerId' => $center['id'],
                             ])
                         @elseif ($center['hasManager'])
