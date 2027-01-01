@@ -37,7 +37,7 @@ class ExpensePaymentReconciliation extends Page
 
     public static function getNavigationGroup(): string|\UnitEnum|null
     {
-        return 'Finance & Expenses';
+        return 'Finance Management';
     }
 
     /**

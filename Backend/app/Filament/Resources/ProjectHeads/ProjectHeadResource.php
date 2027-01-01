@@ -35,7 +35,7 @@ class ProjectHeadResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Project Managers';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'People';
+    protected static string|\UnitEnum|null $navigationGroup = 'HR & Payroll Management';
 
     protected static ?int $navigationSort = 1;
 

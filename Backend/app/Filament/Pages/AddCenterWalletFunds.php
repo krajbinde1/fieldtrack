@@ -34,7 +34,7 @@ class AddCenterWalletFunds extends Page implements HasForms
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Center Wallets';
+    protected static string|\UnitEnum|null $navigationGroup = 'Finance Management';
 
     protected static ?int $navigationSort = 2;
 

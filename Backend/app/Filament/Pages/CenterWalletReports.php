@@ -14,7 +14,7 @@ class CenterWalletReports extends Page
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChartBar;
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Center Wallets';
+    protected static string|\UnitEnum|null $navigationGroup = 'Finance Management';
 
     protected static ?int $navigationSort = 6;
 

@@ -23,9 +23,9 @@ class VendorResource extends Resource
 {
     protected static ?string $model = Vendor::class;
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Finance & Expenses';
+    protected static string|\UnitEnum|null $navigationGroup = 'Finance Management';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 5;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingStorefront;
 

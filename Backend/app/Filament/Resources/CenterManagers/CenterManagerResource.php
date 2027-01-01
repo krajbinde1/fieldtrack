@@ -33,7 +33,7 @@ class CenterManagerResource extends Resource
 
     protected static ?string $modelLabel = 'Center Manager';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'People';
+    protected static string|\UnitEnum|null $navigationGroup = 'HR & Payroll Management';
 
     protected static ?int $navigationSort = 2;
 

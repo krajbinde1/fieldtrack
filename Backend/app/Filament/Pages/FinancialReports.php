@@ -23,7 +23,7 @@ class FinancialReports extends CenterBudgetManagement
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentChartBar;
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 1;
 
     protected string $view = 'filament.pages.financial-reports';
 
@@ -129,7 +129,7 @@ class FinancialReports extends CenterBudgetManagement
 
     public static function getNavigationGroup(): ?string
     {
-        return null;
+        return 'Finance Management';
     }
 
     /**
@@ -139,6 +139,7 @@ class FinancialReports extends CenterBudgetManagement
     {
         return [
             NavigationItem::make(static::getNavigationLabel())
+                ->group(static::getNavigationGroup())
                 ->icon(static::getNavigationIcon())
                 ->sort(static::getNavigationSort())
                 ->isActiveWhen(fn (): bool => AdminModuleTabs::requestMatches([

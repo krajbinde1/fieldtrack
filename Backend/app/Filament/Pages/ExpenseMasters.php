@@ -14,7 +14,7 @@ class ExpenseMasters extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBuildingStorefront;
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Finance & Expenses';
+    protected static string|\UnitEnum|null $navigationGroup = 'Finance Management';
 
     protected static ?int $navigationSort = 4;
 

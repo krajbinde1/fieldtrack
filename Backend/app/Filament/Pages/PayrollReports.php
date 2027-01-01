@@ -71,9 +71,7 @@ class PayrollReports extends Page
 
     public static function getNavigationGroup(): ?string
     {
-        $user = auth()->user();
-
-        return $user instanceof User && $user->isFinanceTeam() ? null : 'Payroll Management';
+        return 'HR & Payroll Management';
     }
 
     /**

@@ -56,10 +56,8 @@ class AdminPanelProvider extends PanelProvider
                 'orange' => Color::Orange,
             ])
             ->navigationGroups([
-                NavigationGroup::make('People')->icon(Heroicon::OutlinedUsers)->collapsed(),
-                NavigationGroup::make('Finance & Expenses')->icon(Heroicon::OutlinedBanknotes)->collapsed(),
-                NavigationGroup::make('Center Wallets')->icon(Heroicon::OutlinedWallet)->collapsed(),
-                NavigationGroup::make('Payroll Management')->icon(Heroicon::OutlinedCurrencyRupee)->collapsed(),
+                NavigationGroup::make('Finance Management')->icon(Heroicon::OutlinedBanknotes)->collapsed(),
+                NavigationGroup::make('HR & Payroll Management')->icon(Heroicon::OutlinedUsers)->collapsed(),
                 NavigationGroup::make('System')->icon(Heroicon::OutlinedCog6Tooth)->collapsed(),
                 NavigationGroup::make('Organization')->icon(Heroicon::OutlinedBuildingOffice2)->collapsed(),
                 NavigationGroup::make('Field Operations')->icon(Heroicon::OutlinedMapPin)->collapsed(),

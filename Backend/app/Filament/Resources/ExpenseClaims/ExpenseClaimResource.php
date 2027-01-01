@@ -36,9 +36,9 @@ class ExpenseClaimResource extends Resource
 
     protected static ?string $model = ExpenseClaim::class;
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Finance & Expenses';
+    protected static string|\UnitEnum|null $navigationGroup = 'Finance Management';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 2;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
 
@@ -58,12 +58,12 @@ class ExpenseClaimResource extends Resource
 
     public static function getNavigationGroup(): string|\UnitEnum|null
     {
-        return 'Finance & Expenses';
+        return 'Finance Management';
     }
 
     public static function getNavigationSort(): ?int
     {
-        return 1;
+        return 2;
     }
 
     public static function canView(Model $record): bool

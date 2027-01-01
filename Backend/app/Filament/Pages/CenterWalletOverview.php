@@ -21,9 +21,9 @@ class CenterWalletOverview extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedWallet;
 
-    protected static string|\UnitEnum|null $navigationGroup = 'Center Wallets';
+    protected static string|\UnitEnum|null $navigationGroup = 'Finance Management';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 7;
 
     protected static ?string $navigationLabel = 'Center Wallet';
 

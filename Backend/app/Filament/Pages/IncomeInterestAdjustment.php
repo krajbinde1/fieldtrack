@@ -318,7 +318,7 @@ class IncomeInterestAdjustment extends Page
 
     public static function getNavigationGroup(): ?string
     {
-        return 'Finance & Expenses';
+        return 'Finance Management';
     }
 
     public static function getNavigationSort(): ?int

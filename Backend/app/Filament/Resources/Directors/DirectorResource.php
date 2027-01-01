@@ -31,7 +31,7 @@ class DirectorResource extends Resource
 
     protected static ?string $modelLabel = 'Director';
 
-    protected static string|\UnitEnum|null $navigationGroup = 'People';
+    protected static string|\UnitEnum|null $navigationGroup = 'HR & Payroll Management';
 
     protected static ?int $navigationSort = 0;
 
