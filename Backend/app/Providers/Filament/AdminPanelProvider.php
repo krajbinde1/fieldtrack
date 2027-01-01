@@ -130,7 +130,7 @@ class AdminPanelProvider extends PanelProvider
         }
 
         if (method_exists($panel, 'sidebarWidth')) {
-            $panel = $panel->sidebarWidth('280px');
+            $panel = $panel->sidebarWidth('290px');
         }
 
         if (method_exists($panel, 'collapsedSidebarWidth')) {

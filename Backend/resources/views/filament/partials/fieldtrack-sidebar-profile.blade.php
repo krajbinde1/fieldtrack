@@ -16,13 +16,20 @@
     $accountSettingsUrl = AccountSettings::canAccess() ? AccountSettings::getUrl() : null;
     $changePasswordUrl = ChangePassword::getUrl();
     $logoutUrl = Filament::getLogoutUrl();
+    $photoUrl = $user instanceof \App\Models\User ? $user->getFilamentAvatarUrl() : null;
 @endphp
 
 @if ($user)
 <div class="ft-sidebar-profile" data-ft-sidebar-profile>
     <details class="ft-sidebar-profile-menu">
         <summary class="ft-sidebar-profile-trigger" title="{{ $name }}" aria-label="Open account menu">
-            <span class="ft-sidebar-profile-avatar" aria-hidden="true">{{ $initials }}</span>
+            <span class="ft-sidebar-profile-avatar" aria-hidden="true">
+                @if (filled($photoUrl))
+                    <img src="{{ $photoUrl }}" alt="">
+                @else
+                    {{ $initials }}
+                @endif
+            </span>
             <span class="ft-sidebar-profile-identity">
                 <span class="ft-sidebar-profile-name">{{ $name }}</span>
                 @if (filled($role))
