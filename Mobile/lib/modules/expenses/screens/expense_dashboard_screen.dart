@@ -50,7 +50,7 @@ class ExpenseDashboardScreen extends StatelessWidget {
 }
 
 bool mineTabMatches(String key, ExpenseRecord claim) {
-  final paid = claim.paymentStatus == 'paid';
+  final paid = claim.isPaid;
   final approvedUnpaid = claim.status == 'approved' && !paid;
   return switch (key) {
     'pending' => claim.status.startsWith('pending') || claim.status == 'needs_resolution',

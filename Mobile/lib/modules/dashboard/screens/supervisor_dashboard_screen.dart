@@ -12,10 +12,8 @@ import '../../../core/design/app_design_tokens.dart';
 import '../../../core/design/app_spacing.dart';
 import '../../../core/storage/session_store.dart';
 import '../../../core/widgets/dashboard/dashboard_layout.dart';
-import '../../../core/widgets/dashboard/dashboard_module_card.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
-import '../../../core/widgets/design/pg_welcome_card.dart';
-import '../../../core/routing/center_scope.dart';
+import '../../../core/widgets/dashboard/executive_dashboard.dart';
 import '../../attendance/models/attendance.dart';
 import '../../attendance/models/attendance_format.dart';
 import '../../attendance/providers/attendance_provider.dart';
@@ -136,6 +134,7 @@ class _SupervisorDashboardScreenState
           return RefreshIndicator(
             onRefresh: _refresh,
             child: SupervisorDashboardView(
+              auth: widget.auth,
               name: name,
               photoUrl: session?.profilePhotoUrl,
               role: role,
@@ -158,6 +157,7 @@ class _SupervisorDashboardScreenState
 class SupervisorDashboardView extends StatelessWidget {
   const SupervisorDashboardView({
     super.key,
+    required this.auth,
     required this.name,
     required this.role,
     required this.data,
@@ -175,6 +175,7 @@ class SupervisorDashboardView extends StatelessWidget {
     this.onOpenGroup,
   });
 
+  final AuthController auth;
   final String name;
   final String? photoUrl;
   final UserRole role;
@@ -191,21 +192,12 @@ class SupervisorDashboardView extends StatelessWidget {
   final ValueChanged<int?>? onSelectCenter;
   final ValueChanged<DashboardModuleGroupArgs>? onOpenGroup;
 
-  bool get _canGroupModules =>
-      role.isDirector || role.isCenterCoordinator || role.isCenterManager;
-
-  String get _prefix =>
-      role.isAdmin || role.isDirector ? '/director' : '/manager';
 
   bool get _centerScopedDirector => directorCenterView && centerId != null;
 
   bool get _showCenterSelector =>
       role.isCenterManager && !directorCenterView && centers.isNotEmpty;
 
-  bool get _centerScopedCm =>
-      role.isCenterManager && !directorCenterView && centerId != null;
-
-  String _path(String path) => withCenterId(path, centerId);
 
   int _count(String key) {
     final value = data[key];
@@ -214,372 +206,24 @@ class SupervisorDashboardView extends StatelessWidget {
     return int.tryParse('$value') ?? 0;
   }
 
-  List<_DashboardTile> get _summary {
-    return [
-      if ((role.isDirector || role.isAdmin) && !_centerScopedDirector)
-        _DashboardTile(
-          icon: const Icon(Icons.apartment_rounded),
-          label: 'Total Centers',
-          subtitle: 'Active centers',
-          value: '${_count('active_centers') == 0 && _count('centers') > 0 ? _count('centers') : _count('active_centers')}',
-          path: '/director/centers',
-          color: const Color(0xFF0369A1),
-          background: const Color(0xFFE0F2FE),
-        ),
-      _DashboardTile(
-        icon: const Icon(Icons.groups_rounded),
-        label: 'Employees',
-        subtitle: 'Team members',
-        value: '${_count('employees')}',
-        path: _centerScopedDirector
-            ? _path('/director/employees')
-            : (role.isCenterManager
-                ? _path('/manager/employees')
-                : '$_prefix/team-attendance'),
-        color: const Color(0xFF2563EB),
-        background: const Color(0xFFE8F1FF),
-      ),
-      _DashboardTile(
-        icon: const Icon(Icons.fingerprint_rounded),
-        label: 'Punched In',
-        subtitle: 'Today',
-        value: '${_count('punched_in_today')}',
-        path: _path('$_prefix/team-attendance?status=punched_in'),
-        color: const Color(0xFF0F766E),
-        background: const Color(0xFFE6F7F1),
-      ),
-      _DashboardTile(
-        icon: const Icon(Icons.route_rounded),
-        label: 'Active Routes',
-        subtitle: 'Live tracking',
-        value: '${_count('active_routes')}',
-        path: _path('$_prefix/route-tracking?active=1'),
-        color: const Color(0xFF7C3AED),
-        background: const Color(0xFFF0E9FF),
-      ),
-      _DashboardTile(
-        icon: const Icon(Icons.event_note_rounded),
-        label: 'Leave',
-        subtitle: 'Pending requests',
-        value: '${_count('pending_leaves')}',
-        path: _path('$_prefix/leaves?status=pending'),
-        color: const Color(0xFFEA580C),
-        background: const Color(0xFFFFF6E5),
-      ),
-      if (role.isCenterManager)
-        _DashboardTile(
-          icon: const Icon(Icons.photo_camera_outlined),
-          label: 'Field Activities Today',
-          value: '${_count('field_activities_today')}',
-          path: _path('/manager/field-activities?period=today'),
-          color: const Color(0xFF0F766E),
-          background: const Color(0xFFE6F7F1),
-        ),
-      _DashboardTile(
-        icon: const Icon(Icons.flag_rounded),
-        label: 'Targets',
-        value: '${_count('admission_targets')}',
-        path: _centerScopedDirector
-            ? _path('/director/admission-targets')
-            : (role.isCenterManager
-                ? _path('/manager/admission-targets')
-                : '$_prefix/admissions'),
-        color: const Color(0xFFDB2777),
-        background: const Color(0xFFFDE8F0),
-      ),
-      if (role.isCenterManager)
-        _DashboardTile(
-          icon: const Icon(Icons.access_time_filled_rounded),
-          label: 'My Attendance',
-          value: _ownAttendanceValue,
-          path: '/attendance',
-          color: const Color(0xFF0D9488),
-          background: const Color(0xFFD1FAE5),
-        ),
-      if (_centerScopedDirector)
-        _DashboardTile(
-          icon: const Icon(Icons.how_to_reg_rounded),
-          label: 'Admissions',
-          value: '${_count('admissions')}',
-          path: _path('/director/admissions'),
-          color: const Color(0xFF0EA5E9),
-          background: const Color(0xFFE0F4FF),
-        ),
-    ];
-  }
-
-  String get _ownAttendanceValue {
-    final record = ownAttendance;
-    if (record == null || record.punchIn == null) return '—';
-    if (record.punchOut != null) return 'Out';
-    return 'In';
-  }
-
-  List<_DashboardTile> _groupTiles({
-    required String label,
-    required Widget icon,
-    required Color color,
-    required Color background,
-    required List<_DashboardTile> members,
-  }) {
-    if (!_canGroupModules) return members;
-    return groupedDashboardModules(members, (grouped) {
-      return _DashboardTile(
-        icon: icon,
-        label: label,
-        subtitle: '${grouped.length} modules',
-        path: '',
-        color: color,
-        background: background,
-        children: [
-          for (final tile in grouped)
-            DashboardModuleLink(
-              icon: tile.icon,
-              label: tile.label,
-              subtitle: tile.subtitle,
-              path: tile.path,
-              color: tile.color,
-              background: tile.background,
-            ),
-        ],
-      );
-    });
-  }
-
-  void _openModule(_DashboardTile tile) {
-    if (tile.children.length >= 2) {
-      onOpenGroup?.call(
-        DashboardModuleGroupArgs(title: tile.label, links: tile.children),
-      );
-      return;
-    }
-    onOpen(tile.path);
-  }
-
-  List<_DashboardTile> get _modules {
-    final team = <_DashboardTile>[
-      if (role.isCenterManager || _centerScopedDirector)
-        _DashboardTile(
-          icon: const Icon(Icons.groups_rounded),
-          label: 'Users / Employees',
-          subtitle: _centerScopedDirector || _centerScopedCm
-              ? 'Staff in this center'
-              : 'Staff in assigned center(s)',
-          path: _centerScopedDirector
-              ? _path('/director/employees')
-              : _path('/manager/employees'),
-          color: const Color(0xFF2563EB),
-          background: const Color(0xFFE8F1FF),
-        ),
-      _DashboardTile(
-        icon: const Icon(Icons.event_available_rounded),
-        label: 'Attendance',
-        subtitle: 'Daily team attendance',
-        path: _path('$_prefix/team-attendance'),
-        color: const Color(0xFF0F766E),
-        background: const Color(0xFFE6F7F1),
-      ),
-      _DashboardTile(
-        icon: const Icon(Icons.route_rounded),
-        label: 'Employee Routes',
-        subtitle: 'Live field routes',
-        path: _path('$_prefix/route-tracking'),
-        color: const Color(0xFF7C3AED),
-        background: const Color(0xFFF0E9FF),
-      ),
-      _DashboardTile(
-        icon: const Icon(Icons.event_note_rounded),
-        label: 'Leave Requests',
-        subtitle: 'Approve team leave',
-        path: _path('$_prefix/leaves'),
-        color: const Color(0xFFEA580C),
-        background: const Color(0xFFFFF6E5),
-      ),
-    ];
-    final admissions = <_DashboardTile>[
-      _DashboardTile(
-        icon: const Icon(Icons.how_to_reg_rounded),
-        label: 'Admissions',
-        subtitle: 'Review field admissions',
-        path: _path('$_prefix/admissions'),
-        color: const Color(0xFF0EA5E9),
-        background: const Color(0xFFE0F4FF),
-      ),
-      if (role.isCenterManager || _centerScopedDirector)
-        _DashboardTile(
-          icon: const Icon(Icons.flag_rounded),
-          label: 'Admission Targets',
-          subtitle: _centerScopedDirector || _centerScopedCm
-              ? 'Targets for this center'
-              : 'Set employee/Mobilizer targets',
-          path: _centerScopedDirector
-              ? _path('/director/admission-targets')
-              : _path('/manager/admission-targets'),
-          color: const Color(0xFFDB2777),
-          background: const Color(0xFFFDE8F0),
-        ),
-    ];
-    final tasks = <_DashboardTile>[
-      if (role.isCenterManager)
-        _DashboardTile(
-          icon: const Icon(Icons.checklist_rounded),
-          label: 'Task Management',
-          subtitle: 'Assign, share, and monitor',
-          path: '/tasks',
-          color: const Color(0xFF0F766E),
-          background: const Color(0xFFE6F7F1),
-        ),
-    ];
-
-    return [
-      if (role.isCenterManager && !directorCenterView)
-        _DashboardTile(
-          icon: const Icon(Icons.apartment_rounded),
-          label: 'My Centers',
-          subtitle: 'Assigned centers overview',
-          path: '/manager/centers',
-          color: const Color(0xFF0369A1),
-          background: const Color(0xFFE0F2FE),
-        ),
-      ..._groupTiles(
-        label: 'My Team',
-        icon: const Icon(Icons.groups_rounded),
-        color: AppColors.primary,
-        background: const Color(0xFFE8F1FF),
-        members: team,
-      ),
-      ..._groupTiles(
-        label: 'Admissions',
-        icon: const Icon(Icons.how_to_reg_rounded),
-        color: const Color(0xFF0EA5E9),
-        background: const Color(0xFFE0F4FF),
-        members: admissions,
-      ),
-      if (role.isCenterManager)
-        _DashboardTile(
-          icon: const Icon(Icons.account_balance_wallet_outlined),
-          label: 'My Wallet',
-          subtitle: 'Center wallets',
-          path: _path('/manager/wallet'),
-          color: const Color(0xFF064E3B),
-          background: const Color(0xFFD1FAE5),
-        ),
-      ..._groupTiles(
-        label: 'Tasks',
-        icon: const Icon(Icons.checklist_rounded),
-        color: AppColors.primary,
-        background: const Color(0xFFE8F1FF),
-        members: tasks,
-      ),
-      if ((role.isCenterManager || role.isQaTeam || role.isCenterCoordinator) &&
-          inspectionModuleVisible(data))
-        _DashboardTile(
-          icon: const Icon(Icons.fact_check_outlined),
-          label: centerInspectionGroupTitle,
-          subtitle: centerInspectionGroupSubtitle,
-          path: '',
-          color: const Color(0xFF18374D),
-          background: const Color(0xFFE8EEF2),
-          children: centerInspectionGroupLinks,
-        ),
-      if (role.isCenterManager || role.isCenterCoordinator)
-        _DashboardTile(
-          icon: const Icon(Icons.groups_outlined),
-          label: 'Student & Batch Management',
-          subtitle: 'Students, batches and training progress',
-          path: '/student-batches',
-          color: const Color(0xFF18374D),
-          background: const Color(0xFFE8EEF2),
-        ),
-      if (role.isCenterManager || role.isCenterCoordinator)
-        _DashboardTile(
-          icon: const Icon(Icons.inventory_2_outlined),
-          label: 'Asset & Equipment Management',
-          subtitle: 'Register, allocation and repair',
-          path: '/assets',
-          color: const Color(0xFF287D80),
-          background: const Color(0xFFE5F3F3),
-        ),
-      _DashboardTile(
-        icon: const Icon(Icons.payments_outlined),
-        label: 'Payroll',
-        subtitle: 'Salary & approvals',
-        path: '/payroll',
-        color: const Color(0xFF0F766E),
-        background: const Color(0xFFE6F7F1),
-      ),
-      _DashboardTile(
-        icon: const Icon(Icons.receipt_long_rounded),
-        label: 'Expenses',
-        subtitle: role.isCenterManager
-            ? 'Mine ${_count('my_pending_expenses')} · Team ${_count('pending_expenses')}'
-            : 'Pending ${_count('pending_expenses')}',
-        path: _path('$_prefix/expenses'),
-        color: const Color(0xFFB45309),
-        background: const Color(0xFFFFF7ED),
-      ),
-      if (role.isCenterManager || _centerScopedDirector)
-        _DashboardTile(
-          icon: const Icon(Icons.photo_camera_outlined),
-          label: 'Field Activities',
-          subtitle: _centerScopedDirector || _centerScopedCm
-              ? 'Activities in this center'
-              : 'Mobilizer/employee field work',
-          path: _centerScopedDirector
-              ? _path('/director/field-activities?period=today')
-              : _path('/manager/field-activities?period=today'),
-          color: const Color(0xFF0F766E),
-          background: const Color(0xFFE6F7F1),
-        ),
-      if (role.isCenterManager || _centerScopedDirector)
-        _DashboardTile(
-          icon: const Icon(Icons.analytics_rounded),
-          label: 'Reports',
-          subtitle: _centerScopedDirector || _centerScopedCm
-              ? 'Reports for this center'
-              : 'Assigned-center reports',
-          path: _centerScopedDirector
-              ? _path('/director/reports')
-              : _path('/manager/reports'),
-          color: const Color(0xFF4F46E5),
-          background: const Color(0xFFEEF2FF),
-        ),
-    ];
-  }
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: const Color(0xFFFAFBFC),
-      child: SafeArea(
-        bottom: false,
-        child: ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: _centerScopedDirector
-          ? const EdgeInsets.fromLTRB(
-              AppSpacing.screenPadding,
-              AppSpacing.sm,
-              AppSpacing.screenPadding,
-              AppSpacing.xl,
+    return ExecutiveDashboardBody(
+      auth: auth,
+      data: data,
+      centerId: centerId,
+      onOpen: onOpen,
+      onOpenGroup: onOpenGroup,
+      showWelcome: !_centerScopedDirector,
+      header: _centerScopedDirector
+          ? _SelectedCenterHeader(
+              centerName: centerName ?? 'Center',
+              schemeName: schemeName,
+              managerName: centerManagerName,
             )
-          : dashboardScrollPadding(context),
-      children: [
-        if (_centerScopedDirector)
-          _SelectedCenterHeader(
-            centerName: centerName ?? 'Center',
-            schemeName: schemeName,
-            managerName: centerManagerName,
-          )
-        else
-          PgWelcomeCard(
-            name: name,
-            dateLabel: DateFormat('EEEE, d MMM yyyy').format(DateTime.now()),
-            role: role.label,
-            photoUrl: photoUrl,
-            prominent: true,
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
-            avatarRadius: 36,
-          ),
+          : null,
+      afterWelcome: [
         if (_showCenterSelector) ...[
           const SizedBox(height: 12),
           _AssignedCenterSelector(
@@ -590,37 +234,23 @@ class SupervisorDashboardView extends StatelessWidget {
         ],
         if (role.isCenterManager) ...[
           const SizedBox(height: 12),
-          Card(
-            child: ListTile(
-              title: const Text('Financial Reports', style: TextStyle(fontWeight: FontWeight.w800)),
-              subtitle: const Text('Overview, budget and interest'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => onOpen(_path('/financial-reports')),
-            ),
+          _AttendanceStatusCard(
+            pulse: TeamAttendancePulse.fromOwn(ownAttendance),
+            ownAttendance: ownAttendance,
+            punchedIn: _count('punched_in_today'),
+            punchedOut: _count('punched_out_today'),
+            onDetails: () => onOpen('/attendance'),
           ),
         ],
-        const SizedBox(height: 12),
-        _AttendanceStatusCard(
-          pulse: role.isCenterManager
-              ? TeamAttendancePulse.fromOwn(ownAttendance)
-              : pulse,
-          ownAttendance: role.isCenterManager ? ownAttendance : null,
-          punchedIn: _count('punched_in_today'),
-          punchedOut: _count('punched_out_today'),
-          onDetails: () => onOpen(
-            role.isCenterManager
-                ? '/attendance'
-                : _path('$_prefix/team-attendance'),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _SummaryGrid(tiles: _summary, onOpen: onOpen),
-        const SizedBox(height: AppSpacing.lg),
-        DashboardSectionHeader('Modules'),
-        _ModuleGrid(tiles: _modules, onOpen: _openModule),
       ],
-    ),
-      ),
+      padding: _centerScopedDirector
+          ? const EdgeInsets.fromLTRB(
+              AppSpacing.screenPadding,
+              AppSpacing.sm,
+              AppSpacing.screenPadding,
+              AppSpacing.xl,
+            )
+          : dashboardScrollPadding(context),
     );
   }
 }
@@ -726,9 +356,9 @@ class _SelectedCenterHeader extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
       decoration: BoxDecoration(
-        gradient: AppDesignTokens.brandHeaderGradient,
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: AppDesignTokens.headerShadow,
+        gradient: AppDesignTokens.welcomeCardGradient,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppDesignTokens.cardBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -736,7 +366,7 @@ class _SelectedCenterHeader extends StatelessWidget {
           Text(
             'Selected Center',
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.8),
+                  color: AppDesignTokens.secondaryText,
                   fontWeight: FontWeight.w600,
                 ),
           ),
@@ -744,7 +374,7 @@ class _SelectedCenterHeader extends StatelessWidget {
           Text(
             centerName,
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: Colors.white,
+                  color: AppDesignTokens.primaryText,
                   fontWeight: FontWeight.w800,
                   height: 1.15,
                 ),
@@ -754,7 +384,7 @@ class _SelectedCenterHeader extends StatelessWidget {
             Text(
               scheme,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.9),
+                    color: AppDesignTokens.secondaryText,
                     fontWeight: FontWeight.w600,
                   ),
             ),
@@ -764,12 +394,12 @@ class _SelectedCenterHeader extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.16),
+              color: Colors.white.withValues(alpha: 0.7),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Row(
               children: [
-                const Icon(Icons.badge_rounded, color: Colors.white, size: 20),
+                const Icon(Icons.badge_rounded, color: AppDesignTokens.primaryBlueAccent, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -778,7 +408,7 @@ class _SelectedCenterHeader extends StatelessWidget {
                       Text(
                         'Center Manager',
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: Colors.white.withValues(alpha: 0.75),
+                              color: AppDesignTokens.secondaryText,
                               fontWeight: FontWeight.w600,
                             ),
                       ),
@@ -787,7 +417,7 @@ class _SelectedCenterHeader extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              color: Colors.white,
+                              color: AppDesignTokens.primaryText,
                               fontWeight: FontWeight.w800,
                             ),
                       ),
@@ -1138,133 +768,3 @@ class _MetaChip extends StatelessWidget {
   }
 }
 
-class _SummaryGrid extends StatelessWidget {
-  const _SummaryGrid({required this.tiles, required this.onOpen});
-
-  final List<_DashboardTile> tiles;
-  final ValueChanged<String> onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    return DashboardModuleGrid(
-      itemCount: tiles.length,
-      withMetric: true,
-      itemBuilder: (context, index) {
-        final tile = tiles[index];
-        return _SummaryCard(tile: tile, onTap: () => onOpen(tile.path));
-      },
-    );
-  }
-}
-
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.tile, required this.onTap});
-
-  final _DashboardTile tile;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final background = tile.background ??
-        Color.alphaBlend(tile.color.withValues(alpha: 0.12), Colors.white);
-    return DashboardModuleCard(
-      metric: tile.value,
-      data: DashboardModuleCardData(
-        icon: tile.icon,
-        title: tile.label,
-        subtitle: tile.subtitle ?? '',
-        accent: tile.color,
-        background: background,
-      ),
-      onTap: onTap,
-    );
-  }
-}
-
-class _ModuleGrid extends StatelessWidget {
-  const _ModuleGrid({required this.tiles, required this.onOpen});
-
-  final List<_DashboardTile> tiles;
-  final ValueChanged<_DashboardTile> onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    return DashboardModuleGrid(
-      itemCount: tiles.length,
-      itemBuilder: (context, index) {
-        final tile = tiles[index];
-        return _ModuleCard(tile: tile, onTap: () => onOpen(tile));
-      },
-    );
-  }
-}
-
-class _ModuleCard extends StatelessWidget {
-  const _ModuleCard({required this.tile, required this.onTap});
-
-  final _DashboardTile tile;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final background = tile.background ??
-        Color.alphaBlend(tile.color.withValues(alpha: 0.12), Colors.white);
-    return DashboardModuleCard(
-      key: ValueKey('dashboard-module-${tile.label}'),
-      data: DashboardModuleCardData(
-        icon: tile.icon,
-        title: tile.label,
-        subtitle: tile.subtitle ?? '',
-        accent: tile.color,
-        background: background,
-      ),
-      onTap: onTap,
-    );
-  }
-}
-
-class _CenterBudgetCard extends StatelessWidget {
-  const _CenterBudgetCard({required this.data, required this.onOpen});
-
-  final Map<String, dynamic> data;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final summary = data['summary'] is Map
-        ? Map<String, dynamic>.from(data['summary'] as Map)
-        : data;
-    return Card(
-      color: const Color(0xFFD1FAE5),
-      child: ListTile(
-        title: const Text('Financial Reports', style: TextStyle(fontWeight: FontWeight.w800)),
-        subtitle: Text(
-          'Available Fund ₹${summary['available_budget'] ?? '0.00'} · Principal ₹${summary['outstanding_company_principal'] ?? '0.00'} · Monthly interest ₹${summary['current_monthly_interest'] ?? '0.00'}',
-        ),
-        onTap: onOpen,
-      ),
-    );
-  }
-}
-
-class _DashboardTile {
-  const _DashboardTile({
-    required this.icon,
-    required this.label,
-    required this.path,
-    required this.color,
-    this.value,
-    this.subtitle,
-    this.background,
-    this.children = const [],
-  });
-
-  final Widget icon;
-  final String label;
-  final String? value;
-  final String? subtitle;
-  final String path;
-  final Color color;
-  final Color? background;
-  final List<DashboardModuleLink> children;
-}

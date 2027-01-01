@@ -1,21 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/auth/user_role.dart';
-import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_design_tokens.dart';
 import '../../../core/design/app_spacing.dart';
-import '../../../core/routing/center_scope.dart';
 import '../../../core/storage/session_store.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
-import '../../../core/widgets/design/pg_welcome_card.dart';
 import '../../auth/providers/auth_controller.dart';
-import '../../auth/widgets/account_switch_sheet.dart';
 import '../../dashboard/screens/dashboard_module_group_screen.dart';
 import '../../../core/widgets/dashboard/dashboard_layout.dart';
-import '../../../core/widgets/dashboard/dashboard_module_card.dart';
+import '../../../core/widgets/dashboard/executive_dashboard.dart';
 
 class DirectorDashboardScreen extends StatefulWidget {
   const DirectorDashboardScreen({super.key, required this.auth});
@@ -129,254 +124,34 @@ class DirectorDashboardView extends StatelessWidget {
 
   bool get _centerScoped => centerId != null;
 
-  String _path(String path) => withCenterId(path, centerId);
-
-  void _openTile(_DirectorTile tile) {
-    if (tile.children.length >= 2) {
-      onOpenGroup?.call(
-        DashboardModuleGroupArgs(title: tile.label, links: tile.children),
-      );
-      return;
-    }
-    onOpen(tile.path);
-  }
-
-  List<_DirectorTile> _taskTiles() {
-    if (!role.isDirector && !role.isCenterCoordinator) return const [];
-    final tasks = <_DirectorTile>[
-      _DirectorTile(
-        icon: const Icon(Icons.checklist_rounded),
-        label: 'Task Management',
-        subtitle: 'Assign, share, and monitor',
-        path: '/tasks',
-        color: const Color(0xFF0F766E),
-        background: const Color(0xFFE6F7F1),
-      ),
-    ];
-    return groupedDashboardModules(tasks, (grouped) {
-      return _DirectorTile(
-        icon: const Icon(Icons.checklist_rounded),
-        label: 'My Tasks',
-        subtitle: 'Assign & track',
-        path: '',
-        color: AppColors.primary,
-        background: const Color(0xFFE8F1FF),
-        children: [
-          for (final tile in grouped)
-            DashboardModuleLink(
-              icon: tile.icon,
-              label: tile.label,
-              subtitle: tile.subtitle,
-              path: tile.path,
-              color: tile.color,
-              background: tile.background,
-            ),
-        ],
-      );
-    });
-  }
-
-  int _count(String key) {
-    final value = data[key];
-    if (value is int) return value;
-    if (value is num) return value.toInt();
-    return int.tryParse('$value') ?? 0;
-  }
-
-  List<_DirectorTile> get _tiles {
-    final employees = _count('employees');
-    final punchedIn = _count('punched_in_today');
-    final pendingLeave = _count('pending_leaves');
-    final confirmed = _count('confirmed_admissions');
-    final confirmedFromCounts = data['admission_counts'];
-    final confirmedCount = confirmed > 0
-        ? confirmed
-        : (confirmedFromCounts is Map
-            ? int.tryParse('${confirmedFromCounts['confirmed'] ?? 0}') ?? 0
-            : 0);
-
-    return [
-      if (!_centerScoped)
-        _DirectorTile(
-          icon: const Icon(Icons.apartment_rounded),
-          label: 'Total Centers',
-          subtitle: 'Active centers',
-          metric:
-              '${_count('active_centers') == 0 && _count('centers') > 0 ? _count('centers') : _count('active_centers')}',
-          path: '/director/centers',
-          color: const Color(0xFF0369A1),
-          background: const Color(0xFFE0F2FE),
-        ),
-      _DirectorTile(
-        icon: const Icon(Icons.groups_rounded),
-        label: 'Employees',
-        subtitle: 'Team members',
-        metric: '$employees',
-        path: _path('/director/employees'),
-        color: const Color(0xFF2563EB),
-        background: const Color(0xFFE8F1FF),
-      ),
-      _DirectorTile(
-        icon: const Icon(Icons.fingerprint_rounded),
-        label: 'Punched In Today',
-        subtitle: 'Attendance today',
-        metric: '$punchedIn / $employees',
-        path: _path('/director/team-attendance'),
-        color: const Color(0xFF0F766E),
-        background: const Color(0xFFE6F7F1),
-      ),
-      _DirectorTile(
-        icon: const Icon(Icons.route_rounded),
-        label: 'Active Routes',
-        subtitle: 'Live tracking',
-        metric: '${_count('active_routes')}',
-        path: _path('/director/route-tracking?active=1'),
-        color: const Color(0xFF7C3AED),
-        background: const Color(0xFFF0E9FF),
-      ),
-      if (!_centerScoped && (role.isDirector || role.isAdmin || role.isCenterCoordinator))
-        _DirectorTile(
-          icon: const Icon(Icons.event_note_rounded),
-          label: 'Leave Management',
-          subtitle: 'Pending requests',
-          metric: '$pendingLeave',
-          path: '/leave-management',
-          color: const Color(0xFFEA580C),
-          background: const Color(0xFFFFF6E5),
-        ),
-      _DirectorTile(
-        icon: const Icon(Icons.account_balance_wallet_outlined),
-        label: 'Center Wallets',
-        subtitle: 'View balances',
-        path: '/director/wallets',
-        color: const Color(0xFF064E3B),
-        background: const Color(0xFFD1FAE5),
-      ),
-      ..._taskTiles(),
-      if (inspectionModuleVisible(data))
-      _DirectorTile(
-        icon: const Icon(Icons.fact_check_outlined),
-        label: centerInspectionGroupTitle,
-        subtitle: centerInspectionGroupSubtitle,
-        path: '',
-        color: const Color(0xFF18374D),
-        background: const Color(0xFFE8EEF2),
-        children: centerInspectionGroupLinks,
-      ),
-      _DirectorTile(
-        icon: const Icon(Icons.groups_outlined),
-        label: 'Student & Batch Management',
-        subtitle: 'Assigned centre students and batches',
-        path: '/student-batches',
-        color: const Color(0xFF18374D),
-        background: const Color(0xFFE8EEF2),
-      ),
-      _DirectorTile(
-        icon: const Icon(Icons.inventory_2_outlined),
-        label: 'Asset & Equipment Management',
-        subtitle: 'Assigned centre assets and approvals',
-        path: '/assets',
-        color: const Color(0xFF287D80),
-        background: const Color(0xFFE5F3F3),
-      ),
-      _DirectorTile(
-        icon: const Icon(Icons.payments_outlined),
-        label: 'Payroll',
-        subtitle: 'Manage salary',
-        path: '/payroll',
-        color: AppColors.primary,
-        background: const Color(0xFFE8F1FF),
-      ),
-      _DirectorTile(
-        icon: const Icon(Icons.receipt_long_rounded),
-        label: 'Expenses',
-        subtitle: 'Payment approvals',
-        metric: '${_count('pending_expenses')}',
-        path: _path('/director/expenses'),
-        color: const Color(0xFFB45309),
-        background: const Color(0xFFFFF7ED),
-      ),
-      _DirectorTile(
-        icon: const Icon(Icons.how_to_reg_rounded),
-        label: 'Admissions',
-        subtitle: 'Confirmed admissions',
-        metric: '$confirmedCount',
-        path: _centerScoped
-            ? _path('/director/admissions?status=confirmed')
-            : '/director/admissions',
-        color: const Color(0xFF0EA5E9),
-        background: const Color(0xFFE0F4FF),
-      ),
-      _DirectorTile(
-        icon: const Icon(Icons.photo_camera_outlined),
-        label: 'Field Activities',
-        subtitle: 'Captured today',
-        metric: '${_count('field_activities_today')}',
-        path: _path('/director/field-activities?period=today'),
-        color: const Color(0xFF0F766E),
-        background: const Color(0xFFE6F7F1),
-      ),
-    ];
-  }
-
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: const Color(0xFFFAFBFC),
-      child: SafeArea(
-        bottom: false,
-        child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: _centerScoped
-            ? const EdgeInsets.fromLTRB(
-                AppSpacing.screenPadding,
-                AppSpacing.sm,
-                AppSpacing.screenPadding,
-                AppSpacing.xl,
-              )
-            : dashboardScrollPadding(context),
-        children: [
-          if (_centerScoped)
-            _DirectorCenterHeader(
+    final controller = auth;
+    if (controller == null) {
+      return const SizedBox.shrink();
+    }
+    return ExecutiveDashboardBody(
+      auth: controller,
+      data: data,
+      centerId: centerId,
+      onOpen: onOpen,
+      onOpenGroup: onOpenGroup,
+      showWelcome: !_centerScoped,
+      header: _centerScoped
+          ? _DirectorCenterHeader(
               centerName: centerName ?? 'Center',
               schemeName: schemeName,
               managerName: centerManagerName,
             )
-          else
-            PgWelcomeCard(
-              name: name,
-              dateLabel: DateFormat('EEEE, d MMM yyyy').format(DateTime.now()),
-              role: role.label,
-              photoUrl: auth?.session?.profilePhotoUrl,
-              prominent: true,
-              padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
-              avatarRadius: 36,
-              trailing: auth == null ? null : AccountSwitchButton(auth: auth!),
-            ),
-          const SizedBox(height: 12),
-          if (role.isDirector || role.isAdmin || role.isCenterCoordinator)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: InkWell(
-                onTap: () => onOpen('/financial-reports${centerId != null ? '?center_id=$centerId' : ''}'),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    gradient: const LinearGradient(colors: [Color(0xFF0B2D6B), Color(0xFF0D6EFD), Color(0xFF00C2A8)]),
-                  ),
-                  child: const Text('Financial Reports', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-                ),
-              ),
-            ),
-          _DirectorSummaryGrid(
-            tiles: _tiles,
-            onOpen: _openTile,
-          ),
-        ],
-      ),
-      ),
+          : null,
+      padding: _centerScoped
+          ? const EdgeInsets.fromLTRB(
+              AppSpacing.screenPadding,
+              AppSpacing.sm,
+              AppSpacing.screenPadding,
+              AppSpacing.xl,
+            )
+          : dashboardScrollPadding(context),
     );
   }
 }
@@ -400,9 +175,9 @@ class _DirectorCenterHeader extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
       decoration: BoxDecoration(
-        gradient: AppDesignTokens.brandHeaderGradient,
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: AppDesignTokens.headerShadow,
+        gradient: AppDesignTokens.welcomeCardGradient,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppDesignTokens.cardBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -410,7 +185,7 @@ class _DirectorCenterHeader extends StatelessWidget {
           Text(
             'Selected Center',
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.8),
+                  color: AppDesignTokens.secondaryText,
                   fontWeight: FontWeight.w600,
                 ),
           ),
@@ -418,7 +193,7 @@ class _DirectorCenterHeader extends StatelessWidget {
           Text(
             centerName,
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: Colors.white,
+                  color: AppDesignTokens.primaryText,
                   fontWeight: FontWeight.w800,
                   height: 1.15,
                 ),
@@ -428,7 +203,7 @@ class _DirectorCenterHeader extends StatelessWidget {
             Text(
               scheme,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.9),
+                    color: AppDesignTokens.secondaryText,
                     fontWeight: FontWeight.w600,
                   ),
             ),
@@ -438,12 +213,12 @@ class _DirectorCenterHeader extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.16),
+              color: Colors.white.withValues(alpha: 0.7),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Row(
               children: [
-                const Icon(Icons.badge_rounded, color: Colors.white, size: 20),
+                const Icon(Icons.badge_rounded, color: AppDesignTokens.primaryBlueAccent, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -452,7 +227,7 @@ class _DirectorCenterHeader extends StatelessWidget {
                       Text(
                         'Center Manager',
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: Colors.white.withValues(alpha: 0.75),
+                              color: AppDesignTokens.secondaryText,
                               fontWeight: FontWeight.w600,
                             ),
                       ),
@@ -461,7 +236,7 @@ class _DirectorCenterHeader extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              color: Colors.white,
+                              color: AppDesignTokens.primaryText,
                               fontWeight: FontWeight.w800,
                             ),
                       ),
@@ -477,140 +252,3 @@ class _DirectorCenterHeader extends StatelessWidget {
   }
 }
 
-class _DirectorSummaryGrid extends StatelessWidget {
-  const _DirectorSummaryGrid({required this.tiles, required this.onOpen});
-
-  final List<_DirectorTile> tiles;
-  final ValueChanged<_DirectorTile> onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasMetric = tiles.any((tile) => tile.metric != null);
-    return DashboardModuleGrid(
-      itemCount: tiles.length,
-      withMetric: hasMetric,
-      itemBuilder: (context, index) {
-        final tile = tiles[index];
-        return _DirectorSummaryCard(tile: tile, onTap: () => onOpen(tile));
-      },
-    );
-  }
-}
-
-class _DirectorSummaryCard extends StatelessWidget {
-  const _DirectorSummaryCard({required this.tile, required this.onTap});
-
-  final _DirectorTile tile;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final subtitle = tile.subtitle.isNotEmpty
-        ? tile.subtitle
-        : (tile.children.isNotEmpty ? '${tile.children.length} shortcuts' : '');
-    return DashboardModuleCard(
-      metric: tile.metric,
-      data: DashboardModuleCardData(
-        icon: tile.icon,
-        title: tile.label,
-        subtitle: subtitle,
-        accent: tile.color,
-        background: tile.background,
-      ),
-      onTap: onTap,
-    );
-  }
-}
-
-class _TotalExpensesCard extends StatelessWidget {
-  const _TotalExpensesCard({required this.data, required this.onOpen});
-
-  final Map<String, dynamic> data;
-  final ValueChanged<String> onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final summary = data['expense_financial_summary'];
-    if (summary is! Map) return const SizedBox.shrink();
-    final values = Map<String, dynamic>.from(summary);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: InkWell(
-        onTap: () => onOpen('/expense-financial-summary'),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFEF2F2),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('TOTAL EXPENSES', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFB91C1C))),
-              const SizedBox(height: 4),
-              Text(
-                '${values['total_original_expenses'] ?? values['total_expenses'] ?? '₹0.00'}',
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF991B1B)),
-              ),
-              Text('Original Expenses: ${values['total_original_expenses'] ?? values['total_expenses'] ?? '₹0.00'}'),
-              Text('As of ${values['as_of'] ?? ''}'),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _InterestSummary extends StatelessWidget {
-  const _InterestSummary({required this.data, required this.onOpen});
-
-  final Map<String, dynamic> data;
-  final ValueChanged<String> onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final budget = data['center_budget'];
-    if (budget is! Map) return const SizedBox.shrink();
-    final values = Map<String, dynamic>.from((budget['summary'] as Map?) ?? budget);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: InkWell(
-        onTap: () => onOpen('/financial-reports'),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Financial Reports', style: TextStyle(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            Text('Available Fund ₹${values['available_budget'] ?? '0.00'} · Paid expenses ₹${values['total_paid_expenses'] ?? '0.00'}'),
-            Text('Outstanding principal ₹${values['outstanding_company_principal'] ?? '0.00'} · Monthly interest ₹${values['current_monthly_interest'] ?? '0.00'}'),
-            Text('Income ₹${values['total_income_received'] ?? '0.00'} · Accrued interest ₹${values['total_accrued_interest'] ?? '0.00'}'),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DirectorTile {
-  const _DirectorTile({
-    required this.icon,
-    required this.label,
-    required this.path,
-    required this.color,
-    required this.background,
-    this.subtitle = '',
-    this.metric,
-    this.children = const [],
-  });
-
-  final Widget icon;
-  final String label;
-  final String subtitle;
-  final String? metric;
-  final String path;
-  final Color color;
-  final Color background;
-  final List<DashboardModuleLink> children;
-}

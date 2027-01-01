@@ -6,9 +6,10 @@ import '../api/notification_api.dart';
 import '../notification_badge.dart';
 
 class NotificationBellButton extends StatefulWidget {
-  const NotificationBellButton({super.key, required this.auth});
+  const NotificationBellButton({super.key, required this.auth, this.iconColor});
 
   final AuthController auth;
+  final Color? iconColor;
 
   @override
   State<NotificationBellButton> createState() => _NotificationBellButtonState();
@@ -53,7 +54,7 @@ class _NotificationBellButtonState extends State<NotificationBellButton> {
       icon: Badge(
         isLabelVisible: _unread > 0,
         label: Text(_unread > 99 ? '99+' : '$_unread'),
-        child: const Icon(Icons.notifications_none_rounded),
+        child: Icon(Icons.notifications_none_rounded, color: widget.iconColor),
       ),
     );
   }

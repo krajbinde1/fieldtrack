@@ -157,12 +157,12 @@ class ExpenseClaim extends Model
             return $financeRejected ? 'Rejected by Finance' : 'Rejected';
         }
 
-        if ($this->payment_status === ExpensePaymentStatus::SettledViaWallet) {
-            return 'Settled with Center Wallet';
+        if ($this->isFullyPaid()) {
+            return $this->wasSettledFromWallet() ? 'Settled with Center Wallet' : 'Paid';
         }
 
-        if ($this->payment_status === ExpensePaymentStatus::Paid) {
-            return 'Paid';
+        if ($this->isPartiallyPaid()) {
+            return 'Partially Paid';
         }
 
         if ($this->status === ExpenseClaimStatus::Approved && $this->payment_status === ExpensePaymentStatus::Unpaid) {
@@ -199,19 +199,18 @@ class ExpenseClaim extends Model
             return $this->displayStatus();
         }
 
-        $method = $this->verifiedPaymentMethod();
-        if ($method === ExpensePaymentType::Wallet->value
-            || $this->payment_status === ExpensePaymentStatus::SettledViaWallet) {
-            return 'Settled with Center Wallet';
+        if ($this->isFullyPaid()) {
+            return $this->wasSettledFromWallet()
+                ? 'Settled with Center Wallet'
+                : 'Direct Paid to Vendor';
         }
 
-        if ($method === ExpensePaymentType::VendorPayment->value
-            || $this->payment_status === ExpensePaymentStatus::Paid) {
-            return 'Direct Paid to Vendor';
+        if ($this->isPartiallyPaid()) {
+            return 'Partially Paid';
         }
 
         if ($this->status === ExpenseClaimStatus::Approved
-            && $this->payment_status === ExpensePaymentStatus::Unpaid) {
+            && ! $this->isFullyPaid()) {
             return 'Pending Payment';
         }
 
@@ -224,7 +223,8 @@ class ExpenseClaim extends Model
 
         return match (true) {
             $status === 'Pending Payment' => 'warning',
-            in_array($status, ['Direct Paid to Vendor', 'Settled with Center Wallet'], true) => 'success',
+            in_array($status, ['Direct Paid to Vendor', 'Settled with Center Wallet', 'Paid'], true) => 'success',
+            $status === 'Partially Paid' => 'warning',
             str_contains($status, 'Rejected') => 'danger',
             default => 'gray',
         };
@@ -236,12 +236,112 @@ class ExpenseClaim extends Model
             return 'Rejected';
         }
 
-        if ($this->payment_status === ExpensePaymentStatus::Paid
-            || $this->payment_status === ExpensePaymentStatus::SettledViaWallet) {
+        if ($this->isFullyPaid()) {
             return 'Paid';
         }
 
+        if ($this->isPartiallyPaid()) {
+            return 'Partially Paid';
+        }
+
         return $this->payment_status?->label() ?? '—';
+    }
+
+    public function isFullyPaid(): bool
+    {
+        if ($this->status === ExpenseClaimStatus::Rejected) {
+            return false;
+        }
+
+        if (in_array($this->payment_status, [ExpensePaymentStatus::Paid, ExpensePaymentStatus::SettledViaWallet], true)) {
+            return true;
+        }
+
+        if (strtolower(trim((string) $this->wallet_settlement_status)) === 'settled') {
+            return true;
+        }
+
+        if ($this->wallet_transaction_id !== null) {
+            return true;
+        }
+
+        $this->loadMissing(['payment', 'walletTransaction']);
+        if ($this->walletTransaction !== null) {
+            return true;
+        }
+
+        $paid = (float) ($this->payment?->amount ?? 0);
+
+        return $this->payment !== null && ($paid + 0.009) >= (float) $this->total_amount;
+    }
+
+    public function isPartiallyPaid(): bool
+    {
+        if ($this->isFullyPaid()) {
+            return false;
+        }
+
+        $this->loadMissing('payment');
+        $paid = (float) ($this->payment?->amount ?? 0);
+
+        return $paid > 0 && ($paid + 0.009) < (float) $this->total_amount;
+    }
+
+    public function wasSettledFromWallet(): bool
+    {
+        if ($this->payment_status === ExpensePaymentStatus::SettledViaWallet) {
+            return true;
+        }
+
+        if (strtolower(trim((string) $this->wallet_settlement_status)) === 'settled' || $this->wallet_transaction_id !== null) {
+            return true;
+        }
+
+        return $this->verifiedPaymentMethod() === ExpensePaymentType::Wallet->value;
+    }
+
+    public function paymentBadgeLabel(): string
+    {
+        if ($this->status === ExpenseClaimStatus::Rejected) {
+            return $this->displayStatus();
+        }
+
+        if ($this->isFullyPaid()) {
+            return 'Paid';
+        }
+
+        if ($this->isPartiallyPaid()) {
+            return 'Partially Paid';
+        }
+
+        if (in_array($this->status, [ExpenseClaimStatus::Approved, ExpenseClaimStatus::PendingFinal], true)) {
+            return 'Pending Payment';
+        }
+
+        return 'Pending';
+    }
+
+    public function walletDisplayName(): string
+    {
+        $center = trim((string) ($this->center?->name ?? ''));
+
+        return $center !== '' ? $center.' – Center Wallet' : 'Center Wallet';
+    }
+
+    public function cardPayeeName(): string
+    {
+        if ($this->wasSettledFromWallet() || $this->usesCenterWallet()) {
+            return $this->walletDisplayName();
+        }
+
+        $vendor = trim((string) ($this->vendor?->name ?? ''));
+
+        return $vendor !== '' ? $vendor : 'Vendor not specified';
+    }
+
+    public function tableVendorName(): string
+    {
+        return $this->cardPayeeName();
     }
 
     public function verifiedPaymentMethod(): ?string
@@ -272,9 +372,8 @@ class ExpenseClaim extends Model
 
     public function displayPaymentTypeLabel(): string
     {
-        if ($this->payment_status === ExpensePaymentStatus::Paid
-            || $this->payment_status === ExpensePaymentStatus::SettledViaWallet) {
-            return $this->verifiedPaymentMethodLabel() ?? 'Review required';
+        if ($this->isFullyPaid()) {
+            return $this->verifiedPaymentMethodLabel() ?? ($this->wasSettledFromWallet() ? 'Wallet Payment' : 'Vendor Payment');
         }
 
         return $this->payment_type?->label() ?? 'Reimbursement';
@@ -285,19 +384,13 @@ class ExpenseClaim extends Model
         return \App\Support\ExpensePaymentReference::forLedger($this->payment, $this);
     }
 
-    public function tableVendorName(): string
-    {
-        $name = trim((string) ($this->vendor?->name ?? ''));
-
-        return $name !== '' ? $name : '—';
-    }
 
     public function tablePaymentTypeLabel(): string
     {
         $method = null;
-        if ($this->payment_status === ExpensePaymentStatus::Paid
-            || $this->payment_status === ExpensePaymentStatus::SettledViaWallet) {
-            $method = $this->verifiedPaymentMethod();
+        if ($this->isFullyPaid()) {
+            $method = $this->verifiedPaymentMethod()
+                ?? ($this->wasSettledFromWallet() ? ExpensePaymentType::Wallet->value : ExpensePaymentType::VendorPayment->value);
         }
 
         $type = $method !== null

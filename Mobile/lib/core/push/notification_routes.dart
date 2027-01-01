@@ -6,6 +6,8 @@ class NotificationRoutes {
     '/expenses',
     '/manager/expenses',
     '/director/expenses',
+    '/finance/expenses',
+    '/project-manager/expenses',
     '/manager/wallet',
     '/director/wallets',
     '/tasks',

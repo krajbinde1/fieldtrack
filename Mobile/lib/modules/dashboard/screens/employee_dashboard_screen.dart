@@ -1,15 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
-
 import '../../../core/design/app_colors.dart';
 import '../../../core/widgets/dashboard/dashboard_layout.dart';
-import '../../../core/widgets/dashboard/dashboard_module_card.dart';
 import '../../../core/widgets/dashboard/dashboard_typography.dart';
+import '../../../core/widgets/dashboard/executive_dashboard.dart';
 import '../../../core/widgets/design/pg_card.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
-import '../../../core/widgets/design/pg_welcome_card.dart';
 import '../../admissions/api/admission_api.dart';
 import '../../admissions/models/admission_target.dart';
 import '../../attendance/models/attendance.dart';
@@ -53,6 +50,7 @@ class _EmployeeDashboardScreenState
   Object? _error;
   bool _loading = true;
   bool _showInspection = true;
+  Map<String, dynamic> _dashboardData = const {};
   AdmissionApi? _api;
 
   @override
@@ -70,6 +68,7 @@ class _EmployeeDashboardScreenState
       _api ??= await AdmissionApi.create();
       final summary = await _api!.targetSummary(preset: _preset);
       var showInspection = _showInspection;
+      var dashboardData = _dashboardData;
       try {
         final dio = ApiClient(
           SessionStore(),
@@ -78,15 +77,15 @@ class _EmployeeDashboardScreenState
         final response = await dio.get('/dashboard');
         final body = response.data;
         if (body is Map && body['data'] is Map) {
-          showInspection = inspectionModuleVisible(
-            Map<String, dynamic>.from(body['data'] as Map),
-          );
+          dashboardData = Map<String, dynamic>.from(body['data'] as Map);
+          showInspection = inspectionModuleVisible(dashboardData);
         }
       } catch (_) {}
       if (!mounted) return;
       setState(() {
         _summary = summary;
         _showInspection = showInspection;
+        _dashboardData = dashboardData;
         _loading = false;
       });
     } catch (error) {
@@ -121,6 +120,8 @@ class _EmployeeDashboardScreenState
       body: SafeArea(
         bottom: false,
         child: EmployeeDashboardView(
+          auth: widget.auth,
+          data: _dashboardData,
           name: name,
           role: widget.auth.userRole.label,
           photoUrl: widget.auth.session?.profilePhotoUrl,
@@ -153,6 +154,8 @@ class _EmployeeDashboardScreenState
 class EmployeeDashboardView extends StatelessWidget {
   const EmployeeDashboardView({
     super.key,
+    required this.auth,
+    required this.data,
     required this.name,
     required this.role,
     required this.preset,
@@ -171,6 +174,8 @@ class EmployeeDashboardView extends StatelessWidget {
     this.showInspection = true,
   });
 
+  final AuthController auth;
+  final Map<String, dynamic> data;
   final String name;
   final String role;
   final String? photoUrl;
@@ -188,150 +193,34 @@ class EmployeeDashboardView extends StatelessWidget {
   final VoidCallback onRetry;
   final ValueChanged<String> onOpen;
 
-  static const _modules = <_EmployeeModule>[
-    _EmployeeModule(
-      icon: Icon(Icons.fingerprint_rounded),
-      label: 'Attendance',
-      subtitle: 'Mark your attendance',
-      color: AppColors.primary,
-      path: '/attendance',
-    ),
-    _EmployeeModule(
-      icon: Icon(Icons.how_to_reg_rounded),
-      label: 'Admission',
-      subtitle: 'Add new admission',
-      color: AppColors.info,
-      path: '/admissions',
-    ),
-    _EmployeeModule(
-      icon: Icon(Icons.event_note_rounded),
-      label: 'Leave',
-      subtitle: 'Apply and track leave',
-      color: AppColors.accent,
-      path: '/leaves',
-    ),
-    _EmployeeModule(
-      icon: Icon(Icons.flag_rounded),
-      label: 'My Targets',
-      subtitle: 'View targets & performance',
-      color: Color(0xFF7C3AED),
-      path: '/admissions/targets',
-    ),
-    _EmployeeModule(
-      icon: Icon(Icons.checklist_rounded),
-      label: 'Task Management',
-      subtitle: 'My tasks and shared center tasks',
-      color: Color(0xFF0F766E),
-      path: '/tasks',
-    ),
-    _EmployeeModule(
-      icon: Icon(Icons.fact_check_outlined),
-      label: 'Centre Inspection',
-      subtitle: 'Assigned corrective tasks',
-      color: Color(0xFF18374D),
-      path: '/inspections',
-    ),
-    _EmployeeModule(
-      icon: Icon(Icons.groups_outlined),
-      label: 'Student & Batch Management',
-      subtitle: 'Assigned batch students and attendance',
-      color: Color(0xFF18374D),
-      path: '/student-batches',
-    ),
-    _EmployeeModule(
-      icon: Icon(Icons.inventory_2_outlined),
-      label: 'Asset & Equipment Management',
-      subtitle: 'Own allocated assets and QR scan',
-      color: Color(0xFF287D80),
-      path: '/assets',
-    ),
-    _EmployeeModule(
-      icon: Icon(Icons.payments_outlined),
-      label: 'My Salary',
-      subtitle: 'Slips, advance and ledger',
-      color: Color(0xFF0F766E),
-      path: '/payroll',
-    ),
-    _EmployeeModule(
-      icon: Icon(Icons.receipt_long_rounded),
-      label: 'Expenses',
-      subtitle: 'Submit and track claims',
-      color: Color(0xFFB45309),
-      path: '/expenses',
-    ),
-    _EmployeeModule(
-      icon: Icon(Icons.photo_camera_outlined),
-      label: 'Field Activity',
-      subtitle: 'Add and view field work',
-      color: Color(0xFF0F766E),
-      path: '/field-activities',
-    ),
-  ];
-
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SafeArea(
-          bottom: false,
-          child: SingleChildScrollView(
-          padding: dashboardScrollPadding(context),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                PgWelcomeCard(
-                  name: name,
-                  dateLabel:
-                      DateFormat('EEEE, d MMM yyyy').format(DateTime.now()),
-                  photoUrl: photoUrl,
-                  role: role,
-                  prominent: true,
-                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
-                  avatarRadius: 36,
-                ),
-                const SizedBox(height: 12),
-                _PunchStatusCard(
-                  attendance: attendance,
-                  loading: attendanceLoading,
-                  locationName: locationName,
-                  onPunchIn: () => onOpen('/attendance/punch-in'),
-                  onPunchOut: () => onOpen('/attendance/punch-out'),
-                ),
-                const SizedBox(height: 12),
-                if (showAdmissions) ...[
-                  _AdmissionTargetCard(
-                    preset: preset,
-                    summary: summary ?? AdmissionTargetSummary.empty,
-                    loading: loading,
-                    error: error,
-                    onPreset: onPreset,
-                    onRetry: onRetry,
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                _EmployeeModuleGrid(
-                  modules: _modules.where((module) {
-                    if (!showAdmissions && module.path.startsWith('/admissions')) {
-                      return false;
-                    }
-                    if (!showStudentBatches && module.path.startsWith('/student-batches')) {
-                      return false;
-                    }
-                    if (!showInspection && module.path.startsWith('/inspections')) {
-                      return false;
-                    }
-                    return true;
-                  }).toList(),
-                  onOpen: onOpen,
-                ),
-              ],
-            ),
-          ),
+    return ExecutiveDashboardBody(
+      auth: auth,
+      data: data,
+      onOpen: onOpen,
+      padding: dashboardScrollPadding(context),
+      afterWelcome: [
+        const SizedBox(height: 12),
+        _PunchStatusCard(
+          attendance: attendance,
+          loading: attendanceLoading,
+          locationName: locationName,
+          onPunchIn: () => onOpen('/attendance/punch-in'),
+          onPunchOut: () => onOpen('/attendance/punch-out'),
         ),
-        );
-      },
+        if (showAdmissions) ...[
+          const SizedBox(height: 12),
+          _AdmissionTargetCard(
+            preset: preset,
+            summary: summary ?? AdmissionTargetSummary.empty,
+            loading: loading,
+            error: error,
+            onPreset: onPreset,
+            onRetry: onRetry,
+          ),
+        ],
+      ],
     );
   }
 }
@@ -915,49 +804,4 @@ class _MetricStat extends StatelessWidget {
   }
 }
 
-class _EmployeeModuleGrid extends StatelessWidget {
-  const _EmployeeModuleGrid({
-    required this.modules,
-    required this.onOpen,
-  });
-
-  final List<_EmployeeModule> modules;
-  final ValueChanged<String> onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    return DashboardModuleGrid(
-      itemCount: modules.length,
-      itemBuilder: (context, index) {
-        final module = modules[index];
-        return DashboardModuleCard(
-          data: DashboardModuleCardData(
-            icon: module.icon,
-            title: module.label,
-            subtitle: module.subtitle,
-            accent: module.color,
-            background: Color.alphaBlend(module.color.withValues(alpha: 0.12), Colors.white),
-          ),
-          onTap: () => onOpen(module.path),
-        );
-      },
-    );
-  }
-}
-
-class _EmployeeModule {
-  const _EmployeeModule({
-    required this.icon,
-    required this.label,
-    required this.subtitle,
-    required this.color,
-    required this.path,
-  });
-
-  final Widget icon;
-  final String label;
-  final String subtitle;
-  final Color color;
-  final String path;
-}
 

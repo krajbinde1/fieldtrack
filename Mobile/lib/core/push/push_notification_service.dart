@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../modules/notifications/notification_badge.dart';
 import '../api/api_client.dart';
 import '../storage/device_id_store.dart';
 import '../storage/session_store.dart';
@@ -182,6 +183,7 @@ class PushNotificationService {
       onExpenseApprovalPush?.call(_stringData(message.data));
       return;
     }
+    refreshNotificationBadge();
     final title = message.notification?.title ?? message.data['title']?.toString();
     final body = message.notification?.body ?? message.data['body']?.toString();
     if ((title == null || title.isEmpty) && (body == null || body.isEmpty)) return;

@@ -69,8 +69,45 @@ class ExpenseRecord {
     return '';
   }
 
-  String get vendorDisplayName =>
-      vendorName.isEmpty ? 'Vendor not specified' : vendorName;
+  bool get isWalletExpense {
+    if (json['is_paid'] == true && (actualPaymentType == 'wallet' || paymentStatus == 'settled_via_wallet')) {
+      return true;
+    }
+    return settlesFromWallet || paymentType == 'wallet' || actualPaymentType == 'wallet';
+  }
+
+  String get walletDisplayName {
+    final named = '${json['wallet_name'] ?? ''}'.trim();
+    if (named.isNotEmpty && named.toLowerCase() != 'null') return named;
+    final center = centerName.trim();
+    return center.isEmpty ? 'Center Wallet' : '$center – Center Wallet';
+  }
+
+  String get vendorDisplayName {
+    final payee = '${json['payee_name'] ?? ''}'.trim();
+    if (payee.isNotEmpty && payee.toLowerCase() != 'null') return payee;
+    if (isWalletExpense) return walletDisplayName;
+    return vendorName.isEmpty ? 'Vendor not specified' : vendorName;
+  }
+
+  bool get isPaid {
+    if (json['is_paid'] == true) return true;
+    if (paymentStatus == 'paid' || paymentStatus == 'settled_via_wallet') return true;
+    final walletStatus = '${json['wallet_settlement_status'] ?? ''}'.trim().toLowerCase();
+    return walletStatus == 'settled';
+  }
+
+  bool get isPartiallyPaid => json['is_partially_paid'] == true;
+
+  String get paymentBadgeLabel {
+    final badge = '${json['payment_badge_label'] ?? ''}'.trim();
+    if (badge.isNotEmpty && badge.toLowerCase() != 'null') return badge;
+    if (status == 'rejected') return 'Rejected';
+    if (isPaid) return 'Paid';
+    if (isPartiallyPaid) return 'Partially Paid';
+    if (status == 'approved') return 'Pending Payment';
+    return 'Pending';
+  }
   String get employeeRole => '${json['employee_role'] ?? ''}';
   String get centerName => '${json['center_name'] ?? ''}';
   String get submittedAt => '${json['submitted_at'] ?? ''}';

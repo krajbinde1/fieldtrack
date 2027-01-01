@@ -55,6 +55,7 @@ final class ExpenseClaimService
         private readonly WalletService $wallets,
         private readonly CenterBudgetReservationService $budgets,
         private readonly \App\Services\Auth\MultipleAccountService $multipleAccounts,
+        private readonly \App\Services\Notifications\ExpensePaymentCompletionNotifier $paymentCompletion,
     ) {}
 
     /**
@@ -337,7 +338,8 @@ final class ExpenseClaimService
             if (! $this->centerIsVisible($user, (int) $claim->center_id)) {
                 abort(403, 'This expense is outside your assigned centers.');
             }
-            if ($claim->payment_status === ExpensePaymentStatus::SettledViaWallet
+            if ($claim->isFullyPaid()
+                || $claim->payment_status === ExpensePaymentStatus::SettledViaWallet
                 || $claim->payment_status === ExpensePaymentStatus::Paid
                 || $claim->payment()->exists()) {
                 throw ValidationException::withMessages([
@@ -387,7 +389,7 @@ final class ExpenseClaimService
             abort(403, 'This expense is outside your assigned centers.');
         }
 
-        return DB::transaction(function () use ($user, $claim, $payload, $proof): ExpenseClaim {
+        $paid = DB::transaction(function () use ($user, $claim, $payload, $proof): ExpenseClaim {
             $claim = ExpenseClaim::query()->whereKey($claim->id)->lockForUpdate()->firstOrFail();
             if (! $this->centerIsVisible($user, (int) $claim->center_id)) {
                 abort(403, 'This expense is outside your assigned centers.');
@@ -398,7 +400,8 @@ final class ExpenseClaimService
                     'payment' => 'A rejected expense cannot be paid or settled.',
                 ]);
             }
-            if ($claim->payment_status === ExpensePaymentStatus::SettledViaWallet
+            if ($claim->isFullyPaid()
+                || $claim->payment_status === ExpensePaymentStatus::SettledViaWallet
                 || $claim->payment_status === ExpensePaymentStatus::Paid
                 || $claim->payment()->exists()) {
                 throw ValidationException::withMessages([
@@ -407,6 +410,7 @@ final class ExpenseClaimService
             }
             $directorApproved = $this->directorApprovals->paymentReady($claim);
             $payable = $directorApproved
+                && ! $claim->isFullyPaid()
                 && $claim->payment_status === ExpensePaymentStatus::Unpaid
                 && ! $claim->payment()->exists()
                 && (
@@ -431,6 +435,15 @@ final class ExpenseClaimService
 
             return $this->completeVendorPayment($user, $claim, $payload, $proof);
         });
+
+        try {
+            $this->dismissPendingPaymentNotifications($paid);
+            $this->paymentCompletion->notify($user, $paid);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
+        return $paid;
     }
 
     public function canRecordPayment(User $user, ExpenseClaim $claim): bool
@@ -440,6 +453,7 @@ final class ExpenseClaimService
         }
 
         if ($claim->status === ExpenseClaimStatus::Rejected
+            || $claim->isFullyPaid()
             || $claim->payment_status !== ExpensePaymentStatus::Unpaid
             || $claim->payment()->exists()
             || $claim->approvals()->where('action', 'rejected')->exists()) {
@@ -545,14 +559,6 @@ final class ExpenseClaimService
         app(ExpensePaidDateService::class)->verifyOnPayment($claim, $user, $paidOn);
         $this->budgets->utilize($claim->fresh(), $user, $paidOn);
         \App\Support\ExpensePaymentReference::assignToClaim($claim->fresh(['items', 'payment']));
-        $fresh = $claim->fresh();
-        $this->tellMobilizer(
-            $fresh,
-            'wallet_expense_settled',
-            'Expense settled with center wallet',
-            'Your expense '.$fresh->claimNumber().' of '.Money::inr($fresh->total_amount).' was deducted from the center wallet.',
-        );
-        $this->wallets->notifyExpenseSettled($fresh, $transaction);
         $this->auditLinkedFinancePayment($user, $claim);
 
         return $claim->fresh($this->relations());
@@ -630,12 +636,6 @@ final class ExpenseClaimService
         ]);
         app(ExpensePaidDateService::class)->verifyOnPayment($claim, $user, (string) $payload['paid_on']);
         $this->budgets->utilize($claim->fresh(), $user, (string) $payload['paid_on']);
-        $this->tellMobilizer(
-            $claim->fresh(),
-            'expense_paid',
-            'Expense paid',
-            'Your expense '.$claim->claimNumber().' has been paid directly to the vendor.',
-        );
         $this->auditLinkedFinancePayment($user, $claim);
 
         return $claim->fresh($this->relations());
@@ -692,7 +692,7 @@ final class ExpenseClaimService
             abort(403, 'You cannot view this expense.');
         }
 
-        if ($user->isAdminOrDirector() || $user->isCenterCoordinator() || $user->isCenterManager()) {
+        if ($user->isAdminOrDirector() || $user->isCenterCoordinator() || $user->isCenterManager() || $user->isProjectHead()) {
             return;
         }
 
@@ -707,7 +707,7 @@ final class ExpenseClaimService
         $rows = ExpenseClaim::query()
             ->where('created_by_user_id', $user->id)
             ->where('status', '!=', ExpenseClaimStatus::Draft->value)
-            ->get(['status', 'payment_status', 'total_amount']);
+            ->get(['status', 'payment_status', 'total_amount', 'wallet_settlement_status', 'wallet_transaction_id']);
 
         $sum = function (callable $filter) use ($rows): string {
             return number_format((float) $rows->filter($filter)->sum(fn (ExpenseClaim $claim) => (float) $claim->total_amount), 2, '.', '');
@@ -716,8 +716,8 @@ final class ExpenseClaimService
         return [
             'total_submitted' => $sum(fn (): bool => true),
             'pending_approval' => $sum(fn (ExpenseClaim $claim): bool => $claim->status->isPendingApproval()),
-            'approved' => $sum(fn (ExpenseClaim $claim): bool => $claim->status === ExpenseClaimStatus::Approved && $claim->payment_status === ExpensePaymentStatus::Unpaid),
-            'paid' => $sum(fn (ExpenseClaim $claim): bool => in_array($claim->payment_status, [ExpensePaymentStatus::Paid, ExpensePaymentStatus::SettledViaWallet], true)),
+            'approved' => $sum(fn (ExpenseClaim $claim): bool => $claim->status === ExpenseClaimStatus::Approved && ! $claim->isFullyPaid()),
+            'paid' => $sum(fn (ExpenseClaim $claim): bool => $claim->isFullyPaid()),
         ];
     }
 
@@ -852,6 +852,34 @@ final class ExpenseClaimService
      * Assigned centers only. The open center must not hide a claim that is
      * already waiting for this approver.
      */
+    private function constrainFullyPaid(Builder $query): Builder
+    {
+        return $query->where(function (Builder $inner): void {
+            $inner->whereIn('payment_status', [
+                ExpensePaymentStatus::Paid->value,
+                ExpensePaymentStatus::SettledViaWallet->value,
+            ])->orWhere('wallet_settlement_status', 'settled')
+                ->orWhereNotNull('wallet_transaction_id')
+                ->orWhereHas('payment', function (Builder $payment): void {
+                    $payment->whereColumn('expense_payments.amount', '>=', 'expense_claims.total_amount');
+                });
+        })->where('status', '!=', ExpenseClaimStatus::Rejected->value);
+    }
+
+    private function constrainNotFullyPaid(Builder $query): Builder
+    {
+        return $query->whereNotIn('payment_status', [
+            ExpensePaymentStatus::Paid->value,
+            ExpensePaymentStatus::SettledViaWallet->value,
+        ])->where(function (Builder $inner): void {
+            $inner->whereNull('wallet_settlement_status')
+                ->orWhere('wallet_settlement_status', '!=', 'settled');
+        })->whereNull('wallet_transaction_id')
+            ->whereDoesntHave('payment', function (Builder $payment): void {
+                $payment->whereColumn('expense_payments.amount', '>=', 'expense_claims.total_amount');
+            });
+    }
+
     private function assignedCenterQuery(User $user): Builder
     {
         $query = ExpenseClaim::query();
@@ -867,7 +895,7 @@ final class ExpenseClaimService
     {
         return ExpenseClaim::query()
             ->where('status', '!=', ExpenseClaimStatus::Rejected->value)
-            ->whereNotIn('payment_status', [ExpensePaymentStatus::Paid->value, ExpensePaymentStatus::SettledViaWallet->value])
+            ->where(fn (Builder $query) => $this->constrainNotFullyPaid($query))
             ->whereHas('approvals', function (Builder $approvals) use ($user): void {
                 $approvals->where('expense_approvals.user_id', $user->id)
                     ->where('action', 'approved');
@@ -890,10 +918,7 @@ final class ExpenseClaimService
 
     private function paidTabQuery(User $user): Builder
     {
-        $paid = ExpenseClaim::query()->whereIn('payment_status', [
-            ExpensePaymentStatus::Paid->value,
-            ExpensePaymentStatus::SettledViaWallet->value,
-        ]);
+        $paid = $this->constrainFullyPaid(ExpenseClaim::query());
 
         if ($user->isFinanceTeam()) {
             return $this->applyVisibilityScope($paid, $user);
@@ -913,10 +938,7 @@ final class ExpenseClaimService
     {
         if ($user->isFinanceTeam()) {
             return $this->applyVisibilityScope(
-                ExpenseClaim::query()->whereIn('payment_status', [
-                    ExpensePaymentStatus::Paid->value,
-                    ExpensePaymentStatus::SettledViaWallet->value,
-                ]),
+                $this->constrainFullyPaid(ExpenseClaim::query()),
                 $user,
             );
         }
@@ -957,10 +979,7 @@ final class ExpenseClaimService
             ExpenseClaimStatus::PendingCenterCoordinator->value,
             ExpenseClaimStatus::PendingDirector->value,
             ExpenseClaimStatus::PendingFinal->value,
-        ])->whereNotIn('payment_status', [
-            ExpensePaymentStatus::Paid->value,
-            ExpensePaymentStatus::SettledViaWallet->value,
-        ]);
+        ])->where(fn (Builder $query) => $this->constrainNotFullyPaid($query));
 
         if ($level === 1) {
             return $query
@@ -998,6 +1017,7 @@ final class ExpenseClaimService
     public function pendingPaymentQuery(User $user): Builder
     {
         $query = ExpenseClaim::query()
+            ->where(fn (Builder $inner) => $this->constrainNotFullyPaid($inner))
             ->where('payment_status', ExpensePaymentStatus::Unpaid->value)
             ->where(function (Builder $inner): void {
                 $inner->where('status', ExpenseClaimStatus::Approved->value)
@@ -1067,6 +1087,9 @@ final class ExpenseClaimService
             'status_label' => $claim->displayStatus(),
             'payment_status' => $claim->payment_status->value,
             'payment_status_label' => $claim->paymentStatusLabel(),
+            'payment_badge_label' => $claim->paymentBadgeLabel(),
+            'is_paid' => $claim->isFullyPaid(),
+            'is_partially_paid' => $claim->isPartiallyPaid(),
             'payment_type' => $claim->payment_type?->value,
             'payment_type_label' => $claim->displayPaymentTypeLabel(),
             'suggested_payment_type' => $claim->payment_type?->value,
@@ -1083,6 +1106,8 @@ final class ExpenseClaimService
             'expense_classification_label' => $claim->expense_classification?->label(),
             'vendor_id' => $claim->vendor_id,
             'vendor_name' => $claim->vendor?->name,
+            'wallet_name' => $claim->walletDisplayName(),
+            'payee_name' => $claim->cardPayeeName(),
             'wallet_settlement_status' => $claim->wallet_settlement_status,
             'wallet_settled_at' => $claim->wallet_settled_at?->toDateTimeString(),
             'actual_paid_date' => $claim->actual_paid_date?->toDateString(),
@@ -2369,7 +2394,8 @@ final class ExpenseClaimService
 
     private function awaitingPayment(ExpenseClaim $claim): bool
     {
-        return $claim->payment_status === ExpensePaymentStatus::Unpaid
+        return ! $claim->isFullyPaid()
+            && $claim->payment_status === ExpensePaymentStatus::Unpaid
             && $claim->status !== ExpenseClaimStatus::Rejected
             && (
                 $claim->status === ExpenseClaimStatus::Approved
@@ -2389,16 +2415,15 @@ final class ExpenseClaimService
         return $query->where(function (Builder $inner): void {
             $inner->where(function (Builder $pending): void {
                 $pending->where('expense_claims.status', ExpenseClaimStatus::Approved->value)
+                    ->where(fn (Builder $query) => $this->constrainNotFullyPaid($query))
                     ->where('expense_claims.payment_status', ExpensePaymentStatus::Unpaid->value)
                     ->whereHas('approvals', fn (Builder $approvals): Builder => $approvals
                         ->where('level', 3)
                         ->where('action', 'approved'))
                     ->whereDoesntHave('approvals', fn (Builder $approvals): Builder => $approvals
                         ->where('action', 'rejected'));
-            })->orWhereIn('expense_claims.payment_status', [
-                ExpensePaymentStatus::Paid->value,
-                ExpensePaymentStatus::SettledViaWallet->value,
-            ])->orWhere('expense_claims.status', ExpenseClaimStatus::Rejected->value);
+            })->orWhere(fn (Builder $query) => $this->constrainFullyPaid($query))
+                ->orWhere('expense_claims.status', ExpenseClaimStatus::Rejected->value);
         });
     }
 

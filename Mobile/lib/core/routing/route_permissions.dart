@@ -24,7 +24,9 @@ class RoutePermissions {
           role.isCenterCoordinator ||
           role.isCenterManager ||
           role.isQaTeam ||
-          role.isProjectHead;
+          role.isProjectHead ||
+          role.isEmployee ||
+          role.isFinanceTeam;
     }
 
     if (path.startsWith('/attendance')) {

@@ -33,7 +33,7 @@ class AccountSwitchButton extends StatelessWidget {
     return IconButton(
       tooltip: 'Switch Account',
       onPressed: () => showAccountSwitchSheet(context, auth),
-      icon: const Icon(Icons.switch_account_rounded, color: Colors.white),
+      icon: const Icon(Icons.switch_account_rounded, color: Color(0xFF163D70)),
     );
   }
 }

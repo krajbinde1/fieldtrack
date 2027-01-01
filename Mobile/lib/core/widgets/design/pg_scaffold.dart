@@ -27,7 +27,7 @@ class PgEmployeeShell extends StatelessWidget {
 
     return ShellBackScope(
       child: Scaffold(
-        backgroundColor: const Color(0xFFFAFBFC),
+        backgroundColor: const Color(0xFFF3F7FA),
         body: child,
         floatingActionButton: floatingActionButton,
         bottomNavigationBar: showNav

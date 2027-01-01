@@ -126,13 +126,23 @@ class DashboardModuleGroupScreen extends StatelessWidget {
       opener(link.path);
       return;
     }
+    if (link.label == 'Center Inspection') {
+      context.push(
+        dashboardModuleGroupPath,
+        extra: const DashboardModuleGroupArgs(
+          title: centerInspectionGroupTitle,
+          links: centerInspectionGroupLinks,
+        ),
+      );
+      return;
+    }
     context.push(link.path);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFAFBFC),
+      backgroundColor: const Color(0xFFF3F7FA),
       appBar: AppBar(
         title: Text(title),
         automaticallyImplyLeading: false,

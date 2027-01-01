@@ -459,14 +459,19 @@ class ExpenseFinancialReportService
 
     private function isFullyApprovedUnpaid(ExpenseClaim $claim): bool
     {
-        return $claim->payment_status === ExpensePaymentStatus::Unpaid
+        return ! $claim->isFullyPaid()
+            && $claim->payment_status === ExpensePaymentStatus::Unpaid
             && in_array($claim->status, [ExpenseClaimStatus::Approved, ExpenseClaimStatus::PendingFinal], true);
     }
 
     private function reportPaymentStatus(ExpenseClaim $claim): string
     {
-        if ($claim->payment_status === ExpensePaymentStatus::Paid || $claim->payment_status === ExpensePaymentStatus::SettledViaWallet) {
-            return $claim->payment_status->label();
+        if ($claim->isFullyPaid()) {
+            return 'Paid';
+        }
+
+        if ($claim->isPartiallyPaid()) {
+            return 'Partially Paid';
         }
 
         return $this->isFullyApprovedUnpaid($claim) ? 'Pending Payment' : $claim->displayStatus();

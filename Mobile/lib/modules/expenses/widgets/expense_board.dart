@@ -843,16 +843,11 @@ List<String> _unique(Iterable<String> values) {
   return list;
 }
 
-String _shortBadge(ExpenseRecord claim) {
-  if (claim.paymentStatus == 'paid') return 'Paid';
-  if (claim.status == 'rejected') return 'Rejected';
-  if (claim.status == 'approved') return 'Pending Payment';
-  return 'Pending';
-}
+String _shortBadge(ExpenseRecord claim) => claim.paymentBadgeLabel;
 
 PgStatusTone _tone(ExpenseRecord claim) {
-  if (claim.paymentStatus == 'paid') return PgStatusTone.paid;
+  if (claim.isPaid) return PgStatusTone.paid;
   if (claim.status == 'rejected') return PgStatusTone.rejected;
-  if (claim.status == 'approved') return PgStatusTone.info;
+  if (claim.isPartiallyPaid || claim.status == 'approved') return PgStatusTone.info;
   return PgStatusTone.pending;
 }

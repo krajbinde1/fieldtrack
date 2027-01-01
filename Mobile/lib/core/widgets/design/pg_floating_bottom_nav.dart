@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../design/app_colors.dart';
 import '../../design/app_spacing.dart';
 
 enum EmployeeNavTab { dashboard, profile }
@@ -93,7 +92,7 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppColors.primary : const Color(0xFF94A3B8);
+    final color = selected ? const Color(0xFF0969D8) : const Color(0xFF94A3B8);
     return Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
@@ -103,9 +102,7 @@ class _NavItem extends StatelessWidget {
           curve: Curves.easeOutCubic,
           margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
           decoration: BoxDecoration(
-            color: selected
-                ? AppColors.primary.withValues(alpha: 0.1)
-                : Colors.transparent,
+            color: selected ? const Color(0xFFE1ECFC) : Colors.transparent,
             borderRadius: BorderRadius.circular(18),
           ),
           child: Column(

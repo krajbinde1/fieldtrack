@@ -62,7 +62,12 @@ class ExpenseClaimInfolist
                 TextEntry::make('payment_type')
                     ->label('Payment Type')
                     ->formatStateUsing(fn ($state, ExpenseClaim $record): string => $record->displayPaymentTypeLabel()),
-                TextEntry::make('vendor.name')->label('Vendor')->placeholder('—'),
+                TextEntry::make('vendor.name')
+                    ->label(fn (ExpenseClaim $record): string => $record->usesCenterWallet() || $record->wasSettledFromWallet()
+                        ? 'Center Wallet'
+                        : 'Vendor')
+                    ->placeholder('—')
+                    ->state(fn (ExpenseClaim $record): string => $record->cardPayeeName()),
                 TextEntry::make('wallet_balance')
                     ->label('Center Wallet')
                     ->visible(fn (ExpenseClaim $record): bool => $record->usesCenterWallet())

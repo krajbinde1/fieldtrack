@@ -841,6 +841,15 @@ GoRouter createRouter(
           ),
         ),
         GoRoute(
+          path: '/project-manager/expenses/:id',
+          builder: (_, state) => ExpenseDetailScreen(
+            auth: auth,
+            claimId: int.parse(state.pathParameters['id']!),
+            apiPrefix: '/project-manager/expenses',
+            canDecide: false,
+          ),
+        ),
+        GoRoute(
           path: '/director/employees',
           builder: (_, state) => DirectorEmployeesScreen(
             auth: auth,

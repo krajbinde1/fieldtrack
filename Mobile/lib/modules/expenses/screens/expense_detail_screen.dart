@@ -253,7 +253,7 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
                       children: [
                         Text(wallet ? 'Settle with Center Wallet' : 'Direct Payment to Vendor'),
                         Text('Center: ${claim.centerName}'),
-                        if (!wallet) Text('Vendor: ${claim.json['vendor_name'] ?? claim.employeeName}'),
+                        Text(wallet ? claim.walletDisplayName : 'Vendor: ${claim.vendorDisplayName}'),
                         Text('Expense: ${claim.number}'),
                         Text('Amount: ${_inr.format(double.tryParse(claim.amount) ?? 0)}'),
                         if (wallet && walletInfo != null) ...[
@@ -498,8 +498,8 @@ class ExpenseDetailView extends StatelessWidget {
                         title,
                         muted,
                       ),
-                    if (claim.json['vendor_name'] != null && '${claim.json['vendor_name']}'.trim().isNotEmpty)
-                      _line('Vendor', '${claim.json['vendor_name']}', title, muted),
+                    if (claim.isWalletExpense || (claim.json['vendor_name'] != null && '${claim.json['vendor_name']}'.trim().isNotEmpty))
+                      _line(claim.isWalletExpense ? 'Center Wallet' : 'Vendor', claim.vendorDisplayName, title, muted),
                     if (claim.wallet != null && claim.paymentStatus != 'unpaid') ...[
                       _line('Wallet balance', formatInr(claim.wallet!['current_balance']), title, muted),
                       _line('After settlement', formatInr(claim.wallet!['balance_after_settlement'] ?? claim.wallet!['expected_balance_after_approval']), title, muted),
@@ -716,7 +716,7 @@ class ExpenseDetailView extends StatelessWidget {
                         ),
                       ),
                       if ((completionMethod.isEmpty ? claim.suggestedCompletionMethod() : completionMethod) == 'vendor_payment') ...[
-                        _line('Vendor', '${claim.json['vendor_name'] ?? claim.employeeName}', title, muted),
+                        _line('Vendor', claim.vendorDisplayName, title, muted),
                         _line('Approved amount', amount, title, muted, emphasize: true),
                         DropdownButtonFormField<String>(
                           initialValue: paymentMode,

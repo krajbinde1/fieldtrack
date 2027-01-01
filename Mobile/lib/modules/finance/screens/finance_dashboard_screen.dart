@@ -4,18 +4,13 @@ import 'package:intl/intl.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/design/app_colors.dart';
-import '../../../core/design/app_spacing.dart';
 import '../../../core/storage/session_store.dart';
 import '../../../core/widgets/dashboard/dashboard_layout.dart';
-import '../../../core/widgets/dashboard/dashboard_module_card.dart';
-import '../../../core/widgets/dashboard/dashboard_typography.dart';
+import '../../../core/widgets/dashboard/executive_dashboard.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
-import '../../../core/widgets/design/pg_welcome_card.dart';
 import '../../auth/providers/auth_controller.dart';
-import '../../auth/widgets/account_switch_sheet.dart';
 
 final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 2);
-final _day = DateFormat('EEEE, d MMMM yyyy');
 final _short = DateFormat('dd MMM yyyy');
 
 class FinanceDashboardScreen extends StatefulWidget {
@@ -41,12 +36,20 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
       SessionStore(),
       onUnauthorized: widget.auth.sessionExpired,
     ).dio;
+    final merged = <String, dynamic>{};
+    try {
+      final overview = await dio.get('/dashboard');
+      final overviewBody = overview.data;
+      if (overviewBody is Map && overviewBody['data'] is Map) {
+        merged.addAll(Map<String, dynamic>.from(overviewBody['data'] as Map));
+      }
+    } catch (_) {}
     final response = await dio.get('/finance/dashboard');
     final body = response.data;
     if (body is Map && body['data'] is Map) {
-      return Map<String, dynamic>.from(body['data'] as Map);
+      merged.addAll(Map<String, dynamic>.from(body['data'] as Map));
     }
-    return const {};
+    return merged;
   }
 
   Future<void> _refresh() async {
@@ -63,10 +66,6 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final session = widget.auth.session;
-    final displayName = session?.displayName.trim() ?? '';
-    final name = displayName.isNotEmpty ? displayName : widget.auth.userRole.label;
-
     return PgPageScaffold(
       auth: widget.auth,
       body: FutureBuilder<Map<String, dynamic>>(
@@ -93,125 +92,35 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
           final data = snapshot.data ?? const {};
           return RefreshIndicator(
             onRefresh: _refresh,
-            child: SafeArea(
-              bottom: false,
-              child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
+            child: ExecutiveDashboardBody(
+              auth: widget.auth,
+              data: data,
+              onOpen: _open,
               padding: dashboardScrollPadding(context),
-              children: [
-                PgWelcomeCard(
-                  name: name,
-                  dateLabel: _day.format(DateTime.now()),
-                  role: 'Finance Team',
-                  photoUrl: session?.profilePhotoUrl,
-                  trailing: AccountSwitchButton(auth: widget.auth),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  children: [
-                    Expanded(child: _stat(context, 'Assigned centers', '${data['assigned_centers'] ?? 0}', AppColors.primary)),
-                    const SizedBox(width: 10),
-                    Expanded(child: _stat(context, 'Pending Payments', '${data['pending_count'] ?? 0}', AppColors.warning)),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(child: _stat(context, 'Paid Payments', '${data['paid_count'] ?? 0}', AppColors.success)),
-                    const SizedBox(width: 10),
-                    Expanded(child: _stat(context, 'Wallet balance', _money(data['wallet_balance']), AppColors.secondary)),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text('Total Pending Amount ${_money(data['pending_amount'])} · Total Paid Amount ${_money(data['paid_amount'])}', style: const TextStyle(color: AppColors.textSecondary)),
-                const SizedBox(height: 12),
-                InkWell(
-                  onTap: () => _open('/expense-financial-summary'),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('TOTAL EXPENSES', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFB91C1C))),
-                        const SizedBox(height: 4),
-                        Text('${data['total_original_expenses'] ?? data['total_expenses'] ?? '₹0.00'}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF991B1B))),
-                        Text('Original Expenses: ${data['total_original_expenses'] ?? '₹0.00'}'),
-                        Text('As of ${data['interest_as_of'] ?? ''}'),
-                      ],
-                    ),
+              footer: [
+                const SizedBox(height: 16),
+                const Text(
+                  'Assigned centers',
+                  style: TextStyle(
+                    color: Color(0xFF163D70),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
                   ),
                 ),
-                const SizedBox(height: 16),
-                DashboardSectionHeader('Modules'),
-                DashboardModuleGrid(
-                  itemCount: 4,
-                  withMetric: true,
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      return DashboardModuleCard(
-                        data: const DashboardModuleCardData(
-                          icon: Icon(Icons.payments_outlined),
-                          title: 'Expenses',
-                          subtitle: 'Pending and settled expenses',
-                          accent: AppColors.primary,
-                          background: Color(0xFFE8F1FF),
-                        ),
-                        metric: '${data['pending_count'] ?? 0}',
-                        onTap: () => _open('/finance/expenses'),
-                      );
-                    }
-                    if (index == 3) {
-                      return DashboardModuleCard(
-                        data: const DashboardModuleCardData(
-                          icon: Icon(Icons.percent_rounded),
-                          title: 'Financial Reports',
-                          subtitle: 'Budget, expenses, and fund management',
-                          accent: Color(0xFF7C3AED),
-                          background: Color(0xFFF0E9FF),
-                        ),
-                        onTap: () => _open('/financial-reports'),
-                      );
-                    }
-                    if (index == 2) {
-                      return DashboardModuleCard(
-                        data: const DashboardModuleCardData(
-                          icon: Icon(Icons.inventory_2_outlined),
-                          title: 'Asset & Equipment Management',
-                          subtitle: 'Purchase values and asset reports',
-                          accent: Color(0xFF435C85),
-                          background: Color(0xFFE5EBF5),
-                        ),
-                        onTap: () => _open('/assets'),
-                      );
-                    }
-                    return DashboardModuleCard(
-                      data: const DashboardModuleCardData(
-                        icon: Icon(Icons.account_balance_wallet_outlined),
-                        title: 'Center Wallets',
-                        subtitle: 'View balances',
-                        accent: Color(0xFF059669),
-                        background: Color(0xFFD1FAE5),
-                      ),
-                      metric: _money(data['wallet_balance']),
-                      onTap: () => _open('/finance/wallets'),
-                    );
-                  },
-                ),
-                const SizedBox(height: 20),
-                DashboardSectionHeader('Assigned centers'),
                 const SizedBox(height: 8),
                 ..._centers(data),
-                const SizedBox(height: 20),
-                DashboardSectionHeader('Settlement history'),
+                const SizedBox(height: 16),
+                const Text(
+                  'Settlement history',
+                  style: TextStyle(
+                    color: Color(0xFF163D70),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 ..._payments(data),
               ],
-            ),
             ),
           );
         },
@@ -277,33 +186,6 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
         subtitle: Text('${row['center_name'] ?? ''}\n${paidOn == null ? '' : _short.format(paidOn)} · ${_mode('${row['payment_mode']}')}${_reference(row)}'),
         isThreeLine: true,
         onTap: claimId == null ? null : () => _open('/finance/expenses/$claimId'),
-      ),
-    );
-  }
-
-  Widget _stat(BuildContext context, String label, String value, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Color.alphaBlend(color.withValues(alpha: 0.08), AppColors.surface),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: DashboardTypography.moduleSubtitle(context),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: DashboardTypography.metric(context).copyWith(color: color),
-          ),
-        ],
       ),
     );
   }
