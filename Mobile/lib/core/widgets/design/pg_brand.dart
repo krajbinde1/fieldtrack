@@ -4,7 +4,7 @@ import '../../brand/brand.dart';
 import '../../design/app_colors.dart';
 import '../../design/app_spacing.dart';
 
-/// Alphabet-free SkillNexus icon used where a compact mark is required.
+/// Official SkillNexus ERP icon used where a compact mark is required.
 class PgBrandMark extends StatelessWidget {
   const PgBrandMark({
     super.key,
@@ -38,7 +38,7 @@ class PgBrandMark extends StatelessWidget {
           'assets/brand/skillnexus-icon.png',
           width: size,
           height: size,
-          fit: BoxFit.cover,
+          fit: BoxFit.contain,
         ),
       ),
     );
@@ -59,6 +59,7 @@ class PgBrandHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final titleColor = light ? Colors.white : AppColors.primary;
     final subtitleColor = light
         ? Colors.white.withValues(alpha: 0.82)
         : AppColors.textSecondary;
@@ -66,25 +67,22 @@ class PgBrandHeader extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Image.asset(
-            'assets/brand/skillnexus-logo.png',
-            height: markSize * 1.35,
-            fit: BoxFit.contain,
-          ),
-        ),
+        PgBrandMark(size: markSize, showShadow: false),
         SizedBox(height: compact ? AppSpacing.sm : AppSpacing.md),
         Text(
-          Brand.appName,
+          Brand.productName,
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: titleColor,
+              ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          Brand.tagline,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w600,
-                letterSpacing: 1.2,
                 color: subtitleColor,
               ),
         ),
@@ -129,7 +127,7 @@ class PgAuthBackdrop extends StatelessWidget {
             left: -70,
             child: _GlowOrb(
               size: 180,
-              color: const Color(0xFF00C2A8).withValues(alpha: 0.16),
+              color: const Color(0xFFF97316).withValues(alpha: 0.16),
             ),
           ),
           Positioned(

@@ -200,7 +200,7 @@ class CenterFinancialReportService
         }
         $organization = $organizationCenter?->scheme?->pia_legal_name
             ?: ($organizationCenter?->scheme?->name ?: (string) config('brand.developer', 'SkillNexus ERP'));
-        $logoPath = public_path('brand/skillnexus-logo.png');
+        $logoPath = public_path('brand/skillnexus-icon.png');
 
         return [
             'title' => 'EXPENSE LEDGER REPORT',

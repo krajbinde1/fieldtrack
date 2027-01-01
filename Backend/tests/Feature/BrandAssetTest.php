@@ -22,6 +22,8 @@ it('serves the transparent sidebar mark through laravel with an image content ty
 
 it('keeps the sidebar logo files tracked for deployment', function () {
     expect(is_file(public_path('brand/skillnexus-logo.png')))->toBeTrue()
+        ->and(is_file(public_path('brand/skillnexus-icon.png')))->toBeTrue()
+        ->and(is_file(public_path('brand/favicon.ico')))->toBeTrue()
         ->and(is_file(public_path('brand/skillnexus-logo-sidebar.png')))->toBeTrue()
         ->and(is_file(resource_path('brand/skillnexus-logo-sidebar.png')))->toBeTrue();
 

@@ -4,6 +4,7 @@ import '../../design/app_spacing.dart';
 import '../../navigation/navigation_guard.dart';
 import '../../../modules/auth/providers/auth_controller.dart';
 import '../../../modules/notifications/widgets/notification_bell_button.dart';
+import 'pg_brand.dart';
 import 'pg_floating_bottom_nav.dart';
 
 /// Wraps employee screens with floating bottom navigation on main tabs.
@@ -100,7 +101,18 @@ class PgPageScaffold extends StatelessWidget {
       appBar: title == null
           ? null
           : AppBar(
-              title: Text(title!),
+              title: Row(
+                children: [
+                  const PgBrandMark(size: 28, showShadow: false),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      title!,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
               actions: actions,
               bottom: bottom,
               automaticallyImplyLeading: false,
@@ -138,6 +150,8 @@ class PgPageScaffold extends StatelessWidget {
             ),
             child: Row(
               children: [
+                const PgBrandMark(size: 28, showShadow: false),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     title!,

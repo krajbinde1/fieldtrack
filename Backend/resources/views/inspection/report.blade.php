@@ -28,7 +28,7 @@
         · Page <span class="pagenum"></span>
     </div>
     @if (!empty($logo) && file_exists($logo))
-        <img class="logo" src="{{ $logo }}" alt="SkillNexus">
+        <img class="logo" src="{{ $logo }}" alt="SkillNexus ERP">
     @endif
     <h1>DDU-GKY 2.0 MAHARASHTRA COMPLIANCE</h1>
     <h2>{{ ($inspection->inspection_type ?? 'regular') === 'pre_training' ? 'Pre-Training Readiness Report' : 'Regular Centre Inspection Report' }}</h2>

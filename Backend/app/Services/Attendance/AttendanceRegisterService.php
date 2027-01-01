@@ -182,7 +182,7 @@ class AttendanceRegisterService
         if (! empty($filters['employee_id'])) {
             $employeeName = collect($payload['meta']['employees'])->firstWhere('id', (int) $filters['employee_id'])['name'] ?? 'Employee';
         }
-        $logoPath = public_path('brand/skillnexus-logo.png');
+        $logoPath = public_path('brand/skillnexus-icon.png');
         $rows = array_map(function (array $row): array {
             $row['punch_in_label'] = $this->timeLabel($row['punch_in_time'] ?? null);
             $row['punch_out_label'] = $this->timeLabel($row['punch_out_time'] ?? null);

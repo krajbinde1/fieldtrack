@@ -35,11 +35,29 @@ class SplashScreen extends StatelessWidget {
                   children: [
                     Image.asset(
                       'assets/brand/skillnexus-icon.png',
-                      width: 168,
-                      height: 168,
+                      width: 148,
+                      height: 148,
                       fit: BoxFit.contain,
                     ),
-                    const SizedBox(height: AppSpacing.xxl),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(
+                      Brand.productName,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      Brand.tagline,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: AppColors.textSecondary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
                     if (!hasError || starting)
                       SizedBox(
                         width: 28,
@@ -69,18 +87,6 @@ class SplashScreen extends StatelessWidget {
                           updates?.retryCheck();
                         },
                         child: const Text('Retry'),
-                      ),
-                    ],
-                    if (!hasError) ...[
-                      const SizedBox(height: AppSpacing.xxl),
-                      Text(
-                        Brand.productName,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              color: AppColors.primary,
-                              letterSpacing: 1.6,
-                              fontWeight: FontWeight.w600,
-                            ),
                       ),
                     ],
                   ],

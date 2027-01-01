@@ -10,6 +10,7 @@ import '../../../modules/profile/profile_photo.dart';
 import '../../auth/user_role.dart';
 import '../../brand/brand.dart';
 import '../../design/app_design_tokens.dart';
+import '../design/pg_brand.dart';
 import '../../routing/center_scope.dart';
 import '../../routing/route_permissions.dart';
 import 'dashboard_layout.dart';
@@ -270,6 +271,8 @@ class ExecutiveWelcomeCard extends StatelessWidget {
             children: [
               Row(
                 children: [
+                  const PgBrandMark(size: 28, showShadow: false),
+                  const SizedBox(width: 8),
                   const Expanded(
                     child: Text(
                       Brand.productName,

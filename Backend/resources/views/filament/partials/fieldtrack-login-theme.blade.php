@@ -12,8 +12,8 @@
         --ft-login-navy-2: #0D6EFD;
         --ft-login-purple: #0B2D6B;
         --ft-login-purple-2: #0D6EFD;
-        --ft-login-accent: #00C2A8;
-        --ft-login-lavender: #CCFBF1;
+        --ft-login-accent: #F97316;
+        --ft-login-lavender: #FFEDD5;
         font-family: Poppins, "Segoe UI", sans-serif;
         --ft-login-text: #0f172a;
         --ft-login-muted: #64748b;
@@ -45,7 +45,7 @@
         color: #fff;
         background-color: var(--ft-login-navy);
         background-image:
-            linear-gradient(165deg, rgba(11, 45, 107, 0.88) 0%, rgba(13, 110, 253, 0.55) 58%, rgba(0, 194, 168, 0.45) 100%),
+            linear-gradient(165deg, rgba(11, 45, 107, 0.88) 0%, rgba(13, 110, 253, 0.55) 58%, rgba(249, 115, 22, 0.38) 100%),
             url('{{ asset('images/fieldtrack-login-backdrop.svg') }}');
         background-size: cover;
         background-position: center;
@@ -86,13 +86,38 @@
         box-shadow: 0 10px 24px rgba(11, 27, 58, 0.28);
     }
 
-    html.fieldtrack-admin body.ft-auth-login .ft-login-brand__official {
+    html.fieldtrack-admin body.ft-auth-login .ft-login-brand__icon {
         display: block;
-        width: min(100%, 34rem);
-        height: auto;
+        width: 4.5rem;
+        height: 4.5rem;
+        object-fit: contain;
         background: #fff;
-        border-radius: 1.25rem;
-        padding: 0.75rem 1rem;
+        border-radius: 1rem;
+        padding: 0.3rem;
+        flex: 0 0 auto;
+    }
+
+    html.fieldtrack-admin body.ft-auth-login .ft-login-brand__identity {
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+        min-width: 0;
+    }
+
+    html.fieldtrack-admin body.ft-auth-login .ft-login-brand__name {
+        font-family: Poppins, "Segoe UI", sans-serif;
+        font-size: 1.35rem;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        line-height: 1.2;
+        color: #fff;
+    }
+
+    html.fieldtrack-admin body.ft-auth-login .ft-login-brand__tagline {
+        font-family: Poppins, "Segoe UI", sans-serif;
+        font-size: 0.82rem;
+        font-weight: 500;
+        color: #dbeafe;
     }
 
     html.fieldtrack-admin body.ft-auth-login .ft-login-brand__word {
@@ -351,6 +376,11 @@
             width: 2.25rem;
             height: 2.25rem;
             border-radius: 0.7rem;
+        }
+
+        html.fieldtrack-admin body.ft-auth-login .ft-login-brand__icon {
+            width: 2.75rem;
+            height: 2.75rem;
         }
 
         html.fieldtrack-admin body.ft-auth-login .ft-login-brand__word {

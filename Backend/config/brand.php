@@ -3,7 +3,7 @@
 return [
     'product_name' => 'SkillNexus ERP',
     'app_name' => 'SkillNexus',
-    'tagline' => 'Everything in One Ecosystem.',
+    'tagline' => 'Everything in One Ecosystem',
     'description' => 'Integrated Skill Development & Workforce Management System',
     'developer' => 'Codevizor Technologies Pvt. Ltd.',
     'support_email' => 'support@codevizor.com',
@@ -13,7 +13,7 @@ return [
     'colors' => [
         'primary' => '#0B2D6B',
         'secondary' => '#0D6EFD',
-        'accent' => '#00C2A8',
+        'accent' => '#F97316',
     ],
     'rejected_employer_names' => [
         'Param FieldTrack',

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:developer' as developer;
 
-import '../../../core/brand/brand.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_spacing.dart';
 import '../../../core/widgets/app_version_label.dart';
@@ -138,26 +137,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const PgBrandHeader(markSize: 68, light: true),
-                    SizedBox(height: compact ? AppSpacing.lg : AppSpacing.xl),
-                    Text(
-                      'Welcome to ${Brand.appName}',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                            height: 1.25,
-                          ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      Brand.tagline,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.84),
-                            height: 1.45,
-                          ),
-                    ),
+                    const PgBrandHeader(markSize: 72, light: true),
                     SizedBox(height: compact ? AppSpacing.lg : AppSpacing.xl),
                     PgCard(
                       padding: EdgeInsets.all(

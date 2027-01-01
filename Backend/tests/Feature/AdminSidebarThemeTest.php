@@ -15,8 +15,9 @@ it('serves the navy-to-ocean sidebar theme on the admin panel without changing t
         ->toContain('sn-sidebar-brand')
         ->toContain('SkillNexus ERP')
         ->toContain('Everything in One Ecosystem')
-        ->toContain('font-size: 22px')
-        ->toContain('font-size: 12px')
+        ->toContain('skillnexus-icon.png')
+        ->toContain('font-size: 18px')
+        ->toContain('font-size: 11px')
         ->toContain('#B9D4F5')
         ->not->toContain('sn-sidebar-logo')
         ->not->toContain('/brand/skillnexus-logo-sidebar.png')
@@ -32,7 +33,8 @@ it('serves the navy-to-ocean sidebar theme on the admin panel without changing t
     expect($login)
         ->toContain('--ft-login-navy: #0B2D6B')
         ->toContain('ft-login-brand')
-        ->toContain('/brand/skillnexus-logo.png');
+        ->toContain('/brand/skillnexus-icon.png')
+        ->toContain('Everything in One Ecosystem');
 });
 
 it('keeps the same sidebar navigation for each web login role after the redesign', function (string $roleKey) {

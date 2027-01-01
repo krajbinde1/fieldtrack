@@ -135,7 +135,7 @@ final class UnifiedBudgetLedgerService
         $asOf = (string) ($ledger['as_of'] ?? $this->calculator->businessDate());
         $current = $ledger['current'] ?? [];
         $period = $ledger['period_totals'] ?? [];
-        $logoPath = public_path('brand/skillnexus-logo.png');
+        $logoPath = public_path('brand/skillnexus-icon.png');
         $rows = [];
         foreach ($ledger['entries'] ?? [] as $row) {
             $rows[] = [

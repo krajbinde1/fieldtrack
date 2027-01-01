@@ -447,7 +447,7 @@
     html.fieldtrack-admin .fi-sidebar .fi-logo,
     html.fieldtrack-admin .fi-sidebar .sn-sidebar-brand {
         display: flex !important;
-        flex-direction: column;
+        flex-direction: row;
         align-items: center;
         justify-content: center;
         width: 100%;
@@ -455,36 +455,52 @@
         background: transparent !important;
         border: 0 !important;
         box-shadow: none !important;
-        text-align: center;
+        text-align: left;
         text-decoration: none;
     }
 
     html.fieldtrack-admin .sn-sidebar-brand {
-        gap: 0.2rem;
-        padding: 0.15rem 2.1rem 0.1rem;
+        gap: 0.45rem;
+        padding: 0.15rem 2.1rem 0.1rem 0.35rem;
     }
 
-    html.fieldtrack-admin .fi-sidebar .sn-sidebar-brand-name,
-    html.fieldtrack-admin .fi-sidebar .sn-sidebar-brand-mark {
+    html.fieldtrack-admin .sn-sidebar-brand-logo,
+    html.fieldtrack-admin .sn-sidebar-brand-mark {
+        display: block;
+        width: 32px;
+        height: 32px;
+        object-fit: contain;
+        border-radius: 8px;
+        background: #fff;
+        flex: 0 0 auto;
+    }
+
+    html.fieldtrack-admin .sn-sidebar-brand-copy {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    html.fieldtrack-admin .fi-sidebar .sn-sidebar-brand-name {
         color: #fff !important;
         font-family: Poppins, "Segoe UI", sans-serif;
-        font-size: 22px;
+        font-size: 18px;
         font-style: italic;
         font-weight: 700;
         letter-spacing: -0.02em;
         line-height: 1.2;
-        text-align: center;
+        text-align: left;
     }
 
     html.fieldtrack-admin .fi-sidebar .sn-sidebar-brand-tagline {
         color: #B9D4F5 !important;
         font-family: Poppins, "Segoe UI", sans-serif;
-        font-size: 12px;
+        font-size: 11px;
         font-style: normal;
         font-weight: 500;
         letter-spacing: 0.01em;
         line-height: 1.3;
-        text-align: center;
+        text-align: left;
         white-space: nowrap;
     }
 
@@ -1039,8 +1055,8 @@
         background: none !important;
     }
 
-    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .sn-sidebar-brand-name,
-    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .sn-sidebar-brand-tagline {
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .sn-sidebar-brand-logo,
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .sn-sidebar-brand-copy {
         display: none;
     }
 
@@ -1050,7 +1066,8 @@
 
     html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .sn-sidebar-brand-mark {
         display: block;
-        font-size: 16px;
+        width: 28px;
+        height: 28px;
     }
 
     html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .ft-main-dashboard-label,

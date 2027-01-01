@@ -9,6 +9,7 @@ import '../../../core/brand/brand.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_spacing.dart';
 import '../../../core/widgets/app_version_label.dart';
+import '../../../core/widgets/design/pg_brand.dart';
 import '../../../core/widgets/design/pg_card.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../auth/models/auth_session.dart';
@@ -529,6 +530,8 @@ class _AboutApplication extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const PgBrandMark(size: 48, showShadow: false),
+          const SizedBox(height: 8),
           Text(Brand.productName, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
           Text(Brand.tagline),

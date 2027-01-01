@@ -36,7 +36,7 @@ final class InspectionPdfService
             'batchStages' => InspectionCatalog::batchStages(),
             'fontRegular' => $fontRegular,
             'fontBold' => $fontBold,
-            'logo' => public_path('brand/skillnexus-logo.png'),
+            'logo' => public_path('brand/skillnexus-icon.png'),
         ])->setPaper('a4');
 
         $name = ($inspection->reference_number ?: 'inspection').'-'.$type.'.pdf';

@@ -5,6 +5,7 @@ import '../../modules/auth/providers/auth_controller.dart';
 import '../../modules/notifications/widgets/notification_bell_button.dart';
 import '../design/app_colors.dart';
 import '../design/app_spacing.dart';
+import 'design/pg_brand.dart';
 import 'design/pg_card.dart';
 import 'design/pg_metric_card.dart';
 
@@ -21,7 +22,18 @@ class RoleAppBar extends AppBar {
     bool showBack = false,
     VoidCallback? onBack,
   }) : super(
-          title: Text(title),
+          title: Row(
+            children: [
+              const PgBrandMark(size: 28, showShadow: false),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
           automaticallyImplyLeading: !showBack,
           leading: showBack
               ? IconButton(

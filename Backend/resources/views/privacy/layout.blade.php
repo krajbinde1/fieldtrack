@@ -3,13 +3,13 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@yield('title', 'SkillNexus') — {{ $brand['app_name'] ?? 'SkillNexus' }}</title>
-    <link rel="icon" href="{{ asset('brand/favicon-32.png') }}">
+    <title>@yield('title', 'SkillNexus ERP') — {{ $brand['product_name'] ?? 'SkillNexus ERP' }}</title>
+    <link rel="icon" href="{{ asset('brand/favicon.ico') }}">
     <style>
         :root {
             --navy: {{ $brand['colors']['primary'] ?? '#0B2D6B' }};
             --blue: {{ $brand['colors']['secondary'] ?? '#0D6EFD' }};
-            --teal: {{ $brand['colors']['accent'] ?? '#00C2A8' }};
+            --teal: {{ $brand['colors']['accent'] ?? '#F97316' }};
             --ink: #142033;
             --muted: #5c6b80;
             --line: #d7e0ee;
@@ -86,10 +86,10 @@
 <body>
     <header>
         <div class="bar">
-            <img src="{{ asset('brand/favicon-256.png') }}" alt="">
+            <img src="{{ asset('brand/skillnexus-icon.png') }}" alt="{{ $brand['product_name'] ?? 'SkillNexus ERP' }}">
             <div>
-                <strong>{{ $brand['app_name'] ?? 'SkillNexus' }}</strong>
-                <span>{{ $brand['product_name'] ?? 'SkillNexus ERP' }} · {{ $brand['developer'] ?? 'Codevizor Technologies Pvt. Ltd.' }}</span>
+                <strong>{{ $brand['product_name'] ?? 'SkillNexus ERP' }}</strong>
+                <span>{{ $brand['tagline'] ?? 'Everything in One Ecosystem' }}</span>
             </div>
         </div>
         <div class="accent"></div>
