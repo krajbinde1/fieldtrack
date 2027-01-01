@@ -54,6 +54,7 @@ final class ExpenseClaimService
         private readonly ExpenseDirectorApprovals $directorApprovals,
         private readonly WalletService $wallets,
         private readonly CenterBudgetReservationService $budgets,
+        private readonly \App\Services\Auth\MultipleAccountService $multipleAccounts,
     ) {}
 
     /**
@@ -417,6 +418,11 @@ final class ExpenseClaimService
                     'payment' => 'Only a director-approved, unpaid claim can be marked paid.',
                 ]);
             }
+            if ($this->multipleAccounts->financeApprovedByLinkedDirector($user, (int) $claim->id)) {
+                throw ValidationException::withMessages([
+                    'payment' => 'The linked Finance account cannot pay an expense approved by the same Director account.',
+                ]);
+            }
 
             $method = $this->completionMethod($claim, $payload);
             if ($method === 'wallet') {
@@ -440,6 +446,9 @@ final class ExpenseClaimService
             return false;
         }
         $directorApproved = $this->directorApprovals->paymentReady($claim);
+        if ($this->multipleAccounts->financeApprovedByLinkedDirector($user, (int) $claim->id)) {
+            return false;
+        }
 
         return $directorApproved && (
             $claim->status === ExpenseClaimStatus::Approved
@@ -544,6 +553,7 @@ final class ExpenseClaimService
             'Your expense '.$fresh->claimNumber().' of '.Money::inr($fresh->total_amount).' was deducted from the center wallet.',
         );
         $this->wallets->notifyExpenseSettled($fresh, $transaction);
+        $this->auditLinkedFinancePayment($user, $claim);
 
         return $claim->fresh($this->relations());
     }
@@ -626,8 +636,23 @@ final class ExpenseClaimService
             'Expense paid',
             'Your expense '.$claim->claimNumber().' has been paid directly to the vendor.',
         );
+        $this->auditLinkedFinancePayment($user, $claim);
 
         return $claim->fresh($this->relations());
+    }
+
+    private function auditLinkedFinancePayment(User $user, ExpenseClaim $claim): void
+    {
+        $director = $this->multipleAccounts->linkedDirectorForFinance($user);
+        if (! $director instanceof User) {
+            return;
+        }
+
+        $this->multipleAccounts->audit('payment_recorded', $user, $director, $user, [
+            'expense_claim_id' => $claim->id,
+            'paid_by_user_id' => $user->id,
+            'initiating_director_user_id' => $director->id,
+        ]);
     }
 
     /**

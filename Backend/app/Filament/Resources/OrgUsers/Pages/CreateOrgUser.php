@@ -33,6 +33,10 @@ class CreateOrgUser extends CreateRecord
     /** @var array<string, mixed> */
     protected array $pendingBank = [];
 
+    protected bool $pendingAllowMultipleAccounts = false;
+
+    protected ?int $pendingAuthorizedFinanceUserId = null;
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $actor = auth()->user();
@@ -68,6 +72,14 @@ class CreateOrgUser extends CreateRecord
             }
         }
         unset($data['confirm_device_registration_change']);
+        $this->pendingAllowMultipleAccounts = $actor->isAdmin()
+            && ($data['role'] ?? null) === UserRole::Director->value
+            && (bool) ($data['allow_multiple_accounts'] ?? false);
+        $financeId = $data['authorized_finance_user_id'] ?? null;
+        $this->pendingAuthorizedFinanceUserId = $this->pendingAllowMultipleAccounts && is_numeric($financeId)
+            ? (int) $financeId
+            : null;
+        unset($data['allow_multiple_accounts'], $data['authorized_finance_user_id']);
         $this->pendingPhoto = $data['profile_photo_path'] ?? null;
         $this->pendingSalary = app(\App\Services\Payroll\SalaryStructureForm::class)->extract($data);
         $this->pendingBank = app(\App\Services\Payroll\BankAccountForm::class)->extract($data);
@@ -106,6 +118,16 @@ class CreateOrgUser extends CreateRecord
 
         if ($this->record instanceof User && $this->pendingPhoto) {
             app(\App\Services\ProfilePhotoPersister::class)->applyToUser($this->record->fresh(['employee']), $this->pendingPhoto);
+        }
+
+        $actor = auth()->user();
+        if ($this->pendingAllowMultipleAccounts && $this->record instanceof User && $actor instanceof User && $actor->isAdmin() && $this->record->isDirector()) {
+            app(\App\Services\Auth\MultipleAccountService::class)->configure(
+                $actor,
+                $this->record->fresh(),
+                true,
+                $this->pendingAuthorizedFinanceUserId,
+            );
         }
 
         $actor = auth()->user();

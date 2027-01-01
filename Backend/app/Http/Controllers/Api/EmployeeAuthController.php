@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\User;
 use App\Services\Auth\MobileSessionService;
+use App\Services\Auth\MultipleAccountService;
 use App\Services\ProfilePhotoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,7 @@ class EmployeeAuthController extends Controller
     public function __construct(
         private readonly MobileSessionService $mobileSessions,
         private readonly ProfilePhotoService $photos,
+        private readonly MultipleAccountService $multipleAccounts,
     ) {}
 
     public function login(Request $request): JsonResponse
@@ -77,6 +79,7 @@ class EmployeeAuthController extends Controller
             'user' => $this->userData($user),
             'employee' => $user->employee ? $this->employeeData($user->employee) : null,
             'permissions' => $this->mobilePermissions($user),
+            'multiple_accounts' => $this->multipleAccounts->status($user),
         ]);
     }
 
@@ -103,6 +106,7 @@ class EmployeeAuthController extends Controller
             'user' => $this->userData($user),
             'employee' => $user->employee ? $this->employeeData($user->employee) : null,
             'permissions' => $this->mobilePermissions($user),
+            'multiple_accounts' => $this->multipleAccounts->status($user),
         ]);
     }
 
@@ -153,6 +157,30 @@ class EmployeeAuthController extends Controller
         ]);
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    public function publicUserData(User $user): array
+    {
+        return $this->userData($user);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function publicMobilePermissions(User $user): array
+    {
+        return $this->mobilePermissions($user);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function publicEmployeeData(\App\Models\Employee $employee): array
+    {
+        return $this->employeeData($employee);
+    }
+
     private function userData(User $user): array
     {
         return [
@@ -164,6 +192,7 @@ class EmployeeAuthController extends Controller
             'role_label' => $user->roleEnum()->label(),
             'must_change_password' => $user->must_change_password,
             'profile_photo_url' => $this->photos->userPhotoUrl($user),
+            'multiple_accounts' => $this->multipleAccounts->status($user),
         ];
     }
 

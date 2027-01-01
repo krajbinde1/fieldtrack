@@ -12,6 +12,7 @@ import '../../../core/widgets/dashboard/dashboard_typography.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_welcome_card.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../auth/widgets/account_switch_sheet.dart';
 
 final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 2);
 final _day = DateFormat('EEEE, d MMMM yyyy');
@@ -103,6 +104,7 @@ class _FinanceDashboardScreenState extends State<FinanceDashboardScreen> {
                   dateLabel: _day.format(DateTime.now()),
                   role: 'Finance Team',
                   photoUrl: session?.profilePhotoUrl,
+                  trailing: AccountSwitchButton(auth: widget.auth),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Row(

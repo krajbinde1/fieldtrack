@@ -157,6 +157,7 @@ class _SkillNexusAppState extends State<SkillNexusApp>
     _returnedFromBackground = false;
     unawaited(appUpdateController.checkOnForegroundResume());
     ExpenseApprovalAlertController.instance.onAppResumed();
+    unawaited(authController.revalidateMultipleAccounts());
   }
 
   @override

@@ -13,6 +13,7 @@ import '../../../core/widgets/design/pg_card.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../auth/models/auth_session.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../auth/widgets/account_switch_sheet.dart';
 import '../profile_photo.dart';
 import 'profile_photo_crop_screen.dart';
 
@@ -357,14 +358,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: AppSpacing.sm),
               const _PrivacyActions(),
               const SizedBox(height: AppSpacing.sm),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: AppColors.error),
-                icon: const Icon(Icons.logout_rounded),
-                label: const Text('Logout'),
-                onPressed: widget.auth.loading
-                    ? null
-                    : () async => widget.auth.logout(),
-              ),
+              _AccountManagementActions(auth: widget.auth),
               const SizedBox(height: AppSpacing.lg),
               const _AboutApplication(),
               const SizedBox(height: AppSpacing.sm),
@@ -431,20 +425,70 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: AppSpacing.sm),
           const _PrivacyActions(),
           const SizedBox(height: AppSpacing.sm),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
-            icon: const Icon(Icons.logout_rounded),
-            label: const Text('Logout'),
-            onPressed: widget.auth.loading
-                ? null
-                : () async => widget.auth.logout(),
-          ),
+          _AccountManagementActions(auth: widget.auth),
           const SizedBox(height: AppSpacing.lg),
           const _AboutApplication(),
           const SizedBox(height: AppSpacing.sm),
           const AppVersionLabel(),
         ],
       ),
+    );
+  }
+}
+
+class _AccountManagementActions extends StatelessWidget {
+  const _AccountManagementActions({required this.auth});
+
+  final AuthController auth;
+
+  @override
+  Widget build(BuildContext context) {
+    final multi = auth.canShowAccountSwitcher;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (multi) ...[
+          OutlinedButton.icon(
+            icon: const Icon(Icons.switch_account_rounded),
+            label: const Text('Switch Account'),
+            onPressed: () => showAccountSwitchSheet(context, auth),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          if (auth.canAddFinanceAccount)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.person_add_alt_1_rounded),
+              label: const Text('Add Account'),
+              onPressed: () => showAddFinanceAccountDialog(context, auth),
+            ),
+          if (auth.canAddFinanceAccount) const SizedBox(height: AppSpacing.sm),
+          if (auth.hasAdditionalAccount)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.person_remove_outlined),
+              label: const Text('Remove Additional Account'),
+              onPressed: auth.loading
+                  ? null
+                  : () async {
+                      await auth.removeAdditionalAccount();
+                      if (context.mounted) context.go('/dashboard');
+                    },
+            ),
+          if (auth.hasAdditionalAccount) const SizedBox(height: AppSpacing.sm),
+        ],
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+          icon: const Icon(Icons.logout_rounded),
+          label: Text(multi ? 'Logout Current Account' : 'Logout'),
+          onPressed: auth.loading ? null : () async => auth.logout(),
+        ),
+        if (multi) ...[
+          const SizedBox(height: AppSpacing.sm),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('Logout All Accounts'),
+            onPressed: auth.loading ? null : () async => auth.logoutAll(),
+          ),
+        ],
+      ],
     );
   }
 }

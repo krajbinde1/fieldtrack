@@ -28,12 +28,20 @@ class ApiClient {
         onError: (error, handler) async {
           if (error.response?.statusCode == 401 &&
               clearSessionOnUnauthorized) {
-            final replaced = isSessionReplacedResponse(error.response?.data);
-            await _store.clear();
-            if (replaced) {
-              onSessionReplaced?.call();
-            } else {
-              onUnauthorized?.call();
+            final requestToken = _bearerToken(
+              error.requestOptions.headers['Authorization'],
+            );
+            final currentToken = await _store.token();
+            final stale = requestToken != null &&
+                currentToken != null &&
+                requestToken != currentToken;
+            if (!stale) {
+              final replaced = isSessionReplacedResponse(error.response?.data);
+              if (replaced) {
+                onSessionReplaced?.call();
+              } else {
+                onUnauthorized?.call();
+              }
             }
           }
           handler.next(error);
@@ -49,4 +57,12 @@ class ApiClient {
   /// When false, 401 responses do not clear the saved session (e.g. FCM register).
   final bool clearSessionOnUnauthorized;
   late final Dio dio;
+}
+
+String? _bearerToken(Object? header) {
+  final value = header?.toString().trim() ?? '';
+  if (value.toLowerCase().startsWith('bearer ')) {
+    return value.substring(7).trim();
+  }
+  return value.isEmpty ? null : value;
 }

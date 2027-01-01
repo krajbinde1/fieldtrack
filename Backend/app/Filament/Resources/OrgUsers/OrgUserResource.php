@@ -263,6 +263,37 @@ class OrgUserResource extends Resource
                     ->helperText('Required when changing Device Registration ON/OFF.')
                     ->visible(fn (): bool => auth()->user()?->isAdmin() === true)
                     ->dehydrated(false),
+                Toggle::make('allow_multiple_accounts')
+                    ->label('Allow Multiple Accounts')
+                    ->helperText(fn ($state): string => $state
+                        ? 'ON – This Director may add the authorized Finance account on mobile.'
+                        : 'OFF – Multiple-account login is disabled.')
+                    ->default(false)
+                    ->live()
+                    ->onColor('success')
+                    ->offColor('gray')
+                    ->visible(fn ($get, ?User $record): bool => auth()->user()?->isAdmin() === true
+                        && ($get('role') === UserRole::Director->value || $record?->isDirector() === true)
+                        && \Illuminate\Support\Facades\Schema::hasColumn('users', 'allow_multiple_accounts'))
+                    ->dehydrated(fn ($get, ?User $record): bool => auth()->user()?->isAdmin() === true
+                        && ($get('role') === UserRole::Director->value || $record?->isDirector() === true)),
+                Select::make('authorized_finance_user_id')
+                    ->label('Authorized Finance Account')
+                    ->helperText('Admin must explicitly choose the Finance account this Director may add. Maximum two accounts: this Director and one Finance account.')
+                    ->options(fn (): array => User::query()
+                        ->where('role', UserRole::FinanceTeam->value)
+                        ->where('is_active', true)
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->searchable()
+                    ->required(fn ($get): bool => (bool) $get('allow_multiple_accounts'))
+                    ->visible(fn ($get, ?User $record): bool => auth()->user()?->isAdmin() === true
+                        && (bool) $get('allow_multiple_accounts')
+                        && ($get('role') === UserRole::Director->value || $record?->isDirector() === true)
+                        && \Illuminate\Support\Facades\Schema::hasColumn('users', 'authorized_finance_user_id'))
+                    ->dehydrated(fn ($get, ?User $record): bool => auth()->user()?->isAdmin() === true
+                        && ($get('role') === UserRole::Director->value || $record?->isDirector() === true)),
             ]),
             ...SalaryFormFields::schema(false),
             ...BankAccountFields::schema(),
@@ -306,6 +337,15 @@ class OrgUserResource extends Resource
                         : 'ON – Device Registration Required')
                     ->color(fn ($state): string => $state === false ? 'gray' : 'success')
                     ->visible(fn (): bool => auth()->user()?->isAdmin() === true),
+                TextColumn::make('allow_multiple_accounts')
+                    ->label('Multiple Accounts')
+                    ->badge()
+                    ->formatStateUsing(fn ($state, User $record): string => $record->isDirector() && $state === true
+                        ? 'ON'
+                        : 'OFF')
+                    ->color(fn ($state, User $record): string => $record->isDirector() && $state === true ? 'success' : 'gray')
+                    ->visible(fn (): bool => auth()->user()?->isAdmin() === true
+                        && \Illuminate\Support\Facades\Schema::hasColumn('users', 'allow_multiple_accounts')),
             ])
             ->filters([
                 SelectFilter::make('role')->options(function () use ($access, $user): array {

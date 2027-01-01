@@ -11,8 +11,9 @@ use App\Filament\Resources\ExpenseClaims\ExpenseClaimResource;
 use App\Filament\Support\EmployeeSelect;
 use App\Models\ExpenseClaim;
 use App\Services\AdminCenterContext;
-use App\Services\Expenses\ExpenseClaimService;
 use App\Services\OrganizationAccessService;
+use App\Support\ExpensePaymentReference;
+use App\Support\Money;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
@@ -21,6 +22,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Schema;
 
 class ExpenseClaimsTable
 {
@@ -33,20 +35,49 @@ class ExpenseClaimsTable
         return $table
             ->defaultSort('id', 'desc')
             ->columns([
-                TextColumn::make('claim_number')->label('Claim')->searchable(),
-                TextColumn::make('employee.full_name')
-                    ->label('Employee')
-                    ->formatStateUsing(fn ($state, ExpenseClaim $record): string => filled($state) ? (string) $state : (string) ($record->createdBy?->name ?? '—'))
+                TextColumn::make('index')
+                    ->label('Sr. No.')
+                    ->rowIndex()
+                    ->width('4.5rem')
+                    ->alignCenter(),
+                TextColumn::make('payment_reference')
+                    ->label('Pay ID')
+                    ->state(fn (ExpenseClaim $record): string => $record->tablePayId())
+                    ->width('9.5rem')
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        return self::applyManagementSearch($query, $search);
+                    }),
+                TextColumn::make('vendor.name')
+                    ->label('Vendor Name')
+                    ->state(fn (ExpenseClaim $record): string => $record->tableVendorName())
+                    ->weight('semibold')
+                    ->wrap()
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        return $query->whereHas('vendor', fn (Builder $vendor) => $vendor->where('name', 'like', '%'.$search.'%'));
+                    }),
+                TextColumn::make('payment_type')
+                    ->label('Payment Type')
+                    ->state(fn (ExpenseClaim $record): string => $record->tablePaymentTypeLabel())
+                    ->wrap(),
+                TextColumn::make('expense_classification')
+                    ->label('Expense Type')
+                    ->state(fn (ExpenseClaim $record): string => $record->tableExpenseTypeLabel()),
+                TextColumn::make('description')
+                    ->label('Description')
+                    ->state(fn (ExpenseClaim $record): string => $record->tableDescription())
+                    ->wrap()
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        return $query->whereHas('items', fn (Builder $items) => $items->where('description', 'like', '%'.$search.'%'));
+                    }),
+                TextColumn::make('center.name')
+                    ->label('Center')
                     ->searchable()
-                    ->sortable(),
-                TextColumn::make('employee_designation')
-                    ->label('Designation')
-                    ->state(fn (ExpenseClaim $record): string => app(ExpenseClaimService::class)->claimantDesignation($record) ?: '—')
-                    ->toggleable(),
-                TextColumn::make('center.name')->label('Center')->searchable(),
+                    ->wrap(),
                 TextColumn::make('total_amount')
                     ->label('Amount')
-                    ->formatStateUsing(fn ($state): string => '₹'.number_format((float) $state, 2))
+                    ->formatStateUsing(fn ($state): string => Money::inrIndian($state))
+                    ->alignEnd()
+                    ->weight('bold')
                     ->sortable(),
                 TextColumn::make('status')
                     ->label('Status')
@@ -57,23 +88,6 @@ class ExpenseClaimsTable
                     ->color(fn (ExpenseClaim $record): ?string => $isFinance
                         ? $record->financeListStatusColor()
                         : null),
-                TextColumn::make('pending_with')
-                    ->label('Pending With')
-                    ->visible(! $isFinance)
-                    ->state(fn (ExpenseClaim $record): string => app(ExpenseClaimService::class)->pendingWithText($record) ?? '—'),
-                TextColumn::make('expense_classification')
-                    ->label('Expense Type')
-                    ->formatStateUsing(fn ($state): string => $state instanceof ExpenseClassification ? $state->label() : (string) ($state ?? '—'))
-                    ->toggleable(),
-                TextColumn::make('payment_type')
-                    ->label('Payment Type')
-                    ->formatStateUsing(fn ($state, ExpenseClaim $record): string => $record->displayPaymentTypeLabel()),
-                TextColumn::make('vendor.name')->label('Vendor')->toggleable(),
-                TextColumn::make('payment_status')
-                    ->label('Payment')
-                    ->visible(! $isFinance)
-                    ->formatStateUsing(fn ($state, ExpenseClaim $record): string => $record->paymentStatusLabel()),
-                TextColumn::make('submitted_at')->dateTime('d M Y')->sortable(),
             ])
             ->filters([
                 SelectFilter::make('center_id')
@@ -132,5 +146,23 @@ class ExpenseClaimsTable
                     ->visible(fn (ExpenseClaim $record): bool => ExpenseClaimResource::canEditDraft($record)),
                 ViewAction::make(),
             ]);
+    }
+
+    private static function applyManagementSearch(Builder $query, string $search): Builder
+    {
+        $like = '%'.$search.'%';
+
+        return $query->where(function (Builder $inner) use ($like): void {
+            $inner->where('claim_number', 'like', $like)
+                ->orWhereHas('vendor', fn (Builder $vendor) => $vendor->where('name', 'like', $like))
+                ->orWhereHas('items', fn (Builder $items) => $items->where('description', 'like', $like));
+
+            if (ExpensePaymentReference::enabled() || Schema::hasColumn('expense_claims', 'payment_reference')) {
+                $inner->orWhere('payment_reference', 'like', $like);
+            }
+            if (Schema::hasColumn('expense_payments', 'payment_reference')) {
+                $inner->orWhereHas('payment', fn (Builder $payment) => $payment->where('payment_reference', 'like', $like));
+            }
+        });
     }
 }

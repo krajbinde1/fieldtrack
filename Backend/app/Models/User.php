@@ -36,6 +36,8 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
         'is_active',
         'is_play_review',
         'device_registration_enabled',
+        'allow_multiple_accounts',
+        'authorized_finance_user_id',
         'is_center_login',
         'active_mobile_session_id',
         'active_mobile_device_id',
@@ -61,6 +63,8 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
             'is_active' => 'boolean',
             'is_play_review' => 'boolean',
             'device_registration_enabled' => 'boolean',
+            'allow_multiple_accounts' => 'boolean',
+            'authorized_finance_user_id' => 'integer',
             'is_center_login' => 'boolean',
             'active_mobile_login_at' => 'datetime',
         ];
@@ -69,6 +73,11 @@ class User extends Authenticatable implements FilamentUser, HasAvatar, HasName
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    public function authorizedFinance(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'authorized_finance_user_id');
     }
 
     public function directedProjects(): BelongsToMany

@@ -31,6 +31,12 @@ class EditOrgUser extends EditRecord
     /** @var array<string, mixed> */
     private array $pendingBank = [];
 
+    private bool $pendingAllowMultipleAccounts = false;
+
+    private ?int $pendingAuthorizedFinanceUserId = null;
+
+    private bool $pendingMultipleAccountsTouched = false;
+
     public function mount(int|string $record): void
     {
         parent::mount($record);
@@ -51,6 +57,8 @@ class EditOrgUser extends EditRecord
         unset($data['password']);
         $data['device_registration_enabled'] = $record instanceof User ? $record->deviceRegistrationRequired() : true;
         $data['confirm_device_registration_change'] = false;
+        $data['allow_multiple_accounts'] = $record instanceof User && $record->allow_multiple_accounts === true;
+        $data['authorized_finance_user_id'] = $record instanceof User ? $record->authorized_finance_user_id : null;
         if ($record instanceof User) {
             $data['profile_photo_path'] = $record->employee?->profile_photo_path ?: $record->profile_photo_path;
             if ($record->employee) {
@@ -73,6 +81,16 @@ class EditOrgUser extends EditRecord
             ? app(\App\Services\Payroll\BankAccountForm::class)->extract($data)
             : [];
         unset($data['is_center_login'], $data['profile_photo_path'], $data['salary_type'], $data['salary_gross'], $data['salary_effective_from'], $data['salary_revision_reason'], $data['salary_deductions'], $data['bank_account_holder'], $data['bank_name'], $data['bank_account_number'], $data['bank_confirm_account_number'], $data['bank_ifsc'], $data['bank_branch'], $data['bank_account_type'], $data['bank_proof'], $data['confirm_device_registration_change']);
+
+        $this->pendingMultipleAccountsTouched = false;
+        $actorForMultiple = auth()->user();
+        if ($actorForMultiple instanceof User && $actorForMultiple->isAdmin() && $record instanceof User && $record->isDirector()) {
+            $this->pendingMultipleAccountsTouched = true;
+            $this->pendingAllowMultipleAccounts = (bool) ($data['allow_multiple_accounts'] ?? false);
+            $financeId = $data['authorized_finance_user_id'] ?? null;
+            $this->pendingAuthorizedFinanceUserId = is_numeric($financeId) ? (int) $financeId : null;
+        }
+        unset($data['allow_multiple_accounts'], $data['authorized_finance_user_id']);
 
         $actor = auth()->user();
         if (! $actor instanceof User || ! $actor->isAdmin()) {
@@ -123,6 +141,16 @@ class EditOrgUser extends EditRecord
 
         if ($this->pendingPhoto !== false) {
             app(\App\Services\ProfilePhotoPersister::class)->applyToUser($record->fresh(['employee']), $this->pendingPhoto);
+        }
+
+        $actor = auth()->user();
+        if ($this->pendingMultipleAccountsTouched && $actor instanceof User && $record->isDirector()) {
+            app(\App\Services\Auth\MultipleAccountService::class)->configure(
+                $actor,
+                $record->fresh(),
+                $this->pendingAllowMultipleAccounts,
+                $this->pendingAuthorizedFinanceUserId,
+            );
         }
 
         $employee = $record->fresh(['employee'])?->employee;

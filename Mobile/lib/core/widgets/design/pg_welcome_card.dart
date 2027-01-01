@@ -15,6 +15,7 @@ class PgWelcomeCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(AppSpacing.lg),
     this.avatarRadius = 32,
     this.prominent = false,
+    this.trailing,
   });
 
   final String name;
@@ -24,6 +25,7 @@ class PgWelcomeCard extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final double avatarRadius;
   final bool prominent;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => PgCard(
@@ -110,6 +112,10 @@ class PgWelcomeCard extends StatelessWidget {
             ],
           ),
         ),
+        if (trailing != null) ...[
+          const SizedBox(width: 8),
+          trailing!,
+        ],
       ],
     ),
   );

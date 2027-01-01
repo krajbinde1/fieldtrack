@@ -21,14 +21,13 @@ class ExpenseClaimInfolist
     {
         return $schema->components([
             Section::make('Claim')->columns(3)->schema([
-                TextEntry::make('claim_number')->label('Expense ID'),
+                TextEntry::make('claim_number')->label('Original Claim ID'),
                 TextEntry::make('payment_reference')
-                    ->label('Payment ID')
+                    ->label('Pay ID')
                     ->placeholder('—')
-                    ->state(fn (ExpenseClaim $record): string => \App\Support\ExpensePaymentReference::forLedger($record->payment, $record))
-                    ->visible(fn (ExpenseClaim $record): bool => in_array($record->payment_status?->value, ['paid', 'settled_via_wallet'], true)),
+                    ->state(fn (ExpenseClaim $record): string => $record->tablePayId()),
                 TextEntry::make('employee.full_name')
-                    ->label('Employee')
+                    ->label('Employee Name')
                     ->placeholder('—')
                     ->state(fn (ExpenseClaim $record): string => $record->employee?->full_name ?: ($record->createdBy?->name ?? '—')),
                 TextEntry::make('employee_designation')

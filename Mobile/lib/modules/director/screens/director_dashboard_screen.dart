@@ -12,6 +12,7 @@ import '../../../core/storage/session_store.dart';
 import '../../../core/widgets/design/pg_scaffold.dart';
 import '../../../core/widgets/design/pg_welcome_card.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../auth/widgets/account_switch_sheet.dart';
 import '../../dashboard/screens/dashboard_module_group_screen.dart';
 import '../../../core/widgets/dashboard/dashboard_layout.dart';
 import '../../../core/widgets/dashboard/dashboard_module_card.dart';
@@ -350,6 +351,7 @@ class DirectorDashboardView extends StatelessWidget {
               prominent: true,
               padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
               avatarRadius: 36,
+              trailing: auth == null ? null : AccountSwitchButton(auth: auth!),
             ),
           const SizedBox(height: 12),
           if (role.isDirector || role.isAdmin || role.isCenterCoordinator)

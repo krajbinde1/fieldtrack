@@ -280,6 +280,68 @@ class ExpenseClaim extends Model
         return $this->payment_type?->label() ?? 'Reimbursement';
     }
 
+    public function tablePayId(): string
+    {
+        return \App\Support\ExpensePaymentReference::forLedger($this->payment, $this);
+    }
+
+    public function tableVendorName(): string
+    {
+        $name = trim((string) ($this->vendor?->name ?? ''));
+
+        return $name !== '' ? $name : '—';
+    }
+
+    public function tablePaymentTypeLabel(): string
+    {
+        $method = null;
+        if ($this->payment_status === ExpensePaymentStatus::Paid
+            || $this->payment_status === ExpensePaymentStatus::SettledViaWallet) {
+            $method = $this->verifiedPaymentMethod();
+        }
+
+        $type = $method !== null
+            ? ExpensePaymentType::tryFrom($method)
+            : $this->payment_type;
+
+        return match ($type) {
+            ExpensePaymentType::VendorPayment => 'Vendor Payment',
+            ExpensePaymentType::Wallet => 'Center Wallet / Petty Cash',
+            default => $type?->label() ?? '—',
+        };
+    }
+
+    public function tableExpenseTypeLabel(): string
+    {
+        $classification = $this->expense_classification;
+        if (! $classification instanceof ExpenseClassification) {
+            $this->loadMissing('items');
+            $classification = $this->items
+                ->map(fn ($item) => $item->expense_classification)
+                ->filter()
+                ->unique()
+                ->first();
+        }
+
+        return match ($classification) {
+            ExpenseClassification::Asset => 'Asset Expense',
+            ExpenseClassification::Operating => 'Operating Expense',
+            default => '—',
+        };
+    }
+
+    public function tableDescription(): string
+    {
+        $this->loadMissing('items');
+        $text = $this->items
+            ->map(fn ($item): string => trim((string) $item->description))
+            ->filter()
+            ->unique()
+            ->implode(' ');
+
+        return $text !== '' ? $text : '—';
+    }
+
     /**
      * The stage that can still be acted on. A stored approval closes that stage
      * even when the status column has not caught up.

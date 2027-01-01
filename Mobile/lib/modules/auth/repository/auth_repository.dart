@@ -22,7 +22,7 @@ class AuthRepository {
   /// On connection failure, returns the cached session (if any) and attaches
   /// [AuthApiException] via [restoreConnectionError] so the UI can show
   /// "Unable to connect to server" without freezing.
-  Future<AuthRestoreResult> restore() async {
+  Future<AuthRestoreResult> restore({bool clearOnAuthFailure = true}) async {
     final stored = await store.read();
     if (stored == null) {
       return const AuthRestoreResult(session: null);
@@ -42,7 +42,9 @@ class AuthRepository {
         return AuthRestoreResult(session: stored, connectionError: error);
       }
       if (_isAuthRejection(error)) {
-        await store.clear();
+        if (clearOnAuthFailure) {
+          await store.clear();
+        }
         return AuthRestoreResult(
           session: null,
           connectionError: error.isSessionReplaced
