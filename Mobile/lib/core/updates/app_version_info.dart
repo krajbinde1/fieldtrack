@@ -16,6 +16,8 @@ class AppVersionInfo {
   final String message;
 
   static const permanentApkUrl =
+      'https://skillnexus.codevizor.com/apk/skillnexus-latest.apk';
+  static const legacyApkUrl =
       'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk';
 
   factory AppVersionInfo.fromJson(Map<String, dynamic> json) {

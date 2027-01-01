@@ -105,3 +105,20 @@ gradle.projectsEvaluated {
         enabled = false
     }
 }
+
+// Manual private release builds publish the distributable APK as skillnexus-latest.apk.
+tasks.configureEach {
+    if (name == "assemblePrivateRelease") {
+        doLast {
+            val flutterApkDir = rootProject.file("../build/app/outputs/flutter-apk")
+            val candidates = listOf(
+                flutterApkDir.resolve("app-private-release.apk"),
+                layout.buildDirectory.file("outputs/apk/private/release/app-private-release.apk").get().asFile,
+                layout.buildDirectory.file("outputs/flutter-apk/app-private-release.apk").get().asFile,
+            )
+            val source = candidates.firstOrNull { it.isFile } ?: return@doLast
+            flutterApkDir.mkdirs()
+            source.copyTo(flutterApkDir.resolve("skillnexus-latest.apk"), overwrite = true)
+        }
+    }
+}

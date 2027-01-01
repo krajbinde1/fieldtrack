@@ -206,6 +206,8 @@ class _ExpenseBoardState extends State<ExpenseBoard> with SingleTickerProviderSt
       final amount = claim.amount.toLowerCase();
       return claim.number.toLowerCase().contains(query) ||
           claim.employeeName.toLowerCase().contains(query) ||
+          claim.vendorDisplayName.toLowerCase().contains(query) ||
+          _description(claim).toLowerCase().contains(query) ||
           claim.centerName.toLowerCase().contains(query) ||
           category.toLowerCase().contains(query) ||
           claim.paymentTypeLabel.toLowerCase().contains(query) ||
@@ -518,7 +520,7 @@ class _SearchRow extends StatelessWidget {
               style: const TextStyle(fontSize: 13),
               decoration: InputDecoration(
                 isDense: true,
-                hintText: 'Search ID, employee, center, category, amount',
+                hintText: 'Search ID, vendor, description, employee, center',
                 hintStyle: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                 prefixIcon: const Icon(Icons.search, size: 20, color: AppColors.textSecondary),
                 filled: true,
@@ -605,46 +607,44 @@ class _ExpenseRequestCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            claim.number,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: title),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            claim.employeeName.isEmpty ? 'Employee' : claim.employeeName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: title),
-                          ),
-                          if (claim.designation.isNotEmpty)
-                            Text(
-                              claim.designation,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 12, color: muted),
-                            ),
-                        ],
+                      child: Text(
+                        claim.number,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: title),
                       ),
                     ),
                     const SizedBox(width: 8),
                     PgStatusBadge(label: _shortBadge(claim), tone: _tone(claim)),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(claim.centerName.isEmpty ? 'Center' : claim.centerName, style: TextStyle(fontSize: 12, color: muted)),
-                Text('$category · $when', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: muted)),
-                if (description.isNotEmpty)
-                  Text(description, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: muted)),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
+                Text(
+                  claim.vendorDisplayName,
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, height: 1.2, color: title),
+                ),
+                if (description.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    description,
+                    style: TextStyle(fontSize: 13, height: 1.3, color: title),
+                  ),
+                ],
+                const SizedBox(height: 6),
+                if (category.isNotEmpty)
+                  Text(category, style: TextStyle(fontSize: 12, color: muted)),
+                Text(
+                  claim.centerName.isEmpty ? 'Center' : claim.centerName,
+                  style: TextStyle(fontSize: 12, color: muted),
+                ),
+                Text(
+                  _submittedBy(claim),
+                  style: TextStyle(fontSize: 11, height: 1.25, color: muted),
+                ),
+                Text(when, style: TextStyle(fontSize: 12, color: muted)),
+                const SizedBox(height: 2),
                 Text(
                   claim.statusLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.primary),
                 ),
                 const SizedBox(height: 8),
@@ -792,14 +792,30 @@ class _FilterSheetState extends State<_FilterSheet> {
 }
 
 String _category(ExpenseRecord claim) {
-  if (claim.items.isEmpty) return '';
-  return '${claim.items.first['type_label'] ?? ''}'.trim();
+  final labels = <String>[];
+  for (final item in claim.items) {
+    final label = '${item['type_label'] ?? ''}'.trim();
+    if (label.isNotEmpty && !labels.contains(label)) labels.add(label);
+  }
+  return labels.join(', ');
 }
 
 String _description(ExpenseRecord claim) {
-  if (claim.rejection.isNotEmpty) return claim.rejection;
-  if (claim.items.isEmpty) return '';
-  return '${claim.items.first['description'] ?? ''}'.trim();
+  final lines = <String>[];
+  for (final item in claim.items) {
+    final text = '${item['description'] ?? ''}'.trim();
+    if (text.isNotEmpty && !lines.contains(text)) lines.add(text);
+  }
+  return lines.join('\n');
+}
+
+String _submittedBy(ExpenseRecord claim) {
+  final name = claim.employeeName.trim();
+  final designation = claim.designation.trim();
+  if (name.isEmpty && designation.isEmpty) return 'Submitted by: —';
+  if (designation.isEmpty) return 'Submitted by: $name';
+  if (name.isEmpty) return 'Submitted by: $designation';
+  return 'Submitted by: $name · $designation';
 }
 
 DateTime? _claimDate(ExpenseRecord claim) {

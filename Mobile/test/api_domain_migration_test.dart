@@ -10,7 +10,7 @@ void main() {
     expect(ApiConfig.privacyPolicyUrl, 'https://skillnexus.codevizor.com/privacy');
     expect(
       AppVersionInfo.permanentApkUrl,
-      'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk',
+      'https://skillnexus.codevizor.com/apk/skillnexus-latest.apk',
     );
   });
 

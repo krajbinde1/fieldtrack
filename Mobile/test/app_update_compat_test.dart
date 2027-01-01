@@ -21,6 +21,8 @@ void main() {
     expect(info.forceUpdate, isTrue);
     expect(info.message, 'Please update.');
     expect(info.apkUrl, 'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk');
+    expect(AppVersionInfo.permanentApkUrl, 'https://skillnexus.codevizor.com/apk/skillnexus-latest.apk');
+    expect(AppVersionInfo.legacyApkUrl, 'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk');
   });
 
   test('accepts nested data, string builds, and missing apk urls', () {

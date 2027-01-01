@@ -23,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // site is down. Both routes are read-only.
         $middleware->preventRequestsDuringMaintenance(except: [
             'api/app-version',
+            'apk/skillnexus-latest.apk',
             'apk/paramfieldtrack-latest.apk',
         ]);
         $middleware->alias([

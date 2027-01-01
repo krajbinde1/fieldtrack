@@ -128,7 +128,7 @@ class AppUpdateSettings extends Page implements HasForms
                             ->openable(false)
                             ->dehydrated(false)
                             ->required(fn (): bool => ! ($this->currentSettings['apk_file_ready'] ?? false))
-                            ->helperText('Replaces the public file at /apk/paramfieldtrack-latest.apk. Leave empty only when that file is already on the server.'),
+                            ->helperText('Upload skillnexus-latest.apk. The file is stored as /apk/skillnexus-latest.apk. The legacy /apk/paramfieldtrack-latest.apk URL continues to serve the same file. Leave empty only when that file is already on the server.'),
                         TextInput::make('apk_url')
                             ->label('APK URL')
                             ->disabled()

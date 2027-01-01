@@ -56,6 +56,21 @@ class ExpenseRecord {
   String get amount => '${json['total_amount'] ?? '0.00'}';
   String get employeeName => '${json['employee_name'] ?? ''}';
   String get designation => '${json['employee_designation'] ?? ''}';
+  String get vendorName {
+    for (final key in const ['vendor_name', 'vendorName']) {
+      final value = '${json[key] ?? ''}'.trim();
+      if (value.isNotEmpty && value.toLowerCase() != 'null') return value;
+    }
+    final vendor = json['vendor'];
+    if (vendor is Map) {
+      final name = '${vendor['name'] ?? vendor['vendor_name'] ?? ''}'.trim();
+      if (name.isNotEmpty && name.toLowerCase() != 'null') return name;
+    }
+    return '';
+  }
+
+  String get vendorDisplayName =>
+      vendorName.isEmpty ? 'Vendor not specified' : vendorName;
   String get employeeRole => '${json['employee_role'] ?? ''}';
   String get centerName => '${json['center_name'] ?? ''}';
   String get submittedAt => '${json['submitted_at'] ?? ''}';

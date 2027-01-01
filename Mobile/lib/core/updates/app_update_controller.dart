@@ -330,7 +330,7 @@ class AppUpdateController extends ChangeNotifier {
     if (!await folder.exists()) {
       await folder.create(recursive: true);
     }
-    final file = File('${folder.path}/paramfieldtrack-latest.apk');
+    final file = File('${folder.path}/skillnexus-latest.apk');
     if (await file.exists()) {
       await file.delete();
     }

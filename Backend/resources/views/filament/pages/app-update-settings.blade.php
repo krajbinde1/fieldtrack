@@ -32,7 +32,7 @@
                 <div>
                     <dt class="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Latest APK on server</dt>
                     <dd class="mt-1 text-sm font-medium {{ $this->currentSettings['apk_file_ready'] ? 'text-green-600 dark:text-green-400' : 'text-gray-950 dark:text-white' }}">
-                        {{ $this->currentSettings['apk_file_ready'] ? 'Uploaded at /apk/paramfieldtrack-latest.apk' : 'Not uploaded yet' }}
+                        {{ $this->currentSettings['apk_file_ready'] ? 'Uploaded at /apk/skillnexus-latest.apk' : 'Not uploaded yet' }}
                     </dd>
                 </div>
                 <div>

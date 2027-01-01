@@ -49,7 +49,7 @@ it('returns the public mobile app version payload from config when no settings r
         'app.url' => 'https://skillnexus.codevizor.com',
         'mobile_app.latest_version' => '1.0.4',
         'mobile_app.latest_build' => 5,
-        'mobile_app.apk_url' => 'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk',
+        'mobile_app.apk_url' => 'https://skillnexus.codevizor.com/apk/skillnexus-latest.apk',
         'mobile_app.force_update' => false,
         'mobile_app.message' => 'A new version of SkillNexus is available. Please update to continue.',
     ]);
@@ -61,7 +61,7 @@ it('returns the public mobile app version payload from config when no settings r
         ->assertJsonPath('success', true)
         ->assertJsonPath('latest_version', '1.0.4')
         ->assertJsonPath('latest_build', 5)
-        ->assertJsonPath('apk_url', 'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk')
+        ->assertJsonPath('apk_url', 'https://skillnexus.codevizor.com/apk/skillnexus-latest.apk')
         ->assertJsonPath('force_update', false)
         ->assertJsonPath('message', 'A new version of SkillNexus is available. Please update to continue.');
 });
@@ -74,7 +74,7 @@ it('prefers database settings over config once a row exists', function () {
     config([
         'mobile_app.latest_version' => '1.0.0',
         'mobile_app.latest_build' => 2,
-        'mobile_app.apk_url' => 'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk',
+        'mobile_app.apk_url' => 'https://skillnexus.codevizor.com/apk/skillnexus-latest.apk',
         'mobile_app.force_update' => false,
         'mobile_app.message' => 'config fallback',
     ]);
@@ -83,7 +83,7 @@ it('prefers database settings over config once a row exists', function () {
         'latest_version' => '1.0.5',
         'latest_build' => 6,
         'force_update' => true,
-        'apk_url' => 'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk',
+        'apk_url' => 'https://skillnexus.codevizor.com/apk/skillnexus-latest.apk',
         'update_message' => 'A new version of SkillNexus is available. Please update to continue.',
     ]);
 
@@ -91,7 +91,7 @@ it('prefers database settings over config once a row exists', function () {
         ->assertOk()
         ->assertJsonPath('latest_version', '1.0.5')
         ->assertJsonPath('latest_build', 6)
-        ->assertJsonPath('apk_url', 'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk')
+        ->assertJsonPath('apk_url', 'https://skillnexus.codevizor.com/apk/skillnexus-latest.apk')
         ->assertJsonPath('force_update', true)
         ->assertJsonPath('message', 'A new version of SkillNexus is available. Please update to continue.');
 });

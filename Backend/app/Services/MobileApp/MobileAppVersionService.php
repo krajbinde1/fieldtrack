@@ -10,9 +10,11 @@ use Illuminate\Validation\ValidationException;
 
 class MobileAppVersionService
 {
-    public const LATEST_APK_PUBLIC_PATH = 'apk/paramfieldtrack-latest.apk';
+    public const LATEST_APK_PUBLIC_PATH = 'apk/skillnexus-latest.apk';
 
-    public const DEFAULT_APK_URL = 'https://skillnexus.codevizor.com/apk/paramfieldtrack-latest.apk';
+    public const LEGACY_APK_PUBLIC_PATH = 'apk/paramfieldtrack-latest.apk';
+
+    public const DEFAULT_APK_URL = 'https://skillnexus.codevizor.com/apk/skillnexus-latest.apk';
 
     public const DEFAULT_MESSAGE = 'A new version of SkillNexus is available. Please update to continue.';
 
@@ -55,12 +57,31 @@ class MobileAppVersionService
      */
     public function latestApkAbsolutePath(): string
     {
+        foreach ($this->readableApkCandidates() as $path) {
+            if ($this->isReadyApk($path)) {
+                return $path;
+            }
+        }
+
         return $this->storedApkAbsolutePath();
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function readableApkCandidates(): array
+    {
+        return [
+            $this->storedApkAbsolutePath(),
+            Storage::disk('public')->path(self::LEGACY_APK_PUBLIC_PATH),
+            public_path(self::LATEST_APK_PUBLIC_PATH),
+            public_path(self::LEGACY_APK_PUBLIC_PATH),
+        ];
     }
 
     public function apkFileReady(): bool
     {
-        return $this->isVerifiedReleaseApk($this->storedApkAbsolutePath());
+        return $this->isVerifiedReleaseApk($this->latestApkAbsolutePath());
     }
 
     /**
@@ -68,7 +89,7 @@ class MobileAppVersionService
      */
     public function canonicalApkFingerprint(): array
     {
-        $path = $this->storedApkAbsolutePath();
+        $path = $this->latestApkAbsolutePath();
         if (! $this->isReadyApk($path)) {
             throw ValidationException::withMessages([
                 'apk_file' => 'The canonical APK is missing on the server.',
@@ -91,6 +112,8 @@ class MobileAppVersionService
         return [
             public_path(self::LATEST_APK_PUBLIC_PATH),
             $this->storedApkAbsolutePath(),
+            public_path(self::LEGACY_APK_PUBLIC_PATH),
+            Storage::disk('public')->path(self::LEGACY_APK_PUBLIC_PATH),
         ];
     }
 
@@ -259,7 +282,7 @@ class MobileAppVersionService
                 $publishedFingerprint = $this->storeLatestApk($uploadedApkPath, false);
             } elseif (! $this->apkFileReady()) {
                 throw ValidationException::withMessages([
-                    'apk_file' => 'Upload a valid APK before saving. The file is not available at /apk/paramfieldtrack-latest.apk.',
+                    'apk_file' => 'Upload a valid APK before saving. The file is not available at /apk/skillnexus-latest.apk.',
                 ]);
             }
 
@@ -458,7 +481,7 @@ class MobileAppVersionService
 
     private function backupCanonicalApk(): ?string
     {
-        $destination = $this->storedApkAbsolutePath();
+        $destination = $this->latestApkAbsolutePath();
         if (! is_file($destination)) {
             return null;
         }
@@ -501,28 +524,29 @@ class MobileAppVersionService
             return;
         }
 
-        $public = public_path(self::LATEST_APK_PUBLIC_PATH);
-        $directory = dirname($public);
-        if (! is_dir($directory) && ! mkdir($directory, 0755, true) && ! is_dir($directory)) {
-            return;
+        foreach ([self::LATEST_APK_PUBLIC_PATH, self::LEGACY_APK_PUBLIC_PATH] as $relative) {
+            $public = public_path($relative);
+            $directory = dirname($public);
+            if (! is_dir($directory) && ! mkdir($directory, 0755, true) && ! is_dir($directory)) {
+                continue;
+            }
+
+            $temporary = $public.'.uploading';
+            if (! copy($canonical, $temporary)) {
+                @unlink($temporary);
+                continue;
+            }
+
+            if (is_file($public)) {
+                @unlink($public);
+            }
+
+            if (! @rename($temporary, $public)) {
+                copy($temporary, $public);
+                @unlink($temporary);
+            }
+
+            @chmod($public, 0644);
         }
-
-        $temporary = $public.'.uploading';
-        if (! copy($canonical, $temporary)) {
-            @unlink($temporary);
-
-            return;
-        }
-
-        if (is_file($public)) {
-            @unlink($public);
-        }
-
-        if (! @rename($temporary, $public)) {
-            copy($temporary, $public);
-            @unlink($temporary);
-        }
-
-        @chmod($public, 0644);
     }
 }

@@ -46,8 +46,10 @@ Route::get('/storage/{path}', PublicStorageController::class)
     ->where('path', '.*')
     ->name('public-storage');
 
-Route::get('/apk/paramfieldtrack-latest.apk', LatestApkController::class)
+Route::get('/apk/skillnexus-latest.apk', LatestApkController::class)
     ->name('apk.latest');
+Route::get('/apk/paramfieldtrack-latest.apk', LatestApkController::class)
+    ->name('apk.legacy');
 
 Route::get('/brand/skillnexus-logo-sidebar.png', [BrandAssetController::class, 'sidebarLogo'])
     ->name('brand.sidebar-logo');

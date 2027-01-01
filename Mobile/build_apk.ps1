@@ -1,17 +1,14 @@
 #Requires -Version 5.1
 <#
-    Builds the private release APK.
+    Builds the private release APK using the version already entered in pubspec.yaml.
 
-    Before building, the version in pubspec.yaml is raised above both the local
-    version and the version published at https://skillnexus.codevizor.com/api/app-version:
-    the patch number of the higher version name goes up by one, and the build
-    number becomes the higher of the two build numbers plus one. With local and
-    production both at 1.0.16+26 the next build is 1.0.17+27.
+    This script does not increment the version or build number.
+    After a successful build, the distributable file is written as skillnexus-latest.apk.
 
     After building, the APK's package ID, version name, version code and signing
     certificate are checked. The script exits with an error if any check fails.
 
-    -DryRun shows the version that would be used and changes nothing.
+    -DryRun shows the version that will be used and changes nothing.
 #>
 param(
     [switch]$DryRun
@@ -20,7 +17,6 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$productionVersionUrl = 'https://skillnexus.codevizor.com/api/app-version'
 $expectedPackageId = 'com.param.fieldtrack'
 # SHA-256 of the signing certificate used by every installed private APK.
 $expectedSignerSha256 = 'ce49be6ef85e653418464d8fab5e5efb26169c7689b1ef518194f10be6bda539'
@@ -31,29 +27,6 @@ if ([string]::IsNullOrWhiteSpace($root)) {
 }
 Set-Location $root
 
-function ConvertTo-VersionParts([string]$name) {
-    $match = [regex]::Match($name.Trim(), '^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$')
-    if (-not $match.Success) {
-        throw "Version name '$name' is not in major.minor.patch form."
-    }
-    return [pscustomobject]@{
-        Major = [int]$match.Groups['major'].Value
-        Minor = [int]$match.Groups['minor'].Value
-        Patch = [int]$match.Groups['patch'].Value
-    }
-}
-
-function Compare-VersionName([string]$left, [string]$right) {
-    $a = ConvertTo-VersionParts $left
-    $b = ConvertTo-VersionParts $right
-    foreach ($part in 'Major', 'Minor', 'Patch') {
-        if ($a.$part -ne $b.$part) {
-            return [Math]::Sign($a.$part - $b.$part)
-        }
-    }
-    return 0
-}
-
 function Read-LocalVersion([string]$path) {
     $text = [System.IO.File]::ReadAllText($path)
     $lines = [regex]::Matches($text, '(?m)^version:\s*(?<name>\d+\.\d+\.\d+)\+(?<build>\d+)\s*$')
@@ -61,38 +34,8 @@ function Read-LocalVersion([string]$path) {
         throw 'pubspec.yaml must contain exactly one line like version: 1.0.7+8.'
     }
     return [pscustomobject]@{
-        Text  = $text
         Name  = $lines[0].Groups['name'].Value
         Build = [int]$lines[0].Groups['build'].Value
-    }
-}
-
-function Read-ProductionVersion([string]$url) {
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        $response = Invoke-RestMethod -Uri $url -Method Get -TimeoutSec 30 -UseBasicParsing
-    }
-    catch {
-        throw "Could not read the production version from $url. $($_.Exception.Message)"
-    }
-    if ($null -eq $response -or -not $response.success) {
-        throw "The production version endpoint $url did not return a successful response."
-    }
-    $name = "$($response.latest_version)".Trim()
-    $build = 0
-    if (-not [int]::TryParse("$($response.latest_build)", [ref]$build) -or $build -lt 1) {
-        throw "The production version endpoint returned an invalid build number '$($response.latest_build)'."
-    }
-    ConvertTo-VersionParts $name | Out-Null
-    return [pscustomobject]@{ Name = $name; Build = $build }
-}
-
-function Get-NextVersion($local, $production) {
-    $higherName = if ((Compare-VersionName $local.Name $production.Name) -ge 0) { $local.Name } else { $production.Name }
-    $parts = ConvertTo-VersionParts $higherName
-    return [pscustomobject]@{
-        Name  = '{0}.{1}.{2}' -f $parts.Major, $parts.Minor, ($parts.Patch + 1)
-        Build = [Math]::Max($local.Build, $production.Build) + 1
     }
 }
 
@@ -154,27 +97,19 @@ try {
         $locked = $true
     }
     if (-not $locked) {
-        throw 'Another release APK build is still running. Wait for it to finish so the build number stays unique.'
+        throw 'Another release APK build is still running. Wait for it to finish.'
     }
 
     $local = Read-LocalVersion $pubspecPath
-    $production = Read-ProductionVersion $productionVersionUrl
-    $next = Get-NextVersion $local $production
-    $versionName = $next.Name
-    $newBuild = $next.Build
-
-    if ((Compare-VersionName $versionName $local.Name) -le 0 -or (Compare-VersionName $versionName $production.Name) -le 0 -or
-        $newBuild -le $local.Build -or $newBuild -le $production.Build) {
-        throw "The computed version $versionName+$newBuild is not above the local and production versions."
-    }
+    $versionName = $local.Name
+    $buildNumber = $local.Build
 
     Assert-GradleUsesFlutterVersion $root
 
     Write-Host ""
-    Write-Host "Previous local version: $($local.Name)+$($local.Build)"
-    Write-Host "Production version:     $($production.Name)+$($production.Build)"
-    Write-Host "New version:            $versionName"
-    Write-Host "New build number:       $newBuild"
+    Write-Host "Version:       $versionName"
+    Write-Host "Build number:  $buildNumber"
+    Write-Host "Output:        build\app\outputs\flutter-apk\skillnexus-latest.apk"
 
     if ($DryRun) {
         Write-Host ""
@@ -182,28 +117,12 @@ try {
         exit 0
     }
 
-    $utf8 = New-Object System.Text.UTF8Encoding $false
-    $updated = [regex]::Replace(
-        $local.Text,
-        '(?m)^version:\s*\d+\.\d+\.\d+\+\d+\s*$',
-        "version: $versionName+$newBuild",
-        1)
-
-    $temporary = "$pubspecPath.tmp"
-    [System.IO.File]::WriteAllText($temporary, $updated, $utf8)
-    Move-Item -LiteralPath $temporary -Destination $pubspecPath -Force
-
-    $written = Read-LocalVersion $pubspecPath
-    if ($written.Name -ne $versionName -or $written.Build -ne $newBuild) {
-        throw 'pubspec.yaml does not contain the new version. The APK was not built.'
-    }
-
     Write-Host ""
     Write-Host "Building release APK..."
 
-    & flutter build apk --flavor private --dart-define=SKILLNEXUS_DISTRIBUTION=private --release --build-name=$versionName --build-number=$newBuild
+    & flutter build apk --flavor private --dart-define=SKILLNEXUS_DISTRIBUTION=private --release --build-name=$versionName --build-number=$buildNumber
     if ($LASTEXITCODE -ne 0) {
-        throw "flutter build apk failed with exit code $LASTEXITCODE. Version $versionName+$newBuild is reserved in pubspec.yaml."
+        throw "flutter build apk failed with exit code $LASTEXITCODE."
     }
 
     $apk = Join-Path $root 'build\app\outputs\flutter-apk\app-private-release.apk'
@@ -215,8 +134,8 @@ try {
     if (Test-Path -LiteralPath $localProperties) {
         $properties = [System.IO.File]::ReadAllText($localProperties)
         if ($properties -notmatch "(?m)^flutter\.versionName=$([regex]::Escape($versionName))\s*$" -or
-            $properties -notmatch "(?m)^flutter\.versionCode=$newBuild\s*$") {
-            throw "android\local.properties does not carry version $versionName+$newBuild. Do not distribute this APK."
+            $properties -notmatch "(?m)^flutter\.versionCode=$buildNumber\s*$") {
+            throw "android\local.properties does not carry version $versionName+$buildNumber. Do not distribute this APK."
         }
     }
 
@@ -229,8 +148,8 @@ try {
     $apkPackage = $package.Groups['id'].Value
     $apkCode = [int]$package.Groups['code'].Value
     $apkName = $package.Groups['name'].Value
-    if ($apkPackage -ne $expectedPackageId -or $apkName -ne $versionName -or $apkCode -ne $newBuild) {
-        throw "APK version check failed: found $apkPackage $apkName ($apkCode), expected $expectedPackageId $versionName ($newBuild). Do not distribute this APK."
+    if ($apkPackage -ne $expectedPackageId -or $apkName -ne $versionName -or $apkCode -ne $buildNumber) {
+        throw "APK version check failed: found $apkPackage $apkName ($apkCode), expected $expectedPackageId $versionName ($buildNumber). Do not distribute this APK."
     }
 
     $apksigner = Find-BuildTool 'apksigner.bat'
@@ -244,16 +163,22 @@ try {
     }
 
     $sha256 = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash
+    $distDir = Join-Path $root 'build\app\outputs\flutter-apk'
+    $namedApk = Join-Path $distDir 'skillnexus-latest.apk'
+    Copy-Item -LiteralPath $apk -Destination $namedApk -Force
+    $namedSha = (Get-FileHash -LiteralPath $namedApk -Algorithm SHA256).Hash
+    if ($namedSha -ne $sha256) {
+        throw 'skillnexus-latest.apk does not match the verified release APK.'
+    }
 
     Write-Host ""
-    Write-Host "Previous version: $($local.Name)+$($local.Build) (production $($production.Name)+$($production.Build))"
-    Write-Host "New version:      $versionName"
-    Write-Host "Build number:     $newBuild"
-    Write-Host "Package ID:       $apkPackage (verified)"
-    Write-Host "APK version:      $apkName ($apkCode) (verified)"
-    Write-Host "Signing cert:     verified"
-    Write-Host "APK:              $apk"
-    Write-Host "SHA-256:          $sha256"
+    Write-Host "Version:       $versionName"
+    Write-Host "Build number:  $buildNumber"
+    Write-Host "Package ID:    $apkPackage (verified)"
+    Write-Host "APK version:   $apkName ($apkCode) (verified)"
+    Write-Host "Signing cert:  verified"
+    Write-Host "APK:           $namedApk"
+    Write-Host "SHA-256:       $sha256"
     exit 0
 }
 finally {

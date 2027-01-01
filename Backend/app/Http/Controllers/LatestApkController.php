@@ -14,9 +14,13 @@ class LatestApkController extends Controller
         $path = $settings->latestApkAbsolutePath();
         abort_unless(is_file($path) && is_readable($path), 404, 'Latest APK has not been uploaded yet.');
 
+        $filename = basename(request()->path()) === 'paramfieldtrack-latest.apk'
+            ? 'paramfieldtrack-latest.apk'
+            : 'skillnexus-latest.apk';
+
         return response()->file($path, [
             'Content-Type' => 'application/vnd.android.package-archive',
-            'Content-Disposition' => 'attachment; filename="paramfieldtrack-latest.apk"',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
             'Cache-Control' => 'no-store, no-cache, must-revalidate',
             'X-Content-Type-Options' => 'nosniff',
         ]);
