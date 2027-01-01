@@ -19,52 +19,85 @@
                 }
             });
         }
-        try {
-            var collapsedGroups = JSON.parse(localStorage.getItem('collapsedGroups') || 'null');
-            if (Array.isArray(collapsedGroups) && collapsedGroups.indexOf('Expenses') !== -1) {
-                localStorage.setItem('collapsedGroups', JSON.stringify(collapsedGroups.filter(function (group) {
-                    return group !== 'Expenses';
-                })));
-            }
-        } catch (e) {}
+        function sidebarGroupLabels() {
+            return Array.prototype.map.call(
+                document.querySelectorAll('.fi-main-sidebar .fi-sidebar-group[data-group-label]'),
+                function (group) {
+                    return group.getAttribute('data-group-label');
+                }
+            ).filter(function (label) {
+                return !!label;
+            });
+        }
 
-        function expandActiveSidebarGroup() {
-            var activeGroup = null;
-            document.querySelectorAll('.fi-sidebar-group').forEach(function (group) {
-                if (group.classList.contains('fi-active') || group.querySelector('.fi-sidebar-item.fi-active, .fi-active')) {
-                    activeGroup = group;
+        function activeSidebarGroupLabel() {
+            var active = null;
+            document.querySelectorAll('.fi-main-sidebar .fi-sidebar-group[data-group-label]').forEach(function (group) {
+                var label = group.getAttribute('data-group-label');
+                if (label && group.querySelector('.fi-sidebar-item.fi-active')) {
+                    active = label;
                 }
             });
-            if (!activeGroup) {
-                return;
-            }
-            var label = activeGroup.getAttribute('data-group-label');
-            if (!label) {
-                return;
-            }
+            return active;
+        }
+
+        function applyCollapsedGroups(collapsed) {
+            var next = Array.isArray(collapsed) ? collapsed : [];
             try {
-                var collapsed = JSON.parse(localStorage.getItem('collapsedGroups') || '[]');
-                if (!Array.isArray(collapsed)) {
-                    collapsed = [];
-                }
-                var next = collapsed.filter(function (group) {
-                    return group !== label;
-                });
                 localStorage.setItem('collapsedGroups', JSON.stringify(next));
-                if (window.Alpine && typeof window.Alpine.store === 'function') {
-                    var store = window.Alpine.store('sidebar');
-                    if (store) {
-                        store.collapsedGroups = next;
-                    }
-                }
             } catch (e) {}
-            activeGroup.classList.remove('fi-collapsed');
-            var items = activeGroup.querySelector('.fi-sidebar-group-items');
-            if (items) {
-                items.style.display = '';
+            if (window.Alpine && typeof window.Alpine.store === 'function') {
+                var store = window.Alpine.store('sidebar');
+                if (store) {
+                    store.collapsedGroups = next;
+                }
+            }
+            document.querySelectorAll('.fi-main-sidebar .fi-sidebar-group[data-group-label]').forEach(function (group) {
+                var label = group.getAttribute('data-group-label');
+                var items = group.querySelector('.fi-sidebar-group-items');
+                var hide = !!label && next.indexOf(label) !== -1;
+                group.classList.toggle('fi-collapsed', hide);
+                if (!items) {
+                    return;
+                }
+                items.style.display = hide ? 'none' : '';
                 items.style.height = '';
                 items.style.overflow = '';
+            });
+        }
+
+        function syncSidebarAccordion() {
+            var labels = sidebarGroupLabels();
+            if (!labels.length) {
+                return;
             }
+            var active = activeSidebarGroupLabel();
+            applyCollapsedGroups(labels.filter(function (label) {
+                return label !== active;
+            }));
+        }
+
+        function installSidebarAccordion() {
+            if (!window.Alpine || typeof window.Alpine.store !== 'function') {
+                return;
+            }
+            var store = window.Alpine.store('sidebar');
+            if (!store || store.__ftAccordion) {
+                return;
+            }
+            store.__ftAccordion = true;
+            store.toggleCollapsedGroup = function (group) {
+                var labels = sidebarGroupLabels();
+                var collapsed = Array.isArray(this.collapsedGroups) ? this.collapsedGroups : labels.slice();
+                var isCollapsed = collapsed.indexOf(group) !== -1;
+                var next = isCollapsed
+                    ? labels.filter(function (label) {
+                        return label !== group;
+                    })
+                    : labels.slice();
+                this.collapsedGroups = next;
+                applyCollapsedGroups(next);
+            };
         }
 
         function bindSidebarProfile() {
@@ -82,7 +115,8 @@
         }
 
         function bootSidebar() {
-            expandActiveSidebarGroup();
+            installSidebarAccordion();
+            syncSidebarAccordion();
             bindSidebarProfile();
         }
 
@@ -256,8 +290,8 @@
     html.fieldtrack-admin .fi-sidebar-nav {
         flex: 1 1 auto;
         min-height: 0;
-        gap: 0.4rem;
-        padding: 0.65rem 0.6rem 0.9rem;
+        gap: 0.25rem;
+        padding: 0.45rem 0.6rem 0.55rem;
         overflow-x: hidden;
         overflow-y: auto;
         overscroll-behavior: contain;
@@ -369,7 +403,7 @@
     }
 
     html.fieldtrack-admin .fi-sidebar-nav-groups {
-        gap: 0.55rem;
+        gap: 0.18rem;
     }
 
     html.fieldtrack-admin .fi-sidebar-group-btn,
@@ -377,7 +411,7 @@
         display: flex;
         align-items: center;
         gap: 0.4rem;
-        padding: 0.3rem 0.35rem 0.3rem 0;
+        padding: 0.18rem 0.3rem 0.18rem 0;
         border-radius: 0.4rem;
     }
 
@@ -587,7 +621,11 @@
     html.fieldtrack-admin .fi-sidebar-group-items {
         display: flex;
         flex-direction: column;
-        gap: 0.12rem;
+        gap: 0.08rem;
+    }
+
+    html.fieldtrack-admin .fi-sidebar.fi-sidebar-open .fi-sidebar-group.fi-collapsed > .fi-sidebar-group-items {
+        display: none !important;
     }
 
     /*
@@ -629,16 +667,6 @@
         color: #fff !important;
     }
 
-    /*
-     * Expenses is a single link under a group of the same name. Filament still
-     * hides a group's children when that label was collapsed earlier, even if
-     * the group is no longer collapsible. Keep the EXPENSES label and the link.
-     */
-    html.fieldtrack-admin .fi-sidebar-group[data-group-label="Expenses"] > .fi-sidebar-group-items {
-        display: flex !important;
-        height: auto !important;
-        overflow: visible !important;
-    }
 
     html.fieldtrack-admin .fi-sidebar-close-overlay,
     html.fieldtrack-admin .fi-sidebar-open-overlay {
@@ -822,8 +850,12 @@
     }
 
     html.fieldtrack-admin .ft-sidebar-profile {
-        padding: 0.55rem 0.65rem 0.75rem;
+        position: relative;
+        z-index: 2;
+        flex: 0 0 auto;
+        padding: 0.45rem 0.65rem 0.65rem;
         border-top: 1px solid rgba(255, 255, 255, 0.12);
+        background: linear-gradient(180deg, rgba(34, 109, 160, 0) 0%, var(--ft-sidebar-bottom) 28%);
     }
 
     html.fieldtrack-admin .ft-sidebar-profile-menu {
@@ -1297,6 +1329,17 @@
     @media (max-width: 1023px) {
         html.fieldtrack-admin .fi-sidebar.fi-sidebar-open {
             width: min(260px, calc(100vw - 2.5rem)) !important;
+        }
+    }
+
+    @media (min-width: 1024px) and (max-height: 820px) {
+        html.fieldtrack-admin .fi-sidebar-header {
+            padding-top: 0.55rem;
+            padding-bottom: 0.3rem;
+        }
+
+        html.fieldtrack-admin .fi-sidebar-nav {
+            padding-top: 0.3rem;
         }
     }
 
