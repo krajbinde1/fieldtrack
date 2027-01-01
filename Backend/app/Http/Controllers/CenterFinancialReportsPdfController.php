@@ -30,6 +30,7 @@ class CenterFinancialReportsPdfController extends Controller
         }
         if (in_array($report, ['ledger', 'asset', 'operating', 'interest_ledger'], true)) {
             $document = $this->reports->expenseLedgerDocument($user, $this->ledgerFilters($request, $report, $centerId, $period, $from, $to));
+            $document['title'] = 'EXPENSES LEDGER REPORT';
             $pdf = Pdf::loadView('expenses.expense-ledger-report', $document)->setPaper('a4', 'landscape');
         } elseif (in_array($report, ['paid', 'paid_asset', 'paid_operating'], true)) {
             $classification = $report === 'paid_asset' ? 'asset' : ($report === 'paid_operating' ? 'operating' : null);

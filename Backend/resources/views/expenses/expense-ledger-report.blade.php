@@ -18,17 +18,26 @@
         .summary .label { display: block; font-size: 8px; }
         .summary .value { display: block; font-size: 11px; }
         .summary .total { font-weight: bold; }
-        table.ledger { width: 100%; border-collapse: collapse; border-spacing: 0; }
+        table.ledger { width: 100%; border-collapse: collapse; border-spacing: 0; table-layout: fixed; }
         table.ledger thead { display: table-header-group; }
-        table.ledger th { background: #E9EEF4; color: #183153; font-weight: bold; text-align: left; padding: 4px 4px; border: 0; border-bottom: 1px solid #c5d0dc; }
-        table.ledger td { padding: 3px 4px; border: 0; border-bottom: 1px solid #e6ebf1; vertical-align: top; color: #183153; }
+        table.ledger th { background: #E9EEF4; color: #183153; font-weight: bold; text-align: left; padding: 4px 3px; border: 0; border-bottom: 1px solid #c5d0dc; }
+        table.ledger td { padding: 3px 3px; border: 0; border-bottom: 1px solid #e6ebf1; vertical-align: top; color: #183153; }
         table.ledger tbody tr:nth-child(even) td { background: #f7f9fb; }
         table.ledger tbody tr:nth-child(odd) td { background: #ffffff; }
         table.ledger .num { text-align: right; white-space: nowrap; }
         table.ledger .nowrap { white-space: nowrap; }
-        table.ledger .particulars { width: 24%; }
+        table.ledger .sr { width: 28px; text-align: center; white-space: nowrap; }
+        table.ledger .payment-id { width: 74px; word-break: break-all; }
+        table.ledger .date { width: 56px; white-space: nowrap; }
+        table.ledger .vendor { width: 13%; word-wrap: break-word; overflow-wrap: break-word; }
+        table.ledger .particulars { width: 17%; word-wrap: break-word; overflow-wrap: break-word; }
+        table.ledger .type { width: 8%; }
+        table.ledger .category { width: 10%; word-wrap: break-word; overflow-wrap: break-word; }
+        table.ledger .amount { width: 72px; padding-right: 6px; }
+        table.ledger .mode { width: 9%; word-wrap: break-word; overflow-wrap: break-word; }
+        table.ledger .status { width: 8%; }
         table.ledger tr { page-break-inside: avoid; }
-        table.ledger tfoot td { background: #E9EEF4; color: #183153; font-weight: bold; border: 0; padding: 5px 4px; }
+        table.ledger tfoot td { background: #E9EEF4; color: #183153; font-weight: bold; border: 0; padding: 5px 3px; }
         .footer-space { height: 8px; }
     </style>
 </head>
@@ -69,42 +78,44 @@
     <table class="ledger">
         <thead>
             <tr>
-                <th class="nowrap">Payment ID</th>
-                <th class="nowrap">Expense Date</th>
+                <th class="sr">Sr. No.</th>
+                <th class="payment-id">Payment ID</th>
+                <th class="date">Date</th>
+                <th class="vendor">Vendor</th>
                 <th class="particulars">Particulars</th>
-                <th>Type</th>
-                <th>Category</th>
-                <th>Vendor</th>
-                <th class="num">Amount</th>
-                <th class="nowrap">Payment Date</th>
-                <th>Payment Mode</th>
-                <th>Payment Status</th>
+                <th class="type">Type</th>
+                <th class="category">Category</th>
+                <th class="num amount">Amount</th>
+                <th class="date">Payment Date</th>
+                <th class="mode">Payment Mode</th>
+                <th class="status">Payment Status</th>
             </tr>
         </thead>
         <tbody>
             @forelse ($rows as $row)
                 <tr>
-                    <td class="nowrap">{{ $row['payment_reference'] }}</td>
-                    <td class="nowrap">{{ $row['expense_date'] }}</td>
+                    <td class="sr">{{ $loop->iteration }}</td>
+                    <td class="payment-id">{{ $row['payment_reference'] }}</td>
+                    <td class="date">{{ $row['expense_date'] }}</td>
+                    <td class="vendor">{{ $row['vendor'] }}</td>
                     <td class="particulars">{{ $row['particulars'] }}</td>
-                    <td>{{ $row['expense_type'] }}</td>
-                    <td>{{ $row['category'] }}</td>
-                    <td>{{ $row['vendor'] }}</td>
-                    <td class="num">{{ $row['amount'] }}</td>
-                    <td class="nowrap">{{ $row['payment_date'] }}</td>
-                    <td>{{ $row['payment_mode'] }}</td>
-                    <td>{{ $row['payment_status'] }}</td>
+                    <td class="type">{{ $row['expense_type'] }}</td>
+                    <td class="category">{{ $row['category'] }}</td>
+                    <td class="num amount">{{ $row['amount'] }}</td>
+                    <td class="date">{{ $row['payment_date'] }}</td>
+                    <td class="mode">{{ $row['payment_mode'] }}</td>
+                    <td class="status">{{ $row['payment_status'] }}</td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="10">No paid expense payments for the selected filters.</td>
+                    <td colspan="11">No paid expense payments for the selected filters.</td>
                 </tr>
             @endforelse
         </tbody>
         <tfoot>
             <tr>
-                <td colspan="6">Grand Total</td>
-                <td class="num">{{ $grand_total }}</td>
+                <td colspan="7">Grand Total</td>
+                <td class="num amount">{{ $grand_total }}</td>
                 <td colspan="3"></td>
             </tr>
         </tfoot>
