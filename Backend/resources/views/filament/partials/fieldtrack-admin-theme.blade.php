@@ -225,29 +225,30 @@
      * so the logo header, menu and footer share one continuous background.
      * ------------------------------------------------------------------------- */
     html.fieldtrack-admin {
-        --ft-sidebar-top: #10274B;
-        --ft-sidebar-middle: #122C50;
-        --ft-sidebar-bottom: #142F55;
-        --ft-sidebar-gradient: linear-gradient(180deg, #10274B 0%, #142F55 100%);
-        --ft-sidebar-text: #FFFFFF;
-        --ft-sidebar-text-soft: #FFFFFF;
-        --ft-sidebar-heading: #A9C5E3;
-        --ft-sidebar-muted: #A9C5E3;
-        --ft-sidebar-hover: #284B76;
-        --ft-sidebar-active: #0965CE;
-        --ft-sidebar-item-bg: #1D3A60;
-        --ft-sidebar-item-bg-hover: #284B76;
-        --ft-sidebar-item-bg-active: linear-gradient(90deg, #0965CE 0%, #087E91 100%);
-        --ft-sidebar-item-border: #29486C;
-        --ft-sidebar-indicator: #36E4CE;
+        --ft-sidebar-top: #142D52;
+        --ft-sidebar-middle: #142D52;
+        --ft-sidebar-bottom: #142D52;
+        --ft-sidebar-gradient: none;
+        --ft-sidebar-text: #E4EDF8;
+        --ft-sidebar-text-soft: #E4EDF8;
+        --ft-sidebar-heading: #B8D4EF;
+        --ft-sidebar-muted: #B8D4EF;
+        --ft-sidebar-hover: #294B73;
+        --ft-sidebar-active: #1266CE;
+        --ft-sidebar-item-bg: #203C60;
+        --ft-sidebar-item-bg-hover: #294B73;
+        --ft-sidebar-item-bg-active: #1266CE;
+        --ft-sidebar-item-border: transparent;
+        --ft-sidebar-separator: #2A4567;
+        --ft-sidebar-indicator: #38DFCB;
         --ft-sidebar-badge-bg: #CCFBF1;
         --ft-sidebar-badge-fg: #0B3B4A;
     }
 
     html.fieldtrack-admin .fi-sidebar,
     html.fieldtrack-admin aside.fi-sidebar {
-        background-color: var(--ft-sidebar-top) !important;
-        background-image: var(--ft-sidebar-gradient) !important;
+        background-color: #142D52 !important;
+        background-image: none !important;
         background-repeat: no-repeat !important;
         background-size: 100% 100vh !important;
         background-size: 100% 100dvh !important;
@@ -342,7 +343,7 @@
         position: relative;
         gap: 0.45rem;
         padding: 1rem 0.85rem 0.7rem;
-        border-bottom: 1px solid rgba(169, 197, 227, 0.18) !important;
+        border-bottom: 1px solid #2A4567 !important;
     }
 
     html.fieldtrack-admin .fi-sidebar-header-logo-ctn a {
@@ -410,7 +411,7 @@
     }
 
     html.fieldtrack-admin .fi-sidebar-nav-groups {
-        gap: 7px;
+        gap: 6px;
     }
 
     html.fieldtrack-admin .fi-sidebar-group-btn,
@@ -419,11 +420,11 @@
         display: flex;
         align-items: center;
         gap: 0.7rem;
-        min-height: 46px;
+        min-height: 44px;
         padding: 0.5rem 0.7rem;
-        border-radius: 10px;
-        border: 1px solid var(--ft-sidebar-item-border);
-        color: #FFFFFF;
+        border-radius: 8px;
+        border: 0;
+        color: #E4EDF8;
         background: var(--ft-sidebar-item-bg);
         transition: background 180ms ease, border-color 180ms ease, color 180ms ease;
         font-family: Poppins, "Segoe UI", sans-serif;
@@ -445,8 +446,7 @@
     }
 
     html.fieldtrack-admin .fi-sidebar-group.fi-active > .fi-sidebar-group-btn {
-        background: var(--ft-sidebar-item-bg-active);
-        border-color: transparent;
+        background: #1266CE;
         color: #FFFFFF;
         font-weight: 600;
     }
@@ -500,22 +500,20 @@
 
     html.fieldtrack-admin .fi-sidebar-group-btn > .fi-icon,
     html.fieldtrack-admin .fi-sidebar-group-dropdown-trigger-btn .fi-icon {
-        width: 30px;
-        height: 30px;
-        flex: 0 0 30px;
-        padding: 6px;
-        box-sizing: border-box;
-        border-radius: 8px;
-        background: rgba(169, 197, 227, 0.12);
-        color: #A9C5E3 !important;
+        width: 20px;
+        height: 20px;
+        flex: 0 0 20px;
+        padding: 0;
+        background: transparent;
+        color: #B8D4EF !important;
         opacity: 1;
     }
 
     html.fieldtrack-admin .fi-sidebar-group-dropdown-trigger-btn {
-        color: #fff !important;
-        border-radius: 10px;
-        min-height: 46px;
-        border: 1px solid var(--ft-sidebar-item-border);
+        color: #E4EDF8 !important;
+        border-radius: 8px;
+        min-height: 44px;
+        border: 0;
         background: var(--ft-sidebar-item-bg);
     }
 
@@ -532,7 +530,7 @@
         width: 0.85rem !important;
         height: 0.85rem !important;
         margin: 0 0 0 auto !important;
-        color: #A9C5E3 !important;
+        color: #B8D4EF !important;
         background: transparent !important;
         box-shadow: none !important;
     }
@@ -542,11 +540,16 @@
         color: #FFFFFF !important;
     }
 
-    html.fieldtrack-admin .fi-sidebar-group-collapse-btn svg,
-    html.fieldtrack-admin .fi-sidebar-group-btn > svg {
+    html.fieldtrack-admin .fi-sidebar-group-collapse-btn svg {
         width: 0.85rem;
         height: 0.85rem;
         color: inherit !important;
+    }
+
+    html.fieldtrack-admin .fi-sidebar-group-btn > svg.fi-icon,
+    html.fieldtrack-admin .fi-sidebar-group-btn > .fi-icon {
+        width: 20px;
+        height: 20px;
     }
 
     html.fieldtrack-admin .fi-sidebar-item,
@@ -563,10 +566,10 @@
         display: flex;
         align-items: center;
         gap: 0.7rem;
-        min-height: 46px;
-        color: #A9C5E3 !important;
-        border-radius: 10px !important;
-        border: 1px solid transparent;
+        min-height: 44px;
+        color: #E4EDF8 !important;
+        border-radius: 8px !important;
+        border: 0;
         padding: 0.5rem 0.7rem !important;
         background: transparent !important;
         box-shadow: none !important;
@@ -604,14 +607,12 @@
     html.fieldtrack-admin .fi-sidebar-item-btn svg,
     html.fieldtrack-admin .fi-sidebar-item-button svg,
     html.fieldtrack-admin .fi-sidebar-nav-item svg {
-        width: 30px;
-        height: 30px;
-        flex: 0 0 30px;
-        padding: 6px;
-        box-sizing: border-box;
-        border-radius: 8px;
-        background: rgba(169, 197, 227, 0.12);
-        color: #A9C5E3 !important;
+        width: 20px;
+        height: 20px;
+        flex: 0 0 20px;
+        padding: 0;
+        background: transparent;
+        color: #B8D4EF !important;
         stroke: currentColor;
         opacity: 1;
     }
@@ -653,8 +654,7 @@
     html.fieldtrack-admin .fi-sidebar-nav-item.fi-active > a,
     html.fieldtrack-admin .fi-sidebar-item[aria-current="page"] > a,
     html.fieldtrack-admin .fi-sidebar-item[aria-current="page"] .fi-sidebar-item-btn {
-        background: var(--ft-sidebar-item-bg-active) !important;
-        border-color: transparent !important;
+        background: #1266CE !important;
         color: #FFFFFF !important;
         font-weight: 600;
         box-shadow: none !important;
@@ -712,37 +712,35 @@
     }
 
     html.fieldtrack-admin .fi-sidebar-nav-groups > .fi-sidebar-group[data-group-label]:not([data-group-label=""]) > .fi-sidebar-group-items > .fi-sidebar-item > .fi-sidebar-item-btn {
-        min-height: 46px;
-        border-color: #29486C !important;
-        background: #1D3A60 !important;
-        color: #A9C5E3 !important;
+        min-height: 44px;
+        background: transparent !important;
+        color: #E4EDF8 !important;
         font-weight: 500;
     }
 
     html.fieldtrack-admin .fi-sidebar-nav-groups > .fi-sidebar-group[data-group-label]:not([data-group-label=""]) > .fi-sidebar-group-items > .fi-sidebar-item > .fi-sidebar-item-btn:hover {
-        background: #284B76 !important;
+        background: #294B73 !important;
         color: #FFFFFF !important;
     }
 
     html.fieldtrack-admin .fi-sidebar-nav-groups > .fi-sidebar-group[data-group-label]:not([data-group-label=""]) > .fi-sidebar-group-items > .fi-sidebar-item.fi-active > .fi-sidebar-item-btn,
     html.fieldtrack-admin .fi-sidebar-nav-groups > .fi-sidebar-group[data-group-label]:not([data-group-label=""]) > .fi-sidebar-group-items > .fi-sidebar-item[aria-current="page"] > .fi-sidebar-item-btn {
-        background: linear-gradient(90deg, #0965CE 0%, #087E91 100%) !important;
-        border-color: transparent !important;
+        background: #1266CE !important;
         color: #FFFFFF !important;
         font-weight: 600;
     }
 
     html.fieldtrack-admin .fi-sidebar-nav-groups > .fi-sidebar-group[data-group-label=""] > .fi-sidebar-group-items {
-        gap: 7px;
+        gap: 6px;
     }
 
     html.fieldtrack-admin .fi-sidebar-nav-groups > .fi-sidebar-group[data-group-label=""] > .fi-sidebar-group-items > .fi-sidebar-item > .fi-sidebar-item-btn {
-        min-height: 46px;
+        min-height: 44px;
         padding: 0.5rem 0.7rem !important;
-        border-radius: 10px !important;
-        border: 1px solid var(--ft-sidebar-item-border) !important;
+        border-radius: 8px !important;
+        border: 0 !important;
         background: var(--ft-sidebar-item-bg) !important;
-        color: #FFFFFF !important;
+        color: #E4EDF8 !important;
         font-family: Poppins, "Segoe UI", sans-serif;
         font-size: 14px;
         font-weight: 500;
@@ -826,14 +824,14 @@
         align-items: center;
         gap: 0.7rem;
         width: 100%;
-        min-height: 46px;
+        min-height: 44px;
         box-sizing: border-box;
-        margin: 0 0 7px;
+        margin: 0 0 6px;
         padding: 0.5rem 0.7rem;
-        border-radius: 10px;
-        border: 1px solid var(--ft-sidebar-item-border);
+        border-radius: 8px;
+        border: 0;
         text-decoration: none;
-        color: #FFFFFF !important;
+        color: #E4EDF8 !important;
         font-family: Poppins, "Segoe UI", sans-serif;
         font-weight: 500;
         font-size: 14px;
@@ -855,8 +853,8 @@
     html.fieldtrack-admin .fi-sidebar-nav .ft-main-dashboard-link[aria-current="page"] {
         color: #fff !important;
         font-weight: 600;
-        background: var(--ft-sidebar-item-bg-active);
-        border-color: transparent;
+        background: #1266CE;
+        color: #FFFFFF !important;
         box-shadow: none;
     }
 
@@ -876,12 +874,12 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 30px;
-        height: 30px;
-        flex: 0 0 30px;
-        border-radius: 8px;
-        background: rgba(169, 197, 227, 0.12);
-        color: #A9C5E3;
+        width: 20px;
+        height: 20px;
+        flex: 0 0 20px;
+        border-radius: 0;
+        background: transparent;
+        color: #B8D4EF;
     }
 
     html.fieldtrack-admin .fi-sidebar-nav .ft-main-dashboard-link.is-active .ft-main-dashboard-icon,
@@ -890,8 +888,8 @@
     }
 
     html.fieldtrack-admin .fi-sidebar-nav .ft-main-dashboard-icon svg {
-        width: 18px;
-        height: 18px;
+        width: 20px;
+        height: 20px;
         display: block;
     }
 
@@ -909,7 +907,7 @@
     html.fieldtrack-admin .fi-sidebar-nav .ft-main-dashboard-chevron {
         display: inline-flex;
         margin-left: auto;
-        color: #A9C5E3;
+        color: #B8D4EF;
         flex: 0 0 auto;
     }
 
@@ -992,16 +990,16 @@
         padding: 0;
         border: 0;
         border-radius: 8px;
-        background: #1D3A60;
-        color: #A9C5E3;
-        border: 1px solid #29486C;
+        background: #203C60;
+        color: #B8D4EF;
+        border: 0;
         font: inherit;
         cursor: pointer;
         box-shadow: none;
     }
 
     html.fieldtrack-admin .ft-sidebar-collapse-btn:hover {
-        background: #284B76;
+        background: #294B73;
         color: #FFFFFF;
     }
 
@@ -1030,7 +1028,7 @@
         z-index: 2;
         flex: 0 0 auto;
         padding: 0.65rem 0.7rem 0.75rem;
-        border-top: 1px solid rgba(169, 197, 227, 0.18);
+        border-top: 1px solid #2A4567;
         background: transparent;
     }
 
@@ -1046,10 +1044,10 @@
         min-width: 0;
         min-height: 52px;
         padding: 0.5rem 0.7rem;
-        border-radius: 10px;
-        border: 1px solid #29486C;
-        background: #1D3A60;
-        color: #FFFFFF;
+        border-radius: 8px;
+        border: 0;
+        background: #203C60;
+        color: #E4EDF8;
         transition: background 180ms ease, border-color 180ms ease;
         cursor: pointer;
         list-style: none;
@@ -1061,7 +1059,7 @@
     }
 
     html.fieldtrack-admin .ft-sidebar-profile-trigger:hover {
-        background: #284B76;
+        background: #294B73;
     }
 
     html.fieldtrack-admin .ft-sidebar-profile-avatar {
@@ -1073,7 +1071,7 @@
         flex: 0 0 auto;
         overflow: hidden;
         border-radius: 999px;
-        background: #0965CE;
+        background: #1266CE;
         color: #FFFFFF;
         font-size: 0.72rem;
         font-weight: 600;
@@ -1106,7 +1104,7 @@
     }
 
     html.fieldtrack-admin .ft-sidebar-profile-role {
-        color: #A9C5E3;
+        color: #B8D4EF;
         font-size: 0.68rem;
         line-height: 1.2;
     }
