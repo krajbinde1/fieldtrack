@@ -733,7 +733,7 @@ class ExpenseDetailView extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Payment Done', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
+                      Text('Complete Payment', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
                       const SizedBox(height: 8),
                       Material(
                         type: MaterialType.transparency,

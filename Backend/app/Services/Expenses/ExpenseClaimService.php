@@ -425,12 +425,6 @@ final class ExpenseClaimService
                     'payment' => 'Only a director-approved, unpaid claim can be marked paid.',
                 ]);
             }
-            if ($this->multipleAccounts->financeApprovedByLinkedDirector($user, (int) $claim->id)) {
-                throw ValidationException::withMessages([
-                    'payment' => 'The linked Finance account cannot pay an expense approved by the same Director account.',
-                ]);
-            }
-
             $method = $this->completionMethod($claim, $payload);
             if ($method === 'wallet') {
                 return $this->completeWalletSettlement($user, $claim, $payload);
@@ -463,9 +457,6 @@ final class ExpenseClaimService
             return false;
         }
         $directorApproved = $this->directorApprovals->paymentReady($claim);
-        if ($this->multipleAccounts->financeApprovedByLinkedDirector($user, (int) $claim->id)) {
-            return false;
-        }
 
         return $directorApproved && (
             $claim->status === ExpenseClaimStatus::Approved

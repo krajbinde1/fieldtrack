@@ -88,7 +88,7 @@ it('hides payment actions and refreshes the wallet after settlement', function (
 
     $this->actingAs($finance, 'web');
     Livewire::test(ViewExpenseClaim::class, ['record' => $id])
-        ->assertSee('Payment Done')
+        ->assertSee('Complete Payment')
         ->assertSee('Reject')
         ->callAction('pay', [
             'completion_method' => 'wallet',

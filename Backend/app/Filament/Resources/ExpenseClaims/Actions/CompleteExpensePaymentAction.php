@@ -23,10 +23,10 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 final class CompleteExpensePaymentAction
 {
-    public static function make(?Closure $visible = null, ?Closure $disabled = null, ?Closure $after = null): Action
+    public static function make(?Closure $visible = null, ?Closure $disabled = null, ?Closure $after = null, string $label = 'Payment Done'): Action
     {
         return Action::make('pay')
-            ->label('Payment Done')
+            ->label($label)
             ->color('info')
             ->visible($visible ?? function (ExpenseClaim $record): bool {
                 $user = auth()->user();

@@ -35,7 +35,9 @@ it('shows a reminder action only for eligible pending expenses and keeps history
 
     expect($reminders->canSend($org['admin'], $pending))->toBeTrue()
         ->and($reminders->canSend($org['admin'], $paid))->toBeFalse()
-        ->and($reminders->canSend($org['admin'], $rejected))->toBeFalse();
+        ->and($reminders->canSend($org['admin'], $rejected))->toBeFalse()
+        ->and($reminders->canSend($finance, $pending))->toBeFalse()
+        ->and($reminders->canSend($org['director'], $pending))->toBeTrue();
 
     $this->actingAs($org['admin'], 'web');
     Livewire::actingAs($org['admin'])
@@ -67,5 +69,21 @@ it('shows a reminder action only for eligible pending expenses and keeps history
         ->assertSee('Pending With')
         ->assertSee('Pending Since')
         ->assertSee('Last Reminder Sent')
-        ->assertSee('Reminder History');
+        ->assertSee('Reminder History')
+        ->assertActionVisible('sendReminder');
+
+    Livewire::actingAs($finance)
+        ->test(ListExpenseClaims::class)
+        ->set('activeTab', 'pending_payment')
+        ->assertCanSeeTableRecords([$pending])
+        ->assertActionHidden(TestAction::make('sendReminder')->table($pending));
+
+    Livewire::actingAs($finance)
+        ->test(ViewExpenseClaim::class, ['record' => $pending->getRouteKey()])
+        ->assertSee('Complete Payment')
+        ->assertDontSee('Send Reminder');
+
+    $this->actingAs($finance, 'sanctum')
+        ->postJson('/api/finance/expenses/'.$pendingId.'/remind')
+        ->assertForbidden();
 });

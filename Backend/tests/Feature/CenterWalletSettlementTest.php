@@ -391,11 +391,11 @@ it('keeps wallet and vendor expenses in one finance expenses queue', function ()
     Livewire::actingAs($finance)
         ->test(ViewExpenseClaim::class, ['record' => $walletId])
         ->assertSee('Payment Type')
-        ->assertSee('Payment Done');
+        ->assertSee('Complete Payment');
     Livewire::actingAs($finance)
         ->test(ViewExpenseClaim::class, ['record' => $vendorId])
         ->assertSee('Payment Type')
-        ->assertSee('Payment Done');
+        ->assertSee('Complete Payment');
 
     $this->actingAs($finance, 'sanctum')->postJson('/api/finance/expenses/'.$walletId.'/pay', [
         'confirm_settlement' => true,

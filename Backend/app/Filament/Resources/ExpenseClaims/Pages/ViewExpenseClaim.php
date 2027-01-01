@@ -141,6 +141,7 @@ class ViewExpenseClaim extends ViewRecord
                 after: function (): void {
                     $this->refreshExpenseDetails();
                 },
+                label: 'Complete Payment',
             );
             $actions[] = Action::make('rejectPayment')
                 ->label('Reject')

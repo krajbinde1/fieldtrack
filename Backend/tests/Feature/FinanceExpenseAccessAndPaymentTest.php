@@ -116,7 +116,8 @@ it('lets assigned finance open pending payment details and blocks other centers'
         ->assertOk()
         ->assertSee('Access Vendor')
         ->assertSee('12345678901')
-        ->assertSee('Payment Done');
+        ->assertSee('Complete Payment')
+        ->assertDontSee('Send Reminder');
     Livewire::test(ListExpenseClaims::class)
         ->set('activeTab', 'pending_payment')
         ->assertCanSeeTableRecords([$claim->fresh()])
@@ -127,7 +128,7 @@ it('lets assigned finance open pending payment details and blocks other centers'
         ->assertNotFound();
 });
 
-it('lets finance view a listed pending payment even when this finance user cannot pay it', function () {
+it('lets the assigned finance account pay a director-approved claim even when that finance account is linked to the approving director', function () {
     $org = seedOrg();
     $org['centerA']->update(['primary_center_manager_id' => $org['centerManager']->id]);
     $coordinator = financeAccessCoordinator($org);
@@ -140,23 +141,20 @@ it('lets finance view a listed pending payment even when this finance user canno
 
     $service = app(ExpenseClaimService::class);
     $claim = ExpenseClaim::query()->findOrFail($id);
-    expect($service->canRecordPayment($finance, $claim))->toBeFalse();
+    expect($service->canRecordPayment($finance, $claim))->toBeTrue();
 
     expect(collect($this->actingAs($finance, 'sanctum')->getJson('/api/finance/expenses?status=pending')->assertOk()->json('data'))->pluck('id'))
         ->toContain($id);
     $this->actingAs($finance, 'sanctum')
         ->getJson('/api/finance/expenses/'.$id)
         ->assertOk()
-        ->assertJsonPath('data.can_pay', false);
+        ->assertJsonPath('data.can_pay', true)
+        ->assertJsonPath('data.reminder.can_send', false);
 
-    $this->actingAs($finance, 'sanctum')
-        ->postJson('/api/finance/expenses/'.$id.'/pay', [
-            'completion_method' => 'vendor_payment',
-            'amount' => (float) $claim->total_amount,
-            'payment_mode' => 'cash',
-            'paid_on' => '2026-12-18',
-        ])
-        ->assertStatus(422);
+    $this->actingAs($finance, 'web');
+    Livewire::test(ViewExpenseClaim::class, ['record' => $id])
+        ->assertSee('Complete Payment')
+        ->assertDontSee('Send Reminder');
 });
 
 it('lets finance view a pending payment that still needs remaining director approval', function () {

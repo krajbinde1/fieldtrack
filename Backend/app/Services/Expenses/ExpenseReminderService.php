@@ -77,6 +77,10 @@ final class ExpenseReminderService
             return false;
         }
 
+        if ($this->pendingWithCurrentFinance($user, $claim)) {
+            return false;
+        }
+
         return $this->isAssociated($user, $claim);
     }
 
@@ -104,7 +108,7 @@ final class ExpenseReminderService
                 $claim->load($this->claims->relations());
                 $this->claims->assertCanView($sender, $claim);
 
-                if (! $this->isAssociated($sender, $claim)) {
+                if (! $this->isAssociated($sender, $claim) || $this->pendingWithCurrentFinance($sender, $claim)) {
                     abort(403, 'You cannot send a reminder for this expense.');
                 }
 
@@ -259,6 +263,24 @@ final class ExpenseReminderService
             ->whereHas('financeCenters', fn ($centers) => $centers->where('centers.id', (int) $claim->center_id))
             ->orderBy('id')
             ->get();
+    }
+
+    private function pendingWithCurrentFinance(User $user, ExpenseClaim $claim): bool
+    {
+        if (! $user->isFinanceTeam()) {
+            return false;
+        }
+
+        $stage = $this->currentStage($claim);
+        if (($stage['key'] ?? null) !== 'pending_payment') {
+            return false;
+        }
+
+        if ($this->financeHandlers($claim)->contains(fn (User $handler): bool => (int) $handler->id === (int) $user->id)) {
+            return true;
+        }
+
+        return $user->financeCenters()->where('centers.id', (int) $claim->center_id)->exists();
     }
 
     private function isAssociated(User $user, ExpenseClaim $claim): bool
