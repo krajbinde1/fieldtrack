@@ -15,6 +15,7 @@
     <a
         href="{{ $dashboardUrl }}"
         class="ft-main-dashboard-link{{ $isMainDashboard ? ' is-active' : '' }}"
+        title="{{ $dashboardLabel }}"
         @if ($isMainDashboard) aria-current="page" @endif
     >
         <span class="ft-main-dashboard-icon" aria-hidden="true">

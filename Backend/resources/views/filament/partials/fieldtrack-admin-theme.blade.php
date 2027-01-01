@@ -27,6 +27,74 @@
                 })));
             }
         } catch (e) {}
+
+        function expandActiveSidebarGroup() {
+            var activeGroup = null;
+            document.querySelectorAll('.fi-sidebar-group').forEach(function (group) {
+                if (group.classList.contains('fi-active') || group.querySelector('.fi-sidebar-item.fi-active, .fi-active')) {
+                    activeGroup = group;
+                }
+            });
+            if (!activeGroup) {
+                return;
+            }
+            var label = activeGroup.getAttribute('data-group-label');
+            if (!label) {
+                return;
+            }
+            try {
+                var collapsed = JSON.parse(localStorage.getItem('collapsedGroups') || '[]');
+                if (!Array.isArray(collapsed)) {
+                    collapsed = [];
+                }
+                var next = collapsed.filter(function (group) {
+                    return group !== label;
+                });
+                localStorage.setItem('collapsedGroups', JSON.stringify(next));
+                if (window.Alpine && typeof window.Alpine.store === 'function') {
+                    var store = window.Alpine.store('sidebar');
+                    if (store) {
+                        store.collapsedGroups = next;
+                    }
+                }
+            } catch (e) {}
+            activeGroup.classList.remove('fi-collapsed');
+            var items = activeGroup.querySelector('.fi-sidebar-group-items');
+            if (items) {
+                items.style.display = '';
+                items.style.height = '';
+                items.style.overflow = '';
+            }
+        }
+
+        function bindSidebarProfile() {
+            if (window.__ftSidebarProfileGuard) {
+                return;
+            }
+            window.__ftSidebarProfileGuard = true;
+            document.addEventListener('click', function (event) {
+                document.querySelectorAll('.ft-sidebar-profile-menu[open]').forEach(function (el) {
+                    if (!el.contains(event.target)) {
+                        el.removeAttribute('open');
+                    }
+                });
+            });
+        }
+
+        function bootSidebar() {
+            expandActiveSidebarGroup();
+            bindSidebarProfile();
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', bootSidebar);
+        } else {
+            bootSidebar();
+        }
+        document.addEventListener('livewire:navigated', function () {
+            window.requestAnimationFrame(bootSidebar);
+        });
+        document.addEventListener('alpine:initialized', bootSidebar);
     })();
 </script>
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0" />
@@ -162,13 +230,27 @@
         box-shadow: none;
     }
 
-    html.fieldtrack-admin .fi-sidebar {
+    html.fieldtrack-admin .fi-sidebar,
+    html.fieldtrack-admin .fi-main-sidebar {
         top: 0 !important;
         height: 100vh !important;
         height: 100dvh !important;
         max-height: 100dvh !important;
         border-right: 0 !important;
-        overflow: hidden;
+        overflow: visible;
+        display: flex !important;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    html.fieldtrack-admin .fi-sidebar.fi-sidebar-open {
+        width: var(--sidebar-width) !important;
+        max-width: min(var(--sidebar-width), 100vw);
+    }
+
+    html.fieldtrack-admin .fi-sidebar-header-ctn,
+    html.fieldtrack-admin .fi-sidebar-header {
+        flex: 0 0 auto;
     }
 
     html.fieldtrack-admin .fi-sidebar-nav {
@@ -181,6 +263,11 @@
         overscroll-behavior: contain;
         scrollbar-width: thin;
         scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+    }
+
+    html.fieldtrack-admin .fi-sidebar-footer,
+    html.fieldtrack-admin .ft-sidebar-profile {
+        flex: 0 0 auto;
     }
 
     html.fieldtrack-admin .fi-sidebar-nav::-webkit-scrollbar {
@@ -212,7 +299,9 @@
     }
 
     html.fieldtrack-admin .fi-sidebar-header {
-        padding: 0.95rem 1rem 0.55rem;
+        flex-direction: column;
+        gap: 0.35rem;
+        padding: 0.85rem 0.75rem 0.45rem;
         border-bottom: 0 !important;
     }
 
@@ -319,13 +408,31 @@
         min-width: 0;
         color: var(--ft-sidebar-heading) !important;
         text-transform: uppercase;
-        letter-spacing: 0.09em;
+        letter-spacing: 0.04em;
         font-size: 0.68rem !important;
         font-weight: 600 !important;
         line-height: 1.3;
-        padding-inline: 0.75rem 0;
+        padding-inline: 0.15rem 0;
         margin-top: 0.1rem;
         margin-bottom: 0.1rem;
+        white-space: normal;
+        overflow-wrap: break-word;
+    }
+
+    html.fieldtrack-admin .fi-sidebar-group-btn > .fi-icon,
+    html.fieldtrack-admin .fi-sidebar-group-dropdown-trigger-btn .fi-icon {
+        width: 1.15rem;
+        height: 1.15rem;
+        color: var(--ft-sidebar-heading) !important;
+    }
+
+    html.fieldtrack-admin .fi-sidebar-group-dropdown-trigger-btn {
+        color: #fff !important;
+        border-radius: 0.55rem;
+    }
+
+    html.fieldtrack-admin .fi-sidebar-group-dropdown-trigger-btn:hover {
+        background: var(--ft-sidebar-hover) !important;
     }
 
     html.fieldtrack-admin .fi-sidebar-group-collapse-btn {
@@ -409,9 +516,11 @@
         flex: 1 1 auto;
         min-width: 0;
         color: inherit !important;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: unset;
+        overflow-wrap: break-word;
+        line-height: 1.25;
     }
 
     html.fieldtrack-admin .fi-sidebar-item-btn:hover,
@@ -607,6 +716,8 @@
     html.fieldtrack-admin .fi-sidebar-nav .ft-main-dashboard-label {
         min-width: 0;
         color: inherit;
+        white-space: normal;
+        overflow-wrap: break-word;
     }
 
     html.fieldtrack-admin .fi-sidebar-nav .ft-main-dashboard-chevron {
@@ -664,8 +775,167 @@
     html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .ft-main-dashboard-label,
     html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .ft-main-dashboard-chevron,
     html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-item-btn::after,
-    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-item > a::after {
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-item > a::after,
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .ft-sidebar-collapse-label,
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .ft-sidebar-profile-identity {
         display: none;
+    }
+
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-item-btn,
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-group-dropdown-trigger-btn {
+        justify-content: center;
+        padding-inline: 0.4rem !important;
+    }
+
+    html.fieldtrack-admin .ft-sidebar-collapse-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        width: 100%;
+        min-height: 2rem;
+        margin: 0;
+        padding: 0.3rem 0.55rem;
+        border: 0;
+        border-radius: 0.5rem;
+        background: rgba(255, 255, 255, 0.08);
+        color: #fff;
+        font: inherit;
+        font-size: 0.75rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    html.fieldtrack-admin .ft-sidebar-collapse-btn:hover {
+        background: rgba(255, 255, 255, 0.14);
+    }
+
+    html.fieldtrack-admin .ft-sidebar-collapse-icon {
+        width: 1rem;
+        height: 1rem;
+        display: block;
+    }
+
+    html.fieldtrack-admin .fi-sidebar.fi-sidebar-open .ft-sidebar-collapse-icon-open,
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .ft-sidebar-collapse-icon-close {
+        display: none;
+    }
+
+    html.fieldtrack-admin .ft-sidebar-profile {
+        padding: 0.55rem 0.65rem 0.75rem;
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    html.fieldtrack-admin .ft-sidebar-profile-menu {
+        position: relative;
+    }
+
+    html.fieldtrack-admin .ft-sidebar-profile-trigger {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        width: 100%;
+        min-width: 0;
+        padding: 0.4rem 0.45rem;
+        border-radius: 0.55rem;
+        color: #fff;
+        cursor: pointer;
+        list-style: none;
+    }
+
+    html.fieldtrack-admin .ft-sidebar-profile-trigger::-webkit-details-marker {
+        display: none;
+    }
+
+    html.fieldtrack-admin .ft-sidebar-profile-trigger:hover {
+        background: var(--ft-sidebar-hover);
+    }
+
+    html.fieldtrack-admin .ft-sidebar-profile-avatar {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2rem;
+        height: 2rem;
+        flex: 0 0 auto;
+        border-radius: 999px;
+        background: rgba(45, 212, 191, 0.22);
+        color: #fff;
+        font-size: 0.72rem;
+        font-weight: 700;
+    }
+
+    html.fieldtrack-admin .ft-sidebar-profile-identity {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    html.fieldtrack-admin .ft-sidebar-profile-name,
+    html.fieldtrack-admin .ft-sidebar-profile-role {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    html.fieldtrack-admin .ft-sidebar-profile-name {
+        font-size: 0.8rem;
+        font-weight: 600;
+        line-height: 1.2;
+    }
+
+    html.fieldtrack-admin .ft-sidebar-profile-role {
+        color: #BFD9FF;
+        font-size: 0.68rem;
+        line-height: 1.2;
+    }
+
+    html.fieldtrack-admin .ft-sidebar-profile-panel {
+        position: absolute;
+        inset-inline: 0;
+        bottom: calc(100% + 0.35rem);
+        z-index: 50;
+        display: flex;
+        flex-direction: column;
+        padding: 0.35rem;
+        border-radius: 0.6rem;
+        background: #fff;
+        box-shadow: 0 10px 24px rgba(6, 20, 48, 0.22);
+    }
+
+    html.fieldtrack-admin .ft-sidebar-profile-item {
+        display: block;
+        width: 100%;
+        padding: 0.45rem 0.55rem;
+        border: 0;
+        border-radius: 0.4rem;
+        background: transparent;
+        color: #163D70;
+        font: inherit;
+        font-size: 0.8rem;
+        text-align: start;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    html.fieldtrack-admin .ft-sidebar-profile-item:hover {
+        background: #F3F7FA;
+    }
+
+    html.fieldtrack-admin .ft-sidebar-profile-logout {
+        color: #b42318;
+    }
+
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .ft-sidebar-profile-trigger {
+        justify-content: center;
+        padding-inline: 0.2rem;
+    }
+
+    html.fieldtrack-admin .fi-sidebar:not(.fi-sidebar-open) .ft-sidebar-profile-panel {
+        inset-inline-start: calc(100% + 0.4rem);
+        inset-inline-end: auto;
+        bottom: 0;
+        width: 12.5rem;
     }
 
     html.fieldtrack-admin.dark .fi-sidebar-nav .ft-main-dashboard-link,
@@ -980,6 +1250,24 @@
     }
 
     @media (min-width: 1024px) {
+        html.fieldtrack-admin .fi-body-has-navigation .fi-main-sidebar {
+            position: fixed !important;
+            inset-block: 0;
+            inset-inline-start: 0;
+            z-index: 40;
+        }
+
+        html.fieldtrack-admin .fi-body-has-navigation .fi-layout {
+            padding-inline-start: var(--sidebar-width);
+            box-sizing: border-box;
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        html.fieldtrack-admin .fi-body-has-navigation .fi-layout:has(.fi-main-sidebar:not(.fi-sidebar-open)) {
+            padding-inline-start: var(--collapsed-sidebar-width);
+        }
+
         html.fieldtrack-admin .fi-body-has-topbar.fi-body-has-navigation .fi-topbar-ctn {
             position: fixed;
             top: 0;
@@ -995,13 +1283,29 @@
         }
 
         html.fieldtrack-admin .fi-body-has-topbar.fi-body-has-navigation .fi-main-sidebar:not(.fi-sidebar-open) {
-            width: var(--collapsed-sidebar-width);
+            width: var(--collapsed-sidebar-width) !important;
+            max-width: var(--collapsed-sidebar-width);
         }
 
         html.fieldtrack-admin .fi-body-has-topbar.fi-body-has-navigation .fi-main-ctn {
             padding-top: var(--ft-header-height);
             box-sizing: border-box;
+            min-width: 0;
         }
+    }
+
+    @media (max-width: 1023px) {
+        html.fieldtrack-admin .fi-sidebar.fi-sidebar-open {
+            width: min(260px, calc(100vw - 2.5rem)) !important;
+        }
+    }
+
+    html.fieldtrack-admin,
+    html.fieldtrack-admin body,
+    html.fieldtrack-admin .fi-layout,
+    html.fieldtrack-admin .fi-main-ctn {
+        overflow-x: clip;
+        max-width: 100%;
     }
 
     /* -------------------------------------------------------------------------

@@ -127,6 +127,11 @@ class FinancialReports extends CenterBudgetManagement
         return static::canAccess();
     }
 
+    public static function getNavigationGroup(): ?string
+    {
+        return null;
+    }
+
     /**
      * @return array<NavigationItem>
      */
@@ -134,7 +139,6 @@ class FinancialReports extends CenterBudgetManagement
     {
         return [
             NavigationItem::make(static::getNavigationLabel())
-                ->group(static::getNavigationGroup())
                 ->icon(static::getNavigationIcon())
                 ->sort(static::getNavigationSort())
                 ->isActiveWhen(fn (): bool => AdminModuleTabs::requestMatches([

@@ -23,6 +23,7 @@ use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
 use Filament\Support\Enums\Width;
+use Filament\Support\Icons\Heroicon;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -55,20 +56,20 @@ class AdminPanelProvider extends PanelProvider
                 'orange' => Color::Orange,
             ])
             ->navigationGroups([
-                NavigationGroup::make('People'),
-                NavigationGroup::make('Finance & Expenses')->collapsible(false),
-                NavigationGroup::make('Center Wallets')->collapsible(false),
-                NavigationGroup::make('Payroll Management')->collapsible(false),
-                NavigationGroup::make('System'),
-                NavigationGroup::make('Organization'),
-                NavigationGroup::make('Field Operations'),
-                NavigationGroup::make('Admissions'),
-                NavigationGroup::make('Leave'),
-                NavigationGroup::make('Tasks')->collapsible(false),
-                NavigationGroup::make('Centre Inspection')->collapsible(false),
-                NavigationGroup::make('Student & Batch Management')->collapsible(false),
-                NavigationGroup::make('Asset & Equipment Management')->collapsible(false),
-                NavigationGroup::make('Reports'),
+                NavigationGroup::make('People')->icon(Heroicon::OutlinedUsers)->collapsible(),
+                NavigationGroup::make('Finance & Expenses')->icon(Heroicon::OutlinedBanknotes)->collapsible(),
+                NavigationGroup::make('Center Wallets')->icon(Heroicon::OutlinedWallet)->collapsible(),
+                NavigationGroup::make('Payroll Management')->icon(Heroicon::OutlinedCurrencyRupee)->collapsible(),
+                NavigationGroup::make('System')->icon(Heroicon::OutlinedCog6Tooth)->collapsible(),
+                NavigationGroup::make('Organization')->icon(Heroicon::OutlinedBuildingOffice2)->collapsible(),
+                NavigationGroup::make('Field Operations')->icon(Heroicon::OutlinedMapPin)->collapsible(),
+                NavigationGroup::make('Admissions')->icon(Heroicon::OutlinedAcademicCap)->collapsible(),
+                NavigationGroup::make('Leave')->icon(Heroicon::OutlinedCalendarDays)->collapsible(),
+                NavigationGroup::make('Tasks')->icon(Heroicon::OutlinedClipboardDocumentList)->collapsible(),
+                NavigationGroup::make('Centre Inspection')->icon(Heroicon::OutlinedClipboardDocumentCheck)->collapsible(),
+                NavigationGroup::make('Student & Batch Management')->icon(Heroicon::OutlinedUserGroup)->collapsible(),
+                NavigationGroup::make('Asset & Equipment Management')->icon(Heroicon::OutlinedCube)->collapsible(),
+                NavigationGroup::make('Reports')->icon(Heroicon::OutlinedChartBar)->collapsible(),
             ])
             ->navigation(fn (): bool => ! request()->routeIs('filament.admin.resources.employee-routes.view'))
             ->topbar(fn (): bool => ! request()->routeIs('filament.admin.resources.employee-routes.view'))
@@ -128,6 +129,14 @@ class AdminPanelProvider extends PanelProvider
             $panel = $panel->sidebarCollapsibleOnDesktop();
         }
 
+        if (method_exists($panel, 'sidebarWidth')) {
+            $panel = $panel->sidebarWidth('260px');
+        }
+
+        if (method_exists($panel, 'collapsedSidebarWidth')) {
+            $panel = $panel->collapsedSidebarWidth('4.5rem');
+        }
+
         return $panel;
     }
 
@@ -169,6 +178,20 @@ class AdminPanelProvider extends PanelProvider
             $panel = $panel->renderHook(
                 constant(PanelsRenderHook::class.'::'.$sidebarNavHook),
                 fn () => view('filament.partials.fieldtrack-main-dashboard-nav'),
+            );
+        }
+
+        if ($this->renderHookExists('SIDEBAR_LOGO_AFTER')) {
+            $panel = $panel->renderHook(
+                constant(PanelsRenderHook::class.'::SIDEBAR_LOGO_AFTER'),
+                fn () => view('filament.partials.fieldtrack-sidebar-collapse'),
+            );
+        }
+
+        if ($this->renderHookExists('SIDEBAR_FOOTER')) {
+            $panel = $panel->renderHook(
+                constant(PanelsRenderHook::class.'::SIDEBAR_FOOTER'),
+                fn () => view('filament.partials.fieldtrack-sidebar-profile'),
             );
         }
 
