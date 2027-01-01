@@ -206,6 +206,7 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
             ->whereNumber('expenseClaim')
             ->whereNumber('item')
             ->whereNumber('attachment');
+        Route::post('expenses/{expenseClaim}/remind', [ExpenseApprovalController::class, 'remind'])->whereNumber('expenseClaim');
         Route::post('expenses/{expenseClaim}/approve', [ExpenseApprovalController::class, 'approve'])->whereNumber('expenseClaim');
         Route::post('expenses/{expenseClaim}/reject', [ExpenseApprovalController::class, 'reject'])->whereNumber('expenseClaim');
     });
@@ -265,6 +266,7 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
             ->whereNumber('expenseClaim')
             ->whereNumber('item')
             ->whereNumber('attachment');
+        Route::post('expenses/{expenseClaim}/remind', [ExpenseApprovalController::class, 'remind'])->whereNumber('expenseClaim');
         Route::post('expenses/{expenseClaim}/approve', [ExpenseApprovalController::class, 'approve'])->whereNumber('expenseClaim');
         Route::post('expenses/{expenseClaim}/reject', [ExpenseApprovalController::class, 'reject'])->whereNumber('expenseClaim');
         Route::get('leaves/summary', [SupervisorLeaveController::class, 'summary']);
@@ -293,12 +295,14 @@ Route::middleware(['auth:sanctum', 'mobile.session'])->group(function () {
         Route::get('field-activities/{fieldActivity}', [SupervisorFieldActivityController::class, 'show'])->whereNumber('fieldActivity');
         Route::get('expenses', [ExpenseApprovalController::class, 'index']);
         Route::get('expenses/{expenseClaim}', [ExpenseApprovalController::class, 'show'])->whereNumber('expenseClaim');
+        Route::post('expenses/{expenseClaim}/remind', [ExpenseApprovalController::class, 'remind'])->whereNumber('expenseClaim');
     });
 
     Route::middleware('role:finance_team')->prefix('finance')->group(function () {
         Route::get('dashboard', [FinanceMobileController::class, 'dashboard']);
         Route::get('expenses', [ExpenseApprovalController::class, 'index']);
         Route::get('expenses/{expenseClaim}', [ExpenseApprovalController::class, 'show'])->whereNumber('expenseClaim');
+        Route::post('expenses/{expenseClaim}/remind', [ExpenseApprovalController::class, 'remind'])->whereNumber('expenseClaim');
         Route::get('expenses/{expenseClaim}/items/{item}/receipt', [ExpenseApprovalController::class, 'receipt'])
             ->whereNumber('expenseClaim')
             ->whereNumber('item');
@@ -497,6 +501,7 @@ Route::middleware(['auth:sanctum', 'role:employee,center_manager'])->prefix('exp
         ->whereNumber('expenseClaim')
         ->whereNumber('item')
         ->whereNumber('attachment');
+    Route::post('{expenseClaim}/remind', [EmployeeExpenseController::class, 'remind'])->whereNumber('expenseClaim');
     Route::get('{expenseClaim}', [EmployeeExpenseController::class, 'show'])->whereNumber('expenseClaim');
 });
 

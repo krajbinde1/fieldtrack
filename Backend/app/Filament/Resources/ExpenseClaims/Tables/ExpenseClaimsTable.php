@@ -10,12 +10,18 @@ use App\Enums\ExpenseType;
 use App\Filament\Resources\ExpenseClaims\ExpenseClaimResource;
 use App\Filament\Support\EmployeeSelect;
 use App\Models\ExpenseClaim;
+use App\Models\User;
 use App\Services\AdminCenterContext;
+use App\Services\Expenses\ExpenseReminderService;
 use App\Services\OrganizationAccessService;
 use App\Support\ExpensePaymentReference;
 use App\Support\Money;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Notifications\Notification;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Filament\Forms\Components\DatePicker;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
@@ -144,6 +150,29 @@ class ExpenseClaimsTable
                 EditAction::make()
                     ->label('Edit Draft')
                     ->visible(fn (ExpenseClaim $record): bool => ExpenseClaimResource::canEditDraft($record)),
+                Action::make('sendReminder')
+                    ->label('Send Reminder')
+                    ->icon('heroicon-o-bell')
+                    ->color('info')
+                    ->visible(function (ExpenseClaim $record): bool {
+                        $user = auth()->user();
+
+                        return $user instanceof User
+                            && app(ExpenseReminderService::class)->canSend($user, $record);
+                    })
+                    ->action(function (ExpenseClaim $record): void {
+                        $user = auth()->user();
+                        abort_unless($user instanceof User, 403);
+                        try {
+                            $result = app(ExpenseReminderService::class)->send($user, $record);
+                            Notification::make()->title($result['message'])->success()->send();
+                        } catch (ValidationException|HttpException $exception) {
+                            $message = $exception instanceof ValidationException
+                                ? (collect($exception->errors())->flatten()->first() ?: $exception->getMessage())
+                                : $exception->getMessage();
+                            Notification::make()->title($message)->danger()->send();
+                        }
+                    }),
                 ViewAction::make(),
             ]);
     }

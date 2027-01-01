@@ -9,6 +9,7 @@ use App\Models\ExpenseItemAttachment;
 use App\Models\User;
 use App\Services\Expenses\ExpenseApprovalTimeline;
 use App\Services\Expenses\ExpenseClaimService;
+use App\Services\Expenses\ExpenseReminderService;
 use App\Services\Wallets\WalletService;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Components\ViewEntry;
@@ -58,7 +59,41 @@ class ExpenseClaimInfolist
                 TextEntry::make('pending_with')
                     ->label('Pending With')
                     ->placeholder('—')
-                    ->state(fn (ExpenseClaim $record): ?string => app(ExpenseClaimService::class)->pendingWithText($record)),
+                    ->state(function (ExpenseClaim $record): ?string {
+                        $payload = app(ExpenseReminderService::class)->payload(
+                            auth()->user() instanceof User ? auth()->user() : null,
+                            $record,
+                        );
+                        $role = trim((string) ($payload['pending_with_role'] ?? ''));
+                        $user = trim((string) ($payload['pending_with_user'] ?? ''));
+                        if ($role !== '' || $user !== '') {
+                            return trim($role.($role !== '' && $user !== '' ? ' · ' : '').$user);
+                        }
+
+                        return app(ExpenseClaimService::class)->pendingWithText($record);
+                    }),
+                TextEntry::make('pending_since')
+                    ->label('Pending Since')
+                    ->placeholder('—')
+                    ->visible(fn (ExpenseClaim $record): bool => filled(app(ExpenseReminderService::class)->payload(
+                        auth()->user() instanceof User ? auth()->user() : null,
+                        $record,
+                    )['stage'] ?? null))
+                    ->state(fn (ExpenseClaim $record): ?string => app(ExpenseReminderService::class)->payload(
+                        auth()->user() instanceof User ? auth()->user() : null,
+                        $record,
+                    )['pending_since_label'] ?? null),
+                TextEntry::make('last_reminder_sent')
+                    ->label('Last Reminder Sent')
+                    ->placeholder('—')
+                    ->visible(fn (ExpenseClaim $record): bool => filled(app(ExpenseReminderService::class)->payload(
+                        auth()->user() instanceof User ? auth()->user() : null,
+                        $record,
+                    )['stage'] ?? null))
+                    ->state(fn (ExpenseClaim $record): ?string => app(ExpenseReminderService::class)->payload(
+                        auth()->user() instanceof User ? auth()->user() : null,
+                        $record,
+                    )['last_reminder_label'] ?? null),
                 TextEntry::make('payment_type')
                     ->label('Payment Type')
                     ->formatStateUsing(fn ($state, ExpenseClaim $record): string => $record->displayPaymentTypeLabel()),

@@ -7,6 +7,7 @@ use App\Models\ExpenseClaim;
 use App\Models\ExpenseItem;
 use App\Models\ExpenseItemAttachment;
 use App\Services\Expenses\ExpenseClaimService;
+use App\Services\Expenses\ExpenseReminderService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -94,6 +95,19 @@ class ExpenseApprovalController extends Controller
         return response()->json([
             'success' => true,
             'data' => $this->expenses->present($expenseClaim->load($this->expenses->relations())),
+        ]);
+    }
+
+    public function remind(Request $request, ExpenseClaim $expenseClaim): JsonResponse
+    {
+        $result = app(ExpenseReminderService::class)->send($request->user(), $expenseClaim);
+
+        return response()->json([
+            'success' => true,
+            'message' => $result['message'],
+            'delivered' => $result['delivered'],
+            'failed' => $result['failed'],
+            'data' => $result['claim'],
         ]);
     }
 

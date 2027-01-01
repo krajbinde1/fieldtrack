@@ -1,14 +1,20 @@
 #Requires -Version 5.1
 <#
-    Builds the private release APK using the version already entered in pubspec.yaml.
+    Builds the private release APK.
 
-    This script does not increment the version or build number.
+    pubspec.yaml is the authoritative version source. Each manual run increments
+    the patch version and build number once, then builds that version.
+    The next release after 1.0.20+30 is 1.0.21+31.
+
+    If the build or verification fails, the previous pubspec.yaml version is restored.
     After a successful build, the distributable file is written as skillnexus-latest.apk.
 
     After building, the APK's package ID, version name, version code and signing
     certificate are checked. The script exits with an error if any check fails.
 
-    -DryRun shows the version that will be used and changes nothing.
+    APK upload, server-side version configuration and Force Update stay manual.
+
+    -DryRun shows the version that would be built and changes nothing.
 #>
 param(
     [switch]$DryRun
@@ -36,7 +42,39 @@ function Read-LocalVersion([string]$path) {
     return [pscustomobject]@{
         Name  = $lines[0].Groups['name'].Value
         Build = [int]$lines[0].Groups['build'].Value
+        Text  = $text
     }
+}
+
+function Get-NextReleaseVersion([string]$name, [int]$build) {
+    $parts = $name.Split('.')
+    if ($parts.Count -ne 3) {
+        throw "pubspec.yaml version $name is not a patch-incrementable version."
+    }
+    $patch = [int]$parts[2] + 1
+    return [pscustomobject]@{
+        Name  = '{0}.{1}.{2}' -f $parts[0], $parts[1], $patch
+        Build = $build + 1
+    }
+}
+
+function Write-LocalVersion([string]$path, [string]$originalText, [string]$name, [int]$build) {
+    $updated = [regex]::Replace(
+        $originalText,
+        '(?m)^version:\s*\d+\.\d+\.\d+\+\d+\s*$',
+        "version: $name+$build",
+        1
+    )
+    if ($updated -eq $originalText) {
+        throw 'pubspec.yaml version line could not be updated.'
+    }
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($path, $updated, $utf8)
+}
+
+function Restore-LocalVersion([string]$path, [string]$originalText) {
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($path, $originalText, $utf8)
 }
 
 function Assert-GradleUsesFlutterVersion([string]$projectRoot) {
@@ -89,6 +127,9 @@ if (-not (Get-Command flutter -ErrorAction SilentlyContinue)) {
 
 $mutex = New-Object System.Threading.Mutex($false, 'Local\ParamFieldTrackReleaseApk')
 $locked = $false
+$versionWritten = $false
+$buildSucceeded = $false
+$originalPubspec = $null
 try {
     try {
         $locked = $mutex.WaitOne([TimeSpan]::FromMinutes(30))
@@ -101,12 +142,15 @@ try {
     }
 
     $local = Read-LocalVersion $pubspecPath
-    $versionName = $local.Name
-    $buildNumber = $local.Build
+    $originalPubspec = $local.Text
+    $next = Get-NextReleaseVersion $local.Name $local.Build
+    $versionName = $next.Name
+    $buildNumber = $next.Build
 
     Assert-GradleUsesFlutterVersion $root
 
     Write-Host ""
+    Write-Host "Current:       $($local.Name)+$($local.Build)"
     Write-Host "Version:       $versionName"
     Write-Host "Build number:  $buildNumber"
     Write-Host "Output:        build\app\outputs\flutter-apk\skillnexus-latest.apk"
@@ -115,6 +159,16 @@ try {
         Write-Host ""
         Write-Host 'Dry run: pubspec.yaml was not changed and no APK was built.'
         exit 0
+    }
+
+    if (-not $versionWritten) {
+        Write-LocalVersion $pubspecPath $originalPubspec $versionName $buildNumber
+        $versionWritten = $true
+    }
+
+    $written = Read-LocalVersion $pubspecPath
+    if ($written.Name -ne $versionName -or $written.Build -ne $buildNumber) {
+        throw "pubspec.yaml was not updated to $versionName+$buildNumber."
     }
 
     Write-Host ""
@@ -171,6 +225,8 @@ try {
         throw 'skillnexus-latest.apk does not match the verified release APK.'
     }
 
+    $buildSucceeded = $true
+
     Write-Host ""
     Write-Host "Version:       $versionName"
     Write-Host "Build number:  $buildNumber"
@@ -180,6 +236,14 @@ try {
     Write-Host "APK:           $namedApk"
     Write-Host "SHA-256:       $sha256"
     exit 0
+}
+catch {
+    if ($versionWritten -and -not $buildSucceeded -and -not [string]::IsNullOrEmpty($originalPubspec)) {
+        Restore-LocalVersion $pubspecPath $originalPubspec
+        Write-Host ""
+        Write-Host "Build failed. Restored pubspec.yaml to the previous version."
+    }
+    throw
 }
 finally {
     if ($locked) {

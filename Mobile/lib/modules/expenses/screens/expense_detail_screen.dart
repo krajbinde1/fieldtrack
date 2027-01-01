@@ -13,6 +13,7 @@ import '../../auth/providers/auth_controller.dart';
 import '../../wallets/wallet_money.dart';
 import '../api/expense_api.dart';
 import '../widgets/expense_approval_timeline.dart';
+import '../widgets/expense_reminder_bar.dart';
 
 final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 2);
 
@@ -195,6 +196,13 @@ class _ExpenseDetailScreenState extends State<ExpenseDetailScreen> {
           final claim = _claim ?? snapshot.data!;
           return ExpenseDetailView(
             claim: claim,
+            apiPrefix: widget.apiPrefix,
+            onReminderUpdated: (updated) {
+              setState(() {
+                _claim = updated;
+                _future = Future.value(updated);
+              });
+            },
             canPay: widget.readOnly ? false : claim.canPay,
             readOnly: widget.readOnly,
             acting: _acting,
@@ -397,6 +405,8 @@ class ExpenseDetailView extends StatelessWidget {
   const ExpenseDetailView({
     super.key,
     required this.claim,
+    this.apiPrefix = '/expenses',
+    this.onReminderUpdated,
     required this.canPay,
     required this.remarks,
     required this.reference,
@@ -421,6 +431,8 @@ class ExpenseDetailView extends StatelessWidget {
   });
 
   final ExpenseRecord claim;
+  final String apiPrefix;
+  final ValueChanged<ExpenseRecord>? onReminderUpdated;
   final bool canDecide;
   final bool canPay;
   final bool readOnly;
@@ -481,6 +493,11 @@ class ExpenseDetailView extends StatelessWidget {
                     _line('Original Expense ID', claim.number, title, muted),
                     _line('Status', claim.statusLabel, title, muted),
                     if (claim.pendingWith.isNotEmpty) _line('Current stage', claim.pendingWith, title, muted),
+                    ExpenseReminderBar(
+                      claim: claim,
+                      apiPrefix: apiPrefix,
+                      onUpdated: onReminderUpdated,
+                    ),
                     _line('Original Expense Amount', amount, title, muted, emphasize: true),
                     _line('Employee', claim.employeeName.isEmpty ? '—' : claim.employeeName, title, muted),
                     if (claim.designation.isNotEmpty) _line('Designation', claim.designation, title, muted),

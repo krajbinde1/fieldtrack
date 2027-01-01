@@ -7,6 +7,7 @@ use App\Models\ExpenseClaim;
 use App\Models\ExpenseItem;
 use App\Models\User;
 use App\Services\Expenses\ExpenseClaimService;
+use App\Services\Expenses\ExpenseReminderService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
@@ -41,7 +42,34 @@ class ViewExpenseClaim extends ViewRecord
 
         $record->loadMissing('items');
         $service = app(ExpenseClaimService::class);
+        $reminders = app(ExpenseReminderService::class);
         $actions = [];
+
+        if ($user instanceof User && $reminders->canSend($user, $record)) {
+            $actions[] = Action::make('sendReminder')
+                ->label('Send Reminder')
+                ->icon('heroicon-o-bell')
+                ->color('info')
+                ->disabled(fn (): bool => $this->expenseActionBusy)
+                ->action(function () use ($reminders, $user): void {
+                    if ($this->expenseActionBusy) {
+                        return;
+                    }
+                    $this->expenseActionBusy = true;
+                    try {
+                        $result = $reminders->send($user, $this->record);
+                        Notification::make()->title($result['message'])->success()->send();
+                    } catch (ValidationException|HttpException $exception) {
+                        $message = $exception instanceof ValidationException
+                            ? (collect($exception->errors())->flatten()->first() ?: $exception->getMessage())
+                            : $exception->getMessage();
+                        Notification::make()->title($message)->danger()->send();
+                    } finally {
+                        $this->refreshExpenseDetails();
+                        $this->expenseActionBusy = false;
+                    }
+                });
+        }
 
         foreach ($record->items as $item) {
             if (! $item instanceof ExpenseItem || ! $item->hasReceipt()) {

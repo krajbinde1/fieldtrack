@@ -8,6 +8,7 @@ use App\Models\ExpenseItem;
 use App\Models\ExpenseItemAttachment;
 use App\Models\ExpenseReceiptUpload;
 use App\Services\Expenses\ExpenseClaimService;
+use App\Services\Expenses\ExpenseReminderService;
 use App\Services\Expenses\SelfTravelService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -98,6 +99,19 @@ class EmployeeExpenseController extends Controller
         $this->expenses->assertCanView($request->user(), $expenseClaim);
 
         return $this->ok('Expense loaded.', $this->expenses->present($expenseClaim->load($this->expenses->relations())));
+    }
+
+    public function remind(Request $request, ExpenseClaim $expenseClaim): JsonResponse
+    {
+        $result = app(ExpenseReminderService::class)->send($request->user(), $expenseClaim);
+
+        return response()->json([
+            'success' => true,
+            'message' => $result['message'],
+            'delivered' => $result['delivered'],
+            'failed' => $result['failed'],
+            'data' => $result['claim'],
+        ]);
     }
 
     public function store(Request $request): JsonResponse

@@ -121,6 +121,11 @@ class ExpenseClaim extends Model
         return $this->hasOne(ExpensePayment::class);
     }
 
+    public function reminders(): HasMany
+    {
+        return $this->hasMany(ExpenseReminder::class)->orderByDesc('sent_at')->orderByDesc('id');
+    }
+
     public function claimNumber(): string
     {
         return $this->claim_number;

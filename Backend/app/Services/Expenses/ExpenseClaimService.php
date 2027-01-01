@@ -685,7 +685,8 @@ final class ExpenseClaimService
             if ($claim->payment_status === ExpensePaymentStatus::Paid
                 || $claim->payment_status === ExpensePaymentStatus::SettledViaWallet
                 || $claim->status === ExpenseClaimStatus::Rejected
-                || $this->canRecordPayment($user, $claim)) {
+                || $this->canRecordPayment($user, $claim)
+                || ($claim->isPartiallyPaid() && ! $claim->isFullyPaid())) {
                 return;
             }
 
@@ -1190,6 +1191,10 @@ final class ExpenseClaimService
             'approval_history' => $this->approvalHistoryLines($claim),
             'pending_approval' => $this->pendingApprovalText($claim),
             'pending_with' => $this->pendingWithText($claim),
+            'reminder' => app(ExpenseReminderService::class)->payload(
+                request()->user() instanceof User ? request()->user() : null,
+                $claim,
+            ),
             'timeline' => $this->timeline->forClaim($claim),
             'payment' => $claim->payment === null ? null : [
                 'amount' => number_format((float) $claim->payment->amount, 2, '.', ''),

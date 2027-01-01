@@ -7,6 +7,7 @@ import '../../../core/widgets/design/pg_status_badge.dart';
 import '../../../core/widgets/role_shell_widgets.dart';
 import '../../auth/providers/auth_controller.dart';
 import '../api/expense_api.dart';
+import 'expense_reminder_bar.dart';
 
 final _inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 2);
 final _when = DateFormat('dd MMM yyyy • hh:mm a');
@@ -384,7 +385,9 @@ class _ExpenseBoardState extends State<ExpenseBoard> with SingleTickerProviderSt
                     claim: claim,
                     action: _actionLabel,
                     surface: surface,
+                    apiPrefix: widget.detailPrefix,
                     onOpen: () => _open(claim),
+                    onReminded: (_) => _load(),
                   );
                 },
               ),
@@ -568,13 +571,17 @@ class _ExpenseRequestCard extends StatelessWidget {
     required this.claim,
     required this.action,
     required this.surface,
+    required this.apiPrefix,
     required this.onOpen,
+    required this.onReminded,
   });
 
   final ExpenseRecord claim;
   final String action;
   final Color surface;
+  final String apiPrefix;
   final VoidCallback onOpen;
+  final ValueChanged<ExpenseRecord> onReminded;
 
   @override
   Widget build(BuildContext context) {
@@ -586,10 +593,7 @@ class _ExpenseRequestCard extends StatelessWidget {
     return Material(
       color: surface,
       borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onOpen,
-        borderRadius: BorderRadius.circular(12),
-        child: Ink(
+      child: Ink(
           decoration: BoxDecoration(
             color: surface,
             borderRadius: BorderRadius.circular(12),
@@ -603,6 +607,12 @@ class _ExpenseRequestCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                InkWell(
+                  onTap: onOpen,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -677,11 +687,19 @@ class _ExpenseRequestCard extends StatelessWidget {
                     ),
                   ],
                 ),
+                    ],
+                  ),
+                ),
+                ExpenseReminderBar(
+                  claim: claim,
+                  apiPrefix: apiPrefix,
+                  compact: true,
+                  onUpdated: onReminded,
+                ),
               ],
             ),
           ),
         ),
-      ),
     );
   }
 }

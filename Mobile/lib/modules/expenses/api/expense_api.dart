@@ -113,6 +113,25 @@ class ExpenseRecord {
   String get submittedAt => '${json['submitted_at'] ?? ''}';
   String get rejection => '${json['rejection_remarks'] ?? ''}';
   String get pendingWith => '${json['pending_with'] ?? ''}'.trim();
+  Map<String, dynamic> get reminder {
+    final value = json['reminder'];
+    return value is Map ? Map<String, dynamic>.from(value) : const {};
+  }
+
+  bool get canSendReminder => reminder['can_send'] == true;
+  bool get reminderVisible {
+    final stage = '${reminder['stage'] ?? ''}'.trim();
+    return stage.isNotEmpty && stage.toLowerCase() != 'null';
+  }
+
+  String get reminderPendingWithRole => '${reminder['pending_with_role'] ?? ''}'.trim();
+  String get reminderPendingWithUser => '${reminder['pending_with_user'] ?? ''}'.trim();
+  String get reminderPendingSince => '${reminder['pending_since_label'] ?? ''}'.trim();
+  String get reminderLastSent => '${reminder['last_reminder_label'] ?? ''}'.trim();
+  bool get reminderCoolingDown {
+    final until = '${reminder['cooldown_until'] ?? ''}'.trim();
+    return until.isNotEmpty && until.toLowerCase() != 'null';
+  }
   bool get canDecide => json['can_decide'] == true;
   bool get canApprove => json.containsKey('can_approve') ? json['can_approve'] == true : canDecide;
   bool get canReject => json.containsKey('can_reject') ? json['can_reject'] == true : canDecide;
@@ -226,6 +245,15 @@ class ExpenseApi {
 
   Future<ExpenseRecord> show(String prefix, int id) async {
     return _call(() async => ExpenseRecord(await _data('$prefix/$id')));
+  }
+
+  Future<({ExpenseRecord claim, String message})> remind(String prefix, int id) {
+    return _call(() async {
+      final response = await _dio.post('$prefix/$id/remind');
+      final body = response.data;
+      final message = body is Map ? '${body['message'] ?? 'Reminder sent.'}' : 'Reminder sent.';
+      return (claim: ExpenseRecord(_map(body)), message: message);
+    });
   }
 
   Future<ExpenseQueueResult> queue(String prefix, {String status = 'pending'}) async {
