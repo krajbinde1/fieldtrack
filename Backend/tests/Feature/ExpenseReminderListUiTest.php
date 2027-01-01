@@ -68,8 +68,9 @@ it('shows a reminder action only for eligible pending expenses and keeps history
         ->test(ViewExpenseClaim::class, ['record' => $pending->getRouteKey()])
         ->assertSee('Pending With')
         ->assertSee('Pending Since')
-        ->assertSee('Last Reminder Sent')
-        ->assertSee('Reminder History')
+        ->assertDontSee('Interest status')
+        ->assertDontSee('Accrued interest')
+        ->assertDontSee('This expense has been approved and can no longer be edited.')
         ->assertActionVisible('sendReminder');
 
     Livewire::actingAs($finance)

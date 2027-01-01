@@ -113,7 +113,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Rejected by Finance', skipOffstage: false), findsWidgets);
-    expect(find.text('Vendor invoice mismatch', skipOffstage: false), findsOneWidget);
+    expect(find.text('Vendor invoice mismatch', skipOffstage: false), findsWidgets);
+    expect(find.text('Rejection Remarks', skipOffstage: false), findsOneWidget);
 
     await tester.pageBack();
     await tester.pumpAndSettle();

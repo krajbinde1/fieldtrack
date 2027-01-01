@@ -36,7 +36,9 @@ it('hides payment actions and refreshes the details after a vendor payment', fun
         ->assertActionHidden('rejectPayment')
         ->assertSee('Paid')
         ->assertSee('Direct Paid to Vendor')
-        ->assertSee('Accrued interest')
+        ->assertDontSee('Accrued interest')
+        ->assertDontSee('Interest status')
+        ->assertSee('Payment Details')
         ->assertDispatched('refresh-sidebar');
 
     expect(ExpenseClaim::query()->findOrFail($id)->payment_status)->toBe(ExpensePaymentStatus::Paid)

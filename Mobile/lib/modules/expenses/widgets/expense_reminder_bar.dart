@@ -72,14 +72,12 @@ class _ExpenseReminderBarState extends State<ExpenseReminderBar> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_claim.reminderVisible) return const SizedBox.shrink();
-
-    final pendingWith = [
-      if (_claim.reminderPendingWithRole.isNotEmpty) _claim.reminderPendingWithRole,
-      if (_claim.reminderPendingWithUser.isNotEmpty) _claim.reminderPendingWithUser,
-    ].join(' · ');
-    final canTap = _claim.canSendReminder && !_claim.reminderCoolingDown && !_sending;
     final history = _claim.reminderHistory;
+    if (history.isEmpty && _claim.reminderLastSent.isEmpty && !_claim.canSendReminder) {
+      return const SizedBox.shrink();
+    }
+
+    final canTap = _claim.canSendReminder && !_claim.reminderCoolingDown && !_sending;
 
     return Container(
       width: double.infinity,
@@ -93,34 +91,34 @@ class _ExpenseReminderBarState extends State<ExpenseReminderBar> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (pendingWith.isNotEmpty)
+          if (_claim.reminderLastSent.isNotEmpty)
             Text(
-              'Pending With: $pendingWith',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppDesignTokens.primaryText),
-            ),
-          if (_claim.reminderPendingSince.isNotEmpty)
-            Text(
-              'Pending Since: ${_claim.reminderPendingSince}',
+              'Last Reminder Sent: ${_claim.reminderLastSent}',
               style: const TextStyle(fontSize: 12, color: AppDesignTokens.secondaryText),
             ),
-          Text(
-            _claim.reminderLastSent.isEmpty
-                ? 'Last Reminder Sent: —'
-                : 'Last Reminder Sent: ${_claim.reminderLastSent}',
-            style: const TextStyle(fontSize: 12, color: AppDesignTokens.secondaryText),
-          ),
-          if (history.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            const Text(
-              'Reminder History',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppDesignTokens.primaryText),
-            ),
-            for (final row in history)
-              Text(
-                row,
-                style: const TextStyle(fontSize: 12, color: AppDesignTokens.secondaryText),
+          if (history.isNotEmpty)
+            Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(bottom: 4),
+                dense: true,
+                title: const Text(
+                  'Reminder History',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppDesignTokens.primaryText),
+                ),
+                children: [
+                  for (final row in history)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        row,
+                        style: const TextStyle(fontSize: 12, color: AppDesignTokens.secondaryText),
+                      ),
+                    ),
+                ],
               ),
-          ],
+            ),
           if (_claim.canSendReminder) ...[
             const SizedBox(height: 8),
             Align(

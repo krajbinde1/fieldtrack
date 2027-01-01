@@ -136,7 +136,7 @@ class ExpenseApprovalTimeline extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Approval timeline',
+          'Approval History',
           style: Theme.of(context).textTheme.titleMedium,
         ),
         if (pendingText != null && pendingText!.trim().isNotEmpty) ...[

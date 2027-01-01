@@ -135,7 +135,7 @@ it('shows every stored receipt to an authorized viewer and serves preview and do
         ->assertSee('Field lunch')
         ->assertSee('Bus fare')
         ->assertSee('Download')
-        ->assertSee('Approval timeline')
+        ->assertSee('Approval History')
         ->assertSee('Center Manager Approval')
         ->assertDontSee('No Receipt Uploaded')
         ->assertSeeHtml('target="_blank"')
@@ -204,8 +204,9 @@ it('shows the empty receipt state when a claim has no uploaded file', function (
 
     Livewire::actingAs($org['director'])
         ->test(ViewExpenseClaim::class, ['record' => $claim->id])
-        ->assertSee('No Receipt Uploaded')
-        ->assertSee('Approval timeline')
+        ->assertDontSee('No Receipt Uploaded')
+        ->assertDontSee('Supporting Documents')
+        ->assertSee('Approval History')
         ->assertSee('Center Manager Approval')
         ->assertDontSee('Taxi without a bill.jpg');
 });

@@ -493,7 +493,9 @@ class ExpenseDetailView extends StatelessWidget {
     final firstItem = claim.items.isEmpty ? null : claim.items.first;
     final category = firstItem == null ? '—' : '${firstItem['type_label'] ?? '—'}';
     final expenseDate = firstItem == null ? '—' : '${firstItem['expense_date'] ?? '—'}';
-    final description = firstItem == null ? claim.rejection : '${firstItem['description'] ?? ''}';
+    final description = firstItem == null ? '' : '${firstItem['description'] ?? ''}';
+    final pending = !claim.isPaid && claim.status != 'rejected';
+    final rejected = claim.status == 'rejected' || claim.paymentStatus == 'rejected';
 
     return Column(
       children: [
@@ -508,42 +510,37 @@ class ExpenseDetailView extends StatelessWidget {
                   children: [
                     Text('Expense Details', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: title)),
                     const SizedBox(height: 10),
-                    if ('${claim.json['payment_reference'] ?? ''}'.trim().isNotEmpty && '${claim.json['payment_reference']}' != '—')
-                      _line('Payment ID', '${claim.json['payment_reference']}', title, muted),
-                    _line('Original Expense ID', claim.number, title, muted),
+                    _line('Claim ID', claim.number, title, muted),
                     _line('Status', claim.statusLabel, title, muted),
-                    if (claim.pendingWith.isNotEmpty) _line('Current stage', claim.pendingWith, title, muted),
-                    ExpenseReminderBar(
-                      claim: claim,
-                      apiPrefix: apiPrefix,
-                      onUpdated: onReminderUpdated,
-                    ),
-                    _line('Original Expense Amount', amount, title, muted, emphasize: true),
-                    _line('Employee', claim.employeeName.isEmpty ? '—' : claim.employeeName, title, muted),
+                    if (pending && claim.pendingWith.isNotEmpty) _line('Pending With', claim.pendingWith, title, muted),
+                    if (pending && claim.reminderPendingSince.isNotEmpty)
+                      _line('Pending Since', claim.reminderPendingSince, title, muted),
+                    if (pending || claim.reminderHistory.isNotEmpty)
+                      ExpenseReminderBar(
+                        claim: claim,
+                        apiPrefix: apiPrefix,
+                        onUpdated: onReminderUpdated,
+                      ),
+                    _line('Expense Amount', amount, title, muted, emphasize: true),
+                    _line('Employee Name', claim.employeeName.isEmpty ? '—' : claim.employeeName, title, muted),
                     if (claim.designation.isNotEmpty) _line('Designation', claim.designation, title, muted),
                     _line('Center', claim.centerName.isEmpty ? '—' : claim.centerName, title, muted),
                     if (singleItem) ...[
                       _line('Expense date', expenseDate, title, muted),
                       _line('Category', category, title, muted),
                     ],
-                    if (claim.json['expense_classification_label'] != null)
-                      _line('Expense type', '${claim.json['expense_classification_label']}', title, muted),
                     if (claim.json.containsKey('payment_type') || claim.json.containsKey('payment_type_label'))
                       _line(
-                        claim.paymentStatus == 'unpaid' ? 'Suggested payment method' : 'Payment type',
+                        'Payment Type',
                         claim.paymentTypeLabel.isEmpty ? 'Reimbursement' : claim.paymentTypeLabel,
                         title,
                         muted,
                       ),
-                    if (claim.isWalletExpense || (claim.json['vendor_name'] != null && '${claim.json['vendor_name']}'.trim().isNotEmpty))
-                      _line(claim.isWalletExpense ? 'Center Wallet' : 'Vendor', claim.vendorDisplayName, title, muted),
-                    ..._bankLines(claim.json['vendor_bank'], 'Vendor', title, muted),
-                    ..._bankLines(claim.json['employee_bank'], 'Employee', title, muted),
-                    if (claim.wallet != null && claim.paymentStatus != 'unpaid') ...[
-                      _line('Wallet balance', formatInr(claim.wallet!['current_balance']), title, muted),
-                      _line('After settlement', formatInr(claim.wallet!['balance_after_settlement'] ?? claim.wallet!['expected_balance_after_approval']), title, muted),
-                    ],
-                    if (singleItem && description.trim().isNotEmpty) _line('Description', description.trim(), title, muted),
+                    _line(claim.isWalletExpense ? 'Center Wallet' : 'Vendor', claim.vendorDisplayName, title, muted),
+                    ..._bankSection(claim, title, muted),
+                    if (singleItem && description.trim().isNotEmpty) _line('Expense Description', description.trim(), title, muted),
+                    if (rejected && claim.rejection.trim().isNotEmpty && claim.rejection.trim() != '—')
+                      _line('Rejection Remarks', claim.rejection.trim(), title, muted),
                     if (singleItem && firstItem != null) ..._itemExtras(firstItem, title, muted),
                   ],
                 ),
@@ -566,8 +563,6 @@ class ExpenseDetailView extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text('Item ${i + 1}', style: TextStyle(fontWeight: FontWeight.w700, color: title)),
-                              if (item['expense_classification_label'] != null)
-                                _line('Expense type', '${item['expense_classification_label']}', title, muted),
                               _line('Category', '${item['type_label'] ?? '—'}', title, muted),
                               _line('Date', '${item['expense_date'] ?? '—'}', title, muted),
                               _line('Amount', _inr.format(itemAmount), title, muted),
@@ -583,38 +578,25 @@ class ExpenseDetailView extends StatelessWidget {
                   ),
                 ),
               ],
-              if (singleItem || claim.items.isEmpty) ...[
+              if ((singleItem || claim.items.isEmpty) && _attachmentRows(claim).isNotEmpty) ...[
                 const SizedBox(height: 10),
                 _panel(
                   surface,
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Attachments', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
+                      Text('Supporting Documents', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
                       const SizedBox(height: 8),
-                      if (_attachmentRows(claim).isEmpty)
-                        Text('No attachment uploaded.', style: TextStyle(fontSize: 12, color: muted))
-                      else
-                        ..._attachmentWidgets(claim, title, muted),
+                      ..._attachmentWidgets(claim, title, muted),
                     ],
                   ),
                 ),
               ],
-              if (claim.editLockMessage.isNotEmpty || onEdit != null) ...[
+              if (onEdit != null) ...[
                 const SizedBox(height: 10),
-                _panel(
-                  surface,
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (claim.editLockMessage.isNotEmpty)
-                        Text(claim.editLockMessage, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: title)),
-                      if (onEdit != null) ...[
-                        if (claim.editLockMessage.isNotEmpty) const SizedBox(height: 8),
-                        FilledButton(onPressed: onEdit, child: const Text('Edit Expense')),
-                      ],
-                    ],
-                  ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton(onPressed: onEdit, child: const Text('Edit Expense')),
                 ),
               ],
               if (claim.timelineVisible) ...[
@@ -627,57 +609,17 @@ class ExpenseDetailView extends StatelessWidget {
                   ),
                 ),
               ],
-              if (claim.alreadyApproved) ...[
+              if (claim.isPaid && claim.payment != null) ...[
                 const SizedBox(height: 10),
                 _panel(
                   surface,
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('You have approved this expense.', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
-                      if (claim.remainingRequiredApprovals > 0) ...[
-                        const SizedBox(height: 6),
-                        Text('Waiting for remaining Director approval.', style: TextStyle(fontSize: 13, color: muted)),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-              if (claim.interest != null) ...[
-                const SizedBox(height: 10),
-                _panel(
-                  surface,
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Interest and income adjustment', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
-                      const SizedBox(height: 8),
-                      _line('Original paid amount', '₹${claim.interest!['original_paid_amount'] ?? '0.00'}', title, muted),
-                      _line('Actual paid date', '${claim.interest!['actual_paid_date'] ?? 'Paid Date Verification Pending'}', title, muted),
-                      _line('Monthly interest rate', '${claim.interest!['monthly_interest_rate'] ?? '2.00'}%', title, muted),
-                      _line('Accrued interest', '₹${claim.interest!['accrued_interest'] ?? '0.00'}', title, muted),
-                      _line('Total including interest', '₹${claim.interest!['total_including_interest'] ?? '0.00'}', title, muted),
-                      _line('Adjusted principal', '₹${claim.interest!['adjusted_principal'] ?? '0.00'}', title, muted),
-                      _line('Remaining active principal', '₹${claim.interest!['active_principal'] ?? '0.00'}', title, muted),
-                      _line('Interest status', '${claim.interest!['interest_status_label'] ?? '—'}', title, muted),
-                      if ('${claim.interest!['closure_date'] ?? ''}'.isNotEmpty)
-                        _line('Interest closure date', '${claim.interest!['closure_date']}', title, muted),
-                      _line('Payment type', '${claim.interest!['payment_type_label'] ?? claim.paymentTypeLabel}', title, muted),
-                    ],
-                  ),
-                ),
-              ],
-              if (claim.payment != null) ...[
-                const SizedBox(height: 10),
-                _panel(
-                  surface,
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Payment History', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
+                      Text('Payment Details', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
                       const SizedBox(height: 8),
                       if ('${claim.payment!['payment_reference'] ?? claim.json['payment_reference'] ?? ''}'.trim().isNotEmpty)
-                        _line('Payment ID', '${claim.payment!['payment_reference'] ?? claim.json['payment_reference']}', title, muted),
+                        _line('Pay ID', '${claim.payment!['payment_reference'] ?? claim.json['payment_reference']}', title, muted),
                       _line('Actual Payment Amount', _inr.format(double.tryParse('${claim.payment!['amount'] ?? claim.amount}') ?? 0), title, muted),
                       _line('Payment Mode', '${claim.payment!['payment_mode_label'] ?? claim.payment!['payment_mode'] ?? '—'}', title, muted),
                       _line('Payment Date', '${claim.payment!['paid_on'] ?? '—'}', title, muted),
@@ -690,30 +632,23 @@ class ExpenseDetailView extends StatelessWidget {
                     ],
                   ),
                 ),
-              ] else if (claim.paymentStatus == 'paid' || claim.paymentStatus == 'settled_via_wallet') ...[
+              ] else if (claim.isPaid) ...[
                 const SizedBox(height: 10),
                 _panel(
                   surface,
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Payment History', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
+                      Text('Payment Details', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
                       const SizedBox(height: 8),
                       if ('${claim.json['payment_reference'] ?? ''}'.trim().isNotEmpty && '${claim.json['payment_reference']}' != '—')
-                        _line('Payment ID', '${claim.json['payment_reference']}', title, muted),
+                        _line('Pay ID', '${claim.json['payment_reference']}', title, muted),
                       _line('Actual Payment Amount', amount, title, muted),
                       _line('Payment Mode', claim.paymentStatus == 'settled_via_wallet' ? 'Wallet' : (claim.paymentTypeLabel.isEmpty ? '—' : claim.paymentTypeLabel), title, muted),
                       _line('Payment Date', '${claim.json['actual_paid_date'] ?? claim.json['wallet_settled_at'] ?? '—'}', title, muted),
                       _line('Payment Status', claim.statusLabel, title, muted),
                     ],
                   ),
-                ),
-              ],
-              if (_showActions && claim.status == 'pending_director' && claim.paymentType == 'wallet') ...[
-                const SizedBox(height: 12),
-                Text(
-                  'After director approval, Finance will complete payment. The suggested method does not debit the wallet until Finance chooses Settle with Center Wallet.',
-                  style: TextStyle(color: title, fontWeight: FontWeight.w700),
                 ),
               ],
               if (_showActions && claim.walletConfirmationRequired) ...[
@@ -936,6 +871,21 @@ class ExpenseDetailView extends StatelessWidget {
             ),
           ),
         ),
+    ];
+  }
+
+  List<Widget> _bankSection(ExpenseRecord claim, Color title, Color muted) {
+    final lines = [
+      ..._bankLines(claim.json['vendor_bank'], 'Vendor', title, muted),
+      ..._bankLines(claim.json['employee_bank'], 'Employee', title, muted),
+    ];
+    if (lines.isEmpty) return const [];
+    return [
+      Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 4),
+        child: Text('Bank Details', style: TextStyle(fontWeight: FontWeight.w800, color: title)),
+      ),
+      ...lines,
     ];
   }
 

@@ -68,8 +68,9 @@ void main() {
     expect(find.text('Approve'), findsNothing);
     expect(find.text('Reject'), findsNothing);
     expect(find.text('Remarks'), findsNothing);
-    expect(find.text('You have approved this expense.'), findsOneWidget);
-    expect(find.text('Waiting for remaining Director approval.'), findsOneWidget);
+    expect(find.text('You have approved this expense.'), findsNothing);
+    expect(find.text('Waiting for remaining Director approval.'), findsNothing);
+    expect(find.text('Interest status'), findsNothing);
     expect(tester.takeException(), isNull);
 
     await expectLater(
@@ -96,7 +97,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('paid expense details show backend interest values', (tester) async {
+  testWidgets('paid expense details hide interest fields and keep payment details', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final remarks = TextEditingController();
@@ -107,10 +108,12 @@ void main() {
     await tester.pumpWidget(_detailApp(_paidInterestClaim(), remarks, reference));
     await tester.pumpAndSettle();
 
-    expect(find.text('Interest and income adjustment'), findsOneWidget);
-    expect(find.text('Interest Active'), findsOneWidget);
-    expect(find.text('₹10333.33'), findsOneWidget);
-    expect(find.text('Direct Paid to Vendor'), findsOneWidget);
+    expect(find.text('Interest and income adjustment'), findsNothing);
+    expect(find.text('Interest Active'), findsNothing);
+    expect(find.text('Interest status'), findsNothing);
+    expect(find.text('Accrued interest'), findsNothing);
+    expect(find.text('Payment Details'), findsOneWidget);
+    expect(find.text('Vendor Payment'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 }

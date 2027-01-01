@@ -43,7 +43,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Approve'), findsNothing);
-    expect(find.text('You have approved this expense.', skipOffstage: false), findsOneWidget);
+    expect(find.text('You have approved this expense.', skipOffstage: false), findsNothing);
     expect(find.text('Director Approval — waiting on Asha Director', skipOffstage: false), findsOneWidget);
     expect(find.text('Center Coordinator Approval — waiting on Ravi Coordinator', skipOffstage: false), findsNothing);
 

@@ -161,7 +161,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Suggested payment method'), findsOneWidget);
+    expect(find.text('Payment Type'), findsOneWidget);
     expect(find.text('Vendor Payment'), findsOneWidget);
     expect(find.text('Direct Payment to Vendor'), findsOneWidget);
     expect(find.text('Settle with Center Wallet'), findsOneWidget);
