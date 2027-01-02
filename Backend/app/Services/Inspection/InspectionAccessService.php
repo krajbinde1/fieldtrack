@@ -83,11 +83,14 @@ final class InspectionAccessService
     public function eligibleCenterQuery(User $user): Builder
     {
         return $this->centerQuery($user)->whereHas('scheme', function (Builder $scheme): void {
-            $scheme->whereRaw('LOWER(TRIM(scheme_version)) = ?', [strtolower(InspectionApplicabilityService::DDUGKY_2_SCHEME_VERSION)])
-                ->where(function (Builder $inner): void {
-                    $inner->whereNull('commenced_on')
-                        ->orWhereDate('commenced_on', '>', '2025-03-31');
-                });
+            $scheme->where(function (Builder $version): void {
+                $version->whereNull('scheme_version')
+                    ->orWhereRaw("TRIM(scheme_version) = ''")
+                    ->orWhereRaw('LOWER(TRIM(scheme_version)) = ?', [strtolower(InspectionApplicabilityService::DDUGKY_2_SCHEME_VERSION)]);
+            })->where(function (Builder $inner): void {
+                $inner->whereNull('commenced_on')
+                    ->orWhereDate('commenced_on', '>', '2025-03-31');
+            });
         });
     }
 

@@ -29,6 +29,9 @@ function inspectionOrg(): array
         'commenced_on' => '2025-04-15',
         'project_type' => 'ddu_gky',
     ])->save();
+    $org['projectB']->forceFill([
+        'scheme_version' => 'Other',
+    ])->save();
     $org['centerA']->forceFill([
         'address' => 'Pune, Maharashtra',
         'centre_stage' => 'newly_started_centre',

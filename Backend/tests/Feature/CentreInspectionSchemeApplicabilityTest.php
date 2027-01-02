@@ -46,7 +46,8 @@ it('treats only the exact DDU-GKY 2.0 scheme version as inspection eligible', fu
         ->and($service->schemeEligibleForDdugkyInspection(new Scheme(['scheme_version' => 'BSDM'])))->toBeFalse()
         ->and($service->schemeEligibleForDdugkyInspection(new Scheme(['scheme_version' => 'IAHV'])))->toBeFalse()
         ->and($service->schemeEligibleForDdugkyInspection(new Scheme(['scheme_version' => 'DDU-GKY 2.0 Maharashtra'])))->toBeFalse()
-        ->and($service->schemeEligibleForDdugkyInspection(new Scheme(['name' => 'DDU-GKY 2.0 Centre', 'scheme_version' => null])))->toBeFalse();
+        ->and($service->schemeEligibleForDdugkyInspection(new Scheme(['name' => 'DDU-GKY 2.0 Centre', 'scheme_version' => null])))->toBeTrue()
+        ->and($service->schemeEligibleForDdugkyInspection(new Scheme(['name' => 'Legacy Scheme', 'scheme_version' => ''])))->toBeTrue();
 });
 
 it('lists only DDU-GKY 2.0 centers on the inspection dashboard and counts', function () {
@@ -180,6 +181,56 @@ it('keeps historical inspections for non-applicable centers out of current compl
         ->assertJsonFragment(['id' => $historical->id]);
 
     expect(Inspection::query()->whereKey($historical->id)->exists())->toBeTrue();
+});
+
+it('shows Center Inspection to a center manager when the assigned scheme version is blank', function () {
+    $org = inspectionOrg();
+    $org['projectA']->forceFill(['scheme_version' => null])->save();
+
+    Sanctum::actingAs($org['centerManager']);
+    $this->getJson('/api/dashboard')
+        ->assertOk()
+        ->assertJsonPath('data.inspection_module_visible', true);
+    expect(collect($this->getJson('/api/inspections/dashboard')->assertOk()->json('data.centres'))->pluck('id'))
+        ->toContain($org['centerA']->id)
+        ->not->toContain($org['centerB']->id);
+
+    $this->actingAs($org['centerManager'], 'web');
+    expect(CentreInspectionDashboard::canAccess())->toBeTrue()
+        ->and(PreTrainingReadinessDashboard::canAccess())->toBeTrue();
+    $this->get(CentreInspectionDashboard::getUrl())
+        ->assertOk()
+        ->assertSee('Center A')
+        ->assertSee('Regular Centre Inspection');
+    $this->get(PreTrainingReadinessDashboard::getUrl())
+        ->assertOk()
+        ->assertSee('Pre-Training Readiness');
+});
+
+it('keeps a multi-center manager limited to assigned eligible centers', function () {
+    $org = inspectionOrg();
+    $second = \App\Models\Center::query()->create([
+        'scheme_id' => $org['projectA']->id,
+        'name' => 'Center C',
+        'code' => 'CC',
+        'is_active' => true,
+    ]);
+    $org['centerManager']->managedCenters()->sync([$org['centerA']->id, $second->id]);
+
+    Sanctum::actingAs($org['centerManager']);
+    $ids = collect($this->getJson('/api/inspections/dashboard')->assertOk()->json('data.centres'))->pluck('id');
+    expect($ids)->toContain($org['centerA']->id)
+        ->and($ids)->toContain($second->id)
+        ->and($ids)->not->toContain($org['centerB']->id);
+
+    $this->getJson('/api/dashboard?center_id='.$second->id)
+        ->assertOk()
+        ->assertJsonPath('data.inspection_module_visible', true);
+    $this->getJson('/api/inspections/centres/'.$org['centerB']->id)->assertForbidden();
+    $this->postJson('/api/inspections', [
+        'center_id' => $org['centerB']->id,
+        'inspection_type' => 'regular',
+    ])->assertForbidden();
 });
 
 it('hides inspection navigation when the selected center is not DDU-GKY 2.0', function () {

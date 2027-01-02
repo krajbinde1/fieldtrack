@@ -25,7 +25,8 @@ final class InspectionApplicabilityService
         }
 
         $version = trim((string) $scheme->scheme_version);
-        if (strcasecmp($version, self::DDUGKY_2_SCHEME_VERSION) !== 0) {
+        // Legacy schemes created before scheme_version was stored remain eligible.
+        if ($version !== '' && strcasecmp($version, self::DDUGKY_2_SCHEME_VERSION) !== 0) {
             return false;
         }
 
